@@ -19,8 +19,8 @@ enum CaptureReader {
     /// Falls back to the other kind, because a picture with only a code has no text to grab.
     static func read(_ image: URL, as mode: Mode, joinsLines: Bool) -> CaptureReading? {
         guard let source = CGImageSourceCreateWithURL(image as CFURL, nil), let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        let text = { text(in: picture, joinsLines: joinsLines).map { CaptureReading(kind: .text, text: $0) } }
-        let code = { codes(in: picture).map { CaptureReading(kind: .code, text: $0) } }
+        let text: () -> CaptureReading? = { Self.text(in: picture, joinsLines: joinsLines).map { CaptureReading(kind: .text, text: $0) } }
+        let code: () -> CaptureReading? = { Self.codes(in: picture).map { CaptureReading(kind: .code, text: $0) } }
         return mode == .text ? text() ?? code() : code()
     }
 
@@ -37,7 +37,7 @@ enum CaptureReader {
         request.automaticallyDetectsLanguage = true
         request.usesLanguageCorrection = correctsLanguage
         try? VNImageRequestHandler(cgImage: picture).perform([request])
-        return (request.results ?? []).compactMap { result in
+        return (request.results ?? []).compactMap { (result: VNRecognizedTextObservation) -> TextFragment? in
             result.topCandidates(1).first.map { TextFragment(text: $0.string, frame: pixels(result.boundingBox, in: picture)) }
         }
     }
@@ -46,7 +46,8 @@ enum CaptureReader {
     private static func codes(in picture: CGImage) -> String? {
         let request = VNDetectBarcodesRequest()
         try? VNImageRequestHandler(cgImage: picture).perform([request])
-        let found = (request.results ?? []).sorted { $0.boundingBox.maxY > $1.boundingBox.maxY }.compactMap(\.payloadStringValue)
+        let results: [VNBarcodeObservation] = request.results ?? []
+        let found: [String] = results.sorted { $0.boundingBox.maxY > $1.boundingBox.maxY }.compactMap(\.payloadStringValue)
         let unique = found.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return unique.isEmpty ? nil : unique.joined(separator: "\n")
     }

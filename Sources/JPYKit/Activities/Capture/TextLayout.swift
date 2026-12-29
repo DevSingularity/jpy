@@ -48,7 +48,7 @@ enum TextLayout {
     }
 
     private static func rows(_ fragments: [TextFragment]) -> [Row] {
-        fragments.sorted { $0.frame.midY < $1.frame.midY }.reduce(into: [Row]()) { rows, fragment in
+        fragments.sorted { $0.frame.midY < $1.frame.midY }.reduce(into: [Row]()) { (rows: inout [Row], fragment: TextFragment) in
             if let last = rows.last?.fragments.last, fragment.frame.midY - last.frame.midY < min(last.frame.height, fragment.frame.height) / 2 {
                 rows[rows.count - 1].fragments.append(fragment)
             } else {
@@ -70,8 +70,8 @@ enum TextLayout {
                 if best != nil { break }
                 continue
             }
-            let sides = [all.filter { $0.frame.midX < gutter }, all.filter { $0.frame.midX >= gutter }]
-            if sides.allSatisfy({ side in side.count >= 3 && median(side.map { CGFloat($0.text.count) }) >= 18 }) { best = (count, gutter) }
+            let sides: [[TextFragment]] = [all.filter { $0.frame.midX < gutter }, all.filter { $0.frame.midX >= gutter }]
+            if sides.allSatisfy({ (side: [TextFragment]) -> Bool in side.count >= 3 && median(side.map { CGFloat($0.text.count) }) >= 18 }) { best = (count, gutter) }
         }
         return best
     }
@@ -92,9 +92,10 @@ enum TextLayout {
     private static func block(_ rows: [Row], joinsLines: Bool) -> Result {
         guard !rows.isEmpty else { return Result() }
         let isCode = looksLikeCode(rows)
-        let character = median(rows.flatMap(\.fragments).filter { !$0.text.isEmpty }.map { $0.frame.width / CGFloat($0.text.count) })
+        let fragments: [TextFragment] = rows.flatMap(\.fragments).filter { !$0.text.isEmpty }
+        let character = median(fragments.map { $0.frame.width / CGFloat($0.text.count) })
         let left = rows.map(\.frame.minX).min() ?? 0, right = rows.map(\.frame.maxX).max() ?? 0
-        let pitches = zip(rows, rows.dropFirst()).map { $1.frame.midY - $0.frame.midY }
+        let pitches: [CGFloat] = zip(rows, rows.dropFirst()).map { $1.frame.midY - $0.frame.midY }
         let pitch = median(pitches)
 
         var text = ""
@@ -120,7 +121,7 @@ enum TextLayout {
 
     /// Spaces stand for the distance from the left edge, so indentation and aligned comments survive.
     private static func columnsKept(_ row: Row, from left: CGFloat, character: CGFloat) -> String {
-        row.fragments.reduce(into: "") { line, fragment in
+        row.fragments.reduce(into: "") { (line: inout String, fragment: TextFragment) in
             let column = Int(((fragment.frame.minX - left) / character).rounded())
             line += String(repeating: " ", count: max(line.isEmpty ? 0 : 1, column - line.count)) + fragment.text
         }
@@ -128,7 +129,7 @@ enum TextLayout {
 
     /// Tabs between cells, which spreadsheets split again.
     private static func cells(_ row: Row) -> String {
-        zip(row.fragments, row.fragments.dropFirst()).reduce(into: row.fragments[0].text) { line, pair in
+        zip(row.fragments, row.fragments.dropFirst()).reduce(into: row.fragments[0].text) { (line: inout String, pair: (TextFragment, TextFragment)) in
             let isWide = pair.1.frame.minX - pair.0.frame.maxX > pair.0.frame.height
             line += (isWide ? "\t" : " ") + pair.1.text
         }
@@ -137,7 +138,7 @@ enum TextLayout {
     private static func looksLikeCode(_ rows: [Row]) -> Bool {
         guard rows.count > 1 else { return false }
         let lines = rows.map { $0.fragments.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespaces) }
-        let hits = lines.filter { line in
+        let hits = lines.filter { (line: String) -> Bool in
             line.last.map { "{};)]>".contains($0) } == true
                 || line.contains(#/^(//|#|import |let |var |const |func |def |return |if |for |while |class |struct |<\/?\w+)/#)
                 || line.contains(#/\w\(|=>|->|==|:=| = /#)

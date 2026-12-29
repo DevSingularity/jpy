@@ -23,7 +23,7 @@ struct SystemCaptureTool: CaptureTaking {
         process.arguments = Self.arguments(for: action, options: options, display: display) + [file.path]
         let errors = Pipe()
         process.standardError = errors
-        let hasStarted = await withCheckedContinuation { continuation in
+        let hasStarted = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             process.terminationHandler = { _ in continuation.resume(returning: true) }
             do { try process.run() } catch {
                 process.terminationHandler = nil

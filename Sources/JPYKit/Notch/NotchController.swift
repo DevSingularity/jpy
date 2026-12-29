@@ -99,7 +99,7 @@ final class NotchController {
         island.panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle,
                                            hides && !(isFilled && isOpen(on: island)) ? .fullScreenNone : .fullScreenAuxiliary]
         island.panel.sharingType = services.hidesFromCapture ? .none : .readOnly
-        if isFilled, !isOpen(on: island) {
+        if isFilled && !isOpen(on: island) || services.capture.phase == .selecting {
             island.panel.orderOut(nil)
         } else {
             island.panel.orderFrontRegardless()
@@ -360,10 +360,11 @@ final class NotchController {
     }
 
     /// Recordings skip the panel while a script is on it, where the capture tool honours this.
+    /// jpy's own pictures need the island gone altogether.
     private func trackPrivacy() {
-        let hides = withObservationTracking { services.hidesFromCapture } onChange: { [weak self] in
+        _ = withObservationTracking { (services.hidesFromCapture, services.capture.phase) } onChange: { [weak self] in
             Task { @MainActor in self?.trackPrivacy() }
         }
-        islands.values.forEach { $0.panel.sharingType = hides ? .none : .readOnly }
+        islands.values.forEach(arrange)
     }
 }

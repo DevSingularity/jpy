@@ -17,8 +17,7 @@ struct CaptureSettings: View {
                 }
                 .disabled(options.wrappedValue.shown == [action])
             }
-            SectionNote("Search and shortcuts still reach the ones you turn off.")
-        } header: { Text("On the tile") }
+        } header: { Text("On the tile") } footer: { SectionNote("Search and shortcuts still reach the ones you turn off.") }
 
         Section("Text") {
             Toggle(isOn: options.joinsLines) {
@@ -71,18 +70,12 @@ struct CaptureSettings: View {
 
     private var shortcuts: some View {
         Section {
-            ForEach(CaptureAction.allCases) { action in
-                ShortcutRecorder(title: action.title, key: options.shortcuts[action], others: others(except: action),
+            // The first section lists the same actions. With equal ids, macOS puts rows in the wrong card.
+            ForEach(CaptureAction.allCases, id: \.title) { action in
+                ShortcutRecorder(title: action.title, key: options.shortcuts[action], others: preferences.values.namedShortcuts(except: .capture(action)),
                                  isUnavailable: model.unavailableShortcuts.contains(action), pause: model.pauseShortcuts)
             }
-            SectionNote("They work in any app while Capture is on a page or in the header.")
-        } header: { Text("Shortcuts") }
-    }
-
-    private func others(except action: CaptureAction) -> [(name: String, key: HotKey)] {
-        let search = preferences.values.quickShortcut.map { [("Search", $0)] } ?? []
-        let own = CaptureAction.allCases.filter { $0 != action }.compactMap { other in options.wrappedValue.shortcuts[other].map { (other.title, $0) } }
-        return search + preferences.values.namedShortcuts(except: .quick) + own
+        } header: { Text("Shortcuts") } footer: { SectionNote("They work in any app while Capture is on a page or in the header.") }
     }
 
     private func chooseFolder() {

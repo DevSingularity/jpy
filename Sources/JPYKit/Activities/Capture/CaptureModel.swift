@@ -60,7 +60,8 @@ final class CaptureModel: ActivityModel {
 
     func start() { if !isDemo { stored = store.load() } }
 
-    func stop() { cancel() }
+    /// A capture closes the panel, which stops a component that was only visiting. The capture goes on.
+    func stop() {}
 
     func setVisible(_ visible: Bool) {
         guard visible, !isDemo else { return }
@@ -124,10 +125,10 @@ final class CaptureModel: ActivityModel {
     private func capture(_ action: CaptureAction, _ options: CaptureOptions) async {
         do {
             if action.isPicture, options.delay > 0 { try await countDown(from: options.delay) }
-            // The closing panel and the last number would still be on screen.
+            // The island leaves the screen in this phase, and needs a moment to be gone.
+            phase = .selecting
             if action == .screen { try await pause(.seconds(Theme.settle)) }
         } catch { return }
-        phase = .selecting
         let outcome = await tool.take(action, options: options)
         guard !Task.isCancelled else {
             if case .taken(let file) = outcome { try? FileManager.default.removeItem(at: file) }
@@ -156,7 +157,7 @@ final class CaptureModel: ActivityModel {
     private func read(_ file: URL, as mode: CaptureReader.Mode, isTemporary: Bool) async {
         phase = .reading
         let joins = options.joinsLines
-        let result = await Task.detached(priority: .userInitiated) {
+        let result = await Task.detached(priority: .userInitiated) { () -> CaptureReading? in
             defer { if isTemporary { try? FileManager.default.removeItem(at: file) } }
             return CaptureReader.read(file, as: mode, joinsLines: joins)
         }.value

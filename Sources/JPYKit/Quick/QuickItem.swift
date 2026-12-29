@@ -2,11 +2,12 @@ import Foundation
 
 /// What Search asks the rest of jpy to do.
 enum QuickCommand: Hashable {
-    case open(ActivityID), clipboard, settings, library, lockScreen, window(WindowAction)
+    case open(ActivityID), clipboard, settings, library, lockScreen, window(WindowAction), capture(CaptureAction)
 
     static let all: [QuickCommand] = [.clipboard, .settings, .library, .lockScreen]
         + ActivityID.allCases.map(QuickCommand.open)
         + WindowAction.allCases.map(QuickCommand.window)
+        + CaptureAction.allCases.map(QuickCommand.capture)
 
     var id: String {
         switch self {
@@ -16,6 +17,7 @@ enum QuickCommand: Hashable {
         case .library: "library"
         case .lockScreen: "lock"
         case .window(let action): "window.\(action.rawValue)"
+        case .capture(let action): "capture.\(action.rawValue)"
         }
     }
 
@@ -31,12 +33,14 @@ enum QuickCommand: Hashable {
         case .window(.nextDisplay): "Move to next display"
         case .window(.restore): "Restore window"
         case .window(let action): action.title
+        case .capture(let action): action.title
         }
     }
 
     var detail: String {
         switch self {
         case .window: "Front window"
+        case .capture: "Screen"
         case .lockScreen: "Mac"
         default: "jpy"
         }
@@ -50,6 +54,7 @@ enum QuickCommand: Hashable {
         case .library: "Choose which components live in the notch."
         case .lockScreen: "Locks this Mac at once. Your apps keep running."
         case .window(let action): action.summary
+        case .capture(let action): action.summary
         }
     }
 
@@ -61,6 +66,7 @@ enum QuickCommand: Hashable {
         case .library: "square.grid.2x2.fill"
         case .lockScreen: "lock.fill"
         case .window: ActivityID.windows.symbol
+        case .capture(let action): action.symbol
         }
     }
 
@@ -73,6 +79,7 @@ enum QuickCommand: Hashable {
         case .library: ["Add component"]
         case .lockScreen: ["Sleep"]
         case .window(let action): ["Window \(action.title)", "Snap \(action.title)"] + action.aliases
+        case .capture(let action): action.keywords
         }
     }
 }
@@ -157,6 +164,7 @@ struct QuickItem: Identifiable, Equatable {
         case .app, .command(.open), .command(.clipboard), .command(.settings), .command(.library): "Open"
         case .command(.lockScreen): "Lock"
         case .command(.window): "Move"
+        case .command(.capture): "Capture"
         case .snippet, .emoji: pastes ? "Paste" : "Copy"
         case .answer: "Copy"
         case .action(let action): action.verb

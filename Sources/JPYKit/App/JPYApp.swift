@@ -65,6 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         services.quick.pauseShortcuts = pause
         services.windows.pauseShortcuts = pause
+        services.capture.pauseShortcuts = pause
+        services.capture.closePanel = { [weak self] in self?.notch?.close() }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         installStatusItem()
         installMainMenu()
@@ -108,22 +110,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for action in WindowAction.allCases {
             hotKeys.set(values.inUse.contains(.windows) ? values.windowsOptions.shortcuts[action] : nil, for: .window(action))
         }
+        for action in CaptureAction.allCases {
+            hotKeys.set(values.inUse.contains(.capture) ? values.captureOptions.shortcuts[action] : nil, for: .capture(action))
+        }
         services.quick.unavailableShortcuts = hotKeys.unavailable
         services.windows.unavailableShortcuts = Set(WindowAction.allCases.filter { hotKeys.unavailable.contains(.window($0)) })
+        services.capture.unavailableShortcuts = Set(CaptureAction.allCases.filter { hotKeys.unavailable.contains(.capture($0)) })
     }
 
     private func perform(_ action: HotKeyCenter.Action) {
         switch action {
         case .quick: notch?.toggle(.quick)
         case .clipboard: notch?.toggle(.clipboard)
-        case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
+        case .window(let action): if !services.windows.performShortcut(action) { showAccess(.windows) }
+        case .capture(let action): if !services.capture.perform(action) { showAccess(.capture) }
         }
     }
 
-    /// Without Accessibility access nothing can move, so show the tile that asks for it.
-    private func showWindowsAccess() {
+    /// Without permission nothing can happen, so show the tile that asks for it.
+    private func showAccess(_ activity: ActivityID) {
         notch?.open()
-        services.state.solo = .windows
+        services.state.solo = activity
         services.state.tall = nil
     }
 
@@ -141,7 +148,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showSettings(.library)
         case .window(let action):
             if services.windows.perform(action) { return notch?.close() ?? () }
-            showWindowsAccess()
+            showAccess(.windows)
+        case .capture(let action):
+            if !services.capture.perform(action) { showAccess(.capture) }
         case .lockScreen:
             break
         }

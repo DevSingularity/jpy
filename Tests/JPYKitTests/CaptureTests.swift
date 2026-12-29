@@ -228,6 +228,28 @@ private final class FakeTool: CaptureTaking, @unchecked Sendable {
         #expect(said == ["Meeting moved to…"])
     }
 
+    /// Opened from Search without being on a page, closing the panel for the picture stops the component.
+    @Test func stoppingLetsACaptureFinish() async throws {
+        let (tool, _) = try textTool()
+        let model = makeModel(tool)
+        model.closePanel = { [weak model] in model?.stop() }
+        model.perform(.text)
+        model.stop()
+        await model.settle()
+        #expect(tool.actions == [.text])
+        #expect(pasteboard.string(forType: .string) == "Meeting moved to Friday")
+    }
+
+    @Test func reachableFromSearchAndShortcuts() {
+        #expect(Set(CaptureAction.allCases.map(QuickCommand.capture)).isSubset(of: QuickCommand.all))
+        let ids = HotKeyCenter.Action.allCases.map(\.id)
+        #expect(Set(ids).count == ids.count && ids.allSatisfy { HotKeyCenter.Action(id: $0)?.id == $0 })
+        let key = HotKey(keyCode: 17, modifiers: [.command, .shift])
+        preferences.values.captureOptions.shortcuts[.text] = key
+        #expect(preferences.values.namedShortcuts(except: .quick).contains { $0.name == "Grab text" && $0.key == key })
+        #expect(!preferences.values.namedShortcuts(except: .capture(.text)).contains { $0.key == key })
+    }
+
     @Test func askingAgainCallsTheCountdownOff() async throws {
         preferences.values.captureOptions.delay = 3
         let tool = FakeTool { .failed }
