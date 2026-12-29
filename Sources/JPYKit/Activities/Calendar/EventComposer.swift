@@ -28,12 +28,8 @@ struct EventComposer: View {
                         Text("Lunch 1pm tomorrow").font(.islandTitle).foregroundStyle(Theme.secondary).accessibilityHidden(true)
                     }
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(Theme.raised, in: .rect(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(isFocused ? Theme.tertiary : .clear, lineWidth: 1)
-                }
+                .padding(.horizontal, 12)
+                .tileField(isFocused: isFocused)
             preview.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
