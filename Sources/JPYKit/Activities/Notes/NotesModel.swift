@@ -212,12 +212,9 @@ final class NotesModel: ActivityModel {
 
     // MARK: Actions
 
-    func copyAll(to pasteboard: NSPasteboard = .general) {
+    func copyAll(to pasteboard: NSPasteboard = Clipboard.general) {
         guard !text.isEmpty else { return }
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-        pasteboard.addTypes([Paster.ownType], owner: nil)
-        pasteboard.setData(Data(), forType: Paster.ownType)
+        Clipboard.write(to: pasteboard, isOwn: true) { $0.setString(text, forType: .string) }
         justCopied = true
         copiedTask?.cancel()
         copiedTask = Task { [weak self] in

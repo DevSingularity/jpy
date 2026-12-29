@@ -57,7 +57,10 @@ enum ClipboardReader {
         return pasteboard.accessBehavior != .ask && pasteboard.accessBehavior != .alwaysDeny
     }
 
-    @MainActor static func content(of pasteboard: NSPasteboard) -> Content? {
+    /// Past `limit` nothing more is read, and what came until then is kept.
+    @MainActor static func content(of pasteboard: NSPasteboard, within limit: Duration? = nil) -> Content? {
+        let start = ContinuousClock.now
+        var isLate: Bool { limit.map { ContinuousClock.now - start > $0 } ?? false }
         guard let items = pasteboard.pasteboardItems, !items.contains(where: { isPrivate($0.types) }) else { return nil }
         let files = items.compactMap { item in
             item.string(forType: .fileURL).flatMap { NSURL(string: $0)?.filePathURL }.map { $0.hasDirectoryPath ? $0.path + "/" : $0.path }
@@ -67,7 +70,7 @@ enum ClipboardReader {
         let text = items.compactMap { $0.string(forType: .string) }.joined(separator: "\n")
         let hasText = text.contains { !$0.isWhitespace }
         // Spreadsheets add a picture of the text, browsers add the address of the picture.
-        if !hasText || isAddress(text), let first = items.first,
+        if !isLate, !hasText || isAddress(text), let first = items.first,
            let type = imageTypes.first(where: { first.types.contains(.init($0)) }),
            let data = first.data(forType: .init(type)) {
             if data.count <= maxImage { return .image(data, type: type) }
@@ -76,10 +79,11 @@ enum ClipboardReader {
         if hasText {
             guard text.utf8.count <= maxText else { return .tooLarge }
             let rich = items.count > 1 ? [] : [NSPasteboard.PasteboardType.rtf, .html].compactMap { type in
-                items[0].data(forType: type).map { ClipboardPayload.Rich(type: type.rawValue, data: $0) }
+                isLate ? nil : items[0].data(forType: type).map { ClipboardPayload.Rich(type: type.rawValue, data: $0) }
             }
             return .string(text, rich: rich.filter { $0.data.count <= maxText })
         }
+        if isLate { return nil }
         if let url = items.first?.string(forType: .URL) { return .string(url, rich: []) }
         if let color = NSColor(from: pasteboard)?.usingColorSpace(.sRGB) {
             let parsed = ClipboardColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent, alpha: color.alphaComponent)

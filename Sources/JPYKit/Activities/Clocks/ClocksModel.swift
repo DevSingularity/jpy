@@ -189,16 +189,14 @@ final class ClocksModel: ActivityModel {
         them.map { ClockShare(home: home, them: $0, moment: targetDate, blocks: free.blocks, format: format) }
     }
 
-    func copyText(to pasteboard: NSPasteboard = .general) {
+    func copyText(to pasteboard: NSPasteboard = Clipboard.general) {
         guard let share else { return }
-        pasteboard.clearContents()
-        if pasteboard.setString(share.text, forType: .string) { confirm(.text) }
+        if Clipboard.write(to: pasteboard, { $0.setString(share.text, forType: .string) }) { confirm(.text) }
     }
 
-    func copyPicture(to pasteboard: NSPasteboard = .general) {
+    func copyPicture(to pasteboard: NSPasteboard = Clipboard.general) {
         guard let share, let png = ShareCard.png(share) else { return }
-        pasteboard.clearContents()
-        if pasteboard.setData(png, forType: .png) { confirm(.picture) }
+        if Clipboard.write(to: pasteboard, { $0.setData(png, forType: .png) }) { confirm(.picture) }
     }
 
     private func confirm(_ kind: Copied) {

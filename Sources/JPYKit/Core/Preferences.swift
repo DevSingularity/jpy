@@ -121,8 +121,10 @@ extension PreferenceValues {
         Set(pages.flatMap { [$0.left, $0.right].compactMap { $0 } } + pinned + compactOrder)
     }
 
-    /// The clipboard shortcut works without the component on a page.
-    var running: Set<ActivityID> { clipboardShortcut == nil ? inUse : inUse.union([.clipboard]) }
+    /// The clipboard shortcuts work without the component on a page.
+    var running: Set<ActivityID> {
+        clipboardShortcut == nil && clipboardOptions.pasteNextShortcut == nil ? inUse : inUse.union([.clipboard])
+    }
 
     func isOnPage(_ activity: ActivityID) -> Bool {
         pages.contains { $0.left == activity || $0.right == activity }

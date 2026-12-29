@@ -123,11 +123,11 @@ private struct ConnectorRow: View {
         case .open(let url):
             openURL(url)
         case .paste(let text):
-            let board = NSPasteboard.general
-            board.clearContents()
-            board.setString(text, forType: .string)
-            // Keeps a secret address out of clipboard histories.
-            board.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+            Clipboard.write {
+                $0.setString(text, forType: .string)
+                // Keeps a secret address out of clipboard histories.
+                $0.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+            }
             if let calendar = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") { openURL(calendar) }
             note = "The address is copied. In Calendar, choose File, then New Calendar Subscription, and paste it."
         }

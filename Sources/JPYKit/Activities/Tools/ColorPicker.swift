@@ -38,8 +38,7 @@ final class ColorPicker {
     }
 
     static func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        Clipboard.write { $0.setString(text, forType: .string) }
     }
 
     var latest: PickedColor? { saved.colors.first }
