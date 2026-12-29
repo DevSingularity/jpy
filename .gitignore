@@ -1,0 +1,6 @@
+.DS_Store
+.build/
+dist/
+*.mp4
+evidence/
+.swiftpm/

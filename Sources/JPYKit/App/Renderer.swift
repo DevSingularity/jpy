@@ -1,0 +1,73 @@
+import AppKit
+import SwiftUI
+
+/// Draws real views off screen, so the interface can be checked without a display or permissions.
+@MainActor
+enum Renderer {
+    static func renderScenes(to folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        func island(_ name: String, height: CGFloat = 240, _ configure: (Services) -> Void) {
+            let services = demoServices()
+            configure(services)
+            let view = NotchRootView(services: services)
+                .frame(width: 760, height: height)
+                .background(Color(hex: 0x7A8791))
+            write(view, size: CGSize(width: 760, height: height), to: folder.appending(path: "\(name).png"))
+        }
+
+        island("closed-idle", height: 60) { $0.preferences.values.compactOrder = [] }
+        island("closed-one", height: 60) { $0.preferences.values.compactOrder = [.timer] }
+        island("closed-two", height: 60) { _ in }
+        for (name, event) in HardwareMonitor.demoEvents {
+            island("hud-\(name)", height: 60) { $0.hud.show(event, for: 60) }
+        }
+        for index in PreferenceValues().pages.indices {
+            island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
+        }
+        for activity in ActivityID.allCases {
+            island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
+        }
+        island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
+        for section in SettingsSection.allCases {
+            let services = demoServices()
+            write(SettingsView(services: services, section: section).frame(width: 720, height: 560),
+                  size: CGSize(width: 720, height: 560), to: folder.appending(path: "settings-\(section.rawValue).png"))
+        }
+    }
+
+    static func renderIconset(to folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for points in [16, 32, 128, 256, 512] {
+            for scale in [1, 2] {
+                let renderer = ImageRenderer(content: AppIcon())
+                renderer.scale = CGFloat(points * scale) / 1024
+                guard let image = renderer.cgImage else { continue }
+                let name = scale == 1 ? "icon_\(points)x\(points).png" : "icon_\(points)x\(points)@2x.png"
+                try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appending(path: name))
+            }
+        }
+    }
+
+    private static func demoServices() -> Services {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        return services
+    }
+
+    private static func write(_ view: some View, size: CGSize, to url: URL) {
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.frame = CGRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        bitmap.size = size
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
+    }
+}

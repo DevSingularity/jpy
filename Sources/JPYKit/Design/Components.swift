@@ -1,0 +1,168 @@
+import SwiftUI
+
+/// Inset surface for one activity.
+struct Tile<Content: View>: View {
+    var padding: CGFloat = Theme.margin
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.raised, in: .rect(cornerRadius: Theme.tileRadius, style: .continuous))
+            .clipShape(.rect(cornerRadius: Theme.tileRadius, style: .continuous))
+    }
+}
+
+struct IslandButtonStyle: ButtonStyle {
+    enum Kind { case quiet, filled }
+    var kind: Kind = .quiet
+    var tint: Color = Theme.primary
+
+    func makeBody(configuration: Configuration) -> some View {
+        Chrome(configuration: configuration, kind: kind, tint: tint)
+    }
+
+    private struct Chrome: View {
+        let configuration: Configuration
+        let kind: Kind
+        let tint: Color
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(.islandTitle)
+                .foregroundStyle(kind == .filled ? Color.black : tint)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 32, minHeight: 32)
+                .background(background, in: .capsule)
+                .contentShape(.capsule)
+                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+                .onHover { hovering = $0 }
+                .animation(Theme.content, value: hovering)
+        }
+
+        private var background: Color {
+            switch kind {
+            case .filled: tint.opacity(hovering ? 0.88 : 1)
+            case .quiet: hovering ? Theme.raisedHover : Theme.raised
+            }
+        }
+    }
+}
+
+/// Round 28pt icon button.
+struct IconButton: View {
+    let symbol: String
+    let label: String
+    var tint: Color = Theme.secondary
+    var isSelected = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isSelected ? Color.black : (hovering ? Theme.primary : tint))
+                .frame(width: 28, height: 28)
+                .background(isSelected ? tint : (hovering ? Theme.raisedHover : .clear), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(Theme.content, value: hovering)
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Pill segmented control. The selected segment is filled.
+struct Segments<Value: Hashable>: View {
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+    var tint: Color = Theme.primary
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.value) { option in
+                let selected = option.value == selection
+                Button { selection = option.value } label: {
+                    Text(option.title)
+                        .font(.islandBody)
+                        .lineLimit(1)
+                        .foregroundStyle(selected ? Color.black : Theme.secondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(selected ? tint : .clear, in: .capsule)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Theme.raised, in: .capsule)
+    }
+}
+
+struct LevelBar: View {
+    let level: Double
+    var tint: Color = Theme.primary
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { proxy in
+            Capsule().fill(Theme.track)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(tint)
+                        .frame(width: proxy.size.width * min(max(level, 0), 1))
+                }
+                .clipShape(.capsule)
+        }
+        .frame(height: height)
+        .accessibilityElement()
+        .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
+    }
+}
+
+struct Ring: View {
+    let progress: Double
+    var tint: Color = Theme.primary
+    var lineWidth: CGFloat = 3
+
+    var body: some View {
+        Circle().stroke(Theme.track, lineWidth: lineWidth)
+            .overlay {
+                Circle().trim(from: 0, to: min(max(progress, 0), 1))
+                    .stroke(tint, style: .init(lineWidth: lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .padding(lineWidth / 2)
+    }
+}
+
+/// Empty, denied and failed states all look like this.
+struct Notice: View {
+    let symbol: String
+    let title: String
+    var message: String?
+    var actionTitle: String?
+    var action: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.secondary)
+            Text(title).font(.islandTitle).foregroundStyle(Theme.primary)
+            if let message {
+                Text(message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+            }
+            if let actionTitle, let action {
+                Button(actionTitle, action: action).buttonStyle(IslandButtonStyle()).padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

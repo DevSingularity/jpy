@@ -1,0 +1,274 @@
+import AppKit
+import SwiftUI
+
+final class NotchPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    /// Without this AppKit pushes the panel below the menu bar.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+/// Hosts the island. The window is always the size of what it shows, so it never blocks clicks around it.
+@MainActor
+final class NotchController {
+    private let services: Services
+    private let panel: NotchPanel
+    private var hoverTask: Task<Void, Never>?
+    private var shrinkTask: Task<Void, Never>?
+    private var watcher: Timer?
+    private var pointerHasEntered = false
+    private var swipe = SwipeTracker()
+    private var monitors: [Any] = []
+
+    private var state: NotchState { services.state }
+
+    init(services: Services, openSettings: @escaping () -> Void) {
+        self.services = services
+        panel = NotchPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.isMovable = false
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.level = .init(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+
+        let container = IslandContainer(frame: .zero)
+        container.controller = self
+        let host = NSHostingView(rootView: NotchRootView(services: services, openSettings: openSettings))
+        host.sizingOptions = []
+        host.frame = container.bounds
+        host.autoresizingMask = [.width, .height]
+        container.addSubview(host)
+        panel.contentView = container
+    }
+
+    func start() {
+        updateMetrics()
+        panel.orderFrontRegardless()
+        trackLayout()
+        trackMetricPreferences()
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateMetrics() }
+        }
+        let local = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
+        }
+        let outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.closeIfPointerOutside() }
+        }
+        monitors = [local, outside].compactMap { $0 }
+    }
+
+    // MARK: Opening and closing
+
+    func open(solo: ActivityID? = nil) {
+        hoverTask?.cancel()
+        if let solo { state.solo = solo }
+        guard state.phase == .closed else { return }
+        pointerHasEntered = pointerIsInside(NotchLayout.open(state.metrics))
+        resize(to: NotchLayout.open(state.metrics))
+        state.phase = .open
+        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.watchPointer() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        watcher = timer
+    }
+
+    func close() {
+        guard state.phase == .open else { return }
+        watcher?.invalidate()
+        watcher = nil
+        state.phase = .closed
+        state.solo = nil
+        state.isDropTarget = false
+        panel.resignKey()
+    }
+
+    func pointerEntered() {
+        guard state.phase == .closed, services.preferences.values.opensOnHover else { return }
+        hoverTask?.cancel()
+        hoverTask = Task { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: .seconds(services.preferences.values.hoverDelay))
+            guard !Task.isCancelled, pointerIsInside(services.layout) else { return }
+            open()
+        }
+    }
+
+    func pointerExited() { hoverTask?.cancel() }
+
+    private func watchPointer() {
+        if pointerIsInside(services.layout, tolerance: 10) {
+            pointerHasEntered = true
+        } else if pointerHasEntered, state.holds == 0, NSEvent.pressedMouseButtons == 0, !(panel.firstResponder is NSTextView) {
+            close()
+        }
+    }
+
+    private func closeIfPointerOutside() {
+        guard state.phase == .open, state.holds == 0, !pointerIsInside(services.layout) else { return }
+        close()
+    }
+
+    private func pointerIsInside(_ layout: NotchLayout, tolerance: CGFloat = 0) -> Bool {
+        var rect = frame(for: layout.size).insetBy(dx: -tolerance, dy: -tolerance)
+        // The pointer stops exactly on the top edge, which CGRect treats as outside.
+        rect.size.height += 2
+        return rect.contains(NSEvent.mouseLocation)
+    }
+
+    // MARK: Events
+
+    /// Returns true when the event was used.
+    private func handle(_ event: NSEvent) -> Bool {
+        guard event.window === panel else { return false }
+        if event.type == .keyDown {
+            guard event.keyCode == 53, state.phase == .open else { return false }
+            close()
+            return true
+        }
+        let isOpen = state.phase == .open
+        switch swipe.consume(event) {
+        case .left where isOpen: services.select(page: state.pageIndex + 1)
+        case .right where isOpen: services.select(page: state.pageIndex - 1)
+        case .down where !isOpen: open()
+        default: break
+        }
+        return swipe.isHorizontal && isOpen
+    }
+
+    func dragEntered() {
+        state.isDropTarget = true
+        open(solo: .shelf)
+        state.solo = .shelf
+    }
+
+    func dragExited() { state.isDropTarget = false }
+
+    func drop(_ pasteboard: NSPasteboard) -> Bool {
+        state.isDropTarget = false
+        return services.shelf.accept(pasteboard)
+    }
+
+    // MARK: Window
+
+    private var screen: NSScreen? {
+        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first
+    }
+
+    private func updateMetrics() {
+        guard let screen else { return }
+        let values = services.preferences.values
+        let metrics: NotchMetrics
+        if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            metrics = NotchMetrics(notchWidth: screen.frame.width - left.width - right.width + 2,
+                                   height: max(20, screen.safeAreaInsets.top + values.notchHeightAdjustment), hasNotch: true)
+        } else {
+            metrics = NotchMetrics(notchWidth: 180, height: values.flatHeight, hasNotch: false)
+        }
+        if metrics != state.metrics { state.metrics = metrics }
+        resize(to: services.layout)
+    }
+
+    private func frame(for size: CGSize) -> CGRect {
+        guard let area = screen?.frame else { return .zero }
+        return CGRect(x: (area.midX - size.width / 2).rounded(), y: area.maxY - size.height, width: size.width, height: size.height)
+    }
+
+    /// Grows at once so nothing is cut off, shrinks after the closing animation.
+    private func resize(to layout: NotchLayout) {
+        shrinkTask?.cancel()
+        let target = frame(for: layout.windowSize)
+        let union = CGSize(width: max(target.width, panel.frame.width), height: max(target.height, panel.frame.height))
+        panel.setFrame(frame(for: union), display: true)
+        guard union != target.size else { return }
+        shrinkTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Theme.settle))
+            guard !Task.isCancelled, let self else { return }
+            panel.setFrame(frame(for: services.layout.windowSize), display: true)
+        }
+    }
+
+    private func trackLayout() {
+        withObservationTracking { _ = services.layout } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.resize(to: self.services.layout)
+                self.trackLayout()
+            }
+        }
+    }
+
+    private func trackMetricPreferences() {
+        withObservationTracking { _ = services.preferences.values } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.updateMetrics()
+                self?.trackMetricPreferences()
+            }
+        }
+    }
+}
+
+/// Turns a two-finger scroll into at most one swipe per gesture.
+struct SwipeTracker {
+    enum Swipe { case left, right, down }
+    private var total = CGSize.zero
+    private var fired = false
+    private(set) var isHorizontal = false
+
+    mutating func consume(_ event: NSEvent) -> Swipe? {
+        guard event.hasPreciseScrollingDeltas else { isHorizontal = false; return nil }
+        if event.phase == .began { total = .zero; fired = false; isHorizontal = false }
+        guard event.momentumPhase == [] else { return nil }
+        let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
+        return add(dx: event.scrollingDeltaX * sign, dy: event.scrollingDeltaY * sign)
+    }
+
+    /// Deltas follow the fingers: right and down are positive.
+    mutating func add(dx: CGFloat, dy: CGFloat) -> Swipe? {
+        total.width += dx
+        total.height += dy
+        isHorizontal = abs(total.width) > abs(total.height)
+        guard !fired else { return nil }
+        if isHorizontal, abs(total.width) > 36 { fired = true; return total.width < 0 ? .left : .right }
+        if !isHorizontal, total.height > 24 { fired = true; return .down }
+        return nil
+    }
+}
+
+private final class IslandContainer: NSView {
+    weak var controller: NotchController?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        registerForDraggedTypes([.fileURL, .URL, .string])
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        controller?.isClosed == true ? self : super.hitTest(point)
+    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { controller?.open() }
+    override func mouseEntered(with event: NSEvent) { controller?.pointerEntered() }
+    override func mouseExited(with event: NSEvent) { controller?.pointerExited() }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        // Items dragged out of the shelf start inside this window.
+        guard sender.draggingSource == nil else { return [] }
+        controller?.dragEntered()
+        return .copy
+    }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { sender.draggingSource == nil ? .copy : [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { controller?.dragExited() }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { controller?.drop(sender.draggingPasteboard) ?? false }
+}
+
+extension NotchController {
+    var isClosed: Bool { services.state.phase == .closed }
+}

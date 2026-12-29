@@ -1,0 +1,104 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+public enum JPYApp {
+    private static var delegate: AppDelegate?
+
+    /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset.
+    public nonisolated static func run(arguments: [String]) {
+        MainActor.assumeIsolated {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            if let index = arguments.firstIndex(of: "--render"), arguments.indices.contains(index + 1) {
+                Renderer.renderScenes(to: URL(fileURLWithPath: arguments[index + 1]))
+                return
+            }
+            if let index = arguments.firstIndex(of: "--icon"), arguments.indices.contains(index + 1) {
+                Renderer.renderIconset(to: URL(fileURLWithPath: arguments[index + 1]))
+                return
+            }
+            let delegate = AppDelegate(isDemo: arguments.contains("--demo"))
+            self.delegate = delegate
+            app.delegate = delegate
+            app.run()
+        }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let services: Services
+    private var notch: NotchController?
+    private var statusItem: NSStatusItem?
+    private var settingsWindow: NSWindow?
+
+    init(isDemo: Bool) {
+        services = Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        services.isDemo ? services.loadDemo() : services.start()
+        let notch = NotchController(services: services) { [weak self] in self?.openSettings() }
+        notch.start()
+        self.notch = notch
+        installStatusItem()
+        installMainMenu()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        openSettings()
+        return false
+    }
+
+    private func installStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let image = ImageRenderer(content: Mark().fill(.black).frame(width: 18, height: 18))
+        image.scale = 2
+        let icon = image.nsImage
+        icon?.isTemplate = true
+        item.button?.image = icon
+        item.button?.setAccessibilityLabel("jpy")
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Open jpy", action: #selector(openPanel), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit jpy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        item.menu = menu
+        statusItem = item
+    }
+
+    /// An accessory app has no menu bar, but text fields still need these shortcuts.
+    private func installMainMenu() {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let item = NSMenuItem()
+        item.submenu = edit
+        let main = NSMenu()
+        main.addItem(item)
+        NSApp.mainMenu = main
+    }
+
+    @objc private func openPanel() { notch?.open() }
+
+    @objc private func openSettings() {
+        notch?.close()
+        if settingsWindow == nil {
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 720, height: 500),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
+            window.title = "jpy Settings"
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: SettingsView(services: services))
+            window.contentMinSize = CGSize(width: 640, height: 420)
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+}
