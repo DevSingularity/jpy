@@ -25,6 +25,7 @@ enum Renderer {
         for (name, event) in HardwareMonitor.demoEvents {
             island("hud-\(name)", height: 60) { $0.hud.show(event, for: 60) }
         }
+        island("hud-limit", height: 60) { $0.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
         for index in PreferenceValues().pages.indices {
             island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
         }

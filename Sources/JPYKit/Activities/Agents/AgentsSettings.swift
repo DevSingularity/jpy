@@ -35,6 +35,11 @@ struct AgentsSettings: View {
             }
         }
         Section {
+            Toggle("Warn about limits", isOn: $model.options.warnsAboutLimits)
+        } footer: {
+            SectionNote("Once per window: when a limit is likely to run out early, or a week is about to reset mostly unused. Needs Agents open, or shown while closed with a limit.")
+        }
+        Section {
             Picker("Show", selection: $model.options.compact) {
                 ForEach(AgentsOptions.Compact.allCases, id: \.self) { mode in
                     Text(mode.title).tag(mode)
@@ -48,7 +53,7 @@ struct AgentsSettings: View {
         } header: {
             Text("Closed display")
         } footer: {
-            Text("Limit left uses the first available 5-hour reading. Tool and limit follows the working tool when one is active.")
+            SectionNote("Limit left uses the first available 5-hour reading. Tool and limit follows the working tool when one is active.")
         }
         Section("Claude Code limits") {
             Text("Save the command as `~/.claude/jpy-limits.sh`. Add this to your Claude Code `statusLine` script.")

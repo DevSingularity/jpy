@@ -21,6 +21,8 @@ final class AgentsModel: ActivityModel {
     @ObservationIgnored private var running = false
     @ObservationIgnored private var visible = false
     @ObservationIgnored private var demo = false
+    @ObservationIgnored private var alerts = LimitAlerts()
+    @ObservationIgnored var warn: (LimitAlert) -> Void = { _ in }
 
     init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
 
@@ -151,6 +153,7 @@ final class AgentsModel: ActivityModel {
         compactData.writes = data.writes
         compactData.limits.merge(data.limits) { _, current in current }
         now = Date()
+        if options.warnsAboutLimits, let alert = alerts.next(limits: compactData.limits, tools: options.orderedTools, now: now) { warn(alert) }
         scheduleCompactExpiry()
     }
 

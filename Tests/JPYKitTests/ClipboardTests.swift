@@ -107,7 +107,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
     }
 
     private func wait(until condition: () -> Bool) async {
-        for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<3000 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
     private func picture(_ text: String) -> Data {

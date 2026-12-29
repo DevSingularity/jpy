@@ -119,7 +119,7 @@ final class Services {
 
     var visibleHUD: HUDEvent? {
         guard let event = hud.current else { return nil }
-        return event.kind == .power || preferences.values.showsHUD ? event : nil
+        return event.kind == .power || event.kind == .limit || preferences.values.showsHUD ? event : nil
     }
 
     var compactItems: [CompactItem] {
@@ -127,6 +127,7 @@ final class Services {
     }
 
     func start() {
+        agents.warn = { [hud] in hud.show($0.event, for: 6) }
         syncRunning()
         quick.start()
         hardware.start()

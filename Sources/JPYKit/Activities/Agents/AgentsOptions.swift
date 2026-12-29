@@ -27,6 +27,7 @@ struct AgentsOptions: Codable, Equatable {
     var showsPace = true
     var lowLimitPercent = 15
     var showsProject = true
+    var warnsAboutLimits = true
 
     var orderedTools: [AgentTool] {
         var seen: Set<AgentTool> = []

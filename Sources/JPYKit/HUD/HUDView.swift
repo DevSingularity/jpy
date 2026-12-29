@@ -42,6 +42,8 @@ struct HUDView: View {
             event.symbol == "speaker.slash.fill" ? "Volume muted" : "Volume \(event.text) percent"
         case .brightness:
             "Brightness \(event.text) percent"
+        case .limit:
+            event.text
         case .power:
             event.symbol == "bolt.fill" ? "Power connected, battery \(event.text)" : "Power disconnected, battery \(event.text)"
         }
