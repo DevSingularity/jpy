@@ -64,7 +64,7 @@ import Testing
 
 @MainActor @Suite struct AccessibilityTests {
     /// How many nameless things a screen still has. Take a line out once it is fixed. Never add one.
-    private static let known = ["clipboard history": 1, "tasks": 1]
+    private static let known = ["tasks": 1]
 
     @Test(arguments: Screen.all) func everythingHasAName(_ screen: Screen) {
         let items = screen.items()
