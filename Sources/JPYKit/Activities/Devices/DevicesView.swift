@@ -17,6 +17,8 @@ struct DevicesView: View {
         Tile(glow: hero?.battery.lowest.map { $0 < warnBelow } == true ? Theme.red : nil) {
             if let hero, let level = hero.battery.lowest {
                 devices(hero, level, shown.filter { $0.id != hero.id })
+            } else if shown.count == 1 {
+                Notice(symbol: shown[0].kind.symbol, title: model.options.name(of: shown[0]), message: "No battery level")
             } else if !shown.isEmpty {
                 // Nothing reports a level, so nothing deserves the big number.
                 HStack(spacing: 24) {
@@ -42,7 +44,8 @@ struct DevicesView: View {
         } else {
             let visible = others.prefix(Self.columnRows * 2)
             HStack(spacing: 24) {
-                heroView.frame(width: 176)
+                // With one column beside it, the hero takes the other half.
+                heroView.frame(maxWidth: visible.count > Self.columnRows ? 176 : .infinity)
                 rows(visible.prefix(Self.columnRows), more: 0)
                 if visible.count > Self.columnRows { rows(visible.dropFirst(Self.columnRows), more: 0) }
             }
@@ -63,14 +66,14 @@ struct DevicesView: View {
     private var notice: some View {
         switch model.report?.state {
         case nil where model.hasFailed:
-            Notice(symbol: "exclamationmark.triangle", title: "Could not read your devices", actionTitle: "Try again", action: model.retry)
+            Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read your devices", actionTitle: "Try again", action: model.retry)
         case nil:
-            Text("Looking for devices").font(.islandBody).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Notice(symbol: ActivityID.devices.symbol, title: "Looking for devices")
         case .off:
             Notice(symbol: ActivityID.devices.symbol, title: "Bluetooth is off", message: "Turn it on to see your devices.",
-                   actionTitle: "Open Bluetooth settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!) }
+                   actionTitle: "Open settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!) }
         case .unauthorized:
-            Notice(symbol: ActivityID.devices.symbol, title: "No Bluetooth access", message: "Allow it for jpy in privacy settings.",
+            Notice(symbol: "lock.fill", title: "Bluetooth access is off", message: "Allow jpy under Bluetooth in privacy settings.",
                    actionTitle: "Open settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!) }
         case .on:
             if model.devices.contains(where: \.isConnected) {

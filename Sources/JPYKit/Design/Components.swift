@@ -171,6 +171,8 @@ struct Notice: View {
     var message: String?
     var actionTitle: String?
     var action: (() -> Void)?
+    /// A quieter way out beside the main one.
+    var other: (title: String, action: () -> Void)?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -183,9 +185,25 @@ struct Notice: View {
             }
             .accessibilityElement(children: .combine)
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(IslandButtonStyle(kind: .filled)).padding(.top, 2)
+                HStack(spacing: 6) {
+                    if let other { Button(other.title, action: other.action).buttonStyle(IslandButtonStyle()) }
+                    Button(actionTitle, action: action).buttonStyle(IslandButtonStyle(kind: .filled))
+                }
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension View {
+    /// The top line of a tile. Its icons end on the tile's margin and every title sits at the same height.
+    func tileHeader() -> some View { frame(height: 28).padding(.top, -6).padding(.trailing, -6) }
+
+    /// One line to type in, inside a tile.
+    func tileField(isFocused: Bool) -> some View {
+        frame(height: 32)
+            .background(Theme.raised, in: .capsule(style: .circular))
+            .overlay { Capsule(style: .circular).strokeBorder(isFocused ? Theme.tertiary : .clear, lineWidth: 1) }
     }
 }

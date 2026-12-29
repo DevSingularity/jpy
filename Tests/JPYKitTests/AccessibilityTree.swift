@@ -76,8 +76,8 @@ enum AccessibilityTree {
                           hint: ((element.accessibilityHelp?() ?? nil) ?? ""),
                           frame: element.accessibilityFrame?() ?? .zero, actions: actions,
                           isEnabled: element.isAccessibilityEnabled?() ?? true, isSelected: element.isAccessibilitySelected?() ?? false, depth: depth)
-        // AppKit names its own scroll bars, and VoiceOver does not visit their parts.
-        if role == "AXScrollBar" { return [] }
+        // AppKit's own arrows and tracks. VoiceOver stays on the control that holds them.
+        if role == "AXScrollBar" || role == "AXIncrementor" { return [item] }
         return [item] + children(of: element).flatMap { walk($0, depth: depth + 1) }
     }
 }

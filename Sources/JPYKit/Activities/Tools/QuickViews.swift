@@ -70,7 +70,6 @@ struct ToolButton: View {
     let isWide: Bool
     var isOn = false
     let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
@@ -82,6 +81,5 @@ struct ToolButton: View {
                 .frame(height: 28)
         }
         .buttonStyle(ChipStyle(fill: isOn ? Theme.orange : Theme.raised, hover: isOn ? Theme.orange.opacity(0.88) : Theme.raisedHover, radius: 14))
-        .opacity(isEnabled ? 1 : 0.4)
     }
 }

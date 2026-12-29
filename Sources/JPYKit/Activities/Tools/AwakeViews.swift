@@ -28,7 +28,7 @@ struct AwakeTile: View {
                 .frame(height: 24)
             }
             .buttonStyle(ChipStyle(fill: .clear))
-            .padding(.leading, -2)
+            .padding(.leading, -4)
             .accessibilityLabel("Keep the display on")
             .accessibilityAddTraits(awake.keepsDisplayOn ? .isSelected : [])
             SpanChips(awake: awake, usual: usual, width: 38).padding(.top, 6)

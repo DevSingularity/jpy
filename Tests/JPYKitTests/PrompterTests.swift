@@ -108,6 +108,7 @@ import Testing
     @MainActor @Test func escapeGoesOneStepBack() {
         let model = model(script)
         model.pane = .editing
+        model.setVisible(false)
         #expect(!model.escape(), "Nothing on a hidden tile takes the key.")
         model.setVisible(true)
         defer { model.setVisible(false); model.stop() }

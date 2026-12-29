@@ -171,6 +171,7 @@ final class Preferences {
     var values: PreferenceValues { didSet { if values != oldValue { save() } } }
 
     @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private var saving: Task<Void, Never>?
     static let key = "preferences"
 
     /// Pass nil to keep everything in memory.
@@ -179,7 +180,19 @@ final class Preferences {
         values = Self.decode(defaults?.data(forKey: Self.key))
     }
 
+    /// Waits a moment, so dragging a slider writes once.
     private func save() {
+        guard defaults != nil, saving == nil else { return }
+        saving = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { self?.flush() }
+        }
+    }
+
+    func flush() {
+        guard saving != nil else { return }
+        saving?.cancel()
+        saving = nil
         defaults?.set(Self.encode(values), forKey: Self.key)
     }
 

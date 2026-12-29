@@ -14,18 +14,18 @@ struct CountdownEditor: View {
 
     var body: some View {
         let result = result
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: size == .full ? 14 : 6) {
             field(result)
             HStack(spacing: 6) {
                 dateButton
                 Text(reading(result)).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
                 Spacer(minLength: 0)
-                if size == .half { countsUpToggle(result) }
+                if size == .full { repeatsToggle(result) }
+                countsUpToggle(result)
             }
             .frame(height: 24)
             if size == .full {
                 HStack(spacing: 20) { icons(result); tints; Spacer(minLength: 0) }.frame(height: 26)
-                HStack(spacing: 6) { repeatsToggle(result); countsUpToggle(result) }.frame(height: 24)
             } else {
                 icons(result).frame(height: 24)
                 HStack(spacing: 0) { tints; Spacer(minLength: 4); repeatsToggle(result) }.frame(height: 24)
@@ -53,10 +53,9 @@ struct CountdownEditor: View {
             IconButton(symbol: "checkmark", label: "Save", tint: result == nil ? Theme.tertiary : Theme.yellow, isProminent: result != nil, action: model.commitDraft)
                 .disabled(result == nil)
         }
-        .padding(.leading, 8)
-        .frame(height: 28)
-        .background(Theme.raised, in: .rect(cornerRadius: 13, style: .circular))
-        .overlay { RoundedRectangle(cornerRadius: 13, style: .circular).strokeBorder(isFocused ? Theme.yellow.opacity(0.6) : .clear, lineWidth: 1) }
+        .padding(.leading, 10)
+        .padding(.trailing, 2)
+        .tileField(isFocused: isFocused)
     }
 
     private var dateButton: some View {
@@ -156,17 +155,25 @@ struct CountdownChipStyle: ButtonStyle {
         let configuration: Configuration
         @State private var isHovering = false
 
+        /// Words fill with the colour when chosen, as in the other components. An icon only gets a lighter square.
+        private var isFilled: Bool { style.isOn && !style.isSquare }
+        private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.isSquare ? 8 : 12, style: .continuous) }
+        private var fill: Color {
+            if isFilled { return Theme.yellow.opacity(isHovering ? 0.88 : 1) }
+            return style.isOn || isHovering ? Theme.raisedHover : style.isSquare ? .clear : Theme.raised
+        }
+
         var body: some View {
             configuration.label
                 .font(.islandCaption)
-                .foregroundStyle(Theme.primary)
+                .foregroundStyle(isFilled ? Color.black : Theme.primary)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, style.isSquare ? 0 : 10)
                 .frame(width: style.isSquare ? 26 : nil, height: 24)
-                .background(style.isOn || isHovering ? Theme.raisedHover : style.isSquare ? .clear : Theme.raised, in: .rect(cornerRadius: 8, style: .continuous))
-                .overlay { if style.isOn, !style.isSquare { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.yellow, lineWidth: 1) } }
-                .contentShape([.interaction, .focusEffect], .rect(cornerRadius: 8, style: .continuous))
+                .background(fill, in: shape)
+                .contentShape(.interaction, .rect)
+                .contentShape(.focusEffect, shape)
                 .opacity(configuration.isPressed ? 0.7 : 1)
                 .onHover { isHovering = $0 }
         }
