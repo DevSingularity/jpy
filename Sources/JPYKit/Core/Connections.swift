@@ -88,11 +88,17 @@ struct KeychainStore: SecretStore {
     }
 
     func setSecret(_ secret: String?, for connector: ConnectorID) throws {
-        SecItemDelete(query(connector) as CFDictionary)
-        guard let secret else { return }
-        var item = query(connector)
-        item[kSecValueData] = Data(secret.utf8)
-        let status = SecItemAdd(item as CFDictionary, nil)
+        guard let secret else {
+            let status = SecItemDelete(query(connector) as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
+            return
+        }
+        // Updated in place, so a failure never loses the old token.
+        let value: [CFString: Any] = [kSecValueData: Data(secret.utf8)]
+        var status = SecItemUpdate(query(connector) as CFDictionary, value as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(query(connector).merging(value) { $1 } as CFDictionary, nil)
+        }
         guard status == errSecSuccess else { throw KeychainError(status: status) }
     }
 }
@@ -134,8 +140,9 @@ final class Connections {
         change { $0.insert(connector) }
     }
 
-    func disconnect(_ connector: ConnectorID) {
-        try? store.setSecret(nil, for: connector)
+    /// Stays connected when the token could not be deleted.
+    func disconnect(_ connector: ConnectorID) throws {
+        try store.setSecret(nil, for: connector)
         cache[connector] = nil
         change { $0.remove(connector) }
     }

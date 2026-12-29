@@ -58,7 +58,7 @@ struct ShelfView: View {
             }
             Spacer(minLength: 0)
             if model.undoable != nil {
-                Button("Undo") { model.undoRemove() }.buttonStyle(ShelfTextButtonStyle())
+                UndoButton(help: "Put back what you removed") { model.undoRemove() }
             }
             HStack(spacing: 2) {
                 IconButton(symbol: "plus", label: "Add files") { model.actions.addFiles() }
@@ -102,26 +102,5 @@ struct ShelfView: View {
                message: (count == 1 ? "1 item left the shelf. " : "\(count) items left the shelf. ")
                    + (model.undoSavesFiles ? "Copies kept only here\nare deleted when this closes." : "Files stay where they are."),
                actionTitle: "Undo") { model.undoRemove() }
-    }
-}
-
-private struct ShelfTextButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Chrome(configuration: configuration) }
-
-    private struct Chrome: View {
-        let configuration: Configuration
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(.islandCaption)
-                .foregroundStyle(Theme.blue)
-                .padding(.horizontal, 8)
-                .frame(height: 24)
-                .background(hovering ? Theme.raisedHover : .clear, in: .capsule)
-                .opacity(configuration.isPressed ? 0.7 : 1)
-                .contentShape(.capsule)
-                .onHover { hovering = $0 }
-        }
     }
 }

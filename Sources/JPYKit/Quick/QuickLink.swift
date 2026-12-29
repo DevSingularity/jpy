@@ -20,6 +20,9 @@ struct QuickLink: Codable, Identifiable, Equatable {
     var takesQuery: Bool { address.contains(Self.placeholder) }
     var isComplete: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && url(for: "a") != nil }
 
+    /// True for a valid address that is not a website, such as shortcuts://.
+    var opensApp: Bool { url(for: "a").map { !["http", "https"].contains($0.scheme?.lowercased()) } ?? false }
+
     /// Without a query, a search address opens the site itself.
     func url(for query: String) -> URL? {
         let text = address.trimmingCharacters(in: .whitespaces)

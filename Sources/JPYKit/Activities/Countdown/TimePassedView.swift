@@ -14,7 +14,7 @@ struct TimePassedView: View {
                 IconButton(symbol: "flag.checkered", label: "Show your dates") { model.pageForNow = .dates }
                 IconButton(symbol: "plus", label: "Add a date", action: model.newDraft)
             }
-            .frame(height: 28)
+            .tileHeader()
             if size == .full {
                 HStack(spacing: 24) { ForEach(units, content: column) }.frame(maxHeight: .infinity)
             } else {

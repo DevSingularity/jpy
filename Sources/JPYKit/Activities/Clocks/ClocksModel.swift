@@ -14,6 +14,7 @@ final class ClocksModel: ActivityModel {
     @ObservationIgnored private var copiedTask: Task<Void, Never>?
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isVisible = false
+    @ObservationIgnored private var watch: ChoiceWatch<Bool>?
     private var isDemo = false
 
     private(set) var now: Date
@@ -255,11 +256,12 @@ final class ClocksModel: ActivityModel {
     func start() {
         guard !isStarted, !isDemo else { return }
         isStarted = true
-        followClosedChoice()
+        watch = ChoiceWatch { [preferences] in preferences.values.showsWhileClosed(.clocks) } onChange: { [weak self] _ in self?.syncTicking() }
     }
 
     func stop() {
         isStarted = false
+        watch = nil
         setVisible(false)
     }
 
@@ -286,14 +288,6 @@ final class ClocksModel: ActivityModel {
         free = FreeTime()
         free.add(DateInterval(start: now.addingTimeInterval(5400), duration: 5400))
         cancelAdding()
-    }
-
-    private func followClosedChoice() {
-        guard isStarted else { return }
-        withObservationTracking { _ = preferences.values.showsWhileClosed(.clocks) } onChange: { [weak self] in
-            Task { @MainActor in self?.followClosedChoice() }
-        }
-        syncTicking()
     }
 
     private func syncTicking() {

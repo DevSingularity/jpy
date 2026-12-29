@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if !services.isDemo { AppFolder.makePrivate() }
         // Asked first, because starting a component can save preferences.
         let isNew = !services.isDemo && Welcome.isDue(hasSeen: UserDefaults.standard.bool(forKey: Welcome.seenKey),
                                                       savedPreferences: UserDefaults.standard.data(forKey: Preferences.key))
@@ -82,6 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
+
+    func applicationWillTerminate(_ notification: Notification) { services.preferences.flush() }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         openSettings()

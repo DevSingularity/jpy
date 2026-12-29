@@ -8,14 +8,8 @@ struct CountdownView: View {
     var body: some View {
         Tile {
             if let message = model.loadError {
-                VStack(spacing: 6) {
-                    Notice(symbol: "exclamationmark.triangle.fill", title: "Your dates could not be read", message: message)
-                    HStack(spacing: 8) {
-                        Button("Try again", action: model.retry)
-                        Button("Show the file", action: model.showInFinder)
-                    }
-                    .buttonStyle(IslandButtonStyle())
-                }
+                Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read your dates", message: message,
+                       actionTitle: "Try again", action: model.retry, other: ("Show the file", model.showInFinder))
             } else if model.draft != nil {
                 CountdownEditor(model: model, state: state, size: size)
             } else if model.page == .passed {
@@ -34,7 +28,7 @@ struct CountdownView: View {
 
     @ViewBuilder
     private func dates(_ hero: CountdownItem, others: [CountdownItem]) -> some View {
-        if size == .half {
+        if size == .half || others.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 header { HeroTitle(model: model, item: hero) }
                 if others.isEmpty { Spacer(minLength: 0) }
@@ -50,7 +44,7 @@ struct CountdownView: View {
         } else {
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HeroTitle(model: model, item: hero).frame(height: 28)
+                    HeroTitle(model: model, item: hero).tileHeader()
                     Spacer(minLength: 0)
                     HeroCount(model: model, item: hero, isWide: true)
                     Spacer(minLength: 0)
@@ -59,8 +53,7 @@ struct CountdownView: View {
                 .frame(width: 268, alignment: .leading)
                 VStack(spacing: 4) {
                     header {
-                        Text(others.isEmpty ? "Add another date to see it here" : "Also counting")
-                            .font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1)
+                        Text("Also counting").font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1)
                     }
                     FadingScroll { CountdownList(model: model, items: others) }
                 }
@@ -73,10 +66,7 @@ struct CountdownView: View {
             title()
             Spacer(minLength: 8)
             if let deleted = model.deleted {
-                Button("Undo", action: model.undoDelete)
-                    .buttonStyle(CountdownChipStyle())
-                    .padding(.trailing, 4)
-                    .help("Bring back \(deleted.item.title)")
+                UndoButton(help: "Bring back \(deleted.item.title)", action: model.undoDelete)
             }
             if let error = model.saveError {
                 IconButton(symbol: "exclamationmark.triangle.fill", label: "\(error) Click to try again.", tint: Theme.red, action: model.save)
@@ -84,7 +74,7 @@ struct CountdownView: View {
             IconButton(symbol: "hourglass", label: "Show how much time has passed") { model.pageForNow = .passed }
             IconButton(symbol: "plus", label: "Add a date", action: model.newDraft)
         }
-        .frame(height: 28)
+        .tileHeader()
     }
 }
 

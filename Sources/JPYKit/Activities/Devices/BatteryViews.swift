@@ -49,14 +49,11 @@ struct DeviceHero: View {
                 .frame(height: 44)
                 .padding(.top, 2)
             Spacer(minLength: 0)
-            Group {
-                if device.battery.parts.isEmpty {
-                    BatteryBar(level: level, warnBelow: warnBelow).padding(.bottom, 4)
-                } else {
-                    parts
-                }
+            if device.battery.parts.isEmpty {
+                BatteryBar(level: level, warnBelow: warnBelow).padding(.bottom, 4)
+            } else {
+                parts
             }
-            .frame(maxWidth: 320)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(name)

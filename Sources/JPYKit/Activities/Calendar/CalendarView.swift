@@ -23,16 +23,16 @@ private struct CalendarAccessNotice: View {
     var body: some View {
         switch model.access {
         case .restricted:
-            Notice(symbol: "calendar.badge.exclamationmark", title: "Calendar access is restricted", message: "This Mac's settings block it.",
+            Notice(symbol: "lock.fill", title: "Calendar access is restricted", message: "A rule on this Mac blocks it.",
                    actionTitle: "Open settings", action: CalendarLinks.openPrivacySettings)
         case .writeOnly where !model.requestFailed:
-            Notice(symbol: "calendar.badge.exclamationmark", title: "jpy can only add events", message: "Allow full access to see your day.",
+            Notice(symbol: "lock.fill", title: "jpy can only add events", message: "Allow full access to see your day.",
                    actionTitle: "Allow full access", action: model.requestAccess)
         case .notAsked where !model.requestFailed:
             Notice(symbol: "calendar", title: "See your day here", message: "Events are read on this Mac only.",
                    actionTitle: "Allow calendar access", action: model.requestAccess)
         default:
-            Notice(symbol: "calendar.badge.exclamationmark", title: "Calendar access is off", message: "Turn on full access for jpy in settings.",
+            Notice(symbol: "lock.fill", title: "Calendar access is off", message: "Allow full access for jpy in privacy settings.",
                    actionTitle: "Open settings", action: CalendarLinks.openPrivacySettings)
         }
     }
@@ -122,7 +122,7 @@ private struct CalendarDay: View {
                     .background(Theme.raised, in: .circle)
             }
             if day != model.today {
-                Button { model.select(model.today) } label: { Text("Today").font(.islandCaption).fixedSize().padding(.horizontal, 9).frame(height: 28) }
+                Button { model.select(model.today) } label: { Text("Today").font(.islandBody).fixedSize().padding(.horizontal, 8).frame(height: 28) }
                     .buttonStyle(ChipStyle(radius: 14))
             }
         }

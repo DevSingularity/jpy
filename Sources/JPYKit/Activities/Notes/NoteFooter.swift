@@ -7,7 +7,7 @@ struct NoteFooter: View {
     @Binding var showsList: Bool
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             if size == .half, model.notes.count > 1 {
                 NoteActionButton(symbol: "list.bullet", title: position, label: showsList ? "Back to the note" : "All notes",
                                  tint: showsList ? Theme.yellow : Theme.secondary, showsTitle: true) { showsList.toggle() }
@@ -15,7 +15,7 @@ struct NoteFooter: View {
             status
             Spacer(minLength: 4)
             if model.canUndoClear {
-                NoteActionButton(symbol: "arrow.uturn.backward", title: "Undo", label: "Bring the note back", tint: Theme.yellow, showsTitle: true,
+                NoteActionButton(symbol: "arrow.uturn.backward", title: "Undo", label: "Bring the note back", tint: Theme.primary, showsTitle: true,
                                  action: model.undoClear)
             }
             NoteActionButton(symbol: "plus", title: "New", label: "New note", showsTitle: size == .full) {
@@ -41,14 +41,16 @@ struct NoteFooter: View {
     @ViewBuilder
     private var status: some View {
         if let error = model.saveError {
-            NoteActionButton(symbol: "exclamationmark.circle.fill", title: "Not saved", label: "Not saved. \(error) Try again", tint: Theme.red,
+            NoteActionButton(symbol: "exclamationmark.triangle.fill", title: "Not saved", label: "Not saved. \(error) Try again", tint: Theme.red,
                              showsTitle: true, action: model.flush)
         } else if size == .full || model.notes.count == 1 || !model.canUndoClear, let count = model.counterText {
             Text(count).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+                .padding(.leading, size == .half && model.notes.count > 1 ? 6 : 0)
         }
     }
 }
 
+/// A chip with its name where there is room, otherwise the usual icon button.
 struct NoteActionButton: View {
     let symbol: String
     let title: String
@@ -56,26 +58,23 @@ struct NoteActionButton: View {
     var tint = Theme.secondary
     var showsTitle = false
     let action: () -> Void
-    @State private var hovering = false
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 14)
-                if showsTitle { Text(title).font(.islandCaption).lineLimit(1).fixedSize() }
+        if showsTitle {
+            Button(action: action) {
+                HStack(spacing: 4) {
+                    Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 14)
+                    Text(title).font(.islandCaption).lineLimit(1).fixedSize()
+                }
+                .foregroundStyle(tint)
+                .padding(.horizontal, 8)
+                .frame(height: 24)
             }
-            .foregroundStyle(hovering && isEnabled ? Theme.primary : tint)
-            .padding(.horizontal, showsTitle ? 8 : 0)
-            .frame(minWidth: 24, minHeight: 24)
-            .background(hovering && isEnabled ? Theme.raisedHover : showsTitle ? Theme.raised : .clear, in: .capsule)
-            .contentShape(.capsule)
-            .opacity(isEnabled ? 1 : 0.4)
+            .buttonStyle(ChipStyle())
+            .help(label)
+            .accessibilityLabel(label)
+        } else {
+            IconButton(symbol: symbol, label: label, tint: tint, action: action)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(Theme.content, value: hovering)
-        .help(label)
-        .accessibilityLabel(label)
     }
 }

@@ -43,10 +43,10 @@ struct MirrorView: View {
             Notice(symbol: "pause.fill", title: "Camera paused", message: "The picture returns when the camera is free.",
                    actionTitle: "Stop", action: model.turnOff)
         case .denied:
-            Notice(symbol: "lock.fill", title: "Camera access is off", message: "Allow jpy under Camera in Privacy settings.",
+            Notice(symbol: "lock.fill", title: "Camera access is off", message: "Allow jpy under Camera in privacy settings.",
                    actionTitle: "Open settings", action: openPrivacySettings)
         case .restricted:
-            Notice(symbol: "lock.fill", title: "Camera is restricted", message: "A rule on this Mac blocks camera access.",
+            Notice(symbol: "lock.fill", title: "Camera access is restricted", message: "A rule on this Mac blocks it.",
                    actionTitle: "Open settings", action: openPrivacySettings)
         case .problem(let problem):
             Notice(symbol: "video.slash.fill", title: problem.title, message: problem.message,

@@ -87,8 +87,8 @@ struct QuickView: View {
             if let failure = model.failure {
                 Text(failure).font(.islandCaption).foregroundStyle(Theme.orange).lineLimit(1)
             } else if let item = model.selected {
-                KeyHint(keys: ["↩"], title: item.primaryTitle(pastes: pastes)) { model.run(item, paster: paster) }
-                if let second = item.secondaryTitle(pastes: pastes) {
+                KeyHint(keys: ["↩"], title: model.primaryTitle(item, pastes: pastes)) { model.run(item, paster: paster) }
+                if let second = model.secondaryTitle(item, pastes: pastes) {
                     KeyHint(keys: ["⌘↩"], title: second) { model.run(item, secondary: true, paster: paster) }
                 }
             }

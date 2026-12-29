@@ -26,7 +26,7 @@ struct NotesSettings: View {
                 Button("Show in Finder", action: model.showInFinder)
             } label: {
                 Text("\(model.notes.count) \(model.notes.count == 1 ? "note" : "notes")")
-                Text("Plain text files, on this Mac only")
+                Text("Plain text files. jpy never uploads them.")
             }
         } header: { Text("Files") }
     }

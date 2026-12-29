@@ -2,7 +2,7 @@ import SwiftUI
 
 enum ActivityID: String, CaseIterable, Codable, Identifiable {
     case calendar, weather, timer, shelf, agents, system, mirror
-    case tasks, pulls, clipboard, notes, clocks, tools, windows, prompter, script, devices, countdown, capture
+    case tasks, pulls, clipboard, notes, clocks, tools, windows, prompter, script, devices, countdown
 
     var id: String { rawValue }
 
@@ -26,7 +26,6 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .script: "Script"
         case .devices: "Devices"
         case .countdown: "Countdowns"
-        case .capture: "Capture"
         }
     }
 
@@ -50,7 +49,6 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .script: "curlybraces"
         case .devices: "headphones"
         case .countdown: "flag.checkered"
-        case .capture: "text.viewfinder"
         }
     }
 
@@ -73,7 +71,6 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .script: Theme.brand
         case .devices: Theme.green
         case .countdown: Theme.yellow
-        case .capture: Theme.cyan
         }
     }
 }
@@ -88,7 +85,7 @@ extension ActivityID {
         switch self {
         case .calendar, .weather, .timer, .tasks, .clocks, .notes, .countdown: .day
         case .agents, .pulls, .script, .prompter: .work
-        case .shelf, .system, .mirror, .clipboard, .tools, .windows, .devices, .capture: .mac
+        case .shelf, .system, .mirror, .clipboard, .tools, .windows, .devices: .mac
         }
     }
 
@@ -112,7 +109,6 @@ extension ActivityID {
         case .script: "The output of your own command."
         case .devices: "Battery of your headphones, mouse and keyboard."
         case .countdown: "Days until the dates you look forward to."
-        case .capture: "Grab text, codes and pictures from anywhere on screen."
         }
     }
 

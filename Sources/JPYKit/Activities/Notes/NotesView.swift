@@ -19,8 +19,8 @@ struct NotesView: View {
         Tile(padding: 0) {
             HStack(spacing: 0) {
                 if size == .full, hasSeveral {
-                    NoteList(model: model) {}.frame(width: 168).padding(.leading, 6)
-                    Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
+                    NoteList(model: model) {}.frame(width: 168)
+                    Rectangle().fill(Theme.raised).frame(width: 1)
                 }
                 VStack(spacing: 0) {
                     if size == .half, hasSeveral, showsList {
@@ -28,9 +28,9 @@ struct NotesView: View {
                     } else {
                         editor.padding(.horizontal, Theme.margin).padding(.top, 12)
                     }
-                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.horizontal, Theme.margin)
+                    Rectangle().fill(Theme.raised).frame(height: 1).padding(.horizontal, Theme.margin)
                     NoteFooter(model: model, state: state, size: size, showsList: $showsList)
-                        .padding(.leading, Theme.margin).padding(.trailing, 10)
+                        .padding(.leading, Theme.margin).padding(.trailing, size == .full ? Theme.margin : 10)
                         .frame(height: 36)
                 }
             }

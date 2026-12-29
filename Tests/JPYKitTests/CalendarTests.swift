@@ -181,9 +181,11 @@ import Testing
 
         preferences.values.compactOrder = [.calendar]
         try await eventually("reads once shown") { model.compact != nil }
-        #expect(model.compact?.leading == "Weekly sync" && model.compact?.text == "Call in 1m")
+        #expect(model.compact?.leading == "Weekly sync" && model.compact?.text == "in 1m")
+        #expect(model.compact?.needsAttention == true && model.startingCall?.title == "Weekly sync")
         preferences.values.calendarOptions.announcesCalls = false
         #expect(model.compact?.leading == "Weekly sync" && model.compact?.text == "in 1m")
+        #expect(model.compact?.needsAttention == false && model.startingCall == nil)
 
         preferences.values.compactOrder = []
         try await eventually("stops") { model.compact == nil && !model.isWorking }

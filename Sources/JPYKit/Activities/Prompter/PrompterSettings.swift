@@ -55,7 +55,7 @@ struct PrompterSettings: View {
         if let problem = model.voiceProblem {
             SectionNote("\(problem.title). \(problem.message)")
         } else if preferences.values.prompterOptions.followsVoice {
-            SectionNote("The microphone is on only while you read. Your voice is recognized on this Mac and never sent anywhere.")
+            SectionNote("The microphone is on from when you press play until you pause or close the script. Your voice is recognized on this Mac and never sent anywhere.")
         } else {
             SectionNote("Following your voice needs the microphone and speech recognition.")
         }
