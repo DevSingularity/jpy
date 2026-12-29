@@ -5,6 +5,7 @@ struct WindowsView: View {
     let state: NotchState
     let size: ActivitySize
     @State private var hovered: WindowAction?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Tile {
@@ -12,7 +13,17 @@ struct WindowsView: View {
         }
     }
 
+    @ViewBuilder
     private var permission: some View {
+        if AccessMemory.shared.isForgotten {
+            Notice(symbol: "lock.fill", title: "Accessibility access is off", message: AccessMemory.explanation,
+                   actionTitle: "Open settings") { openURL(AccessMemory.settingsPage) }
+        } else {
+            firstQuestion
+        }
+    }
+
+    private var firstQuestion: some View {
         Notice(symbol: ActivityID.windows.symbol, title: "Snap windows from here",
                message: "macOS asks for Accessibility before an app can move windows.",
                actionTitle: "Allow access", action: model.requestAccess)

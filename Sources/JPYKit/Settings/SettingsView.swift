@@ -74,7 +74,13 @@ struct SettingsView: View {
     @ViewBuilder
     private var detail: some View {
         switch navigation.section {
-        case .general: Form { GeneralSettings(preferences: services.preferences) }.formStyle(.grouped)
+        case .general:
+            Form {
+                GeneralSettings(preferences: services.preferences)
+                UpdateSettings(model: services.updates, preferences: services.preferences, isDemo: services.isDemo)
+                DataSettings(services: services)
+            }
+            .formStyle(.grouped)
         case .library: LibraryView(preferences: services.preferences, connections: services.connections) { navigation.section = $0 }
         case .connections: Form { ConnectionsSettings(connections: services.connections) }.formStyle(.grouped)
         case .search: Form { QuickSettings(model: services.quick, preferences: services.preferences) }.formStyle(.grouped)
