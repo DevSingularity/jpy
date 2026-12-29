@@ -6,6 +6,8 @@ struct WindowDiagram: View {
     var size = CGSize(width: 36, height: 23)
     var fill: AnyShapeStyle = AnyShapeStyle(Theme.secondary)
     var outline: Color = Theme.tertiary
+    /// Points on the real display. Drawn larger than scale, or nobody could see it.
+    var gap = 0
 
     private var inset: CGFloat { max(2, (size.height / 11).rounded()) }
     private var radius: CGFloat { max(3, size.height / 6) }
@@ -18,6 +20,7 @@ struct WindowDiagram: View {
             .accessibilityHidden(true)
     }
 
+    private var space: CGFloat { action.unitRect == nil ? 0 : CGFloat(gap) / 16 * size.height / 22 }
     private var inner: CGRect { CGRect(x: 0, y: 0, width: size.width - inset * 2, height: size.height - inset * 2) }
 
     @ViewBuilder
@@ -30,8 +33,8 @@ struct WindowDiagram: View {
                 ?? inner.insetBy(dx: inner.width * 0.22, dy: inner.height * 0.2)
             RoundedRectangle(cornerRadius: max(1, radius - inset), style: .continuous)
                 .fill(fill)
-                .frame(width: rect.width, height: rect.height)
-                .offset(x: rect.minX, y: rect.minY)
+                .frame(width: rect.width - space * 2, height: rect.height - space * 2)
+                .offset(x: rect.minX + space, y: rect.minY + space)
         }
     }
 

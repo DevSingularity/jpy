@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import JPYKit
@@ -37,6 +38,33 @@ import Testing
                 #expect(frames.dropFirst().reduce(frames[0]) { $0.union($1) } == display.usable)
             }
         }
+    }
+
+    @Test func gapsAreEvenEverywhere() throws {
+        let area = laptop.usable
+        for group: [WindowAction] in [[.leftHalf, .rightHalf], [.leftThird, .centreThird, .rightThird], [.leftTwoThirds, .rightThird]] {
+            let frames = try group.map { try #require(WindowGeometry.frame(for: $0, window: .zero, on: laptop, gap: 10)) }
+            #expect(frames[0].minX == area.minX + 10 && frames.last!.maxX == area.maxX - 10)
+            #expect(frames.allSatisfy { $0.minY == area.minY + 10 && $0.maxY == area.maxY - 10 })
+            #expect(zip(frames, frames.dropFirst()).allSatisfy { $1.minX - $0.maxX == 10 })
+            #expect(frames.map { WindowGeometry.layout(of: $0, on: laptop, gap: 10) } == group)
+        }
+        let full = try #require(WindowGeometry.frame(for: .fill, window: .zero, on: laptop, gap: 32))
+        #expect(WindowGeometry.layout(of: full, on: laptop) == nil)
+        #expect(WindowGeometry.move(full, from: laptop, to: above, gap: 32) == above.usable.insetBy(dx: 32, dy: 32))
+    }
+
+    @Test func repeatingGoesThroughTheSizes() throws {
+        for action: WindowAction in [.leftHalf, .rightHalf, .topHalf, .bottomHalf, .bottomRight] {
+            var frames = [CGRect(x: 50, y: 90, width: 500, height: 400)]
+            for _ in 0..<4 { frames.append(try #require(WindowGeometry.frame(for: action, window: frames.last!, on: laptop, gap: 8, cycles: true))) }
+            let half = try #require(WindowGeometry.frame(for: action, window: .zero, on: laptop, gap: 8))
+            #expect(frames[1] == half && frames[4] == half)
+            let areas = frames[1...3].map { $0.width * $0.height }
+            #expect(areas[1] < areas[0] && areas[0] < areas[2], "\(action)")
+            #expect(WindowGeometry.frame(for: action, window: half, on: laptop, gap: 8) == half)
+        }
+        #expect(WindowGeometry.frame(for: .fill, window: laptop.usable, on: laptop, cycles: true) == laptop.usable)
     }
 
     @Test func centreKeepsTheSizeUnlessItDoesNotFit() {
@@ -103,19 +131,383 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
 
     func hasAccess() -> Bool { access }
     func requestAccess() { requests += 1 }
-    func front(of pid: pid_t, displays: [DisplayArea]) async throws -> FrontWindow { FrontWindow(layout: nil, canRestore: false) }
-    func perform(_ action: WindowAction, pid: pid_t, displays: [DisplayArea]) async throws -> FrontWindow {
+    var gaps: [CGFloat] = []
+    var cycled: [Bool] = []
+
+    func front(of pid: pid_t, area: SnapArea) async throws -> FrontWindow {
+        gaps.append(area.gap)
+        return FrontWindow(layout: nil, canRestore: false)
+    }
+    func toggleFill(at point: CGPoint, area: SnapArea) async -> Bool { true }
+    func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) async throws -> FrontWindow {
         if let failure { throw failure }
+        cycled.append(cycles)
         performed.append(action)
         return FrontWindow(layout: action, canRestore: true)
+    }
+}
+
+private final class FakeTap: PointerTap, @unchecked Sendable {
+    var refuses = false
+    private(set) var starts = 0
+    private(set) var replayed: [PointerEvent] = []
+    private var handle: ((PointerEvent) -> Bool)?
+    private var interrupted: (() -> Bool)?
+    var isRunning: Bool { handle != nil }
+
+    func start(handle: @escaping @Sendable (PointerEvent) -> Bool, interrupted: @escaping @Sendable () -> Bool) -> Bool {
+        starts += 1
+        guard !refuses else { return false }
+        self.handle = handle
+        self.interrupted = interrupted
+        return true
+    }
+    func stop() { handle = nil; interrupted = nil }
+    func replay(_ events: [PointerEvent]) { replayed += events }
+    /// True when the app would not see it.
+    func send(_ event: PointerEvent) -> Bool { handle?(event) ?? false }
+    func interrupt() -> Bool { interrupted?() ?? false }
+}
+
+private final class FakeGrabber: WindowGrabber, @unchecked Sendable {
+    final class Window: GrabbedWindow {
+        var frame = CGRect(x: 100, y: 100, width: 600, height: 400)
+        var canResize = true
+        var isGone = false
+        var origins: [CGPoint] = []
+        var sizes: [CGSize] = []
+        func move(to origin: CGPoint) -> Bool { origins.append(origin); return !isGone }
+        func resize(to size: CGSize, keeping corner: WindowCorner, of frame: CGRect) -> Bool { sizes.append(size); return !isGone }
+    }
+    var window: Window? = Window()
+    var lookups = 0
+    /// Holds the lookup, as a busy app would.
+    var gate: DispatchSemaphore?
+    func window(at point: CGPoint) -> (any GrabbedWindow)? {
+        lookups += 1
+        gate?.wait()
+        return window
+    }
+}
+
+private func event(_ phase: PointerEvent.Phase, _ x: CGFloat, _ y: CGFloat, _ button: PointerEvent.Button = .left,
+                   _ flags: CGEventFlags = [.maskControl, .maskAlternate], clicks: Int = 1) -> PointerEvent {
+    PointerEvent(phase: phase, button: button, point: CGPoint(x: x, y: y), flags: flags, clicks: clicks)
+}
+
+@Suite struct DragDeciderTests {
+    @Test func otherCombinationsReachTheApp() {
+        var decider = DragDecider(modifier: .controlOption)
+        for flags: CGEventFlags in [[], .maskControl, .maskAlternate, .maskCommand, [.maskControl, .maskAlternate, .maskShift], [.maskControl, .maskAlternate, .maskCommand]] {
+            for phase: PointerEvent.Phase in [.down, .dragged, .up] {
+                let answer = decider.handle(event(phase, 5, 5, .left, flags))
+                #expect(!answer.takes && answer.step == nil)
+            }
+        }
+        // Caps lock is not a modifier people hold.
+        #expect(decider.handle(event(.down, 5, 5, .left, [.maskControl, .maskAlternate, .maskAlphaShift])).takes)
+    }
+
+    @Test func releasingTheKeysMidDragStillEndsIt() {
+        var decider = DragDecider(modifier: .command)
+        #expect(decider.handle(event(.down, 0, 0, .left, .maskCommand)).step == .begin(id: 1, .move, .zero))
+        #expect(decider.handle(event(.dragged, 2, 0, .left, [])) == (true, nil))
+        #expect(decider.handle(event(.dragged, 20, 0, .left, [])) == (true, .drag(id: 1, CGPoint(x: 20, y: 0))))
+        #expect(decider.handle(event(.down, 20, 0, .right, [])) == (false, nil))
+        #expect(decider.handle(event(.up, 25, 0, .left, [])) == (true, .end(id: 1, CGPoint(x: 25, y: 0))))
+        #expect(decider.handle(event(.up, 25, 0, .left, [])) == (false, nil))
+    }
+
+    @Test func aLostReleaseNeverSticks() {
+        var decider = DragDecider(modifier: .controlOption)
+        _ = decider.handle(event(.down, 0, 0))
+        #expect(decider.handle(event(.down, 0, 0, .left, [])) == (false, nil))
+        #expect(decider.handle(event(.dragged, 90, 0, .left, [])) == (false, nil))
+        #expect(decider.handle(event(.up, 90, 0, .left, [])) == (false, nil))
+        _ = decider.handle(event(.down, 0, 0))
+        decider.reset()
+        #expect(decider.handle(event(.up, 0, 0)) == (false, nil))
+        #expect(decider.fail(2).isEmpty)
+    }
+
+    @Test func handsEverythingBackInOrder() {
+        var decider = DragDecider(modifier: .controlOption)
+        let down = event(.down, 0, 0), up = event(.up, 0, 0)
+        _ = decider.handle(down)
+        _ = decider.handle(up)
+        #expect(decider.fail(1) == [down, up])
+        _ = decider.handle(down)
+        #expect(decider.fail(2) == [down])
+        let drag = event(.dragged, 1, 1)
+        #expect(decider.handle(drag) == (true, .replay(drag)))
+        #expect(decider.handle(up) == (true, .replay(up)))
+        #expect(decider.handle(up) == (false, nil))
+        var replay = down
+        replay.isReplay = true
+        #expect(decider.handle(replay) == (false, nil))
+    }
+
+    @Test func everySecondClickFills() {
+        var decider = DragDecider(modifier: .controlOption)
+        var gestures: [DragDecider.Gesture] = []
+        for clicks in 1...4 {
+            if case .begin(_, let gesture, _) = decider.handle(event(.down, 0, 0, clicks: clicks)).step { gestures.append(gesture) }
+            _ = decider.handle(event(.up, 0, 0, clicks: clicks))
+        }
+        #expect(gestures == [.move, .fill, .move, .fill])
+    }
+
+    @Test func resizingKeepsTheOppositeCorner() {
+        let frame = CGRect(x: 100, y: 100, width: 600, height: 400), offset = CGSize(width: 50, height: 30)
+        #expect(WindowCorner.nearest(to: CGPoint(x: 110, y: 480), in: frame) == .bottomLeft)
+        #expect(WindowCorner.nearest(to: CGPoint(x: 690, y: 110), in: frame) == .topRight)
+        for (corner, size, fixed) in [(WindowCorner.topLeft, CGSize(width: 550, height: 370), CGPoint(x: 700, y: 500)), (.topRight, CGSize(width: 650, height: 370), CGPoint(x: 100, y: 500)),
+                                      (.bottomLeft, CGSize(width: 550, height: 430), CGPoint(x: 700, y: 100)), (.bottomRight, CGSize(width: 650, height: 430), CGPoint(x: 100, y: 100))] {
+            #expect(corner.size(of: frame, movedBy: offset) == size)
+            for size in [size, CGSize(width: 580, height: 390)] {
+                let result = CGRect(origin: corner.origin(for: size, resizing: frame), size: size)
+                #expect([result.minX, result.maxX].contains(fixed.x) && [result.minY, result.maxY].contains(fixed.y))
+            }
+        }
+        #expect(WindowCorner.bottomRight.size(of: frame, movedBy: CGSize(width: -9999, height: -9999)) == WindowCorner.minimum)
+        #expect(WindowCorner.bottomRight.size(of: CGRect(x: 0, y: 0, width: 60, height: 40), movedBy: .zero) == CGSize(width: 60, height: 40))
+    }
+}
+
+@MainActor @Suite struct WindowDragTests {
+    private let tap = FakeTap(), grabber = FakeGrabber()
+    private let drag: WindowDrag
+    private var window: FakeGrabber.Window { grabber.window! }
+
+    init() { drag = WindowDrag(tap: tap, windows: grabber) }
+
+    private func start(access: Bool = true, fills: Bool = true, lost: @escaping @Sendable () -> Void = {}) {
+        #expect(drag.start(modifier: .controlOption, actions: .init(hasAccess: { access }, toggleFill: { _ in fills }, lostAccess: lost)))
+    }
+
+    @Test func writesOnlyTheLatestPosition() {
+        start()
+        grabber.gate = DispatchSemaphore(value: 0)
+        #expect(tap.send(event(.down, 200, 200)))
+        for x in 1...100 { #expect(tap.send(event(.dragged, 200 + CGFloat(x), 200))) }
+        #expect(tap.send(event(.up, 310, 220)))
+        grabber.gate?.signal()
+        drag.settle()
+        #expect(window.origins == [CGPoint(x: 210, y: 120)] && grabber.lookups == 1 && tap.replayed.isEmpty)
+    }
+
+    @Test func aStillClickMovesNothing() {
+        start()
+        _ = tap.send(event(.down, 200, 200))
+        _ = tap.send(event(.dragged, 201, 201))
+        _ = tap.send(event(.up, 201, 201))
+        drag.settle()
+        #expect(window.origins.isEmpty)
+    }
+
+    @Test func rightDragResizes() {
+        start()
+        _ = tap.send(event(.down, 690, 490, .right))
+        _ = tap.send(event(.up, 740, 520, .right))
+        drag.settle()
+        #expect(window.sizes == [CGSize(width: 650, height: 430)] && window.origins.isEmpty)
+    }
+
+    @Test func clicksComeBackWhenThereIsNoWindow() {
+        grabber.window = nil
+        start()
+        let down = event(.down, 1, 1), up = event(.up, 1, 1)
+        #expect(tap.send(down))
+        drag.settle()
+        #expect(tap.replayed == [down])
+        #expect(tap.send(up))
+        #expect(tap.replayed == [down, up])
+        #expect(!tap.send(event(.down, 1, 1, .left, [])))
+    }
+
+    @Test func aFixedWindowKeepsItsRightClick() {
+        window.canResize = false
+        start()
+        let down = event(.down, 200, 200, .right), up = event(.up, 200, 200, .right)
+        _ = tap.send(down)
+        _ = tap.send(up)
+        drag.settle()
+        #expect(tap.replayed == [down, up])
+    }
+
+    @Test func clicksComeBackWithoutAccess() async throws {
+        let lost = Flag()
+        start(access: false) { lost.raise() }
+        let down = event(.down, 200, 200)
+        _ = tap.send(down)
+        drag.settle()
+        #expect(tap.replayed == [down] && grabber.lookups == 0 && lost.isRaised)
+        #expect(!tap.interrupt())
+    }
+
+    @Test func goesOnAfterMacOSTurnsItOff() {
+        start()
+        _ = tap.send(event(.down, 200, 200))
+        #expect(tap.interrupt())
+        #expect(!tap.send(event(.up, 300, 300)))
+        #expect(tap.send(event(.down, 200, 200)))
+        _ = tap.send(event(.up, 220, 200))
+        drag.settle()
+        #expect(window.origins == [CGPoint(x: 120, y: 100)])
+    }
+
+    @Test func stopsWritingWhenTheWindowIsGone() {
+        window.isGone = true
+        start()
+        _ = tap.send(event(.down, 200, 200))
+        for x in [250, 300, 350] { _ = tap.send(event(.dragged, CGFloat(x), 200)); drag.settle() }
+        #expect(window.origins.count == 1)
+    }
+
+    @Test func doubleClickFillsOrComesBack() async throws {
+        start(fills: false)
+        let down = event(.down, 200, 200, clicks: 2), up = event(.up, 200, 200, clicks: 2)
+        #expect(tap.send(down))
+        #expect(tap.send(up))
+        try await eventually("handed back") { tap.replayed == [down, up] }
+        drag.stop()
+        #expect(!tap.isRunning)
+    }
+}
+
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    func raise() { lock.withLock { value = true } }
+    var isRaised: Bool { lock.withLock { value } }
+}
+
+@Suite struct WindowsOptionsTests {
+    private func decode(_ json: String) -> WindowsOptions { Preferences.decode(Data(json.utf8)).windowsOptions }
+
+    @Test func defaultsTouchNothing() {
+        let options = decode("{}")
+        #expect(options == WindowsOptions() && !options.dragsWindows && options.shortcuts.isEmpty && options.gap == 0)
+        #expect(options.grid.map(\.count) == [5, 5, 5])
+    }
+
+    @Test func savedOptionsLoad() throws {
+        let old = decode(#"{"windowsOptions":{"gap":8,"layouts":["fill","leftHalf"]}}"#)
+        #expect(old.gap == 8 && old.layouts == [.fill, .leftHalf] && old.cyclesSizes && old.dragModifier == .controlOption)
+        var values = PreferenceValues()
+        values.windowsOptions.shortcuts = [.leftHalf: HotKey(keyCode: 123, modifiers: [.control, .option])]
+        values.windowsOptions.dragModifier = .option
+        #expect(Preferences.decode(Preferences.encode(values)) == values)
+        values.windowsOptions.shortcuts[.leftHalf] = nil
+        #expect(Preferences.decode(Preferences.encode(values)).windowsOptions.shortcuts.isEmpty)
+        #expect(decode(#"{"windowsOptions":{"layouts":["gone"]}}"#) == WindowsOptions())
+    }
+
+    @Test func theGridHasNoHolesForAnyCount() {
+        for count in 1...WindowAction.allCases.count {
+            var options = WindowsOptions()
+            options.layouts = Array(WindowAction.allCases.prefix(count))
+            let grid = options.grid
+            #expect(grid.flatMap { $0 } == Array(options.layouts.prefix(15)) && grid.count <= 3)
+            for size: ActivitySize in [.half, .full] {
+                let cell = LayoutCell(rows: grid.count, columns: grid[0].count, size: size, aspect: 1.8)
+                #expect(cell.size.height >= 28 && cell.size.width >= 48)
+                #expect(cell.diagram.height >= 14 && cell.diagram.width <= cell.size.width && cell.diagram.height <= cell.size.height)
+            }
+        }
+        var empty = WindowsOptions()
+        empty.layouts = []
+        #expect(empty.grid.count == 3)
+    }
+
+    @Test func oneLayoutAlwaysStays() {
+        var options = WindowsOptions()
+        options.show(.leftTwoThirds)
+        #expect(options.layouts.count == 15)
+        WindowAction.allCases.forEach { options.hide($0) }
+        #expect(options.layouts.count == 1)
+        options.show(.leftTwoThirds)
+        options.layouts.shift(.leftTwoThirds, by: -1)
+        #expect(options.layouts.first == .leftTwoThirds)
+        options.layouts.shift(.leftTwoThirds, by: -1)
+        #expect(options.layouts.first == .leftTwoThirds)
     }
 }
 
 @MainActor @Suite struct WindowsTests {
     private let control = FakeWindows()
 
+    private let tap = FakeTap()
+    private let preferences = Preferences(defaults: nil)
+
     private func makeModel(front: WindowsModel.Target? = .init(pid: 42, name: "Editor", path: nil)) -> WindowsModel {
-        WindowsModel(control: control) { front }
+        WindowsModel(control: control, frontApp: { front }, preferences: preferences, drag: WindowDrag(tap: tap, windows: FakeGrabber()))
+    }
+
+    @Test func theTapRunsOnlyWhenEverythingAllowsIt() async throws {
+        let model = makeModel()
+        model.start()
+        #expect(tap.starts == 0 && model.dragStatus == .off)
+        preferences.values.windowsOptions.dragsWindows = true
+        try await eventually("unused stays off") { model.dragStatus == .off }
+        #expect(tap.starts == 0)
+        preferences.values.pinned.append(.windows)
+        try await eventually("starts") { tap.isRunning && model.dragStatus == .on }
+        preferences.values.windowsOptions.dragModifier = .command
+        preferences.values.remove(.windows)
+        try await eventually("stops with the component") { !tap.isRunning }
+        preferences.values.add(.windows)
+        try await eventually("starts again") { tap.isRunning }
+        preferences.values.windowsOptions.dragsWindows = false
+        try await eventually("stops with the option") { !tap.isRunning }
+        preferences.values.windowsOptions.dragsWindows = true
+        try await eventually("on once more") { tap.isRunning }
+        model.stop()
+        #expect(!tap.isRunning && model.dragStatus == .off)
+    }
+
+    @Test func theTapLetsGoWhenAccessChanges() async throws {
+        preferences.values.pinned.append(.windows)
+        preferences.values.windowsOptions.dragsWindows = true
+        let model = makeModel()
+        model.start()
+        #expect(tap.isRunning)
+        control.access = false
+        model.accessMayHaveChanged()
+        #expect(!tap.isRunning)
+        try await eventually("says so") { model.dragStatus == .needsAccess }
+        control.access = true
+        model.accessMayHaveChanged()
+        try await eventually("returns") { tap.isRunning && model.dragStatus == .on }
+        control.access = false
+        #expect(!tap.interrupt())
+        try await eventually("stops") { !tap.isRunning }
+        #expect(control.requests == 0)
+        model.stop()
+    }
+
+    @Test func saysWhenMacOSRefusesTheTap() {
+        tap.refuses = true
+        preferences.values.pinned.append(.windows)
+        preferences.values.windowsOptions.dragsWindows = true
+        let model = makeModel()
+        model.start()
+        #expect(model.dragStatus == .refused)
+        model.stop()
+    }
+
+    @Test func onlyShortcutsCycleAndTheGapIsUsed() async {
+        preferences.values.windowsOptions.gap = 12
+        let model = makeModel()
+        model.setVisible(true)
+        model.perform(.leftHalf)
+        model.performShortcut(.leftHalf)
+        await model.settle()
+        preferences.values.windowsOptions.cyclesSizes = false
+        model.performShortcut(.leftHalf)
+        await model.settle()
+        model.setVisible(false)
+        #expect(control.cycled == [false, true, false] && control.gaps == [12])
     }
 
     @Test func movesAndReportsTheLayout() async {

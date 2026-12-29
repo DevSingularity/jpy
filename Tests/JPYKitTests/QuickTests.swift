@@ -201,6 +201,61 @@ private let german = Locale(identifier: "de_DE")
         #expect(model.items.map(\.title) == ["Calendar"])
     }
 
+    @Test func groupsFollowTheChosenOrder() {
+        let model = makeModel(apps: ["Calendar", "Left Handed"])
+        model.save(Snippet(name: "Left early", text: "x"))
+        model.query = "left h"
+        #expect(model.sections.map(\.title) == ["Commands", "Apps"])
+        model.options.order = [.snippets, .apps, .commands, .answers]
+        #expect(model.sections.map(\.title) == ["Commands", "Apps"])
+        model.options.keepsOrder = true
+        #expect(model.sections.map(\.title) == ["Apps", "Commands"])
+        model.options.setShown(.apps, false)
+        #expect(model.sections.map(\.title) == ["Commands"])
+        model.query = "2+2"
+        #expect(model.sections.map(\.title) == ["Answer"])
+        model.options.setShown(.answers, false)
+        #expect(model.items.isEmpty)
+        model.options.setShown(.snippets, false)
+        model.options.setShown(.commands, false)
+        #expect(model.options.shown == [.commands])
+    }
+
+    @Test func recentThingsCanStayPrivate() {
+        let model = makeModel()
+        #expect(!model.hasUsage)
+        model.query = "safari"
+        model.run(model.selected!, paster: paster)
+        model.query = ""
+        #expect(model.sections.first?.title == "Recent" && model.hasUsage)
+        model.options.showsRecent = false
+        #expect(model.sections.map(\.title) == ["Useful"])
+        model.options.hidden = [.commands, .snippets]
+        #expect(model.items.isEmpty && model.emptyReason.title == "Type to search")
+        model.options.showsRecent = true
+        model.forgetUsage()
+        #expect(model.items.isEmpty && !model.hasUsage)
+        #expect(JSONFile<QuickUsage>(url: folder.appending(path: "search-usage.json")).load() == QuickUsage())
+    }
+
+    @Test func savedSearchOptionsLoad() throws {
+        let model = makeModel()
+        model.options.keepsOrder = true
+        model.options.hidden = [.snippets]
+        let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
+        #expect(file.load() == model.options)
+        let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
+        #expect(old.order == [.snippets, .answers, .apps, .commands] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
+    }
+
+    @Test func shortcutsAreCheckedAgainstEachOther() {
+        var values = PreferenceValues()
+        values.windowsOptions.shortcuts[.fill] = HotKey(keyCode: 36, modifiers: [.control, .option])
+        #expect(values.namedShortcuts(except: .quick).map(\.name) == ["Clipboard history", "Full"])
+        #expect(values.namedShortcuts(except: .window(.fill)).map(\.name) == ["Search", "Clipboard history"])
+    }
+
     @Test func locksOrSaysWhyNot() {
         #expect(ScreenLock.isAvailable)
         let model = makeModel()

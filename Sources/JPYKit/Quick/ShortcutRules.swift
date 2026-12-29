@@ -8,10 +8,24 @@ enum ShortcutProblem: Equatable {
         switch self {
         case .bareKey: "Add Command, Option or Control to the key."
         case .commonCommand: "Every app uses that one. Add another modifier."
-        case .usedByJPY(let name): "Already opens \(name)."
+        case .usedByJPY(let name): "Already used for \(name)."
         case .usedByMacOS: "macOS uses that one. Pick another, or turn it off in Keyboard settings."
         case .usedByAnotherApp: "Another app holds that shortcut. Pick another, or change it there."
         }
+    }
+}
+
+/// Everything in jpy a global shortcut can start.
+enum ShortcutOwner: Equatable {
+    case quick, clipboard, window(WindowAction)
+}
+
+extension PreferenceValues {
+    /// Recorded shortcuts other than `owner`'s, to catch two that are the same.
+    func namedShortcuts(except owner: ShortcutOwner) -> [(name: String, key: HotKey)] {
+        let main: [(ShortcutOwner, String, HotKey?)] = [(.quick, "Search", quickShortcut), (.clipboard, "Clipboard history", clipboardShortcut)]
+        let windows = WindowAction.allCases.map { (ShortcutOwner.window($0), $0.title, windowsOptions.shortcuts[$0]) }
+        return (main + windows).filter { $0.0 != owner }.compactMap { entry in entry.2.map { (entry.1, $0) } }
     }
 }
 
