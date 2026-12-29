@@ -30,9 +30,13 @@ struct WindowsSettings: View {
                     ForEach(DragModifier.allCases) { Text($0.title).tag($0) }
                 }
                 status
+            } else if case .gaveUp(let reason) = model.dragStatus {
+                Text(reason == .escape ? "Turned off because you held Escape. Turn it on to drag again."
+                     : "Turned off because macOS interrupted it several times. Clicks work as usual. Turn it on to try again.")
+                    .font(.callout).foregroundStyle(.orange)
             }
         } header: { Text("Dragging") } footer: {
-            SectionNote("Hold the keys and drag to move a window, or right-drag to resize it from the nearest corner. Double-click to fill the display, and again to restore. While you hold them, clicks on a window do not reach its app.")
+            SectionNote("Hold the keys and drag to move a window, or right-drag to resize it from the nearest corner. Double-click to fill the display, and again to restore. A click without a drag still reaches the app. If the pointer ever misbehaves, hold Escape for two seconds to turn this off.")
         }
     }
 

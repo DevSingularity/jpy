@@ -9,7 +9,7 @@ final class WindowsModel: ActivityModel {
         var path: String?
     }
 
-    enum DragStatus { case off, on, needsAccess, refused }
+    enum DragStatus: Equatable { case off, on, needsAccess, refused, gaveUp(WindowDrag.StopReason) }
 
     let preferences: Preferences
     var compact: CompactItem? { nil }
@@ -33,6 +33,10 @@ final class WindowsModel: ActivityModel {
     @ObservationIgnored private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
     @ObservationIgnored private var accessObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// The tap stays off while this runs.
+    @ObservationIgnored private var accessCheck: Task<Void, Never>?
+    /// Until someone turns the option on again.
+    @ObservationIgnored private var gaveUp: WindowDrag.StopReason?
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isStarted = false
     /// Goes up on every start and stop, so an old observation ends itself.
@@ -42,6 +46,7 @@ final class WindowsModel: ActivityModel {
     /// Sent when the Accessibility list changes, a moment before the new answer is ready.
     private static let accessChanged = Notification.Name("com.apple.accessibility.api")
     private static let accessDelay = Duration.milliseconds(300)
+    private static let accessChecks = 5
 
     init(control: any WindowControl = AccessibilityWindows(), frontApp: @escaping @MainActor () -> Target? = WindowsModel.frontmost,
          preferences: Preferences? = nil, drag: WindowDrag? = nil) {
@@ -167,11 +172,15 @@ final class WindowsModel: ActivityModel {
     private func syncDragging() {
         guard isStarted, isInUse, options.dragsWindows else {
             drag.stop()
+            accessCheck?.cancel()
+            accessCheck = nil
             if let accessObserver { DistributedNotificationCenter.default().removeObserver(accessObserver) }
             accessObserver = nil
-            return dragStatus = .off
+            return dragStatus = gaveUp.map(DragStatus.gaveUp) ?? .off
         }
+        gaveUp = nil
         watchAccess()
+        guard accessCheck == nil else { return }
         hasAccess = control.hasAccess()
         guard hasAccess else {
             drag.stop()
@@ -180,11 +189,13 @@ final class WindowsModel: ActivityModel {
         let control = control
         dragStatus = drag.start(modifier: options.dragModifier, actions: .init(
             hasAccess: { control.hasAccess() },
-            toggleFill: { [weak self] point in
+            confirmsAccess: { control.confirmsAccess() },
+            toggleFill: { [weak self] point, claim in
                 guard let area = await self?.snapArea else { return false }
-                return await control.toggleFill(at: point, area: area)
+                return await control.toggleFill(at: point, area: area, claim: claim)
             },
-            lostAccess: { [weak self] in Task { @MainActor in self?.syncDragging() } }
+            lostAccess: { [weak self] in Task { @MainActor in self?.accessMayHaveChanged() } },
+            gaveUp: { [weak self] reason in Task { @MainActor in self?.giveUp(reason) } }
         )) ? .on : .refused
     }
 
@@ -196,12 +207,31 @@ final class WindowsModel: ActivityModel {
         }
     }
 
+    /// The quick answer can be old, so nothing starts until a real question to another app agrees with it.
     func accessMayHaveChanged() {
         drag.stop()
-        Task {
-            try? await Task.sleep(for: Self.accessDelay)
-            syncDragging()
+        accessCheck?.cancel()
+        guard isStarted else { return }
+        accessCheck = Task { [weak self, control] in
+            var agrees = false
+            for _ in 0..<Self.accessChecks where !agrees {
+                try? await Task.sleep(for: Self.accessDelay)
+                guard !Task.isCancelled else { return }
+                agrees = await Task.detached { control.hasAccess() == control.confirmsAccess() }.value
+            }
+            guard let self, !Task.isCancelled else { return }
+            accessCheck = nil
+            if agrees { return syncDragging() }
+            hasAccess = false
+            dragStatus = .needsAccess
         }
+    }
+
+    /// Saved as off, so opening jpy again does not bring the trouble back.
+    private func giveUp(_ reason: WindowDrag.StopReason) {
+        gaveUp = reason
+        preferences.values.windowsOptions.dragsWindows = false
+        syncDragging()
     }
 
     // MARK: Mac

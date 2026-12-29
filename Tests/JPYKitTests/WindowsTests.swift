@@ -130,6 +130,7 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
     var failure: WindowFailure?
 
     func hasAccess() -> Bool { access }
+    func confirmsAccess() -> Bool { access }
     func requestAccess() { requests += 1 }
     var gaps: [CGFloat] = []
     var cycled: [Bool] = []
@@ -138,7 +139,7 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
         gaps.append(area.gap)
         return FrontWindow(layout: nil, canRestore: false)
     }
-    func toggleFill(at point: CGPoint, area: SnapArea) async -> Bool { true }
+    func toggleFill(at point: CGPoint, area: SnapArea, claim: @Sendable () -> Bool) async -> Bool { claim() }
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) async throws -> FrontWindow {
         if let failure { throw failure }
         cycled.append(cycles)
@@ -152,10 +153,11 @@ private final class FakeTap: PointerTap, @unchecked Sendable {
     private(set) var starts = 0
     private(set) var replayed: [PointerEvent] = []
     private var handle: ((PointerEvent) -> Bool)?
-    private var interrupted: (() -> Bool)?
+    private var interrupted: (() -> Void)?
+    private(set) var isSuspended = false
     var isRunning: Bool { handle != nil }
 
-    func start(handle: @escaping @Sendable (PointerEvent) -> Bool, interrupted: @escaping @Sendable () -> Bool) -> Bool {
+    func start(handle: @escaping @Sendable (PointerEvent) -> Bool, interrupted: @escaping @Sendable () -> Void) -> Bool {
         starts += 1
         guard !refuses else { return false }
         self.handle = handle
@@ -163,10 +165,12 @@ private final class FakeTap: PointerTap, @unchecked Sendable {
         return true
     }
     func stop() { handle = nil; interrupted = nil }
+    func suspend() { isSuspended = true }
+    func resume() { isSuspended = false }
     func replay(_ events: [PointerEvent]) { replayed += events }
     /// True when the app would not see it.
     func send(_ event: PointerEvent) -> Bool { handle?(event) ?? false }
-    func interrupt() -> Bool { interrupted?() ?? false }
+    func interrupt() { isSuspended = true; interrupted?() }
 }
 
 private final class FakeGrabber: WindowGrabber, @unchecked Sendable {
@@ -239,8 +243,8 @@ private func event(_ phase: PointerEvent.Phase, _ x: CGFloat, _ y: CGFloat, _ bu
         _ = decider.handle(down)
         #expect(decider.fail(2) == [down])
         let drag = event(.dragged, 1, 1)
-        #expect(decider.handle(drag) == (true, .replay(drag)))
-        #expect(decider.handle(up) == (true, .replay(up)))
+        #expect(decider.handle(drag) == (true, .giveBack(id: 2, [drag])))
+        #expect(decider.handle(up) == (true, .giveBack(id: 2, [up])))
         #expect(decider.handle(up) == (false, nil))
         var replay = down
         replay.isReplay = true
@@ -279,10 +283,11 @@ private func event(_ phase: PointerEvent.Phase, _ x: CGFloat, _ y: CGFloat, _ bu
     private let drag: WindowDrag
     private var window: FakeGrabber.Window { grabber.window! }
 
-    init() { drag = WindowDrag(tap: tap, windows: grabber) }
+    init() { drag = WindowDrag(tap: tap, windows: grabber, mac: Self.still) }
+    private static let still = WindowDrag.Mac(isEscapeDown: { false }, interval: nil, patience: nil)
 
     private func start(access: Bool = true, fills: Bool = true, lost: @escaping @Sendable () -> Void = {}) {
-        #expect(drag.start(modifier: .controlOption, actions: .init(hasAccess: { access }, toggleFill: { _ in fills }, lostAccess: lost)))
+        #expect(drag.start(modifier: .controlOption, actions: .init(hasAccess: { access }, confirmsAccess: { access }, toggleFill: { _, claim in claim() && fills }, lostAccess: lost, gaveUp: { _ in })))
     }
 
     @Test func writesOnlyTheLatestPosition() {
@@ -342,13 +347,12 @@ private func event(_ phase: PointerEvent.Phase, _ x: CGFloat, _ y: CGFloat, _ bu
         _ = tap.send(down)
         drag.settle()
         #expect(tap.replayed == [down] && grabber.lookups == 0 && lost.isRaised)
-        #expect(!tap.interrupt())
     }
 
     @Test func goesOnAfterMacOSTurnsItOff() {
         start()
         _ = tap.send(event(.down, 200, 200))
-        #expect(tap.interrupt())
+        tap.interrupt()
         #expect(!tap.send(event(.up, 300, 300)))
         #expect(tap.send(event(.down, 200, 200)))
         _ = tap.send(event(.up, 220, 200))
@@ -446,7 +450,7 @@ private final class Flag: @unchecked Sendable {
     private let preferences = Preferences(defaults: nil)
 
     private func makeModel(front: WindowsModel.Target? = .init(pid: 42, name: "Editor", path: nil)) -> WindowsModel {
-        WindowsModel(control: control, frontApp: { front }, preferences: preferences, drag: WindowDrag(tap: tap, windows: FakeGrabber()))
+        WindowsModel(control: control, frontApp: { front }, preferences: preferences, drag: WindowDrag(tap: tap, windows: FakeGrabber(), mac: .init(isEscapeDown: { false }, interval: nil, patience: nil)))
     }
 
     @Test func theTapRunsOnlyWhenEverythingAllowsIt() async throws {
@@ -485,7 +489,7 @@ private final class Flag: @unchecked Sendable {
         model.accessMayHaveChanged()
         try await eventually("returns") { tap.isRunning && model.dragStatus == .on }
         control.access = false
-        #expect(!tap.interrupt())
+        tap.interrupt()
         try await eventually("stops") { !tap.isRunning }
         #expect(control.requests == 0)
         model.stop()
