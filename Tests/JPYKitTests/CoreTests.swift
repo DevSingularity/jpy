@@ -23,10 +23,35 @@ import Testing
         #expect(restored == values)
     }
 
+    @MainActor @Test func changesAreWrittenOnceAndOnQuit() async throws {
+        let name = "jpy-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let preferences = Preferences(defaults: defaults)
+        preferences.values.hoverDelay = 0.4
+        #expect(defaults.data(forKey: Preferences.key) == nil)
+        preferences.flush()
+        #expect(Preferences(defaults: defaults).values.hoverDelay == 0.4)
+        preferences.values.hoverDelay = 0.7
+        try await eventually("saved by itself") { Preferences(defaults: defaults).values.hoverDelay == 0.7 }
+    }
+
     @Test func oneUnreadablePreferenceOnlyLosesItself() {
         let values = Preferences.decode(Data(#"{"hoverDelay":0.5,"display":"projector"}"#.utf8))
         #expect(values.hoverDelay == 0.5)
         #expect(values.display == .notch)
+    }
+
+    @Test func aComponentThisVersionLacksOnlyLosesItsPlace() {
+        let id = "6F9619FF-8B86-D011-B42D-00CF4FC964FF"
+        func page(_ halves: String) -> String { #"{"id":"\#(id)",\#(halves)}"# }
+        let pages = [#""left":"notes","right":"hologram""#, #""left":"hologram","right":"clocks""#, #""left":"hologram""#, #""left":"timer","right":"tasks""#].map(page)
+        let saved = #"{"pages":[\#(pages.joined(separator: ","))],"pinned":["hologram","shelf"],"compactOrder":["timer","hologram"],"hologramOptions":{"size":3},"hoverDelay":0.5}"#
+        let values = Preferences.decode(Data(saved.utf8))
+        #expect(values.pages.map(\.left) == [.notes, .clocks, .timer])
+        #expect(values.pages.map(\.right) == [nil, nil, .tasks])
+        #expect(values.pinned == [.shelf] && values.compactOrder == [.timer] && values.hoverDelay == 0.5)
+        #expect(!Preferences.decode(Data(#"{"pages":[\#(page(#""left":"hologram""#))]}"#.utf8)).pages.isEmpty)
     }
 
     @Test func threeComponentsShowWhileClosed() {

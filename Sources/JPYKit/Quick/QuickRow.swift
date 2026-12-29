@@ -29,7 +29,7 @@ struct QuickRow: View {
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovering = $0 }
-        .accessibilityLabel([item.title, item.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(item.spoken)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

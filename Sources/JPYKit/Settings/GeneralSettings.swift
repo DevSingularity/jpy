@@ -10,7 +10,7 @@ struct GeneralSettings: View {
         Section("Startup") {
             Toggle("Open at login", isOn: $opensAtLogin)
                 .onChange(of: opensAtLogin) { _, enabled in setLoginItem(enabled) }
-            if let loginError { Text(loginError).font(.callout).foregroundStyle(.red) }
+            if let loginError { Caution(loginError, isError: true) }
         }
         Section {
             Toggle("Open on hover", isOn: $preferences.values.opensOnHover)
@@ -30,6 +30,7 @@ struct GeneralSettings: View {
             Picker("Show on", selection: $preferences.values.display) {
                 Text("Display with a notch").tag(DisplayChoice.notch)
                 Text("Main display").tag(DisplayChoice.main)
+                Text("Every display").tag(DisplayChoice.every)
             }
         }
         Section {

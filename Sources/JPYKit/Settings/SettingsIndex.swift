@@ -46,8 +46,9 @@ enum SettingsIndex {
     private static let options: [(SettingsSection, [(String, String)])] = [
         (.general, [
             ("Open at login", "Start, Launch, Startup"), ("Open on hover", "Pointer, Mouse"), ("Hover delay", "Speed, Wait"), ("Calm motion", "Animation, Bounce, Reduce motion"),
-            ("Hide in full screen", "Fullscreen, Video, Games"), ("Show on", "Display, Monitor, External screen"), ("With a notch", "Height, Size"), ("Without a notch", "Height, Size, External display"),
+            ("Hide in full screen", "Fullscreen, Video, Games"), ("Show on", "Every display, Monitor, External screen"), ("With a notch", "Height, Size"), ("Without a notch", "Height, Size, External display"),
         ]),
+        (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
         (.search, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Files", "Spotlight"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("What you use", "Forget, Privacy, Habits"),

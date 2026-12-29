@@ -27,7 +27,7 @@ struct EventList: View {
     private func list(_ schedule: DaySchedule, later: ArraySlice<DaySchedule>) -> some View {
         let nowIndex = schedule.nowIndex(at: model.now)
         return ScrollViewReader { proxy in
-            ScrollView(.vertical) {
+            FadingScroll {
                 VStack(alignment: .leading, spacing: isWide ? 2 : 6) {
                     ForEach(Array(schedule.events.enumerated()), id: \.element.id) { index, event in
                         if index == nowIndex { NowLine().id(Self.nowID) }
@@ -40,7 +40,6 @@ struct EventList: View {
                     }
                 }
             }
-            .scrollIndicators(.never)
             .onAppear { reveal(schedule, proxy) }
         }
         .id(model.selectedDay)

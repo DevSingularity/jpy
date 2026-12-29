@@ -82,17 +82,17 @@ private struct ClocksGlance: View {
                 }
                 IconButton(symbol: "plus", label: "Add city", action: model.beginAdding)
             }
-            .frame(height: 28)
+            .tileHeader()
             if entries.count <= 4 {
                 rows(entries).frame(maxHeight: .infinity, alignment: entries.count < 3 ? .center : .top)
             } else {
-                ScrollView(.vertical) { rows(entries) }.scrollIndicators(.hidden)
+                FadingScroll { rows(entries) }
             }
         }
     }
 
     private func rows(_ entries: [ClockEntry]) -> some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 2) {
             ForEach(Array(zip(model.places, entries)), id: \.1.id) { place, entry in
                 HStack(spacing: 6) {
                     WorkDot(entry: entry)
@@ -102,7 +102,7 @@ private struct ClocksGlance: View {
                     Text(entry.otherDay ?? entry.offsetLabel).font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize()
                     ClockTime(entry: entry).frame(minWidth: 62, alignment: .trailing)
                 }
-                .frame(height: 20)
+                .frame(height: 24)
                 .accessibilityElement(children: .combine)
             }
         }

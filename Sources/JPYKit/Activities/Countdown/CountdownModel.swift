@@ -121,6 +121,13 @@ final class CountdownModel: ActivityModel {
 
     // MARK: Changing
 
+    /// One step back: out of the form, then out of a page opened for this visit. False when there is nothing to leave.
+    func escape() -> Bool {
+        guard isVisible, draft != nil || pageForNow != nil else { return false }
+        if draft != nil { draft = nil } else { pageForNow = nil }
+        return true
+    }
+
     func newDraft() { draft = CountdownDraft() }
     func edit(_ item: CountdownItem) { draft = CountdownDraft(editing: item) }
 

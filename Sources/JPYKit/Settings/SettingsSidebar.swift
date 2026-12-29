@@ -24,6 +24,7 @@ struct SettingsSidebar: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             TextField("Search settings", text: $query)
                 .textFieldStyle(.plain)
+                .accessibilityLabel("Search settings")
                 .focused($isSearching)
                 .onSubmit { if let hit = hits.first(where: { $0.id == chosen }) ?? hits.first { open(hit) } }
                 .onKeyPress(.downArrow) { step(1) }

@@ -21,7 +21,7 @@ struct Place: Codable, Equatable, Identifiable {
 }
 
 enum DisplayChoice: String, Codable, CaseIterable {
-    case notch, main
+    case notch, main, every
 }
 
 struct HotKey: Codable, Equatable {
@@ -68,6 +68,8 @@ struct PreferenceValues: Codable, Equatable {
     var calmMotion = false
     var hidesInFullscreen = true
     var display = DisplayChoice.notch
+    /// The closed notch grows to the left only, away from menu bar icons.
+    var keepsRightSideFree = false
     var focusMinutes = 25
     var breakMinutes = 5
     /// EventKit identifier. nil uses the system default.
@@ -106,7 +108,6 @@ struct PreferenceValues: Codable, Equatable {
     var hudOptions = HUDOptions()
     var devicesOptions = DevicesOptions()
     var countdownOptions = CountdownOptions()
-    var captureOptions = CaptureOptions()
 
     var setups: [Setup] = []
     var activeSetup: UUID?
@@ -175,6 +176,7 @@ final class Preferences {
     var values: PreferenceValues { didSet { if values != oldValue { save() } } }
 
     @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private var saving: Task<Void, Never>?
     static let key = "preferences"
 
     /// Pass nil to keep everything in memory.
@@ -183,7 +185,19 @@ final class Preferences {
         values = Self.decode(defaults?.data(forKey: Self.key))
     }
 
+    /// Waits a moment, so dragging a slider writes once.
     private func save() {
+        guard defaults != nil, saving == nil else { return }
+        saving = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { self?.flush() }
+        }
+    }
+
+    func flush() {
+        guard saving != nil else { return }
+        saving?.cancel()
+        saving = nil
         defaults?.set(Self.encode(values), forKey: Self.key)
     }
 
@@ -207,7 +221,7 @@ final class Preferences {
     nonisolated static func decode(_ data: Data?) -> PreferenceValues {
         let fallback = PreferenceValues()
         guard let data, let base = object(fallback),
-              let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+              let saved = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]).map(withoutUnknownComponents)
         else { return fallback }
         // One unreadable value only loses itself.
         var values = values(from: overlay(saved, on: base))
@@ -215,6 +229,23 @@ final class Preferences {
             ?? fallback
         if values.pages.isEmpty { values.pages = fallback.pages }
         return values
+    }
+
+    /// A component this version does not have only loses its own place, not every page.
+    private nonisolated static func withoutUnknownComponents(_ saved: [String: Any]) -> [String: Any] {
+        func known(_ name: Any?) -> String? { (name as? String).flatMap(ActivityID.init)?.rawValue }
+        var saved = saved
+        if let pages = saved["pages"] as? [[String: Any]] {
+            saved["pages"] = pages.compactMap { page in
+                let halves = [page["left"], page["right"]].compactMap(known)
+                guard let left = halves.first else { return nil as [String: Any]? }
+                return page.merging(["left": left, "right": halves.count > 1 ? halves[1] : NSNull()]) { $1 }
+            }
+        }
+        for key in ["pinned", "compactOrder"] {
+            if let names = saved[key] as? [Any] { saved[key] = names.compactMap(known) }
+        }
+        return saved
     }
 
     nonisolated static func object(_ values: PreferenceValues) -> [String: Any]? {

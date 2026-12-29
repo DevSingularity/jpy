@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The notch, closed and open, as a picture to arrange. Everything waits in the tray below.
 struct PagesView: View {
-    let preferences: Preferences
+    @Bindable var preferences: Preferences
     let navigation: SettingsNavigation
     @State var dragged: BoardItem?
     @State private var target: BoardSpot?
@@ -16,6 +16,14 @@ struct PagesView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         part("While closed", note: "Beside the camera, in the bubble, and next in line for when one of them has nothing to say. A running timer, a coming event or keep awake goes first while it lasts.") {
                             closed
+                        }
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Leave room for menu bar icons")
+                                Text("Shows only the first one, left of the camera.").font(.callout).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Toggle("Leave room for menu bar icons", isOn: $preferences.values.keepsRightSideFree).labelsHidden().toggleStyle(.switch).controlSize(.small)
                         }
                         part("While open", note: "Swipe sideways with two fingers to change pages. You can have up to \(PreferenceValues.pageLimit) pages and \(PreferenceValues.headerLimit) header shortcuts.") {
                             open
@@ -53,16 +61,19 @@ struct PagesView: View {
                 HStack(spacing: 0) {
                     glyph(activity, item).frame(width: 34)
                     Spacer(minLength: 90)
-                    Text(item?.text ?? "").font(.islandTitle).foregroundStyle(item?.tint ?? Theme.primary).lineLimit(1).padding(.trailing, 10)
+                    Text(values.keepsRightSideFree ? "" : item?.text ?? "").font(.islandTitle).foregroundStyle(item?.tint ?? Theme.primary).lineLimit(1).padding(.trailing, 10)
                 }
             }
             .frame(width: 200, height: 32)
             .background(Theme.ink, in: UnevenRoundedRectangle(bottomLeadingRadius: 11, bottomTrailingRadius: 11, style: .continuous))
-            closedPlace(1) { glyph($0, Showroom.compact($0)) }.frame(width: 32, height: 32).background(Theme.ink, in: .circle)
-            closedPlace(2) { glyph($0, Showroom.compact($0)) }.frame(width: 32, height: 32).background(Theme.ink.opacity(0.45), in: .circle)
+            closedPlace(1) { glyph($0, Showroom.compact($0)) }.frame(width: 32, height: 32).background(Theme.ink, in: .circle).opacity(others)
+            closedPlace(2) { glyph($0, Showroom.compact($0)) }.frame(width: 32, height: 32).background(Theme.ink.opacity(0.45), in: .circle).opacity(others)
         }
         .padding(.bottom, 18)
     }
+
+    /// They wait while the right side stays free.
+    private var others: Double { values.keepsRightSideFree ? 0.35 : 1 }
 
     private func closedPlace(_ index: Int, @ViewBuilder picture: @escaping (ActivityID) -> some View) -> some View {
         place(.closed(index), name: ["Beside the camera", "In the bubble", "Next in line"][index], radius: index == 0 ? 11 : 16, picture: picture)

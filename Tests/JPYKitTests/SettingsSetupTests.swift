@@ -90,6 +90,7 @@ struct SettingsSetupTests {
         let preferences = Preferences(defaults: defaults)
         preferences.values.focusMinutes = 42
         preferences.values.addSetup(named: "Work")
+        preferences.flush()
         #expect(Preferences(defaults: defaults).values == preferences.values)
         #expect(PreferenceValues().setting(preferences.values.fields.filter { !["setups", "activeSetup"].contains($0.key) }).setups.isEmpty)
     }

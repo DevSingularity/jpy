@@ -87,10 +87,8 @@ struct ShelfCard: View {
                     .foregroundStyle(Theme.primary)
                     .padding(.horizontal, 10)
                     .frame(height: 24)
-                    .background(Theme.raisedHover, in: .capsule)
-                    .contentShape(.capsule)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ChipStyle())
         }
     }
 

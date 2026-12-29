@@ -54,6 +54,21 @@ import Testing
         }
     }
 
+    @Test(arguments: SettingsSection.main) func everythingHasAName(section: SettingsSection) {
+        let items = Screen.settings(section).items()
+        #expect(items.count > 3)
+        let nameless = items.filter(\.lacksName)
+        #expect(nameless.isEmpty, "\(nameless.map { "\($0.role) \($0.value) at \($0.frame)" })")
+    }
+
+    /// The board has to say as much as it shows.
+    @Test func theBoardIsSpoken() {
+        let buttons = Set(Screen.settings(.pages).items().filter { $0.role == "AXButton" }.map(\.label))
+        for label in ["Beside the camera, Timer", "Page 1, Calendar and Weather", "Calendar, left half of page 1", "Agents, whole page 3", "New page", "Notes, not in use"] {
+            #expect(buttons.contains(label), "\(label) is missing from \(buttons.sorted())")
+        }
+    }
+
     @Test func aResultScrollsToItsRow() async throws {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()

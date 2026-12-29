@@ -77,6 +77,8 @@ final class TasksModel: ActivityModel {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var storeObserver: NSObjectProtocol?
     @ObservationIgnored private var completionCount = 0
+    /// Typed tasks that could not be sent while another one was being typed.
+    @ObservationIgnored private var unsent: [String] = []
 
     init(connections: Connections, reminders: any RemindersProvider = RemindersSource(), transport: any TaskTransport = WebTransport(),
          calendar: Calendar = .autoupdatingCurrent, clock: @escaping () -> Date = Date.init,
@@ -259,10 +261,16 @@ final class TasksModel: ActivityModel {
             while !Task.isCancelled {
                 guard let wait = self?.nextWait() else { return }
                 guard (try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(wait > 60 ? 30 : 0.5))) != nil, let self else { return }
-                self.now = self.clock()
-                if !self.isVisible { self.loadStale() }
+                self.tick()
             }
         }
+    }
+
+    /// Open, lists are only read again when the day has changed.
+    func tick() {
+        let before = now
+        now = clock()
+        if !isVisible || !calendar.isDate(before, inSameDayAs: now) { loadStale() }
     }
 
     private func nextWait() -> TimeInterval {
@@ -463,15 +471,18 @@ final class TasksModel: ActivityModel {
     var canAdd: Bool { destination != nil && !draft.title.isEmpty }
 
     func add() {
-        guard demoSources == nil, canAdd, let destination else { return }
+        guard demoSources == nil else { return }
+        // Search can add while Tasks is hidden and its time stands still.
+        now = clock()
+        guard canAdd, let destination else { return }
         let (draft, text) = (draft, entryText)
         let date = draftDate.replacingOccurrences(of: "Tod", with: "tod").replacingOccurrences(of: "Tom", with: "tom")
         let message = draft.due == nil ? "Added with no date" : "Added for \(date)"
-        entryText = ""
+        entryText = unsent.isEmpty ? "" : unsent.removeFirst()
         Task {
             let failure = await perform(destination.source) { try await $0.add(draft, to: destination, calendar: calendar) }
             if let failure {
-                if entryText.isEmpty { entryText = text }
+                if entryText.isEmpty { entryText = text } else { unsent.append(text) }
                 show(Note(text: failure.text(for: destination.source, calendar: calendar), isFailure: true))
             } else {
                 show(Note(text: message, isFailure: false))

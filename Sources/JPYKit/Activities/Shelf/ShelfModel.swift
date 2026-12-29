@@ -44,6 +44,7 @@ final class ShelfModel: ActivityModel {
     @ObservationIgnored private var lookup: Task<Void, Never>?
     @ObservationIgnored private var noticeTimer: Task<Void, Never>?
     @ObservationIgnored private var dragWatcher: ShelfDragWatcher?
+    @ObservationIgnored private var watch: ChoiceWatch<ShelfOptions>?
     /// Folders still being written, or read by the app something was dragged to.
     @ObservationIgnored private var busySlots: Set<String> = []
     /// The half and full views overlap for a moment when one replaces the other.
@@ -56,7 +57,10 @@ final class ShelfModel: ActivityModel {
             guard let file = ShelfInbox.read(note) else { return }
             MainActor.assumeIsolated { self?.receive(file.data, named: file.name) }
         }
-        trackOptions()
+        watch = ChoiceWatch { [preferences = self.preferences] in preferences.values.shelfOptions } onChange: { [weak self] _ in
+            self?.removeExpired()
+            self?.syncDragWatcher()
+        }
     }
 
     var compact: CompactItem? { nil }
@@ -108,16 +112,6 @@ final class ShelfModel: ActivityModel {
         isDemo = true
         store = nil
         (items, thumbnails, missing) = ShelfDemo.content()
-    }
-
-    private func trackOptions() {
-        withObservationTracking { _ = preferences.values.shelfOptions } onChange: { [weak self] in
-            Task { @MainActor in
-                self?.removeExpired()
-                self?.syncDragWatcher()
-                self?.trackOptions()
-            }
-        }
     }
 
     private func syncDragWatcher() {
