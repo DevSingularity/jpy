@@ -1,0 +1,184 @@
+import Darwin
+import Foundation
+import Testing
+@testable import JPYKit
+
+@Suite struct SystemTests {
+    @Test func cpuUsesDeltasAndCountsNiceAsUser() throws {
+        let baseline = CPUTicks(user: 100, nice: 80, system: 50, idle: 470)
+        let next = CPUTicks(user: 115, nice: 85, system: 60, idle: 540)
+        let reading = try #require(CPUTicks.load(current: [next], previous: [baseline]))
+        #expect(abs(reading.user - 0.2) < 0.001)
+        #expect(abs(reading.system - 0.1) < 0.001)
+        #expect(abs(reading.total - 0.3) < 0.001)
+        #expect(abs(reading.idle - 0.7) < 0.001)
+        #expect(CPUTicks.load(current: [baseline], previous: [next]) == nil)
+        #expect(CPUTicks.load(current: [next, next], previous: [baseline]) == nil)
+    }
+
+    @Test func byteRatesSkipResetsNewDevicesAndExitedDevices() {
+        let large = UInt64(UInt32.max) * 5
+        let baseline = [
+            "stable": SystemBytes(input: large, output: large),
+            "reset": SystemBytes(input: large, output: large),
+            "gone": SystemBytes(input: large, output: large)
+        ]
+        let current = [
+            "stable": SystemBytes(input: large + 6_000, output: large + 3_000),
+            "reset": SystemBytes(input: 1, output: 1),
+            "new": SystemBytes(input: large, output: large)
+        ]
+        #expect(SystemBytes.combinedRate(current: current, previous: baseline, seconds: 2)
+                == SystemRate(input: 3_000, output: 1_500))
+        #expect(SystemBytes(input: 1, output: 100).rate(since: .init(input: 10, output: 10), seconds: 2) == nil)
+    }
+
+    @Test func sleepingAndDelayedIntervalsNeedANewBaseline() {
+        let previous = SystemSampleTime(continuous: 8, awake: 5)
+        #expect(SystemSampleTime(continuous: 10, awake: 7).interval(since: previous) == 2)
+        #expect(SystemSampleTime(continuous: 11, awake: 7).interval(since: previous) == nil)
+        #expect(SystemSampleTime(continuous: 14, awake: 11).interval(since: previous) == nil)
+        #expect(previous.interval(since: previous) == nil)
+    }
+
+    @Test func processRatesUseMachTicksAndRejectPIDReuse() throws {
+        let app = "/Applications/Safari.app"
+        let baseline = SystemProcessCounters(app: app, start: 3, cpu: 24_000_000, footprint: 8,
+                                             energy: 10, disk: .init(input: 40, output: 20))
+        let current = SystemProcessCounters(app: app, start: 3, cpu: 96_000_000, footprint: 10,
+                                            energy: 2_000_000_010, disk: .init(input: 140, output: 220))
+        let reused = SystemProcessCounters(app: app, start: 4, cpu: 96_000_001, footprint: 1,
+                                           energy: 10, disk: .init(input: 200, output: 300))
+        let tick = 125.0 / 3 / 1e9
+        let cpu = try #require(current.value(for: .cpu, since: baseline, seconds: 2, secondsPerTick: tick))
+        #expect(abs(cpu - 1.5) < 0.001)
+        #expect(current.value(for: .energy, since: baseline, seconds: 2, secondsPerTick: tick) == 1)
+        #expect(current.value(for: .disk, since: baseline, seconds: 2, secondsPerTick: tick) == 150)
+        #expect(current.value(for: .memory, since: nil, seconds: nil, secondsPerTick: tick) == 10)
+        #expect(reused.value(for: .cpu, since: baseline, seconds: 2, secondsPerTick: tick) == nil)
+        #expect(baseline.value(for: .cpu, since: current, seconds: 2, secondsPerTick: tick) == nil)
+    }
+
+    @Test func helpersGroupUnderTheOutermostAppAndRanksAreCapped() throws {
+        let safari = "/System/Applications/Safari.app"
+        let helper = safari + "/Contents/Frameworks/Preview Helper.app/Contents/MacOS/Preview Helper"
+        let app = try #require(outerAppPath(helper))
+        #expect(app == safari)
+        #expect(outerAppPath("/Applications/Editor.APP/Contents/MacOS/editor") == "/Applications/Editor.APP")
+        #expect(outerAppPath("/Library/Support/Tools") == nil)
+        let ranking = SystemRanking.group([(app, 12), (safari, 13), ("/A.app", 6), ("/B.app", 3), ("/C.app", 3)])
+        guard case .readings(let list) = ranking else {
+            Issue.record("Expected ranked app readings")
+            return
+        }
+        #expect(list.map(\.id) == [safari, "/A.app", "/B.app"])
+        #expect(list.map(\.value) == [25, 6, 3])
+    }
+
+    @Test func nettopParsesProcessCSVAndIgnoresUnusableRows() throws {
+        let output = """
+        ,bytes_out,bytes_in,
+        Editor.Helper.42,21,4294967300,
+        "Name, ""Beta"".7",2,30,
+        utun3,20,100,
+        Gone.19,5,,
+        Invalid.13,-5,90,
+        """
+        let rows = try #require(parseNettop(output))
+        #expect(rows.count == 2)
+        #expect(rows[42] == NettopRow(process: "Editor.Helper", bytes: .init(input: 4_294_967_300, output: 21)))
+        #expect(rows[7]?.process == "Name, \"Beta\"")
+        #expect(parseNettop("unexpected output") == nil)
+    }
+
+    @Test func nettopSkipsNewAndReusedPIDs() {
+        let app = "/A.app"
+        func process(_ input: UInt64, start: UInt64 = 10) -> NettopProcess {
+            NettopProcess(row: NettopRow(process: "A", bytes: .init(input: input, output: 0)), app: app, start: start)
+        }
+        let previous = NettopSnapshot(time: .init(continuous: 100, awake: 100),
+                                      processes: [1: process(10), 2: process(20), 4: process(30)])
+        let current = NettopSnapshot(time: .init(continuous: 102, awake: 102),
+                                     processes: [1: process(410), 2: process(10_000, start: 11), 3: process(8_000)])
+        guard case .readings(let list) = current.ranking(since: previous) else {
+            Issue.record("Expected network app readings")
+            return
+        }
+        #expect(list == [SystemAppValue(id: app, value: 200)])
+    }
+
+    @Test func batteryCurrentAndMetricFormatting() {
+        #expect(BatteryPower.measured(millivolts: 12_000, milliamps: -500) == .measured(draw: 6, isCharging: false))
+        #expect(BatteryPower.measured(millivolts: 12_000, milliamps: 4_294_966_796)
+                == .measured(draw: 6, isCharging: false))
+        #expect(BatteryPower.measured(millivolts: 12_000, milliamps: 500) == .measured(draw: 0, isCharging: true))
+        #expect(BatteryPower.measured(millivolts: 0, milliamps: -500) == .unavailable)
+        #expect(SystemValueText.percent(1.25).label == "125%")
+        #expect(SystemValueText.bytes(0, perSecond: true).label == "0 B/s")
+        #expect(SystemValueText.bytes(8_400_000).unit == "MB")
+        #expect(SystemValueText.watts(0.13).label == "130 mW")
+    }
+
+    @Test func networkCountsPhysicalLinksOnce() {
+        #expect(SystemSampler.includesInterface(name: "en0", type: UInt8(IFT_ETHER), flags: IFF_UP))
+        #expect(!SystemSampler.includesInterface(name: "bridge0", type: UInt8(IFT_BRIDGE), flags: IFF_UP))
+        #expect(!SystemSampler.includesInterface(name: "utun2", type: UInt8(IFT_OTHER), flags: IFF_UP))
+        #expect(!SystemSampler.includesInterface(name: "lo0", type: UInt8(IFT_LOOP), flags: IFF_LOOPBACK))
+        #expect(!SystemSampler.includesInterface(name: "awdl0", type: UInt8(IFT_ETHER), flags: IFF_UP))
+    }
+
+    @Test func historyKeepsTheLastTwelveSamplesAndPreservesGaps() {
+        var series = SystemSeries()
+        for index in 0..<15 {
+            series.append(.disk(.init(input: Double(index), output: 0)))
+        }
+        series.append(.waitingForBaseline)
+        #expect(series.history.count == 12)
+        #expect(series.history.first == .some(4))
+        #expect(series.history.last == .some(nil))
+    }
+
+    @Test func twoLiveSamplesHaveSaneBounds() async throws {
+        let pid = getpid()
+        let app = "/TestRunner.app"
+        let processClockStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        let processBefore = try #require(SystemSampler.process(pid: pid, app: app))
+        let first = SystemSampler.capture()
+        try await Task.sleep(for: .seconds(2))
+        let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        // Make the process time measurable independently of background work.
+        while clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpuStart < 80_000_000 {}
+        let second = SystemSampler.capture()
+        let processAfter = try #require(SystemSampler.process(pid: pid, app: app))
+        let processSeconds = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - processClockStart) / 1e9
+        let seconds = try #require(second.time.interval(since: first.time))
+        #expect(seconds >= 2)
+        guard case .cpu(let cpu) = second.reading(for: .cpu, since: first),
+              case .memory(let memory) = second.reading(for: .memory, since: first) else {
+            Issue.record("Expected live CPU and memory readings")
+            return
+        }
+        #expect((0...1).contains(cpu.total))
+        #expect(abs(cpu.total + cpu.idle - 1) < 0.001)
+        #expect((1...Double(memory.total)).contains(memory.used))
+        #expect(memory.total == ProcessInfo.processInfo.physicalMemory)
+
+        let processCPU = try #require(processAfter.value(for: .cpu, since: processBefore, seconds: seconds,
+                                                        secondsPerTick: SystemSampler.secondsPerTick))
+        #expect(processCPU > 0 && processCPU < Double(ProcessInfo.processInfo.processorCount))
+        #expect(abs(processCPU * seconds - processSeconds) < 0.06)
+        #expect(processAfter.footprint > 0)
+        let firstInterfaces = try #require(first.interfaces)
+        let secondInterfaces = try #require(second.interfaces)
+        if !Set(firstInterfaces.keys).isDisjoint(with: secondInterfaces.keys) {
+            let rate = try #require(second.reading(for: .network, since: first).graphValue)
+            #expect((0...50e9).contains(rate))
+        }
+        if let firstDisks = first.disks, let secondDisks = second.disks,
+           !Set(firstDisks.keys).isDisjoint(with: secondDisks.keys) {
+            let rate = try #require(second.reading(for: .disk, since: first).graphValue)
+            #expect((0...50e9).contains(rate))
+        }
+        if case .measured(let power, _) = second.energy.battery { #expect((0...500).contains(power)) }
+    }
+}
