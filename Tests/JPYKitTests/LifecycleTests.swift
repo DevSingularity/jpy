@@ -74,6 +74,7 @@ import Testing
         case .script: return ScriptModel(preferences: preferences)
         case .countdown: return CountdownModel(preferences: preferences)
         case .devices: return DevicesModel(preferences: preferences)
+        case .capture: return CaptureModel(preferences: preferences)
         }
     }
 

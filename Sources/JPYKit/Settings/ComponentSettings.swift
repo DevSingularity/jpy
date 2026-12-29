@@ -100,6 +100,7 @@ extension Services {
         case .prompter: PrompterSettings(model: prompter, preferences: preferences)
         case .script: ScriptSettings(model: script, preferences: preferences)
         case .countdown: CountdownSettings(model: countdown, preferences: preferences)
+        case .capture: CaptureSettings(model: capture, preferences: preferences)
         case .devices: DevicesSettings(model: devices, preferences: preferences)
         }
     }
