@@ -150,10 +150,10 @@ import Testing
     }
 
     @Test func calendarLinksOpenInCalendar() {
-        #expect(CalendarLink.subscription(from: "https://a.com/x.ics")?.absoluteString == "webcal://a.com/x.ics")
-        #expect(CalendarLink.subscription(from: "webcal://a.com/x.ics?key=1")?.absoluteString == "webcal://a.com/x.ics?key=1")
-        #expect(CalendarLink.subscription(from: "http://a.com/x.ics") == nil)
-        #expect(CalendarLink.subscription(from: "file:///etc/passwd") == nil)
+        #expect(CalendarLink("https://a.com/x.ics") == .paste("https://a.com/x.ics"))
+        #expect(CalendarLink("webcal://a.com/x.ics?key=1") == .open(URL(string: "webcal://a.com/x.ics?key=1")!))
+        #expect(CalendarLink("http://a.com/x.ics") == nil)
+        #expect(CalendarLink("file:///etc/passwd") == nil)
     }
 
     @MainActor @Test func powerAlertsHaveTheirOwnSwitch() {
