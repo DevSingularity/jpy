@@ -47,6 +47,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hotKeys = HotKeyCenter { [weak notch] action in notch?.toggle(action == .quick ? .quick : .clipboard) }
         self.hotKeys = hotKeys
         syncShortcuts()
+        services.quick.perform = { [weak self] in self?.perform($0) }
+        services.quick.pauseShortcuts = { [weak self] paused in
+            guard let self else { return }
+            paused ? HotKeyCenter.Action.allCases.forEach { self.hotKeys?.set(nil, for: $0) } : applyShortcuts()
+        }
         installStatusItem()
         installMainMenu()
     }
@@ -57,13 +62,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func syncShortcuts() {
-        let (quick, clipboard) = withObservationTracking {
-            (services.preferences.values.quickShortcut, services.preferences.values.clipboardShortcut)
+        withObservationTracking {
+            _ = (services.preferences.values.quickShortcut, services.preferences.values.clipboardShortcut)
         } onChange: { [weak self] in
             Task { @MainActor in self?.syncShortcuts() }
         }
-        hotKeys?.set(quick, for: .quick)
-        hotKeys?.set(clipboard, for: .clipboard)
+        applyShortcuts()
+    }
+
+    private func applyShortcuts() {
+        guard let hotKeys else { return }
+        hotKeys.set(services.preferences.values.quickShortcut, for: .quick)
+        hotKeys.set(services.preferences.values.clipboardShortcut, for: .clipboard)
+        services.quick.unavailableShortcuts = hotKeys.unavailable
+    }
+
+    private func perform(_ command: QuickCommand) {
+        let state = services.state
+        switch command {
+        case .open(let activity):
+            state.solo = activity
+            state.tall = nil
+        case .clipboard:
+            state.tall = .clipboard
+        case .settings:
+            showSettings(.general)
+        case .library:
+            showSettings(.library)
+        case .window(let action):
+            if services.windows.perform(action) { return notch?.close() ?? () }
+            // No Accessibility access yet, so show the tile that asks for it.
+            state.solo = .windows
+            state.tall = nil
+        case .lockScreen:
+            break
+        }
     }
 
     private func installStatusItem() {

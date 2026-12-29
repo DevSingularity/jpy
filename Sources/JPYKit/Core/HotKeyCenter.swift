@@ -9,7 +9,7 @@ final class HotKeyCenter {
     private var references: [Action: EventHotKeyRef] = [:]
     private var handler: EventHandlerRef?
     private let perform: (Action) -> Void
-    /// Shortcuts another app already owns.
+    /// Shortcuts another app owns exclusively. macOS does not report the others.
     private(set) var unavailable: Set<Action> = []
 
     init(perform: @escaping (Action) -> Void) {
@@ -37,7 +37,7 @@ final class HotKeyCenter {
         if key.modifiers.contains(.shift) { modifiers |= shiftKey }
         var reference: EventHotKeyRef?
         let status = RegisterEventHotKey(UInt32(key.keyCode), UInt32(modifiers), EventHotKeyID(signature: 0x6A707921, id: action.rawValue),
-                                         GetApplicationEventTarget(), 0, &reference)
+                                         GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &reference)
         if status == noErr { references[action] = reference } else { unavailable.insert(action) }
     }
 }

@@ -147,6 +147,7 @@ final class NotchController {
         guard event.window === panel else { return false }
         if event.type == .keyDown {
             guard event.keyCode == 53, state.phase == .open else { return false }
+            if state.tall == .quick, services.quick.escape() { return true }
             if state.tall == .clipboard, services.clipboard.finder.escape() { return true }
             close()
             return true

@@ -27,6 +27,8 @@ final class Services {
     let connections: Connections
     let hardware: HardwareMonitor
     private var running: Set<ActivityID> = []
+    /// Shown from search without being on a page. They run only for the visit.
+    private var visiting: Set<ActivityID> = []
     private var viewCounts: [ActivityID: Int] = [:]
 
     init(preferences: Preferences, isDemo: Bool = false) {
@@ -96,12 +98,16 @@ final class Services {
     /// A new view of an activity appears before the old one goes, so views are counted.
     func viewAppeared(_ activity: ActivityID) {
         viewCounts[activity, default: 0] += 1
-        if viewCounts[activity] == 1, !isDemo { model(for: activity).setVisible(true) }
+        guard viewCounts[activity] == 1, !isDemo else { return }
+        if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
+        model(for: activity).setVisible(true)
     }
 
     func viewDisappeared(_ activity: ActivityID) {
         viewCounts[activity, default: 1] -= 1
-        if viewCounts[activity] == 0, !isDemo { model(for: activity).setVisible(false) }
+        guard viewCounts[activity] == 0, !isDemo else { return }
+        model(for: activity).setVisible(false)
+        if visiting.remove(activity) != nil { model(for: activity).stop() }
     }
 
     var visibleHUD: HUDEvent? {
@@ -124,7 +130,8 @@ final class Services {
         let wanted = withObservationTracking { preferences.values.running } onChange: { [weak self] in
             Task { @MainActor in self?.syncRunning() }
         }
-        wanted.subtracting(running).forEach { model(for: $0).start() }
+        wanted.subtracting(running).subtracting(visiting).forEach { model(for: $0).start() }
+        visiting.subtract(wanted)
         running.subtracting(wanted).forEach { model(for: $0).stop() }
         running = wanted
     }

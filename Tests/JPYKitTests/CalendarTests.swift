@@ -233,7 +233,7 @@ import Testing
         model.setVisible(true)
         model.draft = .init(text: "Lunch 1pm")
         model.saveDraft()
-        try await Task.sleep(for: .milliseconds(100))
+        for _ in 0..<300 where model.draft?.failure == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(model.draft?.text == "Lunch 1pm")
         #expect(model.draft?.failure != nil && model.draft?.isSaving == false)
     }
