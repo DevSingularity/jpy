@@ -137,6 +137,7 @@ final class Services {
 
     func start() {
         agents.warn = { [hud] in hud.show($0.event, for: 6) }
+        devices.warn = { [hud] in hud.show($0.event, for: 4) }
         syncRunning()
         quick.start()
         hardware.start()

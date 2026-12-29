@@ -40,7 +40,7 @@ enum WelcomeNeed: String, CaseIterable, Identifiable {
         case .day: [.calendar, .tasks, .weather, .timer]
         case .clipboard: [.clipboard, .shelf, .notes]
         case .zones: [.clocks]
-        case .mac: [.system, .tools, .windows]
+        case .mac: [.system, .devices, .tools, .windows]
         case .code: [.agents]
         case .camera: [.prompter, .mirror]
         }
