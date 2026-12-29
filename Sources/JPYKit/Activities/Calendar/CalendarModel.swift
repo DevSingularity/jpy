@@ -4,9 +4,17 @@ import Observation
 
 @MainActor @Observable
 final class CalendarModel: ActivityModel {
+    /// The event being typed. Kept here so closing the panel does not lose it.
+    struct Draft: Equatable {
+        var text = ""
+        var isSaving = false
+        var failure: String?
+    }
+
     var access = CalendarAccess.notAsked
+    var draft: Draft?
     /// nil until the first read finishes.
-    private(set) var sources: [CalendarSource]?
+    private(set) var list: CalendarList?
     private(set) var selectedDay = Calendar.current.startOfDay(for: Date())
     /// Refreshed on the minute.
     private(set) var now = Date()
@@ -24,20 +32,25 @@ final class CalendarModel: ActivityModel {
     }
 
     @ObservationIgnored private let preferences: Preferences
-    @ObservationIgnored private let reader = EventReader()
+    @ObservationIgnored private let reader: any EventReading
     @ObservationIgnored private var isDemo = false
+    @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var isStale = false
     @ObservationIgnored private var minute: Task<Void, Never>?
 
-    init(preferences: Preferences) { self.preferences = preferences }
+    init(preferences: Preferences, reader: any EventReading = EventReader()) {
+        self.preferences = preferences
+        self.reader = reader
+    }
 
     var calendar: Calendar { .autoupdatingCurrent }
     var today: Date { calendar.startOfDay(for: now) }
     var hidesEverything: Bool {
-        guard let sources, !sources.isEmpty else { return false }
-        return sources.allSatisfy { preferences.values.hiddenCalendars.contains($0.id) }
+        guard let list, !list.sources.isEmpty else { return false }
+        return list.sources.allSatisfy { preferences.values.hiddenCalendars.contains($0.id) }
     }
 
     var compact: CompactItem? {
@@ -51,12 +64,20 @@ final class CalendarModel: ActivityModel {
         return DaySchedule(day: day, events: shown(nearby.events), calendar: calendar)
     }
 
+    /// The first timed event after an empty day, as far as events are loaded.
+    func nextEvent(after day: Date) -> CalendarEvent? {
+        guard let nearby else { return nil }
+        return NextEvent.upcoming(in: shown(nearby.events), after: max(day, now))
+    }
+
     private func shown(_ events: [CalendarEvent]) -> [CalendarEvent] {
         let hidden = preferences.values.hiddenCalendars
         return hidden.isEmpty ? events : events.filter { !hidden.contains($0.calendarID) }
     }
 
     func start() {
+        guard !isRunning else { return }
+        isRunning = true
         let center = NotificationCenter.default
         let names: [Notification.Name] = [.EKEventStoreChanged, .NSCalendarDayChanged, .NSSystemClockDidChange,
                                           .NSSystemTimeZoneDidChange, NSApplication.didBecomeActiveNotification]
@@ -68,11 +89,24 @@ final class CalendarModel: ActivityModel {
         refresh()
     }
 
+    func stop() {
+        isRunning = false
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        minute?.cancel()
+        minute = nil
+        setVisible(false)
+        soon = []
+    }
+
     func setVisible(_ visible: Bool) {
         isVisible = visible
         guard !isDemo else { return }
         if visible {
-            select(Date())
+            if draft?.text.isEmpty != false {
+                draft = nil
+                selectedDay = calendar.startOfDay(for: Date())
+            }
             refresh()
         } else {
             nearby = nil
@@ -81,7 +115,7 @@ final class CalendarModel: ActivityModel {
 
     func select(_ day: Date) {
         selectedDay = calendar.startOfDay(for: day)
-        guard !isDemo, access == .granted, isVisible else { return }
+        guard !isDemo, isVisible else { return }
         let days = DayStrip.days(around: selectedDay, count: 7, calendar: calendar)
         if let nearby, days.allSatisfy(nearby.interval.contains) { return }
         load()
@@ -101,41 +135,83 @@ final class CalendarModel: ActivityModel {
         }
     }
 
+    // MARK: Adding
+
+    var parsedDraft: NewEvent? {
+        draft.flatMap { QuickAdd.parse($0.text, on: selectedDay, now: now, calendar: calendar) }
+    }
+
+    var destination: CalendarSource? { list?.destination(preferring: preferences.values.newEventCalendar) }
+
+    func saveDraft() {
+        guard let event = parsedDraft, draft?.isSaving == false else { return }
+        guard !isDemo else { return draft = nil }
+        draft?.isSaving = true
+        draft?.failure = nil
+        let destination = destination?.id
+        Task {
+            do {
+                try await reader.add(event, to: destination)
+                draft = nil
+                select(event.start)
+                load()
+            } catch {
+                draft?.isSaving = false
+                draft?.failure = error.localizedDescription
+            }
+        }
+    }
+
     // MARK: Refreshing
+
+    func syncAccounts() {
+        guard !isDemo else { return }
+        Task {
+            await reader.syncAccounts()
+            refresh()
+        }
+    }
 
     func refresh() {
         guard !isDemo else { return }
         let wasOnToday = selectedDay == today
         now = Date()
         if wasOnToday || calendar.startOfDay(for: selectedDay) != selectedDay { selectedDay = today }
-        access = EventReader.access
+        access = reader.access
         guard access == .granted else {
-            loading?.cancel()
             minute?.cancel()
             minute = nil
-            (sources, nearby, soon) = (nil, nil, [])
+            (list, nearby, soon) = (nil, nil, [])
             return
         }
         requestFailed = false
         load()
-        if minute == nil { minute = Task { [weak self] in await self?.tickEveryMinute() } }
+        if isRunning, minute == nil { minute = Task { [weak self] in await self?.tickEveryMinute() } }
     }
 
+    /// A read in progress always finishes, then runs again if anything changed meanwhile.
+    /// Cancelling it instead would never show events while changes keep arriving.
     private func load() {
-        loading?.cancel()
-        let around = isVisible ? span(from: selectedDay, before: 14, after: 15) : nil
-        let next = span(from: today, before: 0, after: 2)
-        loading = Task { [weak self, reader] in
-            let sources = await reader.calendars()
-            guard !Task.isCancelled else { return }
-            let soon = if let next { await reader.events(in: next) } else { [CalendarEvent]() }
-            guard !Task.isCancelled else { return }
-            let nearby = if let around { Window(interval: around, events: await reader.events(in: around)) } else { Window?.none }
-            guard !Task.isCancelled, let self else { return }
-            self.sources = sources
-            self.soon = soon
-            self.nearby = isVisible ? nearby : nil
+        guard access == .granted else { return }
+        isStale = true
+        guard loading == nil else { return }
+        loading = Task { [weak self] in
+            while self?.isStale == true { await self?.loadOnce() }
+            self?.loading = nil
         }
+    }
+
+    private func loadOnce() async {
+        isStale = false
+        let around = isVisible ? span(from: selectedDay, before: 14, after: 15) : nil
+        let next = isRunning ? span(from: today, before: 0, after: 2) : nil
+        let list = await reader.calendars()
+        let soon = if let next { await reader.events(in: next) } else { [CalendarEvent]() }
+        let nearby = if let around { Window(interval: around, events: await reader.events(in: around)) } else { Window?.none }
+        guard access == .granted else { return }
+        self.list = list
+        self.soon = isRunning ? soon : []
+        self.nearby = isVisible ? nearby ?? self.nearby : nil
     }
 
     private func span(from day: Date, before: Int, after: Int) -> DateInterval? {
@@ -166,26 +242,33 @@ extension CalendarModel {
             let date = DayStrip.shift(day, by: days, calendar: calendar) ?? day
             return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date) ?? date
         }
-        func event(_ title: String, _ start: Date, _ end: Date, _ source: CalendarSource, allDay: Bool = false) -> CalendarEvent {
-            CalendarEvent(item: title, title: title, start: start, end: end, isAllDay: allDay, calendarID: source.id, color: source.color)
+        func event(_ title: String, _ start: Date, _ end: Date, _ source: CalendarSource, allDay: Bool = false, call: String? = nil) -> CalendarEvent {
+            CalendarEvent(item: title, title: title, start: start, end: end, isAllDay: allDay, calendarID: source.id, color: source.color,
+                          meeting: MeetingLink.find(in: [call]))
         }
-        let work = CalendarSource(id: "work", title: "Work", account: "iCloud", color: Theme.blue)
-        let home = CalendarSource(id: "home", title: "Home", account: "iCloud", color: Theme.green)
-        let birthdays = CalendarSource(id: "birthdays", title: "Birthdays", account: "Other", color: Theme.violet)
+        let google = CalendarAccount(id: "google", kind: .google, title: "Google (maya@gmail.com)")
+        let iCloud = CalendarAccount(id: "icloud", kind: .iCloud, title: "iCloud")
+        let work = CalendarSource(id: "work", title: "Work", account: google, color: Theme.blue)
+        let home = CalendarSource(id: "home", title: "Home", account: iCloud, color: Theme.green)
+        let family = CalendarSource(id: "family", title: "Family", account: iCloud, color: Theme.yellow)
+        let birthdays = CalendarSource(id: "birthdays", title: "Birthdays", account: CalendarAccount(id: "birthdays", kind: .birthdays, title: "Birthdays"),
+                                       color: Theme.violet, isWritable: false)
         let events = [
-            event("Maya's birthday", at(0), at(23, 59), birthdays, allDay: true),
-            event("Team standup", at(9, 30), at(9, 45), work),
-            event("Design review", at(10, 17), at(11), work),
+            event("Leo's birthday", at(0), at(23, 59), birthdays, allDay: true),
+            event("Team standup", at(9, 30), at(9, 45), work, call: "https://meet.google.com/abc-defg-hij"),
+            event("Design review", at(10, 17), at(11), work, call: "https://meet.google.com/abc-defg-hij"),
             event("Lunch with Sam", at(12, 30), at(13, 30), home),
             event("Write release notes", at(15), at(16), work),
             event("Climbing", at(18, 30), at(20), home),
             event("Dentist", at(8, 30, plus: 1), at(9, 15, plus: 1), home),
             event("Planning", at(11, plus: 2), at(12, plus: 2), work),
+            event("Dinner at Ana's", at(19, plus: 2), at(21, plus: 2), family),
+            event("Farmers market", at(9, 30, plus: 4), at(11, plus: 4), home),
             event("Retro", at(16, plus: -1), at(17, plus: -1), work),
         ]
         now = at(10, 12)
         selectedDay = day
-        sources = [work, home, birthdays]
+        list = CalendarList(sources: [birthdays, family, home, work], defaultID: "home")
         soon = events
         nearby = span(from: day, before: 14, after: 15).map { Window(interval: $0, events: events) }
     }

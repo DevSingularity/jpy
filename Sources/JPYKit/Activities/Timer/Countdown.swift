@@ -13,6 +13,11 @@ struct Countdown: Codable, Equatable {
 
     var duration = 300
     var phase = Phase.idle
+    /// Set while this run is a focus round or its break.
+    var session: FocusSession?
+
+    /// Seconds this run lasts.
+    var total: Int { session?.seconds ?? duration }
 
     var isRunning: Bool {
         if case .running = phase { true } else { false }
@@ -20,7 +25,7 @@ struct Countdown: Codable, Equatable {
 
     func remaining(at now: Date) -> TimeInterval {
         switch phase {
-        case .idle: TimeInterval(duration)
+        case .idle: TimeInterval(total)
         case .running(let end): max(0, end.timeIntervalSince(now))
         case .paused(let remaining): remaining
         case .finished: 0
@@ -31,12 +36,12 @@ struct Countdown: Codable, Equatable {
     func secondsLeft(at now: Date) -> Int { Int(remaining(at: now).rounded(.up)) }
 
     func fractionLeft(at now: Date) -> Double {
-        duration > 0 ? min(1, remaining(at: now) / Double(duration)) : 0
+        total > 0 ? min(1, remaining(at: now) / Double(total)) : 0
     }
 
     mutating func start(at now: Date) {
-        guard duration > 0 else { return }
-        phase = .running(end: now.addingTimeInterval(TimeInterval(duration)))
+        guard total > 0 else { return }
+        phase = .running(end: now.addingTimeInterval(TimeInterval(total)))
     }
 
     mutating func pause(at now: Date) {
@@ -74,6 +79,16 @@ struct Stopwatch: Equatable {
     mutating func pause(at now: Date) {
         banked = elapsed(at: now)
         startedAt = nil
+    }
+}
+
+enum DisplayTick {
+    /// Seconds until a value of `seconds` shows its next whole second. Never close to zero,
+    /// so a value stuck at a boundary cannot make the display spin.
+    static func wait(_ seconds: TimeInterval) -> TimeInterval {
+        let rest = seconds - seconds.rounded(.down)
+        // A hair past the boundary, so rounding lands on the new second.
+        return (rest < 0.02 ? rest + 1 : rest) + 0.005
     }
 }
 

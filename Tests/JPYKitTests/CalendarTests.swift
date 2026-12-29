@@ -107,4 +107,146 @@ import Testing
         #expect(model.compact == nil)
         #expect(model.schedule(for: model.selectedDay)?.events.contains { $0.calendarID == "work" } == false)
     }
+
+    // MARK: Calls
+
+    private func call(_ text: String) -> MeetingLink? { MeetingLink.find(in: [text]) }
+
+    @Test(arguments: [
+        ("Join https://us02web.zoom.us/j/123456?pwd=abc now", "Zoom"),
+        ("https://meet.google.com/abc-defg-hij", "Google Meet"),
+        ("<a href=\"https://teams.microsoft.com/l/meetup-join/19%3ameeting/0?context=x\">Join</a>", "Teams"),
+        ("https://teams.live.com/meet/9312345?p=abc", "Teams"),
+        ("https://acme.webex.com/acme/j.php?MTID=m1", "Webex"),
+        ("https://acme.webex.com/meet/ana", "Webex"),
+        ("https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fzoom.us%2Fj%2F1&data=x", "Zoom"),
+    ])
+    func findsCalls(text: String, service: String) { #expect(call(text)?.service == service) }
+
+    @Test(arguments: [
+        "http://zoom.us/j/123", "https://zoom.us.evil.com/j/123", "https://notzoom.us/j/123", "https://zoom.us@evil.com/j/123",
+        "https://zoom.us/u/abc", "https://support.zoom.us/hc/en-us", "https://teams.microsoft.com/meetingOptions/?id=1",
+        "https://acme.webex.com/acme/globalcallin.php?MTID=1", "https://meet.google.com/", "https://tel.meet/abc-defg-hij?pin=1",
+        "https://a.safelinks.protection.outlook.com/?url=https%3A%2F%2Fevil.com%2Fj%2F1", "zoommtg://zoom.us/join?confno=1",
+    ])
+    func ignoresEverythingElse(text: String) { #expect(call(text) == nil) }
+
+    @Test func linkFieldWinsOverNotes() {
+        let link = MeetingLink.find(in: [nil, "Room 4", "https://zoom.us/u/list https://zoom.us/j/9 https://meet.google.com/abc-defg-hij"])
+        #expect(link?.url.absoluteString == "https://zoom.us/j/9")
+    }
+
+    @Test func callIsOfferedForCurrentAndNext() {
+        func call(_ title: String, _ start: Date, _ end: Date) -> CalendarEvent {
+            var event = event(title, start, end)
+            event.meeting = MeetingLink(url: URL(string: "https://zoom.us/j/1")!, service: "Zoom")
+            return event
+        }
+        let events = [call("Over", at(10, 8), at(10, 9)), call("Running", at(10, 9), at(10, 11)), call("Next", at(10, 12), at(10, 13)), call("Later", at(10, 14), at(10, 15))]
+        #expect(events.map { NextEvent.offersCall($0, among: events, at: at(10, 10)) } == [false, true, true, false])
+        #expect(NextEvent.wait(7200) == "in 2h")
+        #expect(NextEvent.wait(8000) == "in 2h 14m")
+    }
+
+    // MARK: Quick add
+
+    /// The system detector reads relative days from the real clock.
+    private func add(_ text: String, on day: Date? = nil) -> NewEvent? {
+        QuickAdd.parse(text, on: day ?? Date(), now: Date(), calendar: .current)
+    }
+
+    private func today(plus days: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+        let day = DayStrip.shift(Date(), by: days, calendar: .current)!
+        return Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
+    }
+
+    @Test(arguments: ["Lunch 1pm tomorrow", "Lunch at 1pm tomorrow", "Lunch tomorrow at 1pm", "tomorrow 1pm Lunch"])
+    func readsTitleDayAndTime(text: String) {
+        #expect(add(text) == NewEvent(title: "Lunch", start: today(plus: 1, 13), end: today(plus: 1, 14), isAllDay: false))
+    }
+
+    @Test func joinsADayAndTimeWrittenApart() {
+        #expect(add("Lunch 1pm with Sam tomorrow") == NewEvent(title: "Lunch with Sam", start: today(plus: 1, 13), end: today(plus: 1, 14), isAllDay: false))
+    }
+
+    @Test func rangeSetsTheEnd() {
+        let event = add("Standup 9:30-9:45 tomorrow")
+        #expect(event?.title == "Standup")
+        #expect(event?.end == today(plus: 1, 9, 45))
+    }
+
+    @Test func noTimeMeansAllDay() {
+        #expect(add("Conference tomorrow") == NewEvent(title: "Conference", start: today(plus: 1), end: today(plus: 1), isAllDay: true))
+        #expect(add("Lunch 12pm tomorrow")?.isAllDay == false)
+        #expect(add("Lunch tomorrow at noon")?.start == today(plus: 1, 12))
+    }
+
+    @Test func timeAloneLandsOnTheChosenDay() {
+        #expect(add("Call Ana 3pm", on: today(plus: 4))?.start == today(plus: 4, 15))
+        #expect(add("Buy 3 apples", on: today(plus: 4)) == NewEvent(title: "Buy 3 apples", start: today(plus: 4), end: today(plus: 4), isAllDay: true))
+        #expect(add("Dentist 12 March 2031 at 13:00")?.start == Calendar.current.date(from: DateComponents(year: 2031, month: 3, day: 12, hour: 13)))
+    }
+
+    @Test func nothingToSaveWithoutATitle() {
+        #expect(add("") == nil)
+        #expect(add("1pm tomorrow") == nil)
+    }
+
+    // MARK: Accounts and loading
+
+    @Test func accountsNameTheirProvider() {
+        #expect(EventReader.account(id: "1", title: "ana@gmail.com", type: .calDAV).kind == .google)
+        #expect(EventReader.account(id: "2", title: "iCloud", type: .calDAV).kind == .iCloud)
+        #expect(EventReader.account(id: "3", title: "ana@work.com", type: .calDAV).title == "ana@work.com")
+        #expect(EventReader.account(id: "4", title: "Default", type: .local).title == "On this Mac")
+    }
+
+    @MainActor @Test func newEventsGoToAWritableCalendar() {
+        let model = CalendarModel(preferences: Preferences(defaults: nil))
+        model.loadDemo()
+        #expect(model.list?.destination(preferring: "work")?.id == "work")
+        #expect(model.list?.destination(preferring: "birthdays")?.id == "home")
+        #expect(model.list?.destination(preferring: "gone")?.id == "home")
+    }
+
+    @MainActor @Test func loadingEndsWhileChangesKeepArriving() async throws {
+        let model = CalendarModel(preferences: Preferences(defaults: nil), reader: SlowReader())
+        model.setVisible(true)
+        #expect(model.schedule(for: model.selectedDay) == nil)
+        // Refreshes arrive faster than a read finishes.
+        for _ in 0..<20 {
+            model.refresh()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.schedule(for: model.selectedDay) != nil)
+
+        model.setVisible(false)
+        #expect(model.schedule(for: model.selectedDay) == nil)
+        model.setVisible(true)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.schedule(for: model.selectedDay) != nil)
+        model.stop()
+    }
+
+    @MainActor @Test func failedSaveKeepsTheText() async throws {
+        let model = CalendarModel(preferences: Preferences(defaults: nil), reader: SlowReader())
+        model.setVisible(true)
+        model.draft = .init(text: "Lunch 1pm")
+        model.saveDraft()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.draft?.text == "Lunch 1pm")
+        #expect(model.draft?.failure != nil && model.draft?.isSaving == false)
+    }
+}
+
+private struct SlowReader: EventReading {
+    var access: CalendarAccess { .granted }
+    func requestAccess() async {}
+    func calendars() async -> CalendarList { CalendarList() }
+    func events(in interval: DateInterval) async -> [CalendarEvent] {
+        try? await Task.sleep(for: .milliseconds(25))
+        return []
+    }
+    func add(_ event: NewEvent, to calendarID: String?) async throws { throw EventReader.Failure.noCalendar }
+    func syncAccounts() async {}
 }

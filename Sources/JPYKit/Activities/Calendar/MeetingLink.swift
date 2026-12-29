@@ -1,0 +1,61 @@
+import Foundation
+
+/// A video call found in an event. Only https links to known services count.
+struct MeetingLink: Equatable, Sendable {
+    var url: URL
+    var service: String
+
+    private struct Service {
+        var name: String
+        var hosts: [String]
+        /// The path must match, so help pages and dial-in lists never look like a call.
+        var path: Regex<Substring>
+    }
+
+    private static let services = [
+        Service(name: "Zoom", hosts: ["zoom.us", "zoomgov.com"], path: #/^/(?:j|my|w|s|wc)/.+/#),
+        Service(name: "Google Meet", hosts: ["meet.google.com"], path: #/^/(?:[a-z]{3}-[a-z]{4}-[a-z]{3}|lookup/.+)$/#),
+        Service(name: "Teams", hosts: ["teams.microsoft.com", "teams.live.com", "teams.cloud.microsoft"], path: #/^/(?:l/meetup-join|meet)/.+/#),
+        Service(name: "Webex", hosts: ["webex.com"], path: #/^/(?:.+/)?(?:j\.php|(?:meet|join|m)/.+)/#),
+        Service(name: "FaceTime", hosts: ["facetime.apple.com"], path: #/^/join.*/#),
+        Service(name: "Slack", hosts: ["app.slack.com"], path: #/^/huddle/.+/#),
+        Service(name: "Whereby", hosts: ["whereby.com"], path: #/^/.+/#),
+        Service(name: "Jitsi", hosts: ["meet.jit.si"], path: #/^/.+/#),
+        Service(name: "GoTo", hosts: ["meet.goto.com", "gotomeeting.com"], path: #/^/.+/#),
+        Service(name: "Chime", hosts: ["chime.aws"], path: #/^/.+/#),
+    ]
+    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    init?(_ url: URL) {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: true), parts.scheme?.lowercased() == "https",
+              parts.user == nil, parts.password == nil, parts.port == nil, let host = parts.host?.lowercased() else { return nil }
+        // Outlook wraps links in its own redirect. The target must pass the same checks.
+        if Self.host(host, isIn: "safelinks.protection.outlook.com") {
+            guard let target = parts.queryItems?.first(where: { $0.name == "url" })?.value.flatMap(URL.init(string:)),
+                  target.host()?.hasSuffix("outlook.com") == false, let link = MeetingLink(target) else { return nil }
+            self = link
+            return
+        }
+        guard let service = Self.services.first(where: { service in
+            service.hosts.contains { Self.host(host, isIn: $0) } && parts.path.firstMatch(of: service.path) != nil
+        }) else { return nil }
+        self.url = url
+        self.service = service.name
+    }
+
+    init(url: URL, service: String) {
+        self.url = url
+        self.service = service
+    }
+
+    /// The first call in the given texts, in order.
+    static func find(in texts: [String?]) -> MeetingLink? {
+        for case let text? in texts {
+            let results = detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []
+            if let link = results.lazy.compactMap(\.url).compactMap({ MeetingLink($0) }).first { return link }
+        }
+        return nil
+    }
+
+    private static func host(_ host: String, isIn domain: String) -> Bool { host == domain || host.hasSuffix("." + domain) }
+}

@@ -7,16 +7,23 @@ final class TimerModel: ActivityModel {
 
     var mode = Mode.timer
     var unit = TimerUnit.minute
+    /// The idle timer is set up for focus rounds instead of a single length.
+    var isFocusing = false
+    /// Which of the two focus lengths the tape sets.
+    var setsBreak = false
     private(set) var countdown = Countdown() { didSet { if countdown != oldValue { save() } } }
     private(set) var stopwatch = Stopwatch()
+    private(set) var focusLog = FocusLog() { didSet { if focusLog != oldValue { save() } } }
     /// Refreshed when the shown second changes, for display only.
     private(set) var now = Date()
     /// The closed notch announces the end for a minute, or until the timer is seen.
     private(set) var announcesEnd = false
 
     static let presets = [1, 5, 10, 15, 25, 30, 60]
+    static let fewPresets = [5, 15, 30]
     static let announcement: TimeInterval = 60
     static let storageKey = "timer.countdown"
+    static let focusKey = "timer.focus"
 
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let defaults: UserDefaults?
@@ -25,6 +32,7 @@ final class TimerModel: ActivityModel {
     @ObservationIgnored private var ending: Task<Void, Never>?
     @ObservationIgnored private var refresh: Task<Void, Never>?
     @ObservationIgnored private var hush: Task<Void, Never>?
+    @ObservationIgnored private var clockObserver: NSObjectProtocol?
     @ObservationIgnored private let sound = NSSound(named: "Glass")
 
     init(preferences: Preferences, defaults: UserDefaults? = .standard) {
@@ -49,12 +57,36 @@ final class TimerModel: ActivityModel {
     }
 
     func start() {
-        guard let data = defaults?.data(forKey: Self.storageKey),
-              let saved = try? JSONDecoder().decode(Countdown.self, from: data) else { return }
-        countdown = saved
+        guard clockObserver == nil else { return }
+        clockObserver = NotificationCenter.default.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.clockChanged() }
+        }
+        if let log: FocusLog = saved(Self.focusKey) { focusLog = log }
+        if let countdown: Countdown = saved(Self.storageKey) {
+            self.countdown = countdown
+            isFocusing = countdown.session != nil
+        }
         // Ended while jpy was closed. Say so, but a late sound would only confuse.
-        if countdown.finishIfDue(at: Date()) { announceEnd() }
+        if finishIfDue() { announceEnd() }
         reschedule()
+    }
+
+    func stop() {
+        setVisible(false)
+        [ending, refresh, hush].forEach { $0?.cancel() }
+        announcesEnd = false
+        sound?.stop()
+        clockObserver.map(NotificationCenter.default.removeObserver)
+        clockObserver = nil
+    }
+
+    private func saved<Value: Decodable>(_ key: String) -> Value? {
+        defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+    }
+
+    /// Ends and refreshes are planned from the old time, so plan them again.
+    func clockChanged() {
+        if countdown.isRunning, countdown.remaining(at: Date()) == 0 { finish() } else { reschedule() }
     }
 
     func setVisible(_ visible: Bool) {
@@ -62,6 +94,7 @@ final class TimerModel: ActivityModel {
         if visible {
             announcesEnd = false
             hush?.cancel()
+            now = instant(Date())
         }
     }
 
@@ -70,6 +103,8 @@ final class TimerModel: ActivityModel {
         frozen = date
         now = date
         countdown = Countdown(duration: 1500, phase: .running(end: date.addingTimeInterval(1104)))
+        focusLog.add(at: date)
+        focusLog.add(at: date)
     }
 
     /// Fixed in demo mode, so live views stay still.
@@ -82,10 +117,34 @@ final class TimerModel: ActivityModel {
         countdown.duration = min(max(seconds, 0), Countdown.longest)
     }
 
-    func startTimer() { change { $0.start(at: $1) } }
+    func startTimer() { run(nil) }
+    func startFocus() { run(.focus(minutes: preferences.values.focusMinutes)) }
+    func startBreak() { run(.rest(minutes: preferences.values.breakMinutes)) }
+    /// Runs the same thing again from the top.
+    func restartTimer() { run(countdown.session) }
     func pauseTimer() { change { $0.pause(at: $1) } }
     func resumeTimer() { change { $0.resume(at: $1) } }
-    func cancelTimer() { change { countdown, _ in countdown.phase = .idle } }
+    func cancelTimer() { change { countdown, _ in (countdown.phase, countdown.session) = (.idle, nil) } }
+
+    private func run(_ session: FocusSession?) {
+        change {
+            $0.session = session
+            $0.start(at: $1)
+        }
+    }
+
+    // MARK: Focus
+
+    var roundsToday: Int { focusLog.rounds(on: now) }
+    /// Seconds in the focus length the tape sets.
+    var focusLength: Int { (setsBreak ? preferences.values.breakMinutes : preferences.values.focusMinutes) * 60 }
+    var focusMinutes: Int { preferences.values.focusMinutes }
+    var breakMinutes: Int { preferences.values.breakMinutes }
+
+    func setFocusLength(_ seconds: Int) {
+        let minutes = min(max(seconds, FocusSession.limits.lowerBound), FocusSession.limits.upperBound) / 60
+        if setsBreak { preferences.values.breakMinutes = minutes } else { preferences.values.focusMinutes = minutes }
+    }
 
     private func change(_ edit: (inout Countdown, Date) -> Void) {
         announcesEnd = false
@@ -142,18 +201,22 @@ final class TimerModel: ActivityModel {
         }
     }
 
-    /// Time until the shown second changes, plus a hair so rounding lands on the new one.
     private func untilNextSecond() -> TimeInterval {
         let date = Date()
-        let left = countdown.isRunning ? countdown.remaining(at: date) : -stopwatch.elapsed(at: date)
-        return left - left.rounded(.down) + 0.005
+        return DisplayTick.wait(countdown.isRunning ? countdown.remaining(at: date) : -stopwatch.elapsed(at: date))
     }
 
     private func finish() {
-        guard countdown.finishIfDue(at: Date()) else { return }
+        guard finishIfDue() else { return }
         reschedule()
         if !isVisible { announceEnd() }
         if preferences.values.timerSound { sound?.play() }
+    }
+
+    private func finishIfDue() -> Bool {
+        guard countdown.finishIfDue(at: Date()) else { return false }
+        if case .finished(let end) = countdown.phase, countdown.session?.isFocus == true { focusLog.add(at: end) }
+        return true
     }
 
     private func announceEnd() {
@@ -170,7 +233,8 @@ final class TimerModel: ActivityModel {
     }
 
     private func save() {
-        guard frozen == nil, let data = try? JSONEncoder().encode(countdown) else { return }
-        defaults?.set(data, forKey: Self.storageKey)
+        guard frozen == nil, let defaults else { return }
+        if let data = try? JSONEncoder().encode(countdown) { defaults.set(data, forKey: Self.storageKey) }
+        if let data = try? JSONEncoder().encode(focusLog) { defaults.set(data, forKey: Self.focusKey) }
     }
 }
