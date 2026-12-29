@@ -1,0 +1,158 @@
+import Foundation
+
+struct AppCandidate: Sendable {
+    let app: AppEntry
+    let text: SearchText
+
+    init(_ app: AppEntry) {
+        self.app = app
+        text = SearchText(app.name)
+    }
+}
+
+/// Turns what was typed into ranked groups. No I/O.
+struct QuickMatcher {
+    var apps: [AppCandidate]
+    var snippets: [Snippet]
+    var links: [QuickLink]
+    /// What Spotlight has found so far.
+    var files: [FileEntry]
+    var usage: QuickUsage
+    var options: QuickOptions
+    var hasCommands: Bool
+    /// Components whose typed actions can run.
+    var acting: Set<ActivityID>
+    var now: Date
+
+    private typealias Match = (item: QuickItem, score: Double)
+    private typealias Group = (section: QuickSection, best: Double)
+
+    private static let commands = QuickCommand.all.map { command in
+        (item: QuickItem(content: .command(command)), title: SearchText(command.title), aliases: command.aliases.map(SearchText.init))
+    }
+
+    func shows(_ kind: QuickKind) -> Bool { !options.hidden.contains(kind) }
+
+    // MARK: Before typing
+
+    var starting: [QuickSection] {
+        let known = options.showsRecent ? Dictionary(everything.map { ($0.id, $0) }) { first, _ in first } : [:]
+        let recent = usage.recent(12).compactMap { known[$0] ?? recentFile($0) }.prefix(4)
+        let useful: [QuickItem] = (!listsCommands ? [] : [.clipboard, .open(.timer), .window(.leftHalf), .window(.fill), .settings]).map { .init(content: .command($0)) }
+            + (shows(.snippets) ? snippets : []).prefix(2).map { .init(content: .snippet($0)) }
+        let rest = useful.filter { !recent.contains($0) }.prefix(recent.isEmpty ? 7 : 4)
+        return [QuickSection(title: "Recent", items: Array(recent)), QuickSection(title: "Useful", items: Array(rest))].filter { !$0.items.isEmpty }
+    }
+
+    private var listsCommands: Bool { hasCommands && shows(.commands) }
+
+    private var everything: [QuickItem] {
+        (shows(.apps) ? apps : []).map { .init(content: .app($0.app)) } + (listsCommands ? Self.commands : []).map(\.item)
+            + (shows(.snippets) ? snippets : []).map { .init(content: .snippet($0)) }
+            + (shows(.links) ? links : []).map { .init(content: .link($0, query: "")) }
+    }
+
+    /// Only the path is remembered, which is all it takes to show a file again.
+    private func recentFile(_ id: String) -> QuickItem? {
+        guard options.showsRecent, shows(.files), id.hasPrefix(QuickItem.filePrefix) else { return nil }
+        let path = String(id.dropFirst(QuickItem.filePrefix.count))
+        return .init(content: .file(FileEntry(path: path, isFolder: (path as NSString).pathExtension.isEmpty)))
+    }
+
+    // MARK: While typing
+
+    func sections(for query: String) -> [QuickSection] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        let search = Search(text: text, key: text.lowercased(), wanted: SearchText(text))
+        let groups = options.order.filter(shows).compactMap { group($0, search) }
+        let sections = (options.keepsOrder ? groups : groups.sorted { $0.best > $1.best }).map(\.section)
+        return sections + webSearch(text, unless: sections)
+    }
+
+    private struct Search {
+        let text: String
+        let key: String
+        let wanted: SearchText
+    }
+
+    private func group(_ kind: QuickKind, _ search: Search) -> Group? {
+        switch kind {
+        // An answer is exact, so it beats any match.
+        case .answers: answer(to: search.text).map { (QuickSection(title: "Answer", items: [.init(content: .answer($0))]), .infinity) }
+        case .apps: ranked(kind, apps.map { (.init(content: .app($0.app)), $0.text.score(search.wanted)) }, search, limit: 8)
+        case .commands: ranked(kind, commandMatches(search), search, limit: 6)
+        case .snippets: ranked(kind, snippets.map { (.init(content: .snippet($0)), Self.best($0.name, $0.keyword, search)) }, search, limit: 5)
+        case .links: ranked(kind, links.map { link in
+            // A keyword with something after it can only mean the link.
+            if link.takesQuery, let query = link.query(in: search.text) { return (.init(content: .link(link, query: query)), 1.6) }
+            return (.init(content: .link(link, query: "")), Self.best(link.name, link.keyword, search))
+        }, search, limit: 4)
+        case .files: fileGroup(search)
+        }
+    }
+
+    private func ranked(_ kind: QuickKind, _ matches: [(QuickItem, Double?)], _ search: Search, limit: Int) -> Group? {
+        let found: [Match] = matches.compactMap { item, score in
+            score.map { (item, $0 + usage.boost(item.id, query: search.key, at: now)) }
+        }
+        // The sort is not stable, so the title settles ties.
+        let sorted = found.sorted { ($0.score, $1.item.title) > ($1.score, $0.item.title) }.prefix(limit)
+        return sorted.first.map { (QuickSection(title: kind.title, items: sorted.map(\.item)), $0.score) }
+    }
+
+    /// Typing a keyword exactly wins.
+    private static func best(_ name: String, _ keyword: String, _ search: Search) -> Double? {
+        let isKeyword = !keyword.isEmpty && keyword.lowercased().hasPrefix(search.key)
+        return [SearchText(name).score(search.wanted), isKeyword ? (keyword.count == search.key.count ? 1.5 : 0.95) : nil].compactMap { $0 }.max()
+    }
+
+    private func commandMatches(_ search: Search) -> [(QuickItem, Double?)] {
+        let action = QuickAction.parse(search.text).filter { acting.contains($0.activity) }
+        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + (hasCommands ? Self.commands : []).map { command in
+            // Loose matches on words the row does not show would look like mistakes.
+            let alias = command.aliases.compactMap { $0.score(search.wanted) }.filter { $0 >= 0.5 }.max().map { $0 * 0.92 }
+            return (command.item, [command.title.score(search.wanted), alias].compactMap { $0 }.max())
+        }
+    }
+
+    /// Files arrive last, so they stay below any good match instead of pushing it away.
+    private func fileGroup(_ search: Search) -> Group? {
+        guard Self.fileWords(search.text) != nil else { return nil }
+        let matches: [(QuickItem, Double?)] = files.map { file in
+            let days = file.lastUsed.map { max(0, now.timeIntervalSince($0)) / 86_400 }
+            return (.init(content: .file(file)), SearchText(file.name).score(search.wanted).map { $0 + (days.map { 0.1 + 0.3 * exp(-$0 / 30) } ?? 0) })
+        }
+        return ranked(.files, matches, search, limit: 6).map { ($0.section, min($0.best, 1) * 0.5) }
+    }
+
+    /// What to ask Spotlight. nil when a file name is not a likely meaning.
+    static func fileWords(_ text: String) -> [String]? {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        guard text.count > 1, !Calculator.looksLikeASum(text) else { return nil }
+        // The index keeps words apart where names have dots and dashes.
+        let words = text.split { !($0.isLetter || $0.isNumber) }.map(String.init)
+        return words.isEmpty ? nil : words
+    }
+
+    /// The last row, so a search never ends in nothing.
+    private func webSearch(_ text: String, unless sections: [QuickSection]) -> [QuickSection] {
+        guard shows(.links), text.count > 1, !Calculator.looksLikeASum(text), let link = links.first(where: \.takesQuery) else { return [] }
+        let item = QuickItem(content: .link(link, query: text), isFallback: true)
+        let isThere = sections.flatMap(\.items).contains { if case .link(let other, let query) = $0.content { other == link && !query.isEmpty } else { false } }
+        return isThere ? [] : [QuickSection(title: "Web", items: [item])]
+    }
+
+    func answer(to text: String) -> QuickAnswer? {
+        let key = text.lowercased()
+        if Calculator.looksLikeASum(key) {
+            guard case .success(let value) = Calculator.evaluate(key) else { return nil }
+            return QuickAnswer(symbol: "equal", question: text.trimmingCharacters(in: CharacterSet(charactersIn: " =")),
+                               result: Calculator.format(value), copy: Calculator.format(value, grouping: false))
+        }
+        return UnitConversion.answer(key) ?? TimeAnswer(now: now).answer(key)
+    }
+}
+
+private extension Optional {
+    func filter(_ isIncluded: (Wrapped) -> Bool) -> Wrapped? { flatMap { isIncluded($0) ? $0 : nil } }
+}

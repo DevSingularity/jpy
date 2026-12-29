@@ -26,15 +26,16 @@ struct QuickView: View {
             hints
         }
         .onAppear(perform: model.opened)
+        .onDisappear(perform: model.closed)
     }
 
     private var field: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
-            QuickSearchField(text: $model.query, placeholder: "Search apps, sums and snippets", onKey: handle)
+            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            QuickSearchField(text: $model.query, placeholder: "Search apps, files, sums and more", onKey: handle)
         }
         .padding(.horizontal, Theme.margin)
-        .frame(height: 46)
+        .frame(height: 44)
         .background(Theme.surface, in: .rect(cornerRadius: Theme.tileRadius, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous).strokeBorder(Theme.rim, lineWidth: 0.5) }
     }
@@ -82,21 +83,21 @@ struct QuickView: View {
     private var pastes: Bool { model.isDemo || paster.preferences.values.pastesDirectly && Paster.canPaste }
 
     private var hints: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 4) {
             if let failure = model.failure {
                 Text(failure).font(.islandCaption).foregroundStyle(Theme.orange).lineLimit(1)
             } else if let item = model.selected {
-                KeyHint(keys: ["return"], title: item.primaryTitle(pastes: pastes)) { model.run(item, paster: paster) }
+                KeyHint(keys: ["↩"], title: item.primaryTitle(pastes: pastes)) { model.run(item, paster: paster) }
                 if let second = item.secondaryTitle(pastes: pastes) {
-                    KeyHint(keys: ["command", "return"], title: second) { model.run(item, secondary: true, paster: paster) }
+                    KeyHint(keys: ["⌘↩"], title: second) { model.run(item, secondary: true, paster: paster) }
                 }
             }
             Spacer(minLength: 0)
-            if model.items.count > 1 { KeyHint(keys: ["arrow.up", "arrow.down"], title: "Choose") }
-            KeyHint(keys: ["escape"], title: model.query.isEmpty ? "Close" : "Clear") { if !model.escape() { paster.dismiss() } }
+            if model.items.count > 1 { KeyHint(keys: ["↑", "↓"], title: "Choose") }
+            KeyHint(keys: ["esc"], title: model.query.isEmpty ? "Close" : "Clear") { if !model.escape() { paster.dismiss() } }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 22)
+        .padding(.horizontal, 5)
+        .frame(height: 24)
     }
 
     private func handle(_ key: QuickKey) {
@@ -127,25 +128,12 @@ private struct KeyHint: View {
 
     private var label: some View {
         HStack(spacing: 3) {
-            ForEach(keys, id: \.self) { key in
-                cap(key)
-                    .foregroundStyle(hovering ? Theme.primary : Theme.secondary)
-                    .frame(minWidth: 20, minHeight: 20)
-                    .background(hovering ? Theme.raisedHover : Theme.raised, in: .rect(cornerRadius: 6, style: .continuous))
-                    .accessibilityHidden(true)
-            }
-            Text(title).font(.islandCaption).foregroundStyle(hovering ? Theme.primary : Theme.secondary).padding(.leading, 3)
+            ForEach(keys, id: \.self) { KeyCap($0).accessibilityHidden(true) }
+            Text(title).font(.islandCaption).foregroundStyle(hovering ? Theme.primary : Theme.secondary).padding(.leading, 2)
         }
+        .padding(.horizontal, 5)
+        .frame(height: 24)
+        .background(hovering ? Theme.raised : .clear, in: .rect(cornerRadius: 8, style: .continuous))
         .contentShape(.rect)
-    }
-
-    /// The escape symbol is hard to recognise, so that key shows its name.
-    @ViewBuilder
-    private func cap(_ key: String) -> some View {
-        if key == "escape" {
-            Text("esc").font(.islandCaption).padding(.horizontal, 5)
-        } else {
-            Image(systemName: key).font(.system(size: 11, weight: .semibold))
-        }
     }
 }
