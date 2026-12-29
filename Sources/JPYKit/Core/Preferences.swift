@@ -21,7 +21,7 @@ struct Place: Codable, Equatable, Identifiable {
 }
 
 enum DisplayChoice: String, Codable, CaseIterable {
-    case notch, main
+    case notch, main, every
 }
 
 struct HotKey: Codable, Equatable {
@@ -67,6 +67,8 @@ struct PreferenceValues: Codable, Equatable {
     var calmMotion = false
     var hidesInFullscreen = true
     var display = DisplayChoice.notch
+    /// The closed notch grows to the left only, away from menu bar icons.
+    var keepsRightSideFree = false
     var focusMinutes = 25
     var breakMinutes = 5
     /// EventKit identifier. nil uses the system default.

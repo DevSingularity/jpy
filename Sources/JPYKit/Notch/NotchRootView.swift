@@ -4,36 +4,50 @@ struct NotchRootView: View {
     let services: Services
     var openSettings: (SettingsSection) -> Void = { _ in }
     var close: () -> Void = {}
+    /// The display this island hangs on. nil in previews, which have only one.
+    var place: IslandPlace?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var state: NotchState { services.state }
-
-    private func motion(isOpen: Bool) -> Animation? {
-        if reduceMotion { return nil }
-        if services.preferences.values.calmMotion { return Theme.calm }
-        return isOpen ? Theme.open : Theme.close
+    /// Springs without overshoot carry on from wherever the last one was interrupted.
+    static func motion(isOpen: Bool, isCalm: Bool) -> Animation {
+        isCalm ? .smooth(duration: 0.24) : .smooth(duration: isOpen ? 0.42 : 0.34)
     }
 
     var body: some View {
-        let layout = services.layout, items = services.compactItems
-        let isOpen = state.phase == .open
-        let shape = NotchShape(flare: layout.flare, radius: layout.radius)
+        let layout = services.layout(at: place)
+        let isOpen = services.isOpen(at: place)
 
-        ZStack(alignment: .top) {
+        island(layout, isOpen: isOpen)
+            .offset(x: layout.shift)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .animation(reduceMotion ? nil : Self.motion(isOpen: isOpen, isCalm: services.preferences.values.calmMotion), value: layout)
+            // Reduce Motion swaps one shape for the other in a fade, and nothing travels.
+            .id(reduceMotion && isOpen)
+            .transition(.opacity)
+            .animation(reduceMotion ? Theme.content : nil, value: isOpen)
+            .environment(\.colorScheme, .dark)
+            .ignoresSafeArea()
+            .onChange(of: layout) { place?.onLayout($1) }
+    }
+
+    private func island(_ layout: NotchLayout, isOpen: Bool) -> some View {
+        let shape = NotchShape(flare: layout.flare, radius: layout.radius), items = services.compactItems
+        return ZStack(alignment: .top) {
             shape.fill(Theme.ink)
             if isOpen {
-                PanelView(services: services, openSettings: openSettings, close: close)
+                PanelView(services: services, metrics: place?.metrics ?? services.state.metrics, openSettings: openSettings, close: close)
                     .padding(.horizontal, layout.flare)
                     .transition(.opacity)
             } else {
-                closedContent(layout, items.first)
+                closedContent(layout, items)
                     .padding(.horizontal, layout.flare)
                     .transition(.opacity)
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .top)
         .clipShape(shape)
-        .overlay(alignment: .topTrailing) {
+        // Behind the island, which swallows the bubble as it opens.
+        .background(alignment: .topTrailing) {
             if layout.hasBubble, items.count > 1 {
                 CompactGlyph(item: items[1])
                     .frame(width: layout.size.height, height: layout.size.height)
@@ -44,18 +58,42 @@ struct NotchRootView: View {
                     .accessibilityLabel("\(items[1].activity.title), \(items[1].text)")
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(motion(isOpen: isOpen), value: layout)
-        .environment(\.colorScheme, .dark)
-        .ignoresSafeArea()
     }
 
     @ViewBuilder
-    private func closedContent(_ layout: NotchLayout, _ item: CompactItem?) -> some View {
+    private func closedContent(_ layout: NotchLayout, _ items: [CompactItem]) -> some View {
         if let event = services.visibleHUD {
             HUDView(event: event, wing: layout.wing)
-        } else if let item {
-            HStack(spacing: 0) {
+        } else if let item = items.first {
+            let call = services.call(in: items)
+            ClosedItemView(item: item, layout: layout, isCall: call != nil)
+                .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
+                    if let meeting = call?.meeting {
+                        JoinButton { CalendarLinks.join(meeting) }
+                            .frame(width: NotchLayout.joinWidth, height: layout.size.height)
+                            .offset(x: layout.isOneSided ? layout.wing - NotchLayout.joinWidth : 0)
+                    }
+                }
+        }
+    }
+}
+
+/// One item beside the camera: its symbol or title on the left, its value on the right.
+private struct ClosedItemView: View {
+    let item: CompactItem
+    let layout: NotchLayout
+    let isCall: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if layout.isOneSided {
+                HStack(spacing: 0) {
+                    if !isCall { glyph }
+                    value.padding(.leading, isCall ? 8 : 0)
+                }
+                .frame(width: layout.wing, alignment: .leading)
+                Spacer(minLength: 0)
+            } else {
                 Group {
                     if let leading = item.leading {
                         Text(leading)
@@ -65,23 +103,50 @@ struct NotchRootView: View {
                             .contentTransition(.numericText())
                             .padding(.leading, 8)
                     } else {
-                        CompactGlyph(item: item).frame(width: layout.size.height, height: layout.size.height)
+                        glyph
                     }
                 }
                 .frame(width: layout.wing, alignment: .leading)
                 Spacer(minLength: 0)
-                Text(item.text)
-                    .font(.islandTitle)
-                    .foregroundStyle(item.tint)
-                    .lineLimit(1)
-                    .contentTransition(.numericText(countsDown: true))
-                    .padding(.trailing, 8)
+                value
+                    .padding(.trailing, layout.hasJoin ? NotchLayout.joinWidth : 8)
                     .frame(width: layout.wing, alignment: .trailing)
             }
-            .frame(height: layout.size.height)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(item.activity.title), \(item.leading.map { "\($0), " } ?? "")\(item.text)")
         }
+        .frame(height: layout.size.height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.activity.title), \(isCall ? "call, " : "")\(item.leading.map { "\($0), " } ?? "")\(item.text)")
+    }
+
+    private var glyph: some View { CompactGlyph(item: item).frame(width: layout.size.height, height: layout.size.height) }
+
+    private var value: some View {
+        Text(item.text)
+            .font(.islandTitle)
+            .foregroundStyle(item.tint)
+            .lineLimit(1)
+            .contentTransition(.numericText(countsDown: true))
+    }
+}
+
+/// Answers over its whole frame, up to the edge of the screen.
+private struct JoinButton: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text("Join")
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundStyle(.black)
+                .frame(width: 42, height: 20)
+                .background(Theme.green.opacity(hovering ? 0.85 : 1), in: .capsule)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel("Join the call")
     }
 }
 
@@ -101,16 +166,20 @@ struct CompactGlyph: View {
 
 struct PanelView: View {
     let services: Services
+    let metrics: NotchMetrics
     let openSettings: (SettingsSection) -> Void
     let close: () -> Void
 
     private var state: NotchState { services.state }
 
+    /// The old content leaves before the new one is readable, so the two never show through each other.
+    private static let swap = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.06)))
+
     var body: some View {
         VStack(spacing: 0) {
-            header.frame(height: NotchLayout.headerHeight(state.metrics))
+            header.frame(height: NotchLayout.headerHeight(metrics))
             content
-                .frame(width: Theme.fullWidth, height: state.tall == nil ? Theme.contentHeight : Theme.tallContentHeight)
+                .frame(width: Theme.fullWidth, height: state.tall == nil ? Theme.contentHeight : Theme.tallContentHeight, alignment: .top)
         }
         .frame(width: Theme.panelWidth)
         .foregroundStyle(Theme.primary)
@@ -127,7 +196,7 @@ struct PanelView: View {
                 IconButton(symbol: "plus", label: "Add from the library") { openSettings(.library) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: state.metrics.hasNotch ? state.metrics.notchWidth : 0)
+            Color.clear.frame(width: metrics.hasNotch ? metrics.notchWidth : 0)
             HStack(spacing: 2) {
                 ForEach(services.preferences.values.pinned) { activity in
                     IconButton(symbol: activity.symbol, label: activity.title, tint: activity == state.solo ? activity.tint : Theme.secondary,
@@ -150,11 +219,11 @@ struct PanelView: View {
     private var content: some View {
         let paster = Paster(preferences: services.preferences, dismiss: close)
         if state.tall == .quick {
-            QuickView(model: services.quick, paster: paster)
+            QuickView(model: services.quick, paster: paster).transition(Self.swap)
         } else if state.tall == .clipboard {
-            ClipboardBrowser(model: services.clipboard, paster: paster)
+            ClipboardBrowser(model: services.clipboard, paster: paster).transition(Self.swap)
         } else if let solo = state.solo {
-            host(solo, .full).id(solo).transition(.opacity)
+            host(solo, .full).id(solo).transition(Self.swap)
         } else {
             let page = services.currentPage
             HStack(spacing: Theme.gap) {
@@ -162,7 +231,7 @@ struct PanelView: View {
                 if let right = page.right { host(right, .half) }
             }
             .id(page.id)
-            .transition(.opacity)
+            .transition(Self.swap)
         }
     }
 

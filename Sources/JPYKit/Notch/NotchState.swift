@@ -1,3 +1,4 @@
+import AppKit
 import Observation
 import SwiftUI
 
@@ -21,9 +22,23 @@ final class NotchState {
     var solo: ActivityID?
     var tall: Tall?
     var isDropTarget = false
+    /// The display that shows the open panel. The others keep the closed island.
+    var openDisplay: CGDirectDisplayID?
     var metrics = NotchMetrics.sample
     /// Above zero while a menu, picker or share sheet must keep the panel open.
     var holds = 0
+}
+
+/// Where one island hangs. The size of the notch differs per display.
+@MainActor @Observable
+final class IslandPlace {
+    let display: CGDirectDisplayID
+    var metrics: NotchMetrics
+    @ObservationIgnored var onLayout: (NotchLayout) -> Void = { _ in }
+
+    init(display: CGDirectDisplayID, metrics: NotchMetrics) {
+        (self.display, self.metrics) = (display, metrics)
+    }
 }
 
 /// Pure geometry for every state, shared by the view and the window.
@@ -33,8 +48,13 @@ struct NotchLayout: Equatable {
     var radius: CGFloat
     var wing: CGFloat
     var hasBubble: Bool
+    /// Everything sits left of the camera, so menu bar icons on the right stay free.
+    var isOneSided = false
+    var hasJoin = false
 
     static let bubbleGap: CGFloat = 6
+    /// The button and the room around it.
+    static let joinWidth: CGFloat = 54
 
     static func headerHeight(_ metrics: NotchMetrics) -> CGFloat { max(metrics.height, 32) + 6 }
 
@@ -46,33 +66,77 @@ struct NotchLayout: Equatable {
             flare: flare, radius: Theme.panelRadius, wing: 0, hasBubble: false)
     }
 
-    static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?) -> NotchLayout {
+    static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?, isOneSided: Bool = false, hasJoin: Bool = false) -> NotchLayout {
         let radius = metrics.height * 0.42
-        if let hud { return withWings(hud.level == nil ? 40 + CGFloat(hud.text.count) * 8 : 116, metrics, radius, bubble: false) }
+        if let hud { return withWings(hud.level == nil ? 40 + CGFloat(hud.text.count) * 8 : 116, metrics, radius) }
         guard let first = items.first else {
             return NotchLayout(size: CGSize(width: metrics.notchWidth, height: metrics.height),
                                flare: 0, radius: min(radius, 10), wing: 0, hasBubble: false)
         }
-        return withWings(max(metrics.height + 4, 20 + CGFloat(max(first.text.count, first.leading?.count ?? 0)) * 8), metrics, radius, bubble: items.count > 1)
+        let join = hasJoin ? joinWidth : 0
+        if isOneSided {
+            return withWings(textWidth(first.text) + (hasJoin ? joinWidth - 8 : metrics.height), metrics, radius, isOneSided: true, hasJoin: hasJoin)
+        }
+        let wing = max(metrics.height + 4, textWidth(first.text) + join, first.leading.map(textWidth) ?? 0)
+        return withWings(wing, metrics, radius, hasBubble: items.count > 1, hasJoin: hasJoin)
     }
 
-    private static func withWings(_ wing: CGFloat, _ metrics: NotchMetrics, _ radius: CGFloat, bubble: Bool) -> NotchLayout {
+    private static func withWings(_ wing: CGFloat, _ metrics: NotchMetrics, _ radius: CGFloat,
+                                  hasBubble: Bool = false, isOneSided: Bool = false, hasJoin: Bool = false) -> NotchLayout {
         let flare: CGFloat = 6
-        return NotchLayout(size: CGSize(width: metrics.notchWidth + (wing + flare) * 2, height: metrics.height),
-                           flare: flare, radius: radius, wing: wing, hasBubble: bubble)
+        return NotchLayout(size: CGSize(width: metrics.notchWidth + wing * (isOneSided ? 1 : 2) + flare * 2, height: metrics.height),
+                           flare: flare, radius: radius, wing: wing, hasBubble: hasBubble, isOneSided: isOneSided, hasJoin: hasJoin)
     }
 
-    /// Window size: the island, plus the detached bubble mirrored on both sides to stay centred.
+    private static let font: NSFont = {
+        let base = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 13) } ?? base
+    }()
+
+    /// The text with room on both sides.
+    private static func textWidth(_ text: String) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: font]).width) + 16
+    }
+
+    /// How far the middle of the island sits from the camera.
+    var shift: CGFloat { isOneSided ? -wing / 2 : 0 }
+
+    /// Window size: the island and its detached bubble, nothing else, so clicks beside them reach the menu bar.
     var windowSize: CGSize {
-        CGSize(width: size.width + (hasBubble ? (size.height + Self.bubbleGap) * 2 : 0), height: size.height)
+        CGSize(width: size.width + (hasBubble ? size.height + Self.bubbleGap : 0), height: size.height)
+    }
+
+    /// In screen coordinates, on whole points so edges stay sharp.
+    func windowFrame(on display: NotchDisplay) -> CGRect {
+        CGRect(origin: CGPoint(x: (display.axis + shift - size.width / 2).rounded(), y: display.frame.maxY - size.height), size: windowSize)
+    }
+
+    func islandFrame(on display: NotchDisplay) -> CGRect { CGRect(origin: windowFrame(on: display).origin, size: size) }
+
+    /// As tall as the island, so the button can be hit by throwing the pointer at the edge.
+    func joinFrame(on display: NotchDisplay) -> CGRect? {
+        guard hasJoin else { return nil }
+        let island = islandFrame(on: display), end = isOneSided ? island.minX + flare + wing : island.maxX - flare
+        return CGRect(x: end - Self.joinWidth, y: island.minY, width: Self.joinWidth, height: island.height)
     }
 }
 
 extension Services {
-    var layout: NotchLayout {
-        state.phase == .open
-            ? .open(state.metrics, isTall: state.tall != nil)
-            : .closed(state.metrics, items: compactItems, hud: visibleHUD)
+    /// Without a place this is the one island of a preview.
+    func isOpen(at place: IslandPlace?) -> Bool {
+        state.phase == .open && (place == nil || place?.display == state.openDisplay)
+    }
+
+    func layout(at place: IslandPlace? = nil) -> NotchLayout {
+        let metrics = place?.metrics ?? state.metrics
+        guard !isOpen(at: place) else { return .open(metrics, isTall: state.tall != nil) }
+        let items = compactItems
+        return .closed(metrics, items: items, hud: visibleHUD, isOneSided: preferences.values.keepsRightSideFree, hasJoin: call(in: items) != nil)
+    }
+
+    /// The call to join, while it is what the closed island shows.
+    func call(in items: [CompactItem]) -> CalendarEvent? {
+        visibleHUD == nil && items.first?.activity == .calendar ? calendar.startingCall : nil
     }
 
     var currentPage: Page {
