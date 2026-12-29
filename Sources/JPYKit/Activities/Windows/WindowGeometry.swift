@@ -100,6 +100,13 @@ enum WindowGeometry {
             && abs(a.maxX - b.maxX) <= tolerance && abs(a.maxY - b.maxY) <= tolerance
     }
 
+    /// Nothing moved and there was somewhere to go. A window that keeps its own size can already be in place.
+    static func isRefused(_ target: CGRect, before: CGRect, after: CGRect, usable: CGRect?) -> Bool {
+        guard isClose(after, before, tolerance: 1), !isClose(target, before, tolerance: 1) else { return false }
+        guard let usable else { return true }
+        return !isClose(CGRect(origin: origin(for: after.size, wanted: target, in: usable), size: after.size), after, tolerance: 1)
+    }
+
     /// Some windows refuse to shrink. Keep the edge that was asked for, then keep it on the display.
     static func origin(for actual: CGSize, wanted: CGRect, in usable: CGRect) -> CGPoint {
         func align(_ low: CGFloat, _ high: CGFloat, _ length: CGFloat, _ start: CGFloat, _ end: CGFloat) -> CGFloat {
