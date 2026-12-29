@@ -302,7 +302,8 @@ final class ClocksModel: ActivityModel {
         guard minuteTask == nil else { return }
         minuteTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let delay = self.map({ ClockMath.nextMinuteDelay(from: $0.clockNow()) }) else { return }
+                // Measured from the time on screen. A wake just before the minute would otherwise skip it.
+                guard let delay = self.map({ ClockMath.nextMinuteDelay(from: $0.now) }) else { return }
                 try? await Task.sleep(for: .seconds(delay), tolerance: .milliseconds(20))
                 if !Task.isCancelled { self?.refresh() }
             }

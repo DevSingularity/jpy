@@ -38,7 +38,7 @@ final class Services {
         self.isDemo = isDemo
         calendar = CalendarModel(preferences: preferences)
         weather = WeatherModel(preferences: preferences)
-        timer = TimerModel(preferences: preferences)
+        timer = TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard)
         shelf = ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
         system = SystemModel(preferences: preferences)

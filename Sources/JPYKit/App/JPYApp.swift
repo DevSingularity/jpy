@@ -48,6 +48,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.hotKeys = hotKeys
         syncShortcuts()
         services.quick.perform = { [weak self] in self?.perform($0) }
+        services.quick.act = { [weak self] action in
+            guard let self else { return }
+            if services.perform(action) { return self.notch?.close() ?? () }
+            services.state.solo = action.activity
+            services.state.tall = nil
+        }
         let pause: (Bool) -> Void = { [weak self] paused in
             guard let self else { return }
             paused ? HotKeyCenter.Action.allCases.forEach { self.hotKeys?.set(nil, for: $0) } : applyShortcuts()
