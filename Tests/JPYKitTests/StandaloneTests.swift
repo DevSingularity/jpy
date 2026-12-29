@@ -265,6 +265,18 @@ import Testing
 
     // MARK: Shortcuts
 
+    @Test func shortcutsStayWhenSwitchingSetups() throws {
+        var values = PreferenceValues()
+        values.addSetup(named: "Work")
+        let work = try #require(values.activeSetup)
+        values.addSetup(named: "Travel")
+        values.standaloneOptions.shortcuts = [.clocks: HotKey(keyCode: 8, modifiers: [.control, .option])]
+        let recorded = values.standaloneOptions
+        values.switchTo(work)
+        #expect(values.standaloneOptions == recorded)
+        #expect(SetupFile.rules.keys.allSatisfy { !$0.hasPrefix("standaloneOptions") })
+    }
+
     @Test func shortcutsSurviveARoundTrip() throws {
         var values = PreferenceValues()
         #expect(values.standaloneOptions.shortcuts.isEmpty)
