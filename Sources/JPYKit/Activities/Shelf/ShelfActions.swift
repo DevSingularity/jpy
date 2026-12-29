@@ -47,8 +47,7 @@ final class ShelfActions: NSObject {
     func copySelection() {
         let items = model.usableSelection
         guard !items.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects(items.map(\.payload))
+        Clipboard.write { $0.writeObjects(items.map(\.payload)) }
     }
 
     /// Returns false when this Mac cannot send them.
@@ -62,7 +61,7 @@ final class ShelfActions: NSObject {
     }
 
     /// Paths for files, addresses for links, and text as it is.
-    func copyPaths(of items: [ShelfItem], to pasteboard: NSPasteboard = .general) {
+    func copyPaths(of items: [ShelfItem], to pasteboard: NSPasteboard = Clipboard.general) {
         let lines = items.map { item in
             switch item.content {
             case .file(let file): file.path
@@ -70,8 +69,7 @@ final class ShelfActions: NSObject {
             case .text(let text): text
             }
         }
-        pasteboard.clearContents()
-        pasteboard.setString(lines.joined(separator: "\n"), forType: .string)
+        Clipboard.write(to: pasteboard) { $0.setString(lines.joined(separator: "\n"), forType: .string) }
     }
 
     func removeSelection() { model.remove(model.selection) }

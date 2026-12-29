@@ -18,6 +18,7 @@ public enum JPYApp {
                 Renderer.renderIconset(to: URL(fileURLWithPath: arguments[index + 1]))
                 return
             }
+            Clipboard.isLive = true
             let delegate = AppDelegate(isDemo: arguments.contains("--demo"))
             self.delegate = delegate
             app.delegate = delegate

@@ -57,7 +57,7 @@ struct ScriptMenu: View {
         var items: [NSMenuItem] = scripts + [
             .separator(),
             ActionMenuItem(title: "New script") { model.add(PrompterScript()) },
-            ActionMenuItem(title: "Paste as new script") { model.paste(NSPasteboard.general.string(forType: .string)) },
+            ActionMenuItem(title: "Paste as new script") { model.paste(Clipboard.general.string(forType: .string)) },
             ActionMenuItem(title: "Import files…") { ScriptPicker.open(model: model, state: state) },
         ]
         if let removed = model.removed {

@@ -14,11 +14,7 @@ struct Paster {
     static var canPaste: Bool { AXIsProcessTrusted() }
 
     func paste(_ write: (NSPasteboard) -> Void) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        write(pasteboard)
-        pasteboard.addTypes([Self.ownType], owner: nil)
-        pasteboard.setData(Data(), forType: Self.ownType)
+        Clipboard.write(isOwn: true, write)
         dismiss()
         guard preferences.values.pastesDirectly, Self.canPaste else { return }
         Task {

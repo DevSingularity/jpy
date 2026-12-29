@@ -28,23 +28,23 @@ struct ClipboardSequence {
 }
 
 extension ClipboardSequence.Step {
-    /// What was pasted, then what comes next. Short, because the island grows as much on the other side of the camera.
+    /// What was pasted left of the camera, what comes next right of it.
     var notice: HUDEvent {
-        .clipboard(next.map { "\(Self.short(item)) → \(Self.short($0))" } ?? "\(Self.short(item)), last one")
+        .clipboard(next.map { "Next: \(Self.short($0))" } ?? "Last one", leading: Self.short(item))
     }
 
     var spoken: String { "Pasted \(item.title.prefix(80)). \(next.map { "Next is \($0.title.prefix(80))." } ?? "That was the last one.")" }
 
     private static func short(_ item: ClipboardItem) -> String {
         let title = item.kind == .image && item.name == nil ? "Image" : item.title
-        return title.count > 11 ? title.prefix(10).trimmingCharacters(in: .whitespaces) + "…" : title
+        return title.count > 16 ? title.prefix(15).trimmingCharacters(in: .whitespaces) + "…" : title
     }
 }
 
 extension HUDEvent {
     /// `limit` is the kind for plain words, and shows even with the volume overlay turned off.
-    static func clipboard(_ text: String, symbol: String = "doc.on.clipboard.fill", tint: Color = Theme.cyan) -> HUDEvent {
-        HUDEvent(kind: .limit, symbol: symbol, tint: tint, text: text)
+    static func clipboard(_ text: String, leading: String? = nil, symbol: String = "doc.on.clipboard.fill", tint: Color = Theme.cyan) -> HUDEvent {
+        HUDEvent(kind: .limit, symbol: symbol, tint: tint, text: text, leading: leading)
     }
 }
 
@@ -52,7 +52,7 @@ extension ClipboardModel {
     /// Presses wait for each other, so fast ones never paste the wrong copy.
     func pasteNext(with paster: Paster, notify: @escaping (HUDEvent) -> Void) {
         guard !isDemo else { return }
-        guard Paster.canPaste else { return notify(.clipboard("Allow Accessibility first", symbol: "lock.fill", tint: Theme.orange)) }
+        guard Paster.canPaste else { return notify(.clipboard("Allow Accessibility", leading: "Not pasted", symbol: "lock.fill", tint: Theme.orange)) }
         lastTurn = Task { [before = lastTurn] in
             await before?.value
             await caughtUp()

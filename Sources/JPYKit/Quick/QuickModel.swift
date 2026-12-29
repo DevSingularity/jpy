@@ -11,8 +11,8 @@ struct QuickEffects {
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// False when macOS does not offer it.
     var lockScreen: () -> Bool = ScreenLock.lock
-    var clipboard: () -> String? = { read(.general) }
-    var copy: (String) -> Void = { write($0, to: .general) }
+    var clipboard: () -> String? = { read(Clipboard.general) }
+    var copy: (String) -> Void = { write($0, to: Clipboard.general) }
 
     /// nil when a password manager or another app marked it as private.
     static func read(_ board: NSPasteboard) -> String? {
@@ -23,9 +23,7 @@ struct QuickEffects {
 
     /// Marked as jpy's own, so the clipboard history skips it.
     static func write(_ text: String, to board: NSPasteboard) {
-        board.clearContents()
-        board.setString(text, forType: .string)
-        board.setData(Data(), forType: Paster.ownType)
+        Clipboard.write(to: board, isOwn: true) { $0.setString(text, forType: .string) }
     }
 }
 
@@ -334,6 +332,16 @@ final class QuickModel {
     func addSnippet(name: String, text: String) -> Bool {
         if !snippets.contains(where: { $0.text == text }) { save(Snippet(name: name, text: text)) }
         return saveFailure == nil
+    }
+
+    func add(_ found: RaycastImport) {
+        if !found.snippets.isEmpty {
+            snippets += found.snippets
+            saveSnippets()
+            // Saving the links would clear the message about this.
+            guard saveFailure == nil else { return }
+        }
+        if !found.links.isEmpty { links += found.links }
     }
 
     func delete(_ snippet: Snippet) {

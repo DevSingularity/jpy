@@ -68,6 +68,7 @@ struct NotchLayout: Equatable {
 
     static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?, isOneSided: Bool = false, hasJoin: Bool = false) -> NotchLayout {
         let radius = metrics.height * 0.42
+        if let hud, let leading = hud.leading { return withWings(max(textWidth(leading) + 26, textWidth(hud.text) + 8), metrics, radius) }
         if let hud { return withWings(hud.level == nil ? 40 + CGFloat(hud.text.count) * 8 : 116, metrics, radius) }
         guard let first = items.first else {
             return NotchLayout(size: CGSize(width: metrics.notchWidth, height: metrics.height),

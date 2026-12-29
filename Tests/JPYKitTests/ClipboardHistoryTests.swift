@@ -42,8 +42,9 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
 
     @Test func noticeNamesBothAndStaysShort() {
         let long = entry("Thanks for the quick turnaround").item
-        #expect(ClipboardSequence.Step(item: long, next: items[1]).notice.text == "Thanks for… → two")
-        #expect(ClipboardSequence.Step(item: items[1], next: nil).notice.text == "two, last one")
+        let first = ClipboardSequence.Step(item: long, next: items[1]).notice, last = ClipboardSequence.Step(item: items[1], next: nil).notice
+        #expect([first.leading, first.text] == ["Thanks for the…", "Next: two"])
+        #expect([last.leading, last.text] == ["two", "Last one"])
     }
 }
 
