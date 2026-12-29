@@ -246,6 +246,7 @@ final class QuickModel {
             switch failure {
             case .divisionByZero: return ("You cannot divide by zero", "Change the sum to see an answer.")
             case .tooLarge: return ("That number is too large", "Try a smaller power.")
+            case .tooSmall: return ("That number is too close to zero", "Try a smaller power.")
             case .notASum: break
             }
         }

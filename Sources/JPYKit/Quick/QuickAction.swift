@@ -73,11 +73,11 @@ enum QuickAction: Equatable {
         return length.flatMap(seconds).map(QuickAction.timer)
     }
 
-    /// "10" is minutes. Also "90s", "1h 30m", "1h30", "1.5 hours".
+    /// "10" is minutes. Also "90s", "1h 30m", "1h30", "1.5 hours" and "1,5 hours".
     static func seconds(_ text: String) -> Int? {
         let units: [String: Double] = ["": 60, "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600, "m": 60, "min": 60, "mins": 60, "minute": 60, "minutes": 60,
                                        "s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1]
-        var total = 0.0, rest = Substring(text.lowercased().filter { !$0.isWhitespace })
+        var total = 0.0, rest = Substring(text.lowercased().filter { !$0.isWhitespace }.replacing(#/(\d),(\d{1,2})(?!\d)/#) { "\($0.1).\($0.2)" })
         guard !rest.isEmpty else { return nil }
         while !rest.isEmpty {
             let number = rest.prefix { $0.isASCII && $0.isNumber || $0 == "." }

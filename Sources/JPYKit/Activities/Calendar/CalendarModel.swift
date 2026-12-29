@@ -63,20 +63,27 @@ final class CalendarModel: ActivityModel {
 
     var compact: CompactItem? {
         let events = announced
-        let call = options.announcesCalls ? NextEvent.startingCall(in: events, at: now) : nil
+        let call = startingCall
         guard access == .granted, let next = call ?? NextEvent.due(in: events, at: now, notice: options.notice) else { return nil }
         let title = NextEvent.short(next.title), wait = NextEvent.wait(next.start.timeIntervalSince(now))
         func item(_ text: String, leading: String? = nil) -> CompactItem {
             CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text, leading: leading)
         }
         if call != nil {
-            return item(wait == "now" ? "Call now" : "Call \(wait)", leading: NextEvent.short(next.title, limit: 24))
+            var call = item(wait, leading: NextEvent.short(next.title, limit: 24))
+            call.needsAttention = true
+            return call
         }
         return switch options.closedText {
         case .time: item(wait)
         case .title: item(title)
         case .both: item(wait, leading: title)
         }
+    }
+
+    /// The call to offer beside the camera, from a minute before it starts.
+    var startingCall: CalendarEvent? {
+        options.announcesCalls && access == .granted ? NextEvent.startingCall(in: announced, at: now) : nil
     }
 
     /// The tile glows while something is about to start, whatever the closed notch shows.

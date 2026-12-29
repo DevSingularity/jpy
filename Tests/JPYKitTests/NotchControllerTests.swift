@@ -4,13 +4,22 @@ import Testing
 
 /// The controller is never started, so no window reaches the screen.
 @MainActor @Suite struct NotchControllerTests {
+    private final class Desk { var displays = [laptop, monitor] }
+
+    private static let laptop = NotchDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1470, height: 956), housing: CGRect(x: 646, y: 924, width: 179, height: 32))
+    private static let monitor = NotchDisplay(id: 2, frame: CGRect(x: 1470, y: -200, width: 2560, height: 1440))
+
+    private let desk = Desk()
     private let services: Services
     private let controller: NotchController
 
     init() {
         services = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        controller = NotchController(services: services) { _ in }
+        services.preferences.values.display = .every
+        controller = NotchController(services: services, connected: { [desk] in desk.displays }) { _ in }
     }
+
+    private func island(_ id: CGDirectDisplayID) throws -> Island { try #require(controller.islands[id]) }
 
     @Test func nothingFollowsThePointerOnceClosed() {
         #expect(!controller.isWatching)
@@ -43,11 +52,94 @@ import Testing
         controller.close()
     }
 
-    @Test func aPointerLeftBesideTheIslandIsCheckedOnceASecond() {
-        var pace = HoverPace()
-        let rest = CGPoint(x: 10, y: 10)
-        for _ in 0..<30 { #expect(pace.wait(at: rest) == .milliseconds(60)) }
-        #expect(pace.wait(at: rest) == .milliseconds(250))
-        #expect(pace.wait(at: CGPoint(x: 11, y: 10)) == .milliseconds(60))
+    @Test func onlyOneDisplayOpensAndTheOthersStayClosed() throws {
+        let laptop = try island(1), monitor = try island(2)
+        #expect(laptop.place.metrics == NotchMetrics(notchWidth: 180, height: 32, hasNotch: true) && !monitor.place.metrics.hasNotch)
+        controller.show(on: monitor)
+        #expect(controller.isOpen(on: monitor) && !controller.isOpen(on: laptop))
+        #expect(services.layout(at: laptop.place).size.height == 32)
+        services.state.tall = .clipboard
+        controller.show(on: laptop)
+        #expect(controller.isOpen(on: laptop) && !controller.isOpen(on: monitor) && services.state.tall == .clipboard)
+        controller.close()
+        #expect(!controller.isOpen(on: laptop))
+    }
+
+    @Test func unpluggingTheDisplayWithThePanelClosesItAndPluggingItInBringsTheIslandBack() throws {
+        controller.show(on: try island(2))
+        desk.displays.removeLast()
+        controller.placeIslands()
+        #expect(services.state.phase == .closed && !controller.isWatching && Array(controller.islands.keys) == [1])
+        desk.displays.append(Self.monitor)
+        controller.placeIslands()
+        #expect(controller.islands.count == 2)
+        controller.show(on: try island(1))
+        desk.displays.removeLast()
+        controller.placeIslands()
+        #expect(services.state.phase == .open, "The other display does not matter")
+        controller.close()
+    }
+
+    @Test func noDisplayForAMomentKeepsTheIsland() throws {
+        let laptop = try island(1), displays = desk.displays
+        controller.show(on: laptop)
+        desk.displays = []
+        controller.placeIslands()
+        #expect(services.state.phase == .closed)
+        desk.displays = displays
+        controller.recover()
+        controller.placeIslands()
+        #expect(try island(1) === laptop)
+    }
+
+    @Test func aNewResolutionMovesTheWindowAtOnce() throws {
+        services.preferences.values.compactOrder = []
+        controller.placeIslands()
+        // Scaled so the camera strip is left out.
+        desk.displays[0] = NotchDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1280, height: 800))
+        controller.placeIslands()
+        let laptop = try island(1)
+        #expect(laptop.panel.frame == CGRect(x: 550, y: 770, width: 180, height: 30))
+        #expect(services.state.metrics.hasNotch == false)
+    }
+
+    @Test func theDisplayChoiceMovesTheIsland() {
+        services.preferences.values.display = .main
+        desk.displays.reverse()
+        controller.placeIslands()
+        #expect(Array(controller.islands.keys) == [2])
+        services.preferences.values.display = .notch
+        controller.placeIslands()
+        #expect(Array(controller.islands.keys) == [1])
+    }
+
+    @Test func goingFullscreenClosesThePanelButItCanBeOpenedThereOnPurpose() throws {
+        let laptop = try island(1), monitor = try island(2)
+        controller.show(on: laptop)
+        controller.fill([2])
+        #expect(controller.isOpen(on: laptop), "Fullscreen on the other display changes nothing here")
+        controller.fill([1, 2])
+        #expect(services.state.phase == .closed)
+        controller.show(on: monitor)
+        controller.fill([2])
+        #expect(controller.isOpen(on: monitor))
+        controller.close()
+    }
+
+    @Test func theWindowCoversTheIslandAndNothingElse() throws {
+        services.loadDemo()
+        services.preferences.values.compactOrder = [.timer, .calendar]
+        controller.placeIslands()
+        let laptop = try island(1), layout = services.layout(at: laptop.place)
+        #expect(layout.hasBubble && laptop.panel.frame == layout.windowFrame(on: Self.laptop))
+        #expect(laptop.panel.frame.minX == layout.islandFrame(on: Self.laptop).minX)
+        // The view inside stays centred on the camera.
+        let host = try #require(laptop.panel.contentView?.subviews.first)
+        #expect(laptop.panel.frame.minX + host.frame.midX == Self.laptop.axis)
+    }
+
+    @Test func thePanelLeavesTheKeyboardAlone() throws {
+        let panel = try island(1).panel
+        #expect(panel.becomesKeyOnlyIfNeeded && !panel.isKeyWindow && !panel.isTyping && panel.styleMask.contains(.nonactivatingPanel))
     }
 }

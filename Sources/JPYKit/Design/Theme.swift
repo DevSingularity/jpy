@@ -67,7 +67,7 @@ enum Theme {
     static let fullWidth: CGFloat = panelWidth - margin * 2
 
     // Motion. Opening has a little give, closing has none.
-    static let open = Animation.spring(response: 0.42, dampingFraction: 0.8)
+    static let open = Animation.spring(response: 0.42, dampingFraction: 1)
     /// For people who prefer no give at all.
     static let calm = Animation.easeOut(duration: 0.22)
     static let close = Animation.spring(response: 0.34, dampingFraction: 1)
