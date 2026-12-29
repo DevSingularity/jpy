@@ -1,0 +1,51 @@
+import SwiftUI
+
+extension Services {
+    /// `reveal` puts a component on screen and leaves the keyboard where it is.
+    func run(_ action: GlobalAction, reveal: (ActivityID) -> Void) async {
+        switch action {
+        case .join:
+            guard let events = await calendar.soonEvents() else { return reveal(.calendar) }
+            guard let call = NextEvent.callToJoin(in: events, at: Date()) else { return notice("No call soon", action) }
+            calendar.join(call)
+        case .microphone:
+            switch tools.microphone.toggle() {
+            case .ready(_, let isMuted): notice(isMuted ? "Mic muted" : "Mic on", action, symbol: isMuted ? "mic.slash.fill" : "mic.fill", tint: isMuted ? Theme.red : Theme.green)
+            case .fixed: notice("Mic cannot mute", action)
+            case .none: notice("No microphone", action, symbol: "mic.slash.fill")
+            }
+        case .script:
+            let isShown = isShown(.prompter), play = { [self] in prompter.toggle(holding: standalone.open[.prompter]?.state ?? state) }
+            if !isShown { onAppear[.prompter] = play }
+            reveal(.prompter)
+            if isShown { play() }
+        case .focus:
+            visit(.timer)
+            if timer.countdown.session != nil, timer.countdown.isUnderway {
+                timer.cancelTimer()
+                leave(.timer)
+                notice("Focus stopped", action)
+            } else {
+                timer.startFocus()
+                notice("Focus, \(timer.focusMinutes) min", action)
+            }
+        }
+    }
+
+    func announceTimerEnd() { notice(timer.countdown.session?.isFocus == true ? "Focus over" : "Time is up", .focus, symbol: "bell.fill") }
+
+    private func notice(_ text: String, _ action: GlobalAction, symbol: String? = nil, tint: Color? = nil) {
+        hud.show(HUDEvent(kind: .limit, symbol: symbol ?? action.symbol, tint: tint ?? action.activity.tint, level: nil, text: text), for: 2)
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    func wireAgenda() {
+        guard !isDemo else { return }
+        quick.agendaSource = QuickAgendaSource(
+            load: { [calendar, tasks] in
+                async let events = calendar.soonEvents(), items = tasks.knownItems()
+                return await QuickAgenda(events: events ?? [], tasks: items)
+            },
+            join: { [calendar] in calendar.join($0) }, show: { CalendarLinks.open($0) }, open: { TaskLinks.open($0) })
+    }
+}

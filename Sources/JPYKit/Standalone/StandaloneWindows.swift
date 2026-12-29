@@ -35,10 +35,12 @@ final class StandaloneWindows {
             let fades = !panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             if fades { panel.alphaValue = 0 }
             panel.orderFrontRegardless()
-            panel.makeKey()
             guard fades else { return }
             NSAnimationContext.runAnimationGroup { $0.duration = 0.12; panel.animator().alphaValue = 1 }
         }
+        var focus: (NSPanel) -> Void = { $0.makeKey() }
+        /// True when the click landed in an app somebody uses, not in a message from macOS.
+        var isClickInApp: () -> Bool = ClickedApp.isRegular
         var areas: () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) }
         /// The display with the keyboard.
         var main: () -> CGRect = { (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? .zero }
@@ -63,7 +65,8 @@ final class StandaloneWindows {
     // MARK: Opening and closing
 
     /// Brings the window forward when it is already open.
-    func show(_ activity: ActivityID) {
+    func show(_ activity: ActivityID, takingKeyboard: Bool = true) {
+        defer { if takingKeyboard, let window = open[activity] { screen.focus(window.panel) } }
         if let window = open[activity] { return screen.present(window.panel) }
         let window = StandaloneWindow(activity: activity, isPinned: places[activity].isPinned)
         window.panel = StandalonePanel(title: activity.title, content: StandaloneView(window: window, services: services, actions: .init(
@@ -127,7 +130,9 @@ final class StandaloneWindows {
         window.panel.orderFrontRegardless()
     }
 
+    /// Permission prompts, the menu bar and the Dock belong to macOS, and answering or using them is not leaving.
     func clickedElsewhere() {
+        guard screen.isClickInApp() else { return }
         for window in open.values where !window.isPinned && !isHeld(window) { close(window.activity) }
     }
 

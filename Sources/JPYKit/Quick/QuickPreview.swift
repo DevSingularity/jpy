@@ -27,6 +27,10 @@ struct QuickPreview: View {
             centred(title: item.title, note: note(link, query)) { QuickIcon(item: item, size: 72) }
         case .emoji(let emoji):
             centred(title: emoji.name, note: emoji.code) { QuickIcon(item: item, size: 96) }
+        case .event(let event):
+            centred(title: event.event.title, note: [event.when, event.event.meeting?.service].compactMap { $0 }.joined(separator: "\n")) { QuickIcon(item: item, size: 72) }
+        case .task(let task, let due):
+            centred(title: task.title, note: [due, task.source.title].compactMap { $0 }.joined(separator: "\n")) { QuickIcon(item: item, size: 72) }
         case .snippet(let snippet): text(snippet)
         case .answer(let answer): result(answer)
         }

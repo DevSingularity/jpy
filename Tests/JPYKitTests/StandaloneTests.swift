@@ -9,6 +9,8 @@ import Testing
         var areas = [CGRect(x: 0, y: 80, width: 1470, height: 840), CGRect(x: 1470, y: 0, width: 2560, height: 1400)]
         var pointer = CGPoint(x: 500, y: 500)
         var presented: [NSPanel] = []
+        var focused: [NSPanel] = []
+        var isClickInApp = true
     }
 
     private let desk = Desk()
@@ -26,7 +28,7 @@ import Testing
 
     private static func make(_ services: Services, _ defaults: UserDefaults?, _ desk: Desk) -> StandaloneWindows {
         StandaloneWindows(services: services, defaults: defaults, screen: .init(
-            present: { desk.presented.append($0) }, areas: { desk.areas }, main: { desk.areas[0] }, pointer: { desk.pointer }))
+            present: { desk.presented.append($0) }, focus: { desk.focused.append($0) }, isClickInApp: { desk.isClickInApp }, areas: { desk.areas }, main: { desk.areas[0] }, pointer: { desk.pointer }))
     }
 
     private func clean() {
@@ -139,6 +141,25 @@ import Testing
         windows.togglePin(.system)
         try panel(.system).sendEvent(key(53))
         #expect(windows.open.isEmpty)
+    }
+
+    @Test func aMessageFromMacOSIsNotAClickElsewhere() {
+        defer { clean() }
+        windows.show(.clocks)
+        desk.isClickInApp = false
+        windows.clickedElsewhere()
+        #expect(windows.open[.clocks] != nil)
+        desk.isClickInApp = true
+        windows.clickedElsewhere()
+        #expect(windows.open.isEmpty)
+    }
+
+    @Test func aShortcutCanLeaveTheKeyboardAlone() {
+        defer { clean() }
+        windows.show(.clocks, takingKeyboard: false)
+        #expect(desk.presented.count == 1 && desk.focused.isEmpty)
+        windows.show(.clocks)
+        #expect(desk.presented.count == 2 && desk.focused.count == 1)
     }
 
     @Test func commandWClosesAlsoWhenPinned() throws {
@@ -284,7 +305,7 @@ import Testing
         values.standaloneOptions.shortcuts[.clocks] = key
         let restored = Preferences.decode(Preferences.encode(values))
         #expect(restored == values && restored.standaloneOptions.shortcuts == [.clocks: key])
-        #expect(restored.namedShortcuts(except: .quick).contains { $0.key == key && $0.name == "the Clocks window" })
+        #expect(restored.namedShortcuts(except: .quick).contains { $0.key == key && $0.name == "Clocks window" })
         #expect(!restored.namedShortcuts(except: .component(.clocks)).contains { $0.key == key })
         values.standaloneOptions.shortcuts[.clocks] = nil
         #expect(Preferences.decode(Preferences.encode(values)).standaloneOptions.shortcuts.isEmpty)

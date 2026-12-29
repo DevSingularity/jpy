@@ -152,13 +152,12 @@ private let german = Locale(identifier: "de_DE")
         #expect(QuickAction.parse("add task Call Sam tomorrow") == .task("Call Sam tomorrow"))
         #expect(QuickAction.parse("note Buy milk") == .note("Buy milk"))
         #expect(QuickAction.parse("stop timer") == .stopTimer)
-        #expect(QuickAction.parse("focus") == .focus)
         #expect(QuickAction.parse("keep awake") == .awake(.endless))
         #expect(QuickAction.parse("awake for 2 hours") == .awake(.twoHours))
     }
 
     @Test func leavesOtherWordsAlone() {
-        for text in ["", "timer", "timer 0", "timer 99h", "timer ten", "timer .", "egg timer", "task", "note ", "notes", "awake 7m", "focus mode"] {
+        for text in ["", "timer", "timer 0", "timer 99h", "timer ten", "timer .", "egg timer", "task", "note ", "notes", "awake 7m", "focus mode", "focus"] {
             #expect(QuickAction.parse(text) == nil, "\(text)")
         }
     }
@@ -369,7 +368,7 @@ private actor StubFiles: FileFinder {
         let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
         #expect(file.load() == model.options)
         let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
-        #expect(old.order == [.snippets, .answers, .apps, .commands, .files, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
         #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
     }
 

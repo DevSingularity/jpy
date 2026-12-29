@@ -48,6 +48,15 @@ enum Renderer {
         for activity in ActivityID.allCases { window(activity.rawValue, activity, isPinned: activity.startsPinned) }
         window("clipboard-history", .clipboard, isTall: true)
         island("quick-component", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "clock" }
+        for (name, query) in [("event", "design"), ("fallback", "xqzt call the printer"), ("setup", "use w"), ("focus", "focus")] {
+            island("quick-\(name)", height: 440) { services in
+                services.preferences.values.addSetup(named: "Work")
+                services.preferences.values.addSetup(named: "Travel")
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = query
+            }
+        }
+        island("hud-mic", height: 60) { $0.hud.show(HUDEvent(kind: .limit, symbol: "mic.slash.fill", tint: Theme.red, level: nil, text: "Mic muted"), for: 60) }
         island("quick-private", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.options.showsRecent = false }
         island("quick-snippet", height: 440) { services in
             services.state.phase = .open
@@ -75,6 +84,7 @@ enum Renderer {
                 }
             }
         }
+        renderShortcuts(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()
@@ -82,6 +92,15 @@ enum Renderer {
             write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
         }
+    }
+
+    /// The whole page, with two of jpy's own shortcuts the same.
+    private static func renderShortcuts(to folder: URL) {
+        let services = demoServices(), key = HotKey(keyCode: 46, modifiers: [.control, .option])
+        for action in [HotKeyCenter.Action.act(.microphone), .component(.clocks), .window(.leftHalf)] { services.preferences.values[shortcut: action] = key }
+        services.preferences.values[shortcut: .act(.join)] = HotKey(keyCode: 38, modifiers: [.control, .option])
+        write(Form { ShortcutsSettings(quick: services.quick, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 960)
+            .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 960), to: folder.appending(path: "shortcuts-clash.png"))
     }
 
     static func renderIconset(to folder: URL) {

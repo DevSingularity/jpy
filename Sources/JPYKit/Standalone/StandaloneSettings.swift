@@ -8,9 +8,7 @@ struct StandaloneSettings: View {
 
     var body: some View {
         Section {
-            ShortcutRecorder(title: "Shortcut", key: $preferences.values.standaloneOptions.shortcuts[activity],
-                             others: preferences.values.namedShortcuts(except: .component(activity)),
-                             isUnavailable: quick.unavailableShortcuts.contains(.component(activity)), pause: quick.pauseShortcuts)
+            ShortcutRecorder(.component(activity), title: "Shortcut", quick: quick, preferences: $preferences)
             if let link = activity.link {
                 LabeledContent("Link", value: link.absoluteString).textSelection(.enabled)
             }

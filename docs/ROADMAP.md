@@ -36,7 +36,7 @@ Each component is worth customizing, not only choosing. Examples: two cities eit
 
 Clipboard history is what many people keep a launcher for, so it is a first-class screen with its own shortcut (Shift Command V), not only a tile. It keeps 90 days on this Mac, skips passwords and ignored apps, finds text inside images, and pastes into the app in front.
 
-Search (Option Space) opens apps, does sums and conversions, expands snippets and runs jpy's own commands. It covers what people pay clipboard, snippet, window and keep-awake apps for. It is not a launcher platform.
+Search (Option Space) opens apps, does sums and conversions, expands snippets and runs jpy's own commands. It also finds events for today and tomorrow and tasks due today, only from what this Mac may already read. When nothing matches, it offers to use what was typed. It covers what people pay clipboard, snippet, window and keep-awake apps for. It is not a launcher platform.
 
 ## Google Calendar
 

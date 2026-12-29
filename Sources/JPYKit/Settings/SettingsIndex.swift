@@ -39,6 +39,7 @@ enum SettingsIndex {
         .pages: ["Arrange", "Order", "Header shortcuts", "While closed", "Beside the camera", "Bubble", "Halves", "Whole page"],
         .setups: ["Profiles", "Work", "Recording", "Travel", "Export", "Import", "Share", "Save arrangement"],
         .connections: ["Accounts", "Tokens", "GitHub", "Todoist", "Linear", "Reminders", "Google Calendar", "Subscribe to a calendar"],
+        .shortcuts: ["Hotkeys", "Keyboard", "Global keys"],
         .alerts: ["Volume", "Brightness", "Overlay"],
         .about: ["Version", "License", "Source code"],
     ]
@@ -50,8 +51,12 @@ enum SettingsIndex {
         ]),
         (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
         (.search, [
-            ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Files", "Spotlight"),
+            ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("What you use", "Forget, Privacy, Habits"),
+        ]),
+        (.shortcuts, [
+            ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop focus", "Pomodoro"), ("Paste one after another", ""),
         ]),
         (.alerts, [("Show hardware alerts", "Volume, Brightness, Sound"), ("Show when power is connected or disconnected", "Charging, Battery"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission")]),
         (.component(.calendar), [

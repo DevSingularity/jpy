@@ -4,7 +4,7 @@ import Foundation
 enum QuickAction: Equatable {
     /// In seconds.
     case timer(Int)
-    case stopTimer, focus
+    case stopTimer
     /// Dates in the text are read by Tasks.
     case task(String)
     case note(String)
@@ -13,7 +13,7 @@ enum QuickAction: Equatable {
 
     var activity: ActivityID {
         switch self {
-        case .timer, .stopTimer, .focus: .timer
+        case .timer, .stopTimer: .timer
         case .task: .tasks
         case .note: .notes
         case .awake: .tools
@@ -24,9 +24,8 @@ enum QuickAction: Equatable {
         switch self {
         case .timer(let seconds): "Start a timer for \(Self.length(seconds))"
         case .stopTimer: "Stop the timer"
-        case .focus: "Start a focus session"
-        case .task(let text): "Add “\(text)”"
-        case .note(let text): "Note “\(text)”"
+        case .task(let text): "Add “\(text)” as a task"
+        case .note(let text): "Add “\(text)” as a note"
         case .awake(.endless): "Keep this Mac awake"
         case .awake(let span): "Keep this Mac awake for \(span.spoken)"
         }
@@ -36,7 +35,6 @@ enum QuickAction: Equatable {
         switch self {
         case .timer: "Counts down beside the camera. Replaces a timer that is running."
         case .stopTimer: "Clears the timer that is running."
-        case .focus: "Uses the focus length you set in Timer."
         case .task: "For today, unless you type a date such as tomorrow at 5pm."
         case .note: "Goes at the end of your scratchpad."
         case .awake(.endless): "Until you turn it off in Tools."
@@ -46,7 +44,7 @@ enum QuickAction: Equatable {
 
     var verb: String {
         switch self {
-        case .timer, .focus: "Start"
+        case .timer: "Start"
         case .stopTimer: "Stop"
         case .task, .note: "Add"
         case .awake: "Keep awake"
@@ -60,7 +58,6 @@ enum QuickAction: Equatable {
         }
         switch key {
         case "stop timer", "cancel timer", "timer stop", "timer off": return .stopTimer
-        case "focus", "start focus": return .focus
         case "awake", "keep awake", "stay awake": return .awake(.endless)
         default: break
         }

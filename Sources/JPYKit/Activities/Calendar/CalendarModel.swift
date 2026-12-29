@@ -130,6 +130,13 @@ final class CalendarModel: ActivityModel {
         return NextEvent.upcoming(in: shown(nearby.events), after: max(day, now))
     }
 
+    /// Today and tomorrow, read once for Search and the join shortcut. nil without access, which is not asked for here.
+    func soonEvents() async -> [CalendarEvent]? {
+        guard !isDemo else { return shown(soon) }
+        guard reader.access == .granted, let days = span(from: calendar.startOfDay(for: Date()), before: 0, after: 2) else { return nil }
+        return shown(await reader.events(in: days))
+    }
+
     private func shown(_ events: [CalendarEvent]) -> [CalendarEvent] {
         let hidden = preferences.values.hiddenCalendars
         return events.filter { !hidden.contains($0.calendarID) && options.shows($0) }

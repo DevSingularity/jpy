@@ -83,6 +83,8 @@ struct PreferenceValues: Codable, Equatable {
     var pastesDirectly = true
     var quickShortcut: HotKey? = HotKey(keyCode: 49, modifiers: [.option])
     var clipboardShortcut: HotKey? = HotKey(keyCode: 9, modifiers: [.command, .shift])
+    /// Empty until someone records one.
+    var actionShortcuts: [GlobalAction: HotKey] = [:]
     /// Words per minute.
     var prompterSpeed = 130.0
     var scriptCommand = ""
