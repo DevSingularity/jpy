@@ -71,7 +71,8 @@ struct PlainTextEditor: NSViewRepresentable {
         context.coordinator.isUpdating = true
         let old = textView.selectedRange().location
         textView.string = text
-        if isNewDocument { textView.undoManager?.removeAllActions(withTarget: textView.textStorage as Any) }
+        // Undo steps name places in the old text. After a change from elsewhere, such as the same note in a window, they can lie past the end.
+        textView.undoManager?.removeAllActions(withTarget: textView.textStorage as Any)
         textView.breakUndoCoalescing()
         textView.setSelectedRange(NSRange(location: min(isNewDocument ? cursor : old, (text as NSString).length), length: 0))
         textView.styleChecklists()
