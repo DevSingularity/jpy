@@ -3,10 +3,18 @@ import CoreText
 
 /// The script broken into lines. Positions are in line heights from the top.
 struct ScriptLayout: Equatable {
+    struct Piece: Equatable {
+        var text: String
+        var kind: ScriptText.Kind
+    }
+
     struct Line: Equatable {
         var text: String
         var words: Int
         var top: Double
+        /// Words in the lines before this one.
+        var firstWord = 0
+        var pieces: [Piece] = []
     }
 
     var lines: [Line] = []
@@ -49,29 +57,43 @@ struct ScriptLayout: Equatable {
         return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? base
     }
 
+    /// Where the line with this word is being read, so voice moves one calm line at a time.
+    func readingPosition(ofWord word: Int) -> Double {
+        lines.last { $0.words > 0 && $0.firstWord <= word }.map { $0.top + 0.5 } ?? 0
+    }
+
     static func make(_ text: String, width: Double, fontSize: Double) -> ScriptLayout {
         let attributes: [NSAttributedString.Key: Any] = [.font: font(size: fontSize)]
         var lines: [Line] = []
         for paragraph in text.split(whereSeparator: \.isNewline) {
             let paragraph = paragraph.trimmingCharacters(in: .whitespaces) as NSString
             guard paragraph.length > 0 else { continue }
+            let tokens = ScriptText.tokens(in: paragraph)
             let typesetter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: paragraph as String, attributes: attributes))
-            var start = 0
+            var start = 0, token = 0
             while start < paragraph.length {
-                let count = max(1, CTTypesetterSuggestLineBreak(typesetter, start, width))
-                let line = paragraph.substring(with: NSRange(location: start, length: count)).trimmingCharacters(in: .whitespaces)
+                let range = NSRange(location: start, length: max(1, CTTypesetterSuggestLineBreak(typesetter, start, width)))
+                var pieces: [Piece] = [], words = 0
+                while token < tokens.count, tokens[token].range.location < NSMaxRange(range) {
+                    let shared = NSIntersectionRange(tokens[token].range, range)
+                    // A word too long for one line counts where it starts.
+                    let begins = shared.location == tokens[token].range.location
+                    let kind = tokens[token].kind == .word && !begins ? .plain : tokens[token].kind
+                    if shared.length > 0 { pieces.append(Piece(text: paragraph.substring(with: shared), kind: kind)) }
+                    if kind == .word { words += 1 }
+                    guard NSMaxRange(tokens[token].range) <= NSMaxRange(range) else { break }
+                    token += 1
+                }
+                let line = paragraph.substring(with: range).trimmingCharacters(in: .whitespaces)
                 let gap = start == 0 && !lines.isEmpty ? paragraphGap : 0
-                if !line.isEmpty { lines.append(Line(text: line, words: wordCount(line), top: (lines.last.map { $0.top + 1 } ?? 0) + gap)) }
-                start += count
+                if let last = pieces.indices.last { pieces[last].text = pieces[last].text.replacing(#/\s+$/#, with: "") }
+                if !line.isEmpty {
+                    lines.append(Line(text: line, words: words, top: (lines.last.map { $0.top + 1 } ?? 0) + gap,
+                                      firstWord: lines.last.map { $0.firstWord + $0.words } ?? 0, pieces: pieces))
+                }
+                start = NSMaxRange(range)
             }
         }
         return ScriptLayout(lines: lines)
-    }
-
-    /// Counts words in languages without spaces too.
-    static func wordCount(_ text: String) -> Int {
-        var count = 0
-        text.enumerateSubstrings(in: text.startIndex..., options: [.byWords, .substringNotRequired]) { _, _, _, _ in count += 1 }
-        return count
     }
 }

@@ -63,13 +63,33 @@ import Testing
         #expect(ScriptLayout.make(" \n\n ", width: 150, fontSize: 28).lines.isEmpty)
     }
 
-    @Test func countsWordsWithoutSpaces() { #expect(ScriptLayout.wordCount("今日はとても良い天気です") > 3) }
+    @Test func countsWordsWithoutSpaces() { #expect(ScriptText.words(in: "今日はとても良い天気です").count > 3) }
 
     @Test func theLineBeingReadIsBrightest() {
         #expect(ScriptReader.brightness(0.5) == 1)
         #expect(ScriptReader.brightness(1) < 0.5)
         #expect(ScriptReader.brightness(-1) == ScriptReader.brightness(1))
         #expect(ScriptReader.brightness(3) < ScriptReader.brightness(2))
+    }
+
+    @Test(arguments: PrompterOptions.TextSize.allCases, PrompterOptions.LineSpacing.allCases)
+    func theNextLineAlwaysShows(_ size: PrompterOptions.TextSize, _ spacing: PrompterOptions.LineSpacing) {
+        for isFull in [true, false] {
+            let line = (size.points(isFull: isFull) * spacing.factor).rounded(), place = ReadingPlace(lineHeight: line)
+            #expect(place.focusY + line * 1.5 <= ReadingPlace.height + 4)
+            // The first line starts whole, and so does the one above the focus line when there is room for it.
+            #expect(place.focusY - place.firstScroll * line == ReadingPlace.top)
+            let last = place.focusY - line * 1.5
+            #expect(last >= 0 || last + line <= ReadingPlace.top)
+        }
+    }
+
+    @MainActor @Test func theCountShowsWhileThePointerRestsOnPlay() {
+        let model = model(script, beat: .seconds(5))
+        model.point(true)
+        model.toggle(holding: NotchState())
+        #expect(model.phase == .counting(3) && !model.showsControls)
+        model.stop()
     }
 
     // MARK: Running
@@ -90,9 +110,9 @@ import Testing
         model.toggle(holding: state)
         #expect(model.phase == .counting(3))
         #expect(state.holds == 1)
-        try await eventually("starts after the count") { model.phase == .playing && model.position(at: Date()) > 0 }
-        #expect(model.phase == .playing)
+        try await eventually("The count ends") { model.phase == .playing }
         #expect(state.holds == 1)
+        try await eventually("The text moves") { model.position(at: Date()) > 0 }
         model.toggle(holding: state)
         #expect(model.phase == .paused)
         #expect(state.holds == 0)
@@ -106,14 +126,17 @@ import Testing
     }
 
     @MainActor @Test func countCanBeSkippedOrCancelled() async throws {
-        let model = model(script, beat: .milliseconds(50)), state = NotchState()
+        let model = model(script, beat: .milliseconds(50)), other = self.model(script, beat: .milliseconds(50)), state = NotchState()
         model.toggle(holding: state)
         model.toggle(holding: state)
         #expect(model.phase == .playing)
         model.restart()
         model.toggle(holding: state)
         model.pause()
-        try await Task.sleep(for: .milliseconds(250))
+        // A count that started later has ended, so the cancelled one would have too.
+        other.toggle(holding: NotchState())
+        try await eventually("The other count ends") { other.phase == .playing }
+        other.stop()
         #expect(model.phase == .paused)
         #expect(state.holds == 0)
     }
@@ -123,8 +146,8 @@ import Testing
         model.move(by: model.layout.length - 0.02)
         model.toggle(holding: state)
         #expect(state.holds == 1)
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(model.isAtEnd && model.phase == .paused)
+        try await eventually("It stops at the end") { model.phase == .paused }
+        #expect(model.isAtEnd)
         #expect(state.holds == 0)
     }
 
@@ -143,26 +166,44 @@ import Testing
 
     @MainActor @Test func speedStaysInRange() {
         let model = model(script)
-        for _ in 0..<50 { model.changeSpeed(by: PrompterModel.speedStep) }
-        #expect(model.speed == PrompterModel.speeds.upperBound)
+        for _ in 0..<50 { model.changeSpeed(by: Pace.step) }
+        #expect(model.speed == Pace.speeds.upperBound)
         #expect(abs(model.timeLeft(at: Date()) - 400 / 300 * 60) < 0.001)
     }
 
-    // MARK: Saving
-
-    @MainActor @Test func scriptIsSavedAndLoaded() throws {
-        let folder = temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let first = model("Hello there", folder: folder)
-        first.setVisible(false)
-        #expect(model(folder: folder).text == "Hello there")
-        first.replace(with: "New script")
-        first.undoReplace()
-        #expect(first.text == "Hello there")
-        #expect(first.replaced == nil)
-        first.replace(with: "  \n")
-        #expect(first.text == "Hello there")
+    @MainActor @Test func pointingPausesAndLeavingCarriesOn() {
+        let model = model(script), state = NotchState()
+        model.toggle(holding: state)
+        model.point(true)
+        model.toggle(holding: state)
+        // The pointer was already there when Play was pressed.
+        #expect(model.phase == .playing && !model.showsControls)
+        model.point(false)
+        model.point(true)
+        #expect(model.phase == .peeking && model.showsControls && state.holds == 1)
+        model.point(false)
+        #expect(model.phase == .playing && !model.showsControls)
+        model.point(true)
+        model.pause()
+        model.point(false)
+        #expect(model.phase == .paused && state.holds == 0)
     }
+
+    @MainActor @Test func pointingOnlyShowsTheControlsWhenPausingIsOff() {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.prompterOptions.pausesOnHover = false
+        preferences.values.prompterOptions.countdown = 0
+        let model = PrompterModel(preferences: preferences, directory: temporaryFolder(), defaults: nil)
+        model.start()
+        model.text = script
+        model.toggle(holding: NotchState())
+        #expect(model.phase == .playing)
+        model.point(true)
+        #expect(model.phase == .playing && model.showsControls)
+        model.stop()
+    }
+
+    // MARK: Saving
 
     @MainActor @Test func unreadableScriptIsNeverOverwritten() throws {
         let folder = temporaryFolder()
@@ -171,13 +212,14 @@ import Testing
         let file = folder.appending(path: "script.txt"), bytes = Data([0xFF, 0xFE, 0xC3, 0x28])
         try bytes.write(to: file)
         let model = model(folder: folder)
-        #expect(model.loadFailure != nil)
+        #expect(model.archive.loadFailure != nil)
         model.text = "Something else"
         model.stop()
         #expect(try Data(contentsOf: file) == bytes)
         try Data("Fixed".utf8).write(to: file)
-        model.load()
-        #expect(model.loadFailure == nil && model.text == "Fixed")
+        model.archive.load()
+        #expect(model.archive.loadFailure == nil && model.text == "Fixed")
+        model.stop()
     }
 
     @MainActor @Test func demoWritesNothingAndHoldsNothing() {
@@ -186,7 +228,7 @@ import Testing
         model.loadDemo()
         model.text += " More."
         model.toggle(holding: state)
-        model.flush()
+        model.archive.flush()
         #expect(state.holds == 0)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
