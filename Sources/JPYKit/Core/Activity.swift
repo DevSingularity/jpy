@@ -2,6 +2,7 @@ import SwiftUI
 
 enum ActivityID: String, CaseIterable, Codable, Identifiable {
     case calendar, weather, timer, shelf, agents, system, mirror
+    case tasks, pulls, clipboard, notes, clocks, tools, windows, prompter, script
 
     var id: String { rawValue }
 
@@ -14,6 +15,15 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .agents: "Agents"
         case .system: "System"
         case .mirror: "Mirror"
+        case .tasks: "Tasks"
+        case .pulls: "Pull requests"
+        case .clipboard: "Clipboard"
+        case .notes: "Notes"
+        case .clocks: "Clocks"
+        case .tools: "Tools"
+        case .windows: "Windows"
+        case .prompter: "Teleprompter"
+        case .script: "Script"
         }
     }
 
@@ -21,11 +31,20 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .calendar: "calendar"
         case .weather: "cloud.sun.fill"
-        case .timer: "timer"
+        case .timer: "stopwatch.fill"
         case .shelf: "tray.fill"
         case .agents: "terminal.fill"
         case .system: "waveform.path.ecg"
         case .mirror: "web.camera.fill"
+        case .tasks: "checklist"
+        case .pulls: "arrow.triangle.pull"
+        case .clipboard: "doc.on.clipboard.fill"
+        case .notes: "note.text"
+        case .clocks: "globe"
+        case .tools: "wrench.and.screwdriver.fill"
+        case .windows: "macwindow.on.rectangle"
+        case .prompter: "text.alignleft"
+        case .script: "curlybraces"
         }
     }
 
@@ -37,9 +56,68 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .shelf: Theme.blue
         case .agents: Theme.violet
         case .system: Theme.green
-        case .mirror: Theme.primary
+        case .mirror, .prompter: Theme.primary
+        case .tasks: Theme.blue
+        case .pulls: Theme.green
+        case .clipboard: Theme.cyan
+        case .notes: Theme.yellow
+        case .clocks: Theme.violet
+        case .tools: Theme.orange
+        case .windows: Theme.blue
+        case .script: Theme.brand
         }
     }
+}
+
+extension ActivityID {
+    enum Category: String, CaseIterable, Identifiable {
+        case day = "Your day", work = "Work", mac = "Your Mac"
+        var id: String { rawValue }
+    }
+
+    var category: Category {
+        switch self {
+        case .calendar, .weather, .timer, .tasks, .clocks, .notes: .day
+        case .agents, .pulls, .script, .prompter: .work
+        case .shelf, .system, .mirror, .clipboard, .tools, .windows: .mac
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .calendar: "Your week, the next event and a button to join the call."
+        case .weather: "Now and the coming hours, for any city."
+        case .timer: "Timer, stopwatch and focus sessions that stay in sight."
+        case .shelf: "Park files, links and text, then drag them out."
+        case .agents: "Codex and Claude Code limits and daily tokens."
+        case .system: "What uses your CPU, memory, energy, disk and network."
+        case .mirror: "A quick look through your camera."
+        case .tasks: "Today's list. Tick things off without opening an app."
+        case .pulls: "Reviews waiting for you, and whether your checks pass."
+        case .clipboard: "Recent copies, kept on this Mac only."
+        case .notes: "One scratchpad that is always there."
+        case .clocks: "Other time zones, with a slider to plan a call."
+        case .tools: "Keep awake, pick a colour, mute the microphone."
+        case .windows: "Snap the front window to a half, a quarter or the whole screen."
+        case .prompter: "Your script right under the camera."
+        case .script: "The output of your own command."
+        }
+    }
+
+    /// Services this component can use. It must still explain itself without them.
+    var connectors: [ConnectorID] {
+        switch self {
+        case .calendar: [.googleCalendar, .calendarLink]
+        case .tasks: [.reminders, .todoist, .linear]
+        case .pulls: [.github]
+        default: []
+        }
+    }
+}
+
+extension ActivityID {
+    /// Components with something worth a glance beside the camera.
+    static let closedChoices: [ActivityID] = [.timer, .agents, .calendar, .clocks, .weather, .system, .tasks, .pulls, .tools, .script]
 }
 
 /// Half shares a page with another activity. Full has the page to itself.
@@ -56,16 +134,24 @@ struct CompactItem: Equatable {
     var text: String
     /// 0...1 draws a ring instead of the symbol when set.
     var progress: Double?
+    /// Replaces the symbol on the left of the camera, as short as `text`.
+    var leading: String?
 }
 
 @MainActor
 protocol ActivityModel: AnyObject {
     /// nil when there is nothing worth showing in the closed notch.
     var compact: CompactItem? { get }
-    /// Called once at launch. Keep it cheap and never prompt for permission here.
+    /// Called when the component is first used, or used again after `stop`. Keep it cheap and never prompt here.
     func start()
+    /// Called when the user removes the component. End all background work.
+    func stop()
     /// Called when the activity's view appears or disappears. Sample only while visible.
     func setVisible(_ visible: Bool)
     /// Fills the model with fixed sample data. No timers, network, disk or permissions.
     func loadDemo()
+}
+
+extension ActivityModel {
+    func stop() { setVisible(false) }
 }

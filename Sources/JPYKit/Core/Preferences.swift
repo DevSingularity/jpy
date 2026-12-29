@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -19,7 +20,26 @@ struct Place: Codable, Equatable, Identifiable {
     var id: String { "\(latitude),\(longitude)" }
 }
 
+enum DisplayChoice: String, Codable, CaseIterable {
+    case notch, main
+}
+
+struct HotKey: Codable, Equatable {
+    var keyCode: UInt16
+    private var flags: UInt
+
+    init(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+        self.keyCode = keyCode
+        flags = modifiers.intersection([.command, .option, .control, .shift]).rawValue
+    }
+
+    var modifiers: NSEvent.ModifierFlags { .init(rawValue: flags) }
+}
+
 struct PreferenceValues: Codable, Equatable {
+    static let pageLimit = 8
+    static let closedLimit = 3
+
     var pages: [Page] = [
         Page(left: .calendar, right: .weather),
         Page(left: .timer, right: .system),
@@ -44,6 +64,97 @@ struct PreferenceValues: Codable, Equatable {
     var temperatureUnit: TemperatureUnit = Locale.current.measurementSystem == .us ? .fahrenheit : .celsius
     var hiddenCalendars: Set<String> = []
     var timerSound = true
+    var calmMotion = false
+    var hidesInFullscreen = true
+    var display = DisplayChoice.notch
+    var focusMinutes = 25
+    var breakMinutes = 5
+    /// EventKit identifier. nil uses the system default.
+    var newEventCalendar: String?
+    /// Time zone identifiers.
+    var clocks = ["America/New_York", "Europe/London", "Asia/Tokyo"]
+    var clipboardDays = 90
+    /// Bundle identifiers whose copies are never kept.
+    var clipboardIgnoredApps = ["com.apple.Passwords", "com.apple.keychainaccess", "com.1password.1password", "com.bitwarden.desktop"]
+    /// Pastes into the app in front. Needs Accessibility, copies otherwise.
+    var pastesDirectly = true
+    var quickShortcut: HotKey? = HotKey(keyCode: 49, modifiers: [.option])
+    var clipboardShortcut: HotKey? = HotKey(keyCode: 9, modifiers: [.command, .shift])
+    /// Words per minute.
+    var prompterSpeed = 130.0
+    var scriptCommand = ""
+    var scriptMinutes = 5
+    var pullsRepositories: [String] = []
+
+    var calendarOptions = CalendarOptions()
+    var weatherOptions = WeatherOptions()
+    var timerOptions = TimerOptions()
+    var shelfOptions = ShelfOptions()
+    var agentsOptions = AgentsOptions()
+    var systemOptions = SystemOptions()
+    var mirrorOptions = MirrorOptions()
+    var tasksOptions = TasksOptions()
+    var pullsOptions = PullsOptions()
+    var clipboardOptions = ClipboardOptions()
+    var notesOptions = NotesOptions()
+    var clocksOptions = ClocksOptions()
+    var toolsOptions = ToolsOptions()
+    var windowsOptions = WindowsOptions()
+    var prompterOptions = PrompterOptions()
+    var scriptOptions = ScriptOptions()
+}
+
+extension PreferenceValues {
+    /// Only components in this set run.
+    var inUse: Set<ActivityID> {
+        Set(pages.flatMap { [$0.left, $0.right].compactMap { $0 } } + pinned + compactOrder)
+    }
+
+    /// The clipboard shortcut works without the component on a page.
+    var running: Set<ActivityID> { clipboardShortcut == nil ? inUse : inUse.union([.clipboard]) }
+
+    func isOnPage(_ activity: ActivityID) -> Bool {
+        pages.contains { $0.left == activity || $0.right == activity }
+    }
+
+    func showsWhileClosed(_ activity: ActivityID) -> Bool { compactOrder.contains(activity) }
+
+    mutating func setShowsWhileClosed(_ activity: ActivityID, _ shows: Bool) {
+        compactOrder.removeAll { $0 == activity }
+        if shows, compactOrder.count < Self.closedLimit { compactOrder.append(activity) }
+    }
+
+    var hasRoom: Bool { pages.count < Self.pageLimit || pages.contains { $0.right == nil && $0.left != .agents } }
+
+    /// Fills a free half before adding a page. Agents keeps its whole page.
+    mutating func add(_ activity: ActivityID) {
+        guard !isOnPage(activity) else { return }
+        if activity != .agents, let index = pages.lastIndex(where: { $0.right == nil && $0.left != .agents }) {
+            pages[index].right = activity
+        } else if pages.count < Self.pageLimit {
+            pages.append(Page(left: activity, right: nil))
+        }
+    }
+
+    mutating func remove(_ activity: ActivityID) {
+        takeOffPages(activity)
+        pinned.removeAll { $0 == activity }
+        compactOrder.removeAll { $0 == activity }
+    }
+
+    mutating func takeOffPages(_ activity: ActivityID) {
+        pages = pages.compactMap { page in
+            var page = page
+            if page.right == activity { page.right = nil }
+            guard page.left == activity else { return page }
+            guard let right = page.right else { return nil }
+            page.left = right
+            page.right = nil
+            return page
+        }
+        // One page always stays, so there is something to open.
+        if pages.isEmpty { pages = [Page(left: activity == .calendar ? .timer : .calendar, right: nil)] }
+    }
 }
 
 @MainActor @Observable
@@ -60,23 +171,51 @@ final class Preferences {
     }
 
     private func save() {
-        guard let defaults, let data = try? JSONEncoder().encode(values) else { return }
-        defaults.set(data, forKey: Self.key)
+        defaults?.set(Self.encode(values), forKey: Self.key)
+    }
+
+    /// Writes cleared optionals as null. Left out, they would come back as their default.
+    nonisolated static func encode(_ values: PreferenceValues) -> Data? {
+        guard let saved = object(values), let base = object(PreferenceValues()) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: markingCleared(saved, against: base))
+    }
+
+    private nonisolated static func markingCleared(_ saved: [String: Any], against base: [String: Any]) -> [String: Any] {
+        base.reduce(into: saved) { result, entry in
+            if let old = entry.value as? [String: Any], let new = saved[entry.key] as? [String: Any] {
+                result[entry.key] = markingCleared(new, against: old)
+            } else if saved[entry.key] == nil {
+                result[entry.key] = NSNull()
+            }
+        }
     }
 
     /// Lays saved keys over the defaults so adding a preference never resets the others.
     nonisolated static func decode(_ data: Data?) -> PreferenceValues {
         let fallback = PreferenceValues()
-        guard let data,
-              let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let base = try? JSONEncoder().encode(fallback),
-              var merged = try? JSONSerialization.jsonObject(with: base) as? [String: Any]
+        guard let data, let base = object(fallback),
+              let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return fallback }
-        merged.merge(saved) { _, new in new }
-        guard let mergedData = try? JSONSerialization.data(withJSONObject: merged),
-              var values = try? JSONDecoder().decode(PreferenceValues.self, from: mergedData)
-        else { return fallback }
+        // One unreadable value only loses itself.
+        var values = values(from: overlay(saved, on: base))
+            ?? values(from: overlay(saved.filter { self.values(from: overlay([$0.key: $0.value], on: base)) != nil }, on: base))
+            ?? fallback
         if values.pages.isEmpty { values.pages = fallback.pages }
         return values
+    }
+
+    private nonisolated static func object(_ values: PreferenceValues) -> [String: Any]? {
+        (try? JSONEncoder().encode(values)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
+    private nonisolated static func values(from object: [String: Any]) -> PreferenceValues? {
+        (try? JSONSerialization.data(withJSONObject: object)).flatMap { try? JSONDecoder().decode(PreferenceValues.self, from: $0) }
+    }
+
+    private nonisolated static func overlay(_ saved: [String: Any], on base: [String: Any]) -> [String: Any] {
+        base.merging(saved) { old, new in
+            guard let old = old as? [String: Any], let new = new as? [String: Any] else { return new }
+            return overlay(new, on: old)
+        }
     }
 }

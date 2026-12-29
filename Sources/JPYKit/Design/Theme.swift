@@ -21,6 +21,24 @@ enum Theme {
     static let violet = Color(hex: 0xB9A5FF)
     static let brand = Color(hex: 0xFF6B2C)
 
+    // Light. One source, straight above, one hue at a time. See docs/DESIGN.md.
+    /// Tile surface: barely brighter at the top edge.
+    static let surface = LinearGradient(gradient: Gradient(colors: [.white.opacity(0.125), .white.opacity(0.075)]), startPoint: .top, endPoint: .bottom)
+    /// The lit rim of a tile, gone by a third of the way down.
+    static let rim = LinearGradient(stops: [.init(color: .white.opacity(0.17), location: 0), .init(color: .white.opacity(0.03), location: 0.35)],
+                                    startPoint: .top, endPoint: .bottom)
+
+    /// For bars, rings and graph areas. Same hue, brighter where the light hits.
+    static func lit(_ tint: Color) -> some ShapeStyle {
+        .linearGradient(Gradient(colors: [tint, tint.opacity(0.62)]).colorSpace(.perceptual), startPoint: .top, endPoint: .bottom)
+    }
+
+    /// A faint pool of an activity's colour behind its hero. At most one per tile.
+    static func glow(_ tint: Color) -> some ShapeStyle {
+        .radialGradient(Gradient(colors: [tint.opacity(0.2), tint.opacity(0.07), .clear]).colorSpace(.perceptual),
+                       center: .topLeading, startRadius: 0, endRadius: 220)
+    }
+
     // Shape. Inner radius = panel radius minus margin, so corners stay concentric.
     static let panelRadius: CGFloat = 34
     static let margin: CGFloat = 14
@@ -31,10 +49,13 @@ enum Theme {
     /// Space an activity gets, below the header.
     static let contentHeight: CGFloat = 156
     static let halfWidth: CGFloat = (panelWidth - margin * 2 - gap) / 2
+    static let tallContentHeight: CGFloat = 372
     static let fullWidth: CGFloat = panelWidth - margin * 2
 
     // Motion. Opening has a little give, closing has none.
     static let open = Animation.spring(response: 0.42, dampingFraction: 0.8)
+    /// For people who prefer no give at all.
+    static let calm = Animation.easeOut(duration: 0.22)
     static let close = Animation.spring(response: 0.34, dampingFraction: 1)
     static let content = Animation.easeOut(duration: 0.18)
     /// Long enough for `close` to settle before the window shrinks.

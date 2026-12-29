@@ -19,20 +19,32 @@ enum Renderer {
         island("closed-idle", height: 60) { $0.preferences.values.compactOrder = [] }
         island("closed-one", height: 60) { $0.preferences.values.compactOrder = [.timer] }
         island("closed-two", height: 60) { _ in }
+        for activity in ActivityID.closedChoices {
+            island("closed-\(activity.rawValue)", height: 60) { $0.preferences.values.compactOrder = [activity] }
+        }
         for (name, event) in HardwareMonitor.demoEvents {
             island("hud-\(name)", height: 60) { $0.hud.show(event, for: 60) }
         }
         for index in PreferenceValues().pages.indices {
             island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
         }
+        island("quick", height: 440) { $0.state.phase = .open; $0.state.tall = .quick }
+        island("clipboard", height: 440) { $0.state.phase = .open; $0.state.tall = .clipboard }
+        island("many-pages") { services in
+            services.state.phase = .open
+            [ActivityID.tasks, .notes, .clocks, .clipboard, .tools, .pulls, .script, .prompter].forEach { services.preferences.values.add($0) }
+            services.state.pageIndex = 4
+        }
         for activity in ActivityID.allCases {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
-        for section in SettingsSection.allCases {
+        for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
-            write(SettingsView(services: services, section: section).frame(width: 720, height: 560),
-                  size: CGSize(width: 720, height: 560), to: folder.appending(path: "settings-\(section.rawValue).png"))
+            let navigation = SettingsNavigation()
+            navigation.section = section
+            write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
         }
     }
 
@@ -61,6 +73,7 @@ enum Renderer {
         window.isReleasedWhenClosed = false
         window.contentView = host
         host.frame = CGRect(origin: .zero, size: size)
+        window.appearance = NSAppearance(named: .darkAqua)
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.25))
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),

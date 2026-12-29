@@ -4,12 +4,31 @@ The notch is hardware. jpy should look like the hardware got bigger, not like a 
 
 ## Principles
 
-1. **Ink first.** The island is pure black, with no border, gradient, glow or shadow. It has to vanish into the camera housing.
+1. **Ink first.** The island itself is pure black, with no border, gradient, glow or shadow. Light lives only on the tiles inside it. It has to vanish into the camera housing.
 2. **One signal per activity.** Each activity owns one flat colour from `Theme`. Use it for live state and data, never as decoration. Everything else is white at three strengths.
 3. **Concentric corners.** Panel radius 34, margin 14, tile radius 20. Anything nested deeper keeps subtracting.
 4. **One big fact.** Each half tile has a single hero value readable in under a second. Support it with at most two quieter groups.
 5. **Closed is still useful.** The closed island shows a number, not a logo. A second running activity becomes a detached bubble.
 6. **Elastic open, calm close.** Opening uses `Theme.open`, closing uses `Theme.close`. Content only fades. Reduce Motion replaces both with a fade.
+
+## Light and gradients
+
+A gradient here is light on a surface, never decoration.
+
+- One source, straight above. Tiles use `Theme.surface` and the half-point `Theme.rim`.
+- One hue per gradient, changing in brightness. Neighbouring hues only where the data has them, such as a temperature range or the sky. Always `.colorSpace(.perceptual)`, so the middle never goes grey.
+- Allowed on: tile surfaces, data fills (`Theme.lit`), one corner glow behind a live hero (`Tile(glow:)`), and the weather sky.
+- Not allowed on text, icons, buttons or the island. No purple to blue, rainbow, blobs, or glow around things.
+- Text on a gradient keeps 4.5:1 at its worst point.
+
+## Premium means
+
+- Every control answers within one frame: hover, press and keyboard focus all look different.
+- Things seen a hundred times a day do not animate. Search and clipboard appear at once and results never fade in.
+- Numbers roll, they do not blink. Layout never moves when a value changes width.
+- Icons share one optical size and weight in a row. Baselines line up across a tile.
+- Real content first: thumbnails, app icons, colour swatches. No placeholder art.
+- Empty and failed states get the same care as full ones.
 
 ## Type
 
@@ -23,6 +42,17 @@ A half tile is 301 x 156 and a full one is 612 x 156. Tile padding is 14, gaps a
 
 Every activity handles: ready, loading, empty, permission needed, and failed. The last four use `Notice`, say what happened, and offer the next step. Never show invented numbers for missing data.
 
+## Customization
+
+Every component has a page in Settings with a live preview, where it shows, and its own options. Right-clicking a tile leads there.
+
+- Options live in `XOptions` in the component's folder, saved as `preferences.values.xOptions`. Each one needs a default that suits most people. Dictionaries start empty.
+- Offer a choice only when people really differ: which things to show, in what order, in what unit, and what the closed notch says. Around three to seven options. Never offer a choice to avoid making a decision.
+- Layout stays ours. Options change content, not margins, fonts or colours, so no combination can look broken.
+- The change shows in the preview at once. Nothing needs a restart or a save button.
+- Common choices are also reachable on the tile itself.
+- While closed, a component shows only what it is told to. If it is not in `compactOrder`, it does no work for the closed notch.
+
 ## Signature pieces
 
 - **Timer:** a straight tape measure you drag, with a fixed centre needle.
@@ -32,6 +62,8 @@ Every activity handles: ready, loading, empty, permission needed, and failed. Th
 - **Agents:** remaining limit as the hero, with daily bars.
 - **Shelf:** real thumbnails in a row, on the tile.
 - **Mirror:** the picture fills the tile.
+
+- **Clipboard and Search:** the panel grows to 372 points. Search field on top, list left, preview right, key hints along the bottom. Row anatomy never changes: icon, title, detail, shortcut.
 
 ## Mark
 

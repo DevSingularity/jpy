@@ -14,7 +14,10 @@
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSCalendarsFullAccessUsageDescription</key><string>jpy shows your events in the notch.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key><string>jpy shows your events in the notch and adds the ones you type.</string>
+	<key>NSRemindersFullAccessUsageDescription</key><string>jpy shows your reminders and ticks them off.</string>
 	<key>NSCameraUsageDescription</key><string>jpy uses the camera only while Mirror is on.</string>
+	<key>NSMicrophoneUsageDescription</key><string>jpy listens only while the teleprompter follows your voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>jpy finds your place in the script. Your voice stays on this Mac.</string>
 </dict>
 </plist>

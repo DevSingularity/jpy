@@ -14,7 +14,22 @@ final class Services {
     let agents: AgentsModel
     let system: SystemModel
     let mirror: MirrorModel
+    let tasks: TasksModel
+    let pulls: PullsModel
+    let clipboard: ClipboardModel
+    let notes: NotesModel
+    let clocks: ClocksModel
+    let tools: ToolsModel
+    let windows: WindowsModel
+    let quick: QuickModel
+    let prompter: PrompterModel
+    let script: ScriptModel
+    let connections: Connections
     let hardware: HardwareMonitor
+    private var running: Set<ActivityID> = []
+    /// Shown from search without being on a page. They run only for the visit.
+    private var visiting: Set<ActivityID> = []
+    private var viewCounts: [ActivityID: Int] = [:]
 
     init(preferences: Preferences, isDemo: Bool = false) {
         self.preferences = preferences
@@ -22,10 +37,21 @@ final class Services {
         calendar = CalendarModel(preferences: preferences)
         weather = WeatherModel(preferences: preferences)
         timer = TimerModel(preferences: preferences)
-        shelf = ShelfModel()
-        agents = AgentsModel()
-        system = SystemModel()
-        mirror = MirrorModel()
+        shelf = ShelfModel(preferences: preferences)
+        agents = AgentsModel(preferences: preferences)
+        system = SystemModel(preferences: preferences)
+        mirror = MirrorModel(preferences: preferences)
+        connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
+        tasks = TasksModel(connections: connections, preferences: preferences)
+        pulls = PullsModel(connections: connections, preferences: preferences)
+        clipboard = ClipboardModel(preferences: preferences)
+        clocks = ClocksModel(preferences: preferences)
+        prompter = PrompterModel(preferences: preferences)
+        quick = QuickModel(preferences: preferences)
+        notes = NotesModel(preferences: preferences)
+        tools = ToolsModel(preferences: preferences)
+        windows = WindowsModel(preferences: preferences)
+        script = ScriptModel(preferences: preferences)
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
     }
 
@@ -38,6 +64,15 @@ final class Services {
         case .agents: agents
         case .system: system
         case .mirror: mirror
+        case .tasks: tasks
+        case .pulls: pulls
+        case .clipboard: clipboard
+        case .notes: notes
+        case .clocks: clocks
+        case .tools: tools
+        case .windows: windows
+        case .prompter: prompter
+        case .script: script
         }
     }
 
@@ -51,7 +86,40 @@ final class Services {
         case .agents: AgentsView(model: agents, size: size)
         case .system: SystemView(model: system, size: size)
         case .mirror: MirrorView(model: mirror, size: size)
+        case .tasks: TasksView(model: tasks, state: state, size: size)
+        case .pulls: PullsView(model: pulls, state: state, size: size)
+        case .clipboard: ClipboardView(model: clipboard, state: state, size: size)
+        case .notes: NotesView(model: notes, state: state, size: size)
+        case .clocks: ClocksView(model: clocks, state: state, size: size)
+        case .tools: ToolsView(model: tools, state: state, size: size)
+        case .windows: WindowsView(model: windows, state: state, size: size)
+        case .prompter: PrompterView(model: prompter, state: state, size: size)
+        case .script: ScriptView(model: script, state: state, size: size)
         }
+    }
+
+    /// A new view of an activity appears before the old one goes, so views are counted.
+    func viewAppeared(_ activity: ActivityID) {
+        viewCounts[activity, default: 0] += 1
+        guard viewCounts[activity] == 1, !isDemo else { return }
+        if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
+        model(for: activity).setVisible(true)
+    }
+
+    func viewDisappeared(_ activity: ActivityID) {
+        viewCounts[activity, default: 1] -= 1
+        guard viewCounts[activity] == 0, !isDemo else { return }
+        model(for: activity).setVisible(false)
+        if visiting.remove(activity) != nil { model(for: activity).stop() }
+    }
+
+    func showsWhileClosed(_ activity: ActivityID) -> Binding<Bool> {
+        Binding { self.preferences.values.showsWhileClosed(activity) } set: { self.preferences.values.setShowsWhileClosed(activity, $0) }
+    }
+
+    var visibleHUD: HUDEvent? {
+        guard let event = hud.current else { return nil }
+        return event.kind == .power || preferences.values.showsHUD ? event : nil
     }
 
     var compactItems: [CompactItem] {
@@ -59,12 +127,25 @@ final class Services {
     }
 
     func start() {
-        ActivityID.allCases.forEach { model(for: $0).start() }
+        syncRunning()
+        quick.start()
         hardware.start()
+    }
+
+    /// Starts components the user added and stops the ones they removed.
+    private func syncRunning() {
+        let wanted = withObservationTracking { preferences.values.running } onChange: { [weak self] in
+            Task { @MainActor in self?.syncRunning() }
+        }
+        wanted.subtracting(running).subtracting(visiting).forEach { model(for: $0).start() }
+        visiting.subtract(wanted)
+        running.subtracting(wanted).forEach { model(for: $0).stop() }
+        running = wanted
     }
 
     func loadDemo() {
         ActivityID.allCases.forEach { model(for: $0).loadDemo() }
+        quick.loadDemo()
         hardware.loadDemo()
     }
 }

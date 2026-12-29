@@ -5,6 +5,126 @@ struct CalendarView: View {
     let size: ActivitySize
 
     var body: some View {
-        Tile { Notice(symbol: ActivityID.calendar.symbol, title: ActivityID.calendar.title) }
+        Tile(glow: model.compact != nil && model.selectedDay == model.today ? Theme.red : nil) {
+            switch model.access {
+            case .granted where model.list?.sources.isEmpty == true:
+                Notice(symbol: "calendar", title: "No calendars", message: "Add an account or a calendar in Calendar.",
+                       actionTitle: "Open Calendar", action: CalendarLinks.openCalendar)
+            case .granted: CalendarDay(model: model, size: size)
+            case .notAsked, .writeOnly, .denied, .restricted: CalendarAccessNotice(model: model)
+            }
+        }
+    }
+}
+
+private struct CalendarAccessNotice: View {
+    let model: CalendarModel
+
+    var body: some View {
+        switch model.access {
+        case .restricted:
+            Notice(symbol: "calendar.badge.exclamationmark", title: "Calendar access is restricted", message: "This Mac's settings block it.",
+                   actionTitle: "Open settings", action: CalendarLinks.openPrivacySettings)
+        case .writeOnly where !model.requestFailed:
+            Notice(symbol: "calendar.badge.exclamationmark", title: "jpy can only add events", message: "Allow full access to see your day.",
+                   actionTitle: "Allow full access", action: model.requestAccess)
+        case .notAsked where !model.requestFailed:
+            Notice(symbol: "calendar", title: "See your day here", message: "Events are read on this Mac only.",
+                   actionTitle: "Allow calendar access", action: model.requestAccess)
+        default:
+            Notice(symbol: "calendar.badge.exclamationmark", title: "Calendar access is off", message: "Turn on full access for jpy in settings.",
+                   actionTitle: "Open settings", action: CalendarLinks.openPrivacySettings)
+        }
+    }
+}
+
+private struct CalendarDay: View {
+    let model: CalendarModel
+    let size: ActivitySize
+
+    private var day: Date { model.selectedDay }
+
+    var body: some View {
+        if size == .full {
+            HStack(spacing: 24) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top, spacing: 10) {
+                        number
+                        VStack(alignment: .leading, spacing: 1) {
+                            weekday
+                            month
+                        }
+                        .padding(.top, 5)
+                        Spacer(minLength: 0)
+                        actions
+                    }
+                    countdown.padding(.top, 4)
+                    Spacer(minLength: 0)
+                    DayStripView(model: model, count: 7)
+                }
+                .frame(width: 260)
+                pane(isWide: true)
+            }
+        } else {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
+                    weekday
+                    number
+                    month
+                    countdown.padding(.top, 2)
+                    Spacer(minLength: 0)
+                    actions
+                }
+                .frame(width: 84, alignment: .leading)
+                VStack(spacing: 8) {
+                    if model.draft == nil { DayStripView(model: model, count: 5) }
+                    pane(isWide: false)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pane(isWide: Bool) -> some View {
+        if model.draft == nil { EventList(model: model, isWide: isWide) } else { EventComposer(model: model) }
+    }
+
+    private var number: some View { Text(day, format: .dateTime.day()).font(.islandHero).frame(height: 40) }
+    private var weekday: some View {
+        Text(day, format: .dateTime.weekday(.wide)).font(.islandTitle).lineLimit(1).minimumScaleFactor(0.85)
+    }
+    private var month: some View {
+        Text(day, format: .dateTime.month(.wide)).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1)
+    }
+
+    /// How long until the next event today.
+    @ViewBuilder
+    private var countdown: some View {
+        if day == model.today, let events = model.schedule(for: day)?.events {
+            let soon = NextEvent.text(for: events, at: model.now)
+            let next = NextEvent.upcoming(in: events, after: model.now).map { NextEvent.wait($0.start.timeIntervalSince(model.now)) }
+            if let text = soon ?? next {
+                Text(text == "now" ? "Now" : "Next \(text)")
+                    .font(.islandCaption)
+                    .foregroundStyle(soon == nil ? Theme.secondary : Theme.primary)
+                    .lineLimit(1)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(Theme.content, value: text)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        HStack(spacing: 4) {
+            if model.draft == nil {
+                IconButton(symbol: "plus", label: "New event", tint: Theme.primary) { model.draft = .init() }
+                    .background(Theme.raised, in: .circle)
+            }
+            if day != model.today {
+                Button { model.select(model.today) } label: { Text("Today").font(.islandCaption).fixedSize().padding(.horizontal, 9).frame(height: 28) }
+                    .buttonStyle(ChipStyle(radius: 14))
+            }
+        }
     }
 }
