@@ -28,6 +28,18 @@ struct AgentsOptions: Codable, Equatable {
     var lowLimitPercent = 15
     var showsProject = true
     var warnsAboutLimits = true
+    /// Off until someone sets it up. Everything below needs it.
+    var followsSessions = false
+    var opensOnSessions = true
+    var showsWaiting = true
+    var announcesFinish = true
+    var playsSound = false
+    /// How long a question can be answered in the notch before only the terminal asks. 0 never answers here.
+    var answerSeconds = 20
+    /// Whoever looks at the terminal gets the question there without delay.
+    var leavesFrontTerminal = true
+
+    static let answerChoices = [0, 10, 20, 30, 60]
 
     var orderedTools: [AgentTool] {
         var seen: Set<AgentTool> = []

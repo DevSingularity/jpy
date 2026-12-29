@@ -26,4 +26,16 @@ enum AgentDemo {
                               limit: limit(88, resetsIn: 14_400), week: limit(29, resetsIn: 28_800), usage: claude),
         ]
     }
+
+    static func sessions(now: Date = .now) -> [LiveSession] {
+        func session(_ tool: AgentTool, _ folder: String, _ phase: LiveSession.Phase, minutes: Double) -> LiveSession {
+            LiveSession(id: AgentSessionID(tool: tool, session: folder), folder: "\(NSHomeDirectory())/Projects/\(folder)", host: AgentHost(),
+                        phase: phase, since: now.addingTimeInterval(-minutes * 60), heard: now)
+        }
+        return [
+            session(.claude, "sample-site", .working, minutes: 4),
+            session(.codex, "sample-project", .working, minutes: 12),
+            session(.claude, "field-notes", .finished, minutes: 26),
+        ]
+    }
 }

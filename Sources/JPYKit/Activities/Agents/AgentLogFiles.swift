@@ -27,6 +27,11 @@ struct AgentPaths: Sendable {
     }
 
     subscript(tool: AgentTool) -> URL { tool == .codex ? codex : claude }
+
+    /// Where each tool documents hooks for all projects.
+    func hookFile(_ tool: AgentTool) -> URL {
+        self[tool].deletingLastPathComponent().appending(path: tool == .codex ? "hooks.json" : "settings.json")
+    }
 }
 
 struct AgentLogInfo {

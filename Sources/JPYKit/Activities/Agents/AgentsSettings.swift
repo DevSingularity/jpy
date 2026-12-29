@@ -20,6 +20,7 @@ struct AgentsSettings: View {
                 }
             }
         }
+        AgentLiveSettings(model: model)
         Section("Tile") {
             Picker("Lead with", selection: $model.options.hero) {
                 ForEach(AgentsOptions.Hero.allCases, id: \.self) { hero in
@@ -79,6 +80,7 @@ struct AgentsSettings: View {
         }
         Section("Privacy") {
             Text("jpy reads local usage, limits, and activity metadata. Claude’s script saves only limit percentages and reset times.")
+            Text("Live sessions keep the project folder and what a tool asks for in memory only. Prompts and replies are thrown away at once.")
             Text("Usage counts input, output, and cache writes, excluding cache reads.")
         }
     }

@@ -20,15 +20,21 @@ final class AgentsModel: ActivityModel {
     @ObservationIgnored private var watchingPreferences = false
     @ObservationIgnored private var running = false
     @ObservationIgnored private var visible = false
-    @ObservationIgnored private var demo = false
+    @ObservationIgnored private(set) var demo = false
     @ObservationIgnored private var alerts = LimitAlerts()
-    @ObservationIgnored var warn: (LimitAlert) -> Void = { _ in }
+    @ObservationIgnored var warn: (AgentAlert) -> Void = { _ in }
+    let live: AgentLive
 
-    init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
+    convenience init(preferences: Preferences? = nil) {
+        self.init(preferences: preferences ?? Preferences(defaults: nil), reader: nil)
+    }
 
-    init(preferences: Preferences, reader: AgentsReader) {
+    init(preferences: Preferences, reader: AgentsReader?, live: AgentLive? = nil) {
         self.preferences = preferences
         self.reader = reader
+        self.live = live ?? AgentLive()
+        self.live.options = { preferences.values.agentsOptions }
+        self.live.announce = { [weak self] in self?.warn($0) }
     }
 
     var options: AgentsOptions {
@@ -38,6 +44,7 @@ final class AgentsModel: ActivityModel {
 
     var compact: CompactItem? {
         guard demo || samplingMode != nil, preferences.values.showsWhileClosed(.agents) else { return nil }
+        if options.followsSessions, let waiting = live.compact { return waiting }
         return compactData.item(options: options, now: now)
     }
 
@@ -84,6 +91,7 @@ final class AgentsModel: ActivityModel {
         demo = true
         syncSampling()
         snapshots = AgentDemo.snapshots()
+        live.loadDemo(AgentDemo.sessions())
         now = snapshots[.codex]?.now ?? .distantPast
         compactData = AgentCompactData(writes: snapshots.compactMapValues { $0.session?.modified },
                                        limits: snapshots.mapValues(\.limits))
@@ -105,7 +113,13 @@ final class AgentsModel: ActivityModel {
         }
     }
 
+    private func syncLive() {
+        let isWanted = !demo && options.followsSessions && (visible || running && preferences.values.showsWhileClosed(.agents))
+        isWanted ? live.start() : live.stop()
+    }
+
     private func syncSampling() {
+        syncLive()
         let tools = options.orderedTools
         let mode: Sampling? = if demo || tools.isEmpty { nil }
         else if visible { .visible(tools) }
@@ -153,7 +167,7 @@ final class AgentsModel: ActivityModel {
         compactData.writes = data.writes
         compactData.limits.merge(data.limits) { _, current in current }
         now = Date()
-        if options.warnsAboutLimits, let alert = alerts.next(limits: compactData.limits, tools: options.orderedTools, now: now) { warn(alert) }
+        if options.warnsAboutLimits, let alert = alerts.next(limits: compactData.limits, tools: options.orderedTools, now: now) { warn(.limit(alert)) }
         scheduleCompactExpiry()
     }
 
