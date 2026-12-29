@@ -76,6 +76,7 @@ struct NotchLayout: Equatable {
 
     static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?, isOneSided: Bool = false, hasJoin: Bool = false) -> NotchLayout {
         let radius = metrics.height * 0.42
+        if let hud, let leading = hud.leading { return withWings(max(textWidth(leading) + 26, textWidth(hud.text) + 8), metrics, radius) }
         if let hud { return withWings(hud.level == nil ? 40 + CGFloat(hud.text.count) * 8 : 116, metrics, radius) }
         guard let first = items.first else {
             return NotchLayout(size: CGSize(width: metrics.notchWidth, height: metrics.height),
@@ -167,6 +168,21 @@ extension Services {
     var hidesFromCapture: Bool {
         guard state.phase == .open, state.tall == nil, preferences.values.prompterOptions.hidesFromScreenSharing else { return false }
         return state.solo.map { $0 == .prompter } ?? (currentPage.left == .prompter || currentPage.right == .prompter)
+    }
+
+    /// What someone who reaches for the closed island wants to see. nil keeps the last page, as beside a reading that is always there.
+    func activityToOpen(onBubble: Bool = false) -> ActivityID? {
+        guard visibleHUD == nil else { return nil }
+        let items = compactItems
+        if onBubble { return items.dropFirst().first?.activity }
+        return items.first.flatMap { $0.needsAttention || $0.activity.isLive ? $0.activity : nil }
+    }
+
+    /// Goes to the page with this component, or shows it alone when it is on none.
+    func present(_ activity: ActivityID) {
+        guard currentPage.left != activity, currentPage.right != activity else { return state.solo = nil }
+        guard let index = preferences.values.pages.firstIndex(where: { $0.left == activity || $0.right == activity }) else { return state.solo = activity }
+        select(page: index)
     }
 
     /// Moves relative to the page on screen, which can differ from `pageIndex` after pages are removed.
