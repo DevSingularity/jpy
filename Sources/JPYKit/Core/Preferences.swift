@@ -102,6 +102,7 @@ struct PreferenceValues: Codable, Equatable {
     var windowsOptions = WindowsOptions()
     var prompterOptions = PrompterOptions()
     var scriptOptions = ScriptOptions()
+    var hudOptions = HUDOptions()
 }
 
 extension PreferenceValues {
