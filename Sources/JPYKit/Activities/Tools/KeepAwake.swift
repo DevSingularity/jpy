@@ -22,7 +22,7 @@ struct SystemPower: PowerAsserting {
 
 @MainActor @Observable
 final class KeepAwake {
-    enum Span: Hashable, CaseIterable {
+    enum Span: String, Codable, CaseIterable {
         case half, hour, twoHours, endless
 
         var seconds: TimeInterval? {
@@ -61,10 +61,18 @@ final class KeepAwake {
     private(set) var session: Session?
     private(set) var keepsDisplayOn: Bool
     private(set) var wasRefused = false
-    /// Refreshed on the minute while on.
+    /// Why the last session ended, until the next one starts.
+    private(set) var stoppedByBattery = false
+    /// Refreshed on the minute while on and shown.
     private(set) var now = Date()
 
+    /// Percent on battery below which it stops. Zero means never.
+    @ObservationIgnored var batteryFloor = 0 { didSet { if batteryFloor != oldValue { watchBattery() } } }
+    /// Off, it sleeps straight through to the end.
+    @ObservationIgnored var showsTime = false { didSet { if showsTime != oldValue, !isDemo { check() } } }
+
     @ObservationIgnored private let power: any PowerAsserting
+    @ObservationIgnored private let battery: any BatteryReading
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var assertion: UInt32?
     @ObservationIgnored private var watch: Task<Void, Never>?
@@ -73,8 +81,9 @@ final class KeepAwake {
 
     static let displayKey = "tools.keepsDisplayOn"
 
-    init(power: any PowerAsserting = SystemPower(), defaults: UserDefaults?) {
+    init(power: any PowerAsserting = SystemPower(), battery: any BatteryReading = Battery(), defaults: UserDefaults?) {
         self.power = power
+        self.battery = battery
         self.defaults = defaults
         keepsDisplayOn = defaults?.object(forKey: Self.displayKey) as? Bool ?? false
     }
@@ -102,15 +111,39 @@ final class KeepAwake {
 
     /// Split out so tests can use a short session.
     func begin(_ session: Session) {
-        guard !isDemo, renewAssertion() else { return }
+        guard !isDemo else { return }
+        guard !isBatteryLow else { return stopForBattery() }
+        guard renewAssertion() else { return }
+        stoppedByBattery = false
         self.session = session
         now = Date()
         plan()
+        watchBattery()
+    }
+
+    private var isBatteryLow: Bool { batteryFloor > 0 && battery.charge.map { $0 < batteryFloor } == true }
+
+    /// Listens only while there is a session to stop.
+    private func watchBattery() {
+        guard !isDemo else { return }
+        guard session != nil, batteryFloor > 0 else { return battery.stopListening() }
+        battery.listen { [weak self] in
+            guard let self, isBatteryLow else { return }
+            stopForBattery()
+        }
+        if isBatteryLow { stopForBattery() }
+    }
+
+    private func stopForBattery() {
+        turnOff()
+        (stoppedByBattery, wasRefused) = (true, false)
     }
 
     func turnOff() {
         watch?.cancel()
         session = nil
+        stoppedByBattery = false
+        if !isDemo { battery.stopListening() }
         if let assertion { power.release(assertion) }
         assertion = nil
     }
@@ -146,13 +179,20 @@ final class KeepAwake {
         watch = Task { [weak self] in
             let left = max(0, end.timeIntervalSinceNow)
             // The next change of the shown minute, or the end.
-            let wait = left.truncatingRemainder(dividingBy: 60)
-            try? await Task.sleep(for: .seconds((wait < 0.02 ? min(left, 60) : wait) + 0.01), tolerance: .milliseconds(100))
+            let minute = left.truncatingRemainder(dividingBy: 60)
+            let wait = self?.showsTime == false ? left : minute < 0.02 ? min(left, 60) : minute
+            try? await Task.sleep(for: .seconds(wait + 0.01), tolerance: .milliseconds(100))
             if !Task.isCancelled { self?.check() }
         }
     }
 
     // MARK: Text
+
+    /// Why it is off, when that was not your doing.
+    var trouble: String? {
+        if wasRefused { return "Could not start" }
+        return stoppedByBattery ? "Battery low" : nil
+    }
 
     /// "1h 20m", or "On" without an end. nil while off.
     var timeLeft: String? {

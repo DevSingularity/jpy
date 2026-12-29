@@ -17,6 +17,8 @@ struct CalendarSettings: View {
             SectionNote("jpy reads and adds events through macOS and never sends them anywhere itself.")
         }
         .onAppear(perform: model.refresh)
+        closed
+        tile
         if model.access == .granted, let list = model.list {
             newEvents(list)
             if list.sources.isEmpty {
@@ -30,6 +32,68 @@ struct CalendarSettings: View {
                 }
             }
         }
+    }
+
+    private var options: Binding<CalendarOptions> { $preferences.values.calendarOptions }
+
+    private var closed: some View {
+        Section {
+            Picker("Beside the camera", selection: options.closedText) {
+                ForEach(CalendarOptions.ClosedText.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            Picker("Appears", selection: options.notice) {
+                ForEach(CalendarOptions.notices, id: \.self) { Text($0 == 60 ? "1 hour before" : "\($0) minutes before").tag($0) }
+            }
+            Toggle(isOn: options.announcesCalls) {
+                Text("Widen for calls")
+                Text("Shows the title from one minute before a call until one minute after it starts.")
+            }
+            Toggle("Only in working hours", isOn: options.keepsWorkingHours)
+            if options.wrappedValue.keepsWorkingHours {
+                Picker("From", selection: options.workStart) { hours(0..<options.wrappedValue.workEnd) }
+                Picker("Until", selection: options.workEnd) { hours(options.wrappedValue.workStart + 1..<25) }
+            }
+        } header: { Text("While closed") } footer: {
+            if !preferences.values.showsWhileClosed(.calendar) {
+                SectionNote("Turn on While closed above to use these.")
+            } else if options.wrappedValue.keepsWorkingHours {
+                SectionNote("Weekends stay quiet too. The tile still shows the whole day.")
+            }
+        }
+    }
+
+    private var tile: some View {
+        Section("On the tile") {
+            Picker("Day strip", selection: options.strip) {
+                ForEach(CalendarOptions.Strip.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            Picker("List", selection: options.daysAhead) {
+                ForEach(CalendarOptions.reaches, id: \.self) { Text(reach($0)).tag($0) }
+            }
+            Toggle("All-day events", isOn: options.showsAllDay)
+            Toggle(isOn: options.showsDeclined) {
+                Text("Declined events")
+                Text("Crossed out, and never announced.")
+            }
+        }
+    }
+
+    private func reach(_ days: Int) -> String {
+        switch days {
+        case 0: "The chosen day"
+        case 1: "And the day after"
+        default: "And \(days) days after"
+        }
+    }
+
+    private func hours(_ range: Range<Int>) -> some View {
+        ForEach(range, id: \.self) { Text(Self.name(ofHour: $0)).tag($0) }
+    }
+
+    private static func name(ofHour hour: Int) -> String {
+        if hour == 24 { return "Midnight" }
+        let date = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date()
+        return date.formatted(date: .omitted, time: .shortened)
     }
 
     private var status: String {

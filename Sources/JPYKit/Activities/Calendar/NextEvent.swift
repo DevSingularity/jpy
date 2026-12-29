@@ -1,13 +1,14 @@
 import Foundation
 
 enum NextEvent {
-    static let notice: TimeInterval = 15 * 60
     static let grace: TimeInterval = 5 * 60
+    /// The heads-up for a call covers the minute before and after its start.
+    static let headsUp: TimeInterval = 60
 
-    /// "in 5m" before the start, "now" just after it, nil otherwise.
-    static func text(for events: [CalendarEvent], at now: Date) -> String? {
-        let waits = events.filter { !$0.isAllDay }.map { $0.start.timeIntervalSince(now) }
-        return waits.filter { $0 > -grace && $0 <= notice }.min().map(wait)
+    /// The event worth announcing: about to start, or just started.
+    static func due(in events: [CalendarEvent], at now: Date, notice: Int) -> CalendarEvent? {
+        events.filter { isTimed($0) && $0.start > now - grace && $0.start <= now + TimeInterval(notice * 60) }
+            .min { $0.start < $1.start }
     }
 
     static func wait(_ seconds: TimeInterval) -> String {
@@ -19,16 +20,41 @@ enum NextEvent {
 
     /// The next timed event that has not started.
     static func upcoming(in events: [CalendarEvent], after now: Date) -> CalendarEvent? {
-        events.filter { !$0.isAllDay && $0.start > now }.min { $0.start < $1.start }
+        events.filter { isTimed($0) && $0.start > now }.min { $0.start < $1.start }
     }
 
     /// Whether a row offers its call: it is running, or nothing else starts before it.
     static func offersCall(_ event: CalendarEvent, among events: [CalendarEvent], at now: Date) -> Bool {
-        guard event.meeting != nil, !event.isAllDay, event.end > now else { return false }
+        guard event.meeting != nil, isTimed(event), event.end > now else { return false }
         return event.start <= now || event.start == upcoming(in: events, after: now)?.start
     }
 
-    static func isLive(_ event: CalendarEvent, at now: Date) -> Bool {
-        !event.isAllDay && event.end > now && event.start.timeIntervalSince(now) <= notice
+    static func isLive(_ event: CalendarEvent, at now: Date, notice: Int) -> Bool {
+        isTimed(event) && event.end > now && event.start <= now + TimeInterval(notice * 60)
     }
+
+    static func startingCall(in events: [CalendarEvent], at now: Date) -> CalendarEvent? {
+        events.first { isTimed($0) && $0.meeting != nil && abs($0.start.timeIntervalSince(now)) <= headsUp }
+    }
+
+    /// When the closed notch next has something new to say. nil when nothing is coming.
+    static func nextChange(in events: [CalendarEvent], after now: Date, notice: Int) -> Date? {
+        if due(in: events, at: now, notice: notice) != nil { return nextMinute(after: now) }
+        return upcoming(in: events, after: now)?.start.addingTimeInterval(-TimeInterval(notice * 60))
+    }
+
+    static func nextMinute(after now: Date) -> Date {
+        now + (60 - now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60))
+    }
+
+    /// Cut at a word when one ends near the limit, so both sides of the camera stay short.
+    static func short(_ title: String, limit: Int = 12) -> String {
+        guard title.count > limit else { return title }
+        let cut = title.prefix(limit - 1)
+        let word = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
+        let kept = word.count * 2 >= limit ? word : cut
+        return kept.trimmingCharacters(in: .whitespaces.union(.punctuationCharacters)) + "…"
+    }
+
+    private static func isTimed(_ event: CalendarEvent) -> Bool { !event.isAllDay && !event.isDeclined }
 }

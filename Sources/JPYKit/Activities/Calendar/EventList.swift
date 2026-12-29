@@ -7,9 +7,9 @@ struct EventList: View {
     private static let nowID = "now"
 
     var body: some View {
-        if let schedule = model.schedule(for: model.selectedDay) {
-            if !schedule.events.isEmpty {
-                list(schedule)
+        if let agenda = model.agenda(), let first = agenda.first {
+            if agenda.contains(where: { !$0.events.isEmpty }) {
+                list(first, later: agenda.dropFirst())
             } else if model.hidesEverything {
                 message("All calendars are hidden")
             } else {
@@ -24,24 +24,32 @@ struct EventList: View {
         Text(text).font(.islandBody).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func list(_ schedule: DaySchedule) -> some View {
+    private func list(_ schedule: DaySchedule, later: ArraySlice<DaySchedule>) -> some View {
         let nowIndex = schedule.nowIndex(at: model.now)
         return ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: isWide ? 2 : 6) {
                     ForEach(Array(schedule.events.enumerated()), id: \.element.id) { index, event in
                         if index == nowIndex { NowLine().id(Self.nowID) }
-                        EventRow(event: event, time: schedule.timeText(for: event), isPast: schedule.isPast(event, at: model.now), isWide: isWide,
-                                 offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
-                                 isLive: NextEvent.isLive(event, at: model.now))
+                        row(event, in: schedule)
                     }
                     if nowIndex == schedule.events.count { NowLine().id(Self.nowID) }
+                    ForEach(later, id: \.interval) { day in
+                        DayHeader(day: day.interval.start, today: model.today, calendar: model.calendar)
+                        ForEach(day.events) { row($0, in: day) }
+                    }
                 }
             }
             .scrollIndicators(.never)
             .onAppear { reveal(schedule, proxy) }
         }
         .id(model.selectedDay)
+    }
+
+    private func row(_ event: CalendarEvent, in schedule: DaySchedule) -> some View {
+        EventRow(event: event, time: schedule.timeText(for: event), isPast: schedule.isPast(event, at: model.now), isWide: isWide,
+                 offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
+                 isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice))
     }
 
     /// Skips what is over, so the list opens on what matters.
@@ -76,6 +84,22 @@ private struct EmptyDay: View {
     }
 }
 
+private struct DayHeader: View {
+    let day: Date
+    let today: Date
+    let calendar: Calendar
+
+    private var isTomorrow: Bool { day == DayStrip.shift(today, by: 1, calendar: calendar) }
+
+    var body: some View {
+        Text(isTomorrow ? "Tomorrow" : day.formatted(.dateTime.weekday(.wide).day()))
+            .font(.islandCaption)
+            .foregroundStyle(Theme.secondary)
+            .padding(.top, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 private struct NowLine: View {
     var body: some View {
         HStack(spacing: 0) {
@@ -99,7 +123,7 @@ private struct EventRow: View {
         HStack(spacing: 6) {
             Button { CalendarLinks.open(event) } label: {
                 HStack(spacing: 8) {
-                    Capsule().fill(event.color).opacity(isPast ? 0.4 : 1).frame(width: 3)
+                    Capsule().fill(event.color).opacity(isFaint ? 0.4 : 1).frame(width: 3)
                     if isWide {
                         title
                         Spacer(minLength: 8)
@@ -117,7 +141,7 @@ private struct EventRow: View {
             }
             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
             .help(event.title)
-            .accessibilityLabel("\(event.title), \(time)")
+            .accessibilityLabel("\(event.title), \(time)\(event.isDeclined ? ", declined" : "")")
             .accessibilityHint("Opens in Calendar")
             if offersCall, let meeting = event.meeting {
                 Button { CalendarLinks.join(meeting) } label: {
@@ -131,8 +155,9 @@ private struct EventRow: View {
         }
     }
 
+    private var isFaint: Bool { isPast || event.isDeclined }
     private var title: some View {
-        Text(event.title).font(.islandTitle).foregroundStyle(isPast ? Theme.tertiary : Theme.primary).lineLimit(1)
+        Text(event.title).font(.islandTitle).strikethrough(event.isDeclined).foregroundStyle(isFaint ? Theme.tertiary : Theme.primary).lineLimit(1)
     }
     private var timeLabel: some View { Text(time).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1) }
 }

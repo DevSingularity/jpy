@@ -8,6 +8,7 @@ struct CalendarEvent: Identifiable, Equatable, Sendable {
     var end: Date
     var isAllDay = false
     var isRepeating = false
+    var isDeclined = false
     var calendarID: String
     var color: Color
     var meeting: MeetingLink?

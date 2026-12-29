@@ -99,6 +99,13 @@ enum TimerFormat {
         return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
     }
 
+    /// "45m" or "2h 30m".
+    static func total(_ seconds: Int) -> String {
+        let (hours, minutes) = (seconds / 3600, seconds / 60 % 60)
+        if hours == 0 { return "\(minutes)m" }
+        return minutes == 0 ? "\(hours)h" : "\(hours)h \(minutes)m"
+    }
+
     static func tenth(_ elapsed: TimeInterval) -> String { ".\(Int(elapsed * 10) % 10)" }
 
     static func spoken(_ seconds: Int) -> String {

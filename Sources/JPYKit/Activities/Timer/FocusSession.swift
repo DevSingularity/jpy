@@ -22,12 +22,19 @@ enum FocusSession: Codable, Equatable {
 struct FocusLog: Codable, Equatable {
     private(set) var day = Date.distantPast
     private(set) var rounds = 0
+    /// Missing in logs saved before jpy kept it.
+    private var seconds: Int?
 
     func rounds(on date: Date, calendar: Calendar = .current) -> Int {
         calendar.isDate(day, inSameDayAs: date) ? rounds : 0
     }
 
-    mutating func add(at date: Date, calendar: Calendar = .current) {
+    func seconds(on date: Date, calendar: Calendar = .current) -> Int {
+        rounds(on: date, calendar: calendar) > 0 ? seconds ?? 0 : 0
+    }
+
+    mutating func add(_ length: Int, at date: Date, calendar: Calendar = .current) {
+        seconds = seconds(on: date, calendar: calendar) + length
         rounds = rounds(on: date, calendar: calendar) + 1
         day = date
     }
