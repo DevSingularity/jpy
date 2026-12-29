@@ -95,11 +95,11 @@ extension ActivityID {
         case .tasks: "Today's list. Tick things off without opening an app."
         case .pulls: "Reviews waiting for you, and whether your checks pass."
         case .clipboard: "Recent copies, kept on this Mac only."
-        case .notes: "One scratchpad that is always there."
-        case .clocks: "Other time zones, with a slider to plan a call."
-        case .tools: "Keep awake, pick a colour, mute the microphone."
+        case .notes: "Quick notes and checklists that are always there."
+        case .clocks: "Two places beside the camera, and a planner to find a time that suits both."
+        case .tools: "Keep awake, pick a colour, mute the microphone, eject disks."
         case .windows: "Snap the front window to a half, a quarter or the whole screen."
-        case .prompter: "Your script right under the camera."
+        case .prompter: "Your script right under the camera, at your pace."
         case .script: "The output of your own command."
         }
     }
