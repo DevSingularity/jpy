@@ -116,6 +116,7 @@ private struct GeneralSettings: View {
             Picker("Show on", selection: $preferences.values.display) {
                 Text("Display with a notch").tag(DisplayChoice.notch)
                 Text("Main display").tag(DisplayChoice.main)
+                Text("Every display").tag(DisplayChoice.every)
             }
         }
         Section {
@@ -203,6 +204,10 @@ private struct PagesSettings: View {
             }
             .fixedSize()
             .disabled(preferences.values.compactOrder.count >= PreferenceValues.closedLimit)
+            Toggle(isOn: $preferences.values.keepsRightSideFree) {
+                Text("Leave room for menu bar icons")
+                Text("Shows only the first one, left of the camera.")
+            }
         } header: { Text("While closed") } footer: {
             SectionNote("Up to three. The first sits beside the camera and the next in the bubble. A running timer, a coming event or keep awake goes first while it lasts.")
         }
