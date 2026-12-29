@@ -2,165 +2,144 @@ import Foundation
 
 struct ClockEntry: Equatable, Identifiable {
     let id: String
-    let city: String
-    let abbreviation: String
+    let name: String
     let timeText: String
     let periodText: String?
-    let dayOffset: Int
-    let hourOffsetSeconds: Int
+    /// Set when the calendar day differs from yours: "Thu".
+    let otherDay: String?
     let offsetLabel: String
     let minuteOfDay: Int
-    let isWorkingHours: Bool
-    let isLocal: Bool
+    let hours: WorkingHours
 
-    var dayOffsetLabel: String? {
-        if dayOffset == 0 { return nil }
-        return dayOffset > 0 ? "+\(dayOffset)" : "\(dayOffset)"
-    }
-
-    var dayFraction: Double {
-        Double(min(max(minuteOfDay, 0), 1440)) / 1440.0
-    }
+    var isWorkingHours: Bool { hours.contains(minute: minuteOfDay) }
+    var spokenTime: String { [timeText, periodText].compactMap { $0 }.joined(separator: " ") }
 }
 
 enum ClockMath {
-    static let maxOffsetMinutes = 24 * 60
-    static let snapStepMinutes = 15
-    static let workStartMinute = 9 * 60
-    static let workEndMinute = 17 * 60
+    static let step = 15
+    static let stepSeconds = TimeInterval(step * 60)
 
-    static let workStartFraction = Double(workStartMinute) / 1440.0
-    static let workEndFraction = Double(workEndMinute) / 1440.0
-
-    static func shiftedDate(from now: Date, offsetMinutes: Int) -> Date {
-        now.addingTimeInterval(TimeInterval(offsetMinutes * 60))
+    static func calendar(_ zone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
     }
 
-    static func snap(minutes: Double, step: Int = snapStepMinutes, limit: Int = maxOffsetMinutes) -> Int {
-        guard step > 0 else { return 0 }
-        let rounded = (minutes / Double(step)).rounded() * Double(step)
-        let clamped = min(max(rounded, Double(-limit)), Double(limit))
-        return Int(clamped)
+    static func minuteOfDay(_ date: Date, in zone: TimeZone) -> Int {
+        let seconds = Int(date.timeIntervalSince1970.rounded(.down)) + zone.secondsFromGMT(for: date)
+        return ((seconds % 86_400) + 86_400) % 86_400 / 60
     }
 
-    static func offsetSummary(minutes: Int) -> String {
-        if minutes == 0 { return "Now" }
-        let sign = minutes > 0 ? "+" : "-"
-        let total = abs(minutes)
-        let hours = total / 60
-        let mins = total % 60
-        if hours > 0 && mins > 0 { return "\(sign)\(hours)h \(mins)m" }
-        if hours > 0 { return "\(sign)\(hours)h" }
-        return "\(sign)\(mins)m"
+    /// Calendar days from one zone to the other at the same moment. Across the date line this can be 2.
+    static func dayOffset(from local: TimeZone, to remote: TimeZone, at date: Date) -> Int {
+        dayNumber(date, in: remote) - dayNumber(date, in: local)
     }
 
-    static func hourDifferenceLabel(seconds: Int, isLocal: Bool) -> String {
-        if isLocal { return "Local" }
-        if seconds == 0 { return "Same" }
-        let sign = seconds > 0 ? "+" : "-"
-        let totalMinutes = abs(seconds) / 60
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        if hours > 0 && minutes > 0 { return "\(sign)\(hours)h \(minutes)m" }
-        if hours > 0 { return "\(sign)\(hours)h" }
-        return "\(sign)\(minutes)m"
+    static func dayNumber(_ date: Date, in zone: TimeZone) -> Int {
+        Int(((date.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: date))) / 86_400).rounded(.down))
+    }
+
+    static func gap(from local: TimeZone, to remote: TimeZone, at date: Date) -> Int {
+        remote.secondsFromGMT(for: date) - local.secondsFromGMT(for: date)
+    }
+
+    /// "10h 30m"
+    static func duration(seconds: Int) -> String {
+        let minutes = abs(seconds) / 60
+        let parts = [minutes / 60 > 0 ? "\(minutes / 60)h" : nil, minutes % 60 > 0 ? "\(minutes % 60)m" : nil]
+        return parts.compactMap { $0 }.joined(separator: " ")
+    }
+
+    static func offsetLabel(seconds: Int) -> String {
+        seconds == 0 ? "Same" : (seconds > 0 ? "+" : "-") + duration(seconds: seconds)
     }
 
     static func nextMinuteDelay(from date: Date) -> TimeInterval {
-        let interval = date.timeIntervalSince1970
-        let intoMinute = interval.truncatingRemainder(dividingBy: 60)
-        let normalized = intoMinute < 0 ? intoMinute + 60 : intoMinute
-        return max(0.05, 60 - normalized)
+        let into = date.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        return max(0.01, 60 - (into < 0 ? into + 60 : into))
     }
 
-    static func dayOffset(from local: TimeZone, to remote: TimeZone, at date: Date) -> Int {
-        var localCal = Calendar(identifier: .gregorian)
-        localCal.timeZone = local
-        var remoteCal = Calendar(identifier: .gregorian)
-        remoteCal.timeZone = remote
-
-        let l = localCal.dateComponents([.year, .month, .day], from: date)
-        let r = remoteCal.dateComponents([.year, .month, .day], from: date)
-
-        var utcCal = Calendar(identifier: .gregorian)
-        utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
-        guard let localDay = utcCal.date(from: l),
-              let remoteDay = utcCal.date(from: r) else {
-            return 0
-        }
-        return Int((remoteDay.timeIntervalSince(localDay) / 86_400).rounded())
+    /// The nearest quarter of an hour inside the day. Steps count from midnight, so they fit every zone and a 23 or 25 hour day.
+    static func snap(_ date: Date, in day: DateInterval) -> Date {
+        let steps = (date.timeIntervalSince(day.start) / stepSeconds).rounded()
+        let last = (day.duration / stepSeconds).rounded(.up) - 1
+        return day.start.addingTimeInterval(min(max(steps, 0), last) * stepSeconds)
     }
 
-    static func entry(
-        identifier: String,
-        city: String? = nil,
-        at date: Date,
-        localTimeZone: TimeZone,
-        isLocal: Bool = false,
-        use24Hour: Bool = uses24HourClock()
-    ) -> ClockEntry? {
-        guard let zone = TimeZone(identifier: identifier) else { return nil }
-        return entry(
-            timeZone: zone,
-            city: city ?? ClockZones.displayCity(for: identifier),
-            at: date,
-            localTimeZone: localTimeZone,
-            isLocal: isLocal,
-            use24Hour: use24Hour
-        )
+    static func day(of date: Date, in zone: TimeZone) -> DateInterval {
+        calendar(zone).dateInterval(of: .day, for: date) ?? DateInterval(start: date, duration: 86_400)
     }
 
-    static func entry(
-        timeZone zone: TimeZone,
-        city: String,
-        at date: Date,
-        localTimeZone: TimeZone,
-        isLocal: Bool = false,
-        use24Hour: Bool = uses24HourClock()
-    ) -> ClockEntry {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = zone
-        let components = cal.dateComponents([.hour, .minute], from: date)
-        let hour = components.hour ?? 0
-        let minute = components.minute ?? 0
-        let minuteOfDay = hour * 60 + minute
-        let isWorking = minuteOfDay >= workStartMinute && minuteOfDay < workEndMinute
-
-        let (timeText, periodText) = formatClock(hour: hour, minute: minute, use24Hour: use24Hour)
-        let diffSeconds = zone.secondsFromGMT(for: date) - localTimeZone.secondsFromGMT(for: date)
-        let offsetDays = isLocal ? 0 : dayOffset(from: localTimeZone, to: zone, at: date)
-        let abbr = zone.abbreviation(for: date) ?? ""
-        let cleanAbbr = abbr == "GMT+0" ? "GMT" : abbr
-
+    static func entry(for place: ClockPlace, at date: Date, localTimeZone: TimeZone, format: ClockFormat) -> ClockEntry {
+        let zone = place.timeZone
+        let minute = minuteOfDay(date, in: zone)
+        let parts = format.parts(minute: minute)
         return ClockEntry(
-            id: zone.identifier,
-            city: city,
-            abbreviation: cleanAbbr,
-            timeText: timeText,
-            periodText: periodText,
-            dayOffset: offsetDays,
-            hourOffsetSeconds: diffSeconds,
-            offsetLabel: hourDifferenceLabel(seconds: diffSeconds, isLocal: isLocal),
-            minuteOfDay: minuteOfDay,
-            isWorkingHours: isWorking,
-            isLocal: isLocal
+            id: place.id,
+            name: place.displayName,
+            timeText: parts.time,
+            periodText: parts.period,
+            otherDay: dayOffset(from: localTimeZone, to: zone, at: date) == 0 ? nil : format.weekday(date, in: zone),
+            offsetLabel: offsetLabel(seconds: gap(from: localTimeZone, to: zone, at: date)),
+            minuteOfDay: minute,
+            hours: place.workingHours
         )
     }
+}
 
-    static func formatClock(hour: Int, minute: Int, use24Hour: Bool) -> (time: String, period: String?) {
-        let clampedHour = ((hour % 24) + 24) % 24
-        let clampedMinute = ((minute % 60) + 60) % 60
-        let minuteText = String(format: "%02d", clampedMinute)
-        if use24Hour {
-            return (String(format: "%02d:%@", clampedHour, minuteText), nil)
-        }
-        let period = clampedHour < 12 ? "AM" : "PM"
-        let displayHour = clampedHour % 12 == 0 ? 12 : clampedHour % 12
-        return ("\(displayHour):\(minuteText)", period)
+struct ClockFormat: Equatable {
+    var uses24Hour: Bool
+    var locale = Locale.current
+
+    func parts(minute: Int) -> (time: String, period: String?) {
+        let hour = minute / 60 % 24
+        let minutes = String(format: "%02d", minute % 60)
+        if uses24Hour { return (String(format: "%02d:", hour) + minutes, nil) }
+        return ("\(hour % 12 == 0 ? 12 : hour % 12):\(minutes)", hour < 12 ? "AM" : "PM")
     }
 
-    static func uses24HourClock(locale: Locale = .current) -> Bool {
-        let template = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? ""
-        return !template.contains("a")
+    func time(minute: Int) -> String {
+        let parts = parts(minute: minute)
+        return [parts.time, parts.period].compactMap { $0 }.joined(separator: " ")
+    }
+
+    func time(_ date: Date, in zone: TimeZone) -> String { time(minute: ClockMath.minuteOfDay(date, in: zone)) }
+
+    /// Names the zone on both ends when the clocks change in between, or "1:30 AM to 1:30 AM" would make no sense.
+    func range(_ interval: DateInterval, in zone: TimeZone) -> String {
+        let changes = zone.secondsFromGMT(for: interval.start) != zone.secondsFromGMT(for: interval.end)
+        return [interval.start, interval.end].map { date in
+            time(date, in: zone) + (changes ? " " + zoneName(date, in: zone) : "")
+        }.joined(separator: " to ")
+    }
+
+    private func zoneName(_ date: Date, in zone: TimeZone) -> String {
+        zone.localizedName(for: zone.isDaylightSavingTime(for: date) ? .shortDaylightSaving : .shortStandard, locale: locale) ?? ""
+    }
+
+    func ranges(_ intervals: [DateInterval], in zone: TimeZone) -> String {
+        intervals.map { range($0, in: zone) }.joined(separator: " and ")
+    }
+
+    func weekday(_ date: Date, in zone: TimeZone) -> String { text(date, in: zone, .dateTime.weekday(.abbreviated)) }
+    func day(_ date: Date, in zone: TimeZone) -> String { text(date, in: zone, .dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
+
+    /// Today, Tomorrow or the date.
+    func relativeDay(_ date: Date, in zone: TimeZone, now: Date) -> String {
+        switch ClockMath.dayNumber(date, in: zone) - ClockMath.dayNumber(now, in: zone) {
+        case 0: "Today"
+        case 1: "Tomorrow"
+        default: day(date, in: zone)
+        }
+    }
+
+    private func text(_ date: Date, in zone: TimeZone, _ style: Date.FormatStyle) -> String {
+        var style = style.locale(locale)
+        style.timeZone = zone
+        return date.formatted(style)
+    }
+
+    static func systemUses24Hour(locale: Locale = .current) -> Bool {
+        !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? "").contains("a")
     }
 }
