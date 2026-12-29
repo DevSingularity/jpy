@@ -1,0 +1,167 @@
+import AppKit
+import Foundation
+import Testing
+@testable import JPYKit
+
+@MainActor @Suite final class NotesTests {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-notes-\(UUID().uuidString)")
+    private let pasteboard = NSPasteboard.withUniqueName()
+    private let center = NotificationCenter()
+
+    init() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: folder)
+        pasteboard.releaseGlobally()
+    }
+
+    @Test func countsWordsQuietly() {
+        #expect(NoteStats.wordCount("") == 0)
+        #expect(NoteStats.wordCount("   \n\t  ") == 0)
+        #expect(NoteStats.wordCount("hello") == 1)
+        #expect(NoteStats.wordCount("hello   world\nnext line") == 4)
+        #expect(NoteStats.wordCount("Title\n- item one\n- item two") == 5)
+        #expect(NoteStats.wordCountLabel(0) == "0 words")
+        #expect(NoteStats.wordCountLabel(1) == "1 word")
+        #expect(NoteStats.wordCountLabel(3) == "3 words")
+    }
+
+    @Test func savesAndReloadsAtomicallyCreatingDirectory() throws {
+        let nested = folder.appending(path: "nested/support/jpy", directoryHint: .isDirectory)
+        let model = NotesModel(directory: nested, debounce: .milliseconds(30), notificationCenter: center)
+        model.start()
+        #expect(model.loadState == .loaded)
+        #expect(model.text.isEmpty)
+
+        model.text = "First line\nSecond line"
+        model.flush()
+        let saved = try String(contentsOf: nested.appending(path: "note.txt"), encoding: .utf8)
+        #expect(saved == "First line\nSecond line")
+
+        let relaunched = NotesModel(directory: nested, notificationCenter: center)
+        relaunched.start()
+        #expect(relaunched.text == "First line\nSecond line")
+        #expect(relaunched.wordCount == 4)
+    }
+
+    @Test func debouncesAutosave() async throws {
+        let model = NotesModel(directory: folder, debounce: .milliseconds(80), notificationCenter: center)
+        model.start()
+        model.text = "a"
+        model.text = "ab"
+        model.text = "abc"
+        #expect(model.hasPendingSave)
+        #expect(!FileManager.default.fileExists(atPath: model.fileURL.path))
+
+        try await Task.sleep(for: .milliseconds(200))
+        let saved = try String(contentsOf: model.fileURL, encoding: .utf8)
+        #expect(saved == "abc")
+        #expect(!model.hasPendingSave)
+    }
+
+    @Test func flushesOnStopAndAppTermination() throws {
+        let model = NotesModel(directory: folder, debounce: .seconds(60), notificationCenter: center)
+        model.start()
+        model.text = "saved on terminate"
+        center.post(name: NSApplication.willTerminateNotification, object: nil)
+        #expect(try String(contentsOf: model.fileURL, encoding: .utf8) == "saved on terminate")
+
+        model.text = "saved on stop"
+        model.stop()
+        #expect(try String(contentsOf: model.fileURL, encoding: .utf8) == "saved on stop")
+
+        // After stop, termination observer is detached so no extra work fires.
+        model.text = "after stop"
+        center.post(name: NSApplication.willTerminateNotification, object: nil)
+        #expect(try String(contentsOf: model.fileURL, encoding: .utf8) == "saved on stop")
+    }
+
+    @Test func neverOverwritesUnreadableFileAndRecoversOnRetry() throws {
+        let noteURL = folder.appending(path: "note.txt")
+        let invalidUTF8 = Data([0xFF, 0xFE, 0xFD, 0x80])
+        try invalidUTF8.write(to: noteURL)
+
+        let model = NotesModel(directory: folder, debounce: .milliseconds(20), notificationCenter: center)
+        model.start()
+        #expect(model.isUnreadable)
+
+        model.text = "must not clobber"
+        model.flush()
+        model.stop()
+        let preserved = try Data(contentsOf: noteURL)
+        #expect(preserved == invalidUTF8)
+
+        // Once the file is readable again, retryLoad recovers cleanly.
+        try Data("recovered text".utf8).write(to: noteURL)
+        model.retryLoad()
+        #expect(model.loadState == .loaded)
+        #expect(model.text == "recovered text")
+    }
+
+    @Test func treatsDirectoryAtNotePathAsUnreadable() throws {
+        let noteURL = folder.appending(path: "note.txt", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: noteURL, withIntermediateDirectories: true)
+
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        #expect(model.isUnreadable)
+        model.text = "do not replace directory"
+        model.flush()
+        var isDir: ObjCBool = false
+        #expect(FileManager.default.fileExists(atPath: noteURL.path, isDirectory: &isDir))
+        #expect(isDir.boolValue)
+    }
+
+    @Test func demoModeNeverWritesToDisk() async throws {
+        let demoDir = folder.appending(path: "demo-never-created", directoryHint: .isDirectory)
+        let model = NotesModel(directory: demoDir, debounce: .milliseconds(20), notificationCenter: center)
+        model.loadDemo()
+        #expect(!model.text.isEmpty)
+        model.text = "edited in demo"
+        model.flush()
+        model.stop()
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(!FileManager.default.fileExists(atPath: demoDir.path))
+    }
+
+    @Test func clearSupportsUndoUntilNewTyping() {
+        let model = NotesModel(directory: folder, debounce: .seconds(60), notificationCenter: center)
+        model.start()
+        model.text = "important draft"
+        model.clear()
+        #expect(model.text.isEmpty)
+        #expect(model.canUndoClear)
+
+        model.undoClear()
+        #expect(model.text == "important draft")
+        #expect(!model.canUndoClear)
+
+        model.clear()
+        model.text = "brand new note"
+        #expect(!model.canUndoClear)
+        model.undoClear()
+        #expect(model.text == "brand new note")
+    }
+
+    @Test func copyAllMarksPasteboardAsOwnWrite() {
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.text = "copy me"
+        model.copyAll(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == "copy me")
+        #expect(pasteboard.types?.contains(Paster.ownType) == true)
+        #expect(model.justCopied)
+    }
+
+    @Test func focusHoldsAlwaysBalance() {
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        let state = NotchState()
+        model.setFocused(true, state: state)
+        model.setFocused(true, state: state)
+        #expect(state.holds == 1)
+        model.setFocused(false, state: state)
+        model.setFocused(false, state: state)
+        #expect(state.holds == 0)
+    }
+}
