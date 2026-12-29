@@ -39,6 +39,7 @@ struct HotKey: Codable, Equatable {
 struct PreferenceValues: Codable, Equatable {
     static let pageLimit = 8
     static let closedLimit = 3
+    static let headerLimit = 4
 
     var pages: [Page] = [
         Page(left: .calendar, right: .weather),
@@ -106,6 +107,9 @@ struct PreferenceValues: Codable, Equatable {
     var devicesOptions = DevicesOptions()
     var countdownOptions = CountdownOptions()
     var captureOptions = CaptureOptions()
+
+    var setups: [Setup] = []
+    var activeSetup: UUID?
 }
 
 extension PreferenceValues {
@@ -213,7 +217,7 @@ final class Preferences {
         return values
     }
 
-    private nonisolated static func object(_ values: PreferenceValues) -> [String: Any]? {
+    nonisolated static func object(_ values: PreferenceValues) -> [String: Any]? {
         (try? JSONEncoder().encode(values)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
