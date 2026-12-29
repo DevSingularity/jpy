@@ -52,6 +52,12 @@ import Testing
         #expect(NotchLayout.closed(.sample, items: [item], hud: nil).wing > narrow)
     }
 
+    @Test func everyShortcutHasItsOwnNumber() {
+        let actions = HotKeyCenter.Action.allCases
+        #expect(Set(actions.map(\.id)).count == actions.count)
+        #expect(actions.allSatisfy { HotKeyCenter.Action(id: $0.id) == $0 })
+    }
+
     @Test func idleIslandMatchesTheNotch() {
         let layout = NotchLayout.closed(.sample, items: [], hud: nil)
         #expect(layout.size == CGSize(width: 180, height: 32))

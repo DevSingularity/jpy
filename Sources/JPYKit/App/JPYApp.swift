@@ -44,14 +44,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notch = NotchController(services: services) { [weak self] in self?.showSettings($0) }
         notch.start()
         self.notch = notch
-        let hotKeys = HotKeyCenter { [weak notch] action in notch?.toggle(action == .quick ? .quick : .clipboard) }
+        let hotKeys = HotKeyCenter { [weak self] in self?.perform($0) }
         self.hotKeys = hotKeys
         syncShortcuts()
         services.quick.perform = { [weak self] in self?.perform($0) }
-        services.quick.pauseShortcuts = { [weak self] paused in
+        let pause: (Bool) -> Void = { [weak self] paused in
             guard let self else { return }
             paused ? HotKeyCenter.Action.allCases.forEach { self.hotKeys?.set(nil, for: $0) } : applyShortcuts()
         }
+        services.quick.pauseShortcuts = pause
+        services.windows.pauseShortcuts = pause
         installStatusItem()
         installMainMenu()
     }
@@ -63,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func syncShortcuts() {
         withObservationTracking {
-            _ = (services.preferences.values.quickShortcut, services.preferences.values.clipboardShortcut)
+            _ = services.preferences.values
         } onChange: { [weak self] in
             Task { @MainActor in self?.syncShortcuts() }
         }
@@ -74,7 +76,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let hotKeys else { return }
         hotKeys.set(services.preferences.values.quickShortcut, for: .quick)
         hotKeys.set(services.preferences.values.clipboardShortcut, for: .clipboard)
+        let values = services.preferences.values
+        for action in WindowAction.allCases {
+            hotKeys.set(values.inUse.contains(.windows) ? values.windowsOptions.shortcuts[action] : nil, for: .window(action))
+        }
         services.quick.unavailableShortcuts = hotKeys.unavailable
+        services.windows.unavailableShortcuts = Set(WindowAction.allCases.filter { hotKeys.unavailable.contains(.window($0)) })
+    }
+
+    private func perform(_ action: HotKeyCenter.Action) {
+        switch action {
+        case .quick: notch?.toggle(.quick)
+        case .clipboard: notch?.toggle(.clipboard)
+        case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
+        }
+    }
+
+    /// Without Accessibility access nothing can move, so show the tile that asks for it.
+    private func showWindowsAccess() {
+        notch?.open()
+        services.state.solo = .windows
+        services.state.tall = nil
     }
 
     private func perform(_ command: QuickCommand) {
@@ -91,9 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showSettings(.library)
         case .window(let action):
             if services.windows.perform(action) { return notch?.close() ?? () }
-            // No Accessibility access yet, so show the tile that asks for it.
-            state.solo = .windows
-            state.tall = nil
+            showWindowsAccess()
         case .lockScreen:
             break
         }
