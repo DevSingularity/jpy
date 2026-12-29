@@ -410,9 +410,14 @@ private final class Flag: @unchecked Sendable {
             let grid = options.grid
             #expect(grid.flatMap { $0 } == Array(options.layouts.prefix(15)) && grid.count <= 3)
             for size: ActivitySize in [.half, .full] {
-                let cell = LayoutCell(rows: grid.count, columns: grid[0].count, size: size, aspect: 1.8)
-                #expect(cell.size.height >= 28 && cell.size.width >= 48)
-                #expect(cell.diagram.height >= 14 && cell.diagram.width <= cell.size.width && cell.diagram.height <= cell.size.height)
+                let cells = grid.indices.map { LayoutCell(row: $0, rows: grid.count, columns: grid[0].count, size: size, aspect: 1.8) }
+                for cell in cells {
+                    #expect(cell.size.height >= 24 && cell.size.width >= 48)
+                    #expect(cell.diagram.height >= 14 && cell.diagram.width <= cell.size.width && cell.diagram.height <= cell.size.height)
+                }
+                if size == .half, grid.count == 3 {
+                    #expect(cells.map(\.size.height) == [42, 24, 24] && cells.map(\.diagram.height) == [30, 14, 14])
+                }
             }
         }
         var empty = WindowsOptions()

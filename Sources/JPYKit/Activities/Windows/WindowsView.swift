@@ -20,11 +20,11 @@ struct WindowsView: View {
 
     private var layouts: some View {
         let options = model.options, grid = options.grid
-        let cell = LayoutCell(rows: grid.count, columns: grid.first?.count ?? 1, size: size, aspect: model.aspect)
         return VStack(spacing: 8) {
             header.frame(height: 18)
             VStack(spacing: LayoutCell.gap) {
-                ForEach(grid, id: \.self) { row in
+                ForEach(Array(grid.enumerated()), id: \.element) { index, row in
+                    let cell = LayoutCell(row: index, rows: grid.count, columns: grid[0].count, size: size, aspect: model.aspect)
                     HStack(spacing: LayoutCell.gap) {
                         ForEach(row) { action in
                             LayoutButton(action: action, isCurrent: model.front?.layout == action, cell: cell, gap: options.gap, hovered: $hovered) {
@@ -73,19 +73,22 @@ struct LayoutCell: Equatable {
     let diagram: CGSize
     let label: Label
 
-    init(rows: Int, columns: Int, size: ActivitySize, aspect: Double) {
+    /// Three rows of small buttons need one that leads, so the first is taller.
+    init(row: Int, rows: Int, columns: Int, size: ActivitySize, aspect: Double) {
         let width = (size == .full ? Theme.fullWidth : Theme.halfWidth) - Theme.margin * 2
+        let leads = size == .half && rows == 3
         self.size = CGSize(width: (width - Self.gap * CGFloat(columns - 1)) / CGFloat(columns),
-                           height: ((Self.height - Self.gap * CGFloat(rows - 1)) / CGFloat(rows)).rounded(.down))
+                           height: leads ? (row == 0 ? 42 : 24) : ((Self.height - Self.gap * CGFloat(rows - 1)) / CGFloat(rows)).rounded(.down))
         label = size == .half ? .none : rows == 3 ? .beside : .below
         let aspect = min(max(aspect, 1.3), 1.8)
         let room = switch label {
-        case .none: self.size.height - 8
+        case .none: leads ? (row == 0 ? 30 : 14) : self.size.height - 8
         case .beside: self.size.height - 14
         case .below: self.size.height - 26
         }
-        let height = min(room, (self.size.width - 12) / aspect, 56).rounded(.down)
-        diagram = CGSize(width: (height * aspect).rounded(), height: height)
+        // The leading diagram keeps its height, so a wide display only makes it a little narrower.
+        let height = leads ? room : min(room, (self.size.width - 12) / aspect, 56).rounded(.down)
+        diagram = CGSize(width: min(height * aspect, self.size.width - 6).rounded(.down), height: height)
     }
 }
 

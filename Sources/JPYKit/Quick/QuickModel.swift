@@ -7,6 +7,7 @@ struct QuickEffects {
     var exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     var openApp: (String) -> Void = { NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: $0), configuration: .init()) }
     var showInFinder: (String) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: $0)]) }
+    var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// False when macOS does not offer it.
     var lockScreen: () -> Bool = ScreenLock.lock
     var clipboard: () -> String? = { NSPasteboard.general.string(forType: .string) }
@@ -16,16 +17,32 @@ struct QuickEffects {
     }
 }
 
-/// Search across apps, commands, snippets and quick answers.
+/// Search across apps, commands, files, links, snippets and quick answers.
 @MainActor @Observable
 final class QuickModel {
-    var query = "" { didSet { if query != oldValue { failure = nil; refresh() } } }
+    var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            failure = nil
+            hasChosen = false
+            refresh()
+            findFiles()
+        }
+    }
     private(set) var sections: [QuickSection] = []
     private(set) var selectedID: String?
     private(set) var isLoading = false
     /// Why the last action did not work.
     private(set) var failure: String?
     private(set) var snippets: [Snippet] = []
+    /// The first one that takes a query also ends every search.
+    var links = QuickLink.standard {
+        didSet {
+            guard links != oldValue else { return }
+            store(links, in: linkFile, as: "links")
+            refresh(keepingSelection: true)
+        }
+    }
     /// Saved beside the snippets.
     var options = QuickOptions() {
         didSet {
@@ -35,37 +52,40 @@ final class QuickModel {
         }
     }
     private(set) var hasUsage = false
-    private(set) var snippetFailure: String?
+    /// Why snippets or links could not be saved.
+    private(set) var saveFailure: String?
     /// Shortcuts another app holds. Set by whoever owns `HotKeyCenter`.
     var unavailableShortcuts: Set<HotKeyCenter.Action> = []
 
     /// Runs jpy's own commands. Until it is set, Search leaves them out.
     @ObservationIgnored var perform: ((QuickCommand) -> Void)? { didSet { refresh() } }
+    /// Runs what was typed for a component, and closes the panel or shows its tile. Until it is set, Search leaves these out.
+    @ObservationIgnored var act: ((QuickAction) -> Void)? { didSet { refresh() } }
     /// Pauses the global shortcuts while a new one is recorded, or they would fire instead.
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
 
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let effects: QuickEffects
+    @ObservationIgnored private let finder: any FileFinder
+    @ObservationIgnored private var linkFile: JSONFile<[QuickLink]>?
     @ObservationIgnored private var snippetFile: JSONFile<[Snippet]>?
     @ObservationIgnored private var usageFile: JSONFile<QuickUsage>?
     @ObservationIgnored private var optionsFile: JSONFile<QuickOptions>?
     @ObservationIgnored private var usage = QuickUsage() { didSet { hasUsage = !usage.entries.isEmpty } }
     @ObservationIgnored private var frozen: Date?
-    @ObservationIgnored private var apps: [Candidate] = []
+    @ObservationIgnored private var apps: [AppCandidate] = []
     @ObservationIgnored private var scan: Task<Void, Never>?
+    @ObservationIgnored private var files: [FileEntry] = []
+    @ObservationIgnored private var fileSearch: Task<Void, Never>?
+    /// True once someone picks a row, so late results never move the highlight.
+    @ObservationIgnored private var hasChosen = false
 
-    private struct Candidate: Sendable {
-        let app: AppEntry
-        let text: SearchText
-    }
-
-    private static let commands = QuickCommand.all.map { command in
-        (item: QuickItem(content: .command(command)), title: SearchText(command.title), aliases: command.aliases.map(SearchText.init))
-    }
-
-    init(preferences: Preferences, folder: URL = .applicationSupportDirectory.appending(path: "jpy"), effects: QuickEffects? = nil) {
+    init(preferences: Preferences, folder: URL = .applicationSupportDirectory.appending(path: "jpy"), effects: QuickEffects? = nil,
+         finder: any FileFinder = SpotlightFiles()) {
         self.preferences = preferences
         self.effects = effects ?? QuickEffects()
+        self.finder = finder
+        linkFile = JSONFile(url: folder.appending(path: "links.json"))
         snippetFile = JSONFile(url: folder.appending(path: "snippets.json"))
         usageFile = JSONFile(url: folder.appending(path: "search-usage.json"))
         optionsFile = JSONFile(url: folder.appending(path: "search-options.json"))
@@ -78,6 +98,7 @@ final class QuickModel {
         snippets = snippetFile?.load() ?? []
         usage = usageFile?.load() ?? QuickUsage()
         options = optionsFile?.load() ?? QuickOptions()
+        links = linkFile?.load() ?? QuickLink.standard
         rescan()
     }
 
@@ -86,7 +107,12 @@ final class QuickModel {
         snippetFile = nil
         usageFile = nil
         optionsFile = nil
+        linkFile = nil
         perform = { _ in }
+        act = { _ in }
+        files = ["Documents/Budget 2026.xlsx", "Documents/Clients/Budget review.pdf", "Desktop/Notes from Lisbon.md", "Pictures/Calendar cover.png"].map {
+            FileEntry(path: NSHomeDirectory() + "/" + $0, lastUsed: now.addingTimeInterval(-86_400))
+        }
         setApps([
             ("Calendar", "", "16.0"), ("Calculator", "", "12.0"), ("Mail", "", "16.0"), ("Maps", "", "3.0"), ("Messages", "", "26.0"),
             ("Music", "", "1.6"), ("Notes", "", "4.13"), ("Photos", "", "11.0"), ("Preview", "", "11.0"), ("Reminders", "", "7.0"),
@@ -109,6 +135,13 @@ final class QuickModel {
         query = ""
         refresh()
         rescan()
+    }
+
+    /// Nothing may search once the panel is gone.
+    func closed() {
+        guard !isDemo else { return }
+        fileSearch?.cancel()
+        files = []
     }
 
     /// Returns false when there was nothing to clear, so the panel should close.
@@ -135,100 +168,72 @@ final class QuickModel {
         }
     }
 
-    func setApps(_ entries: [AppEntry]) { apps = entries.map { Candidate(app: $0, text: SearchText($0.name)) } }
+    func setApps(_ entries: [AppEntry]) { apps = entries.map(AppCandidate.init) }
+
+    // MARK: Files
+
+    /// Waits for a pause in the typing. Files already found stay while they still match, so the list does not flicker.
+    private func findFiles() {
+        fileSearch?.cancel()
+        guard !isDemo else { return }
+        guard matcher.shows(.files), let words = QuickMatcher.fileWords(query) else { return files = [] }
+        fileSearch = Task { [weak self, finder] in
+            try? await Task.sleep(for: .milliseconds(60))
+            var found: [FileEntry] = []
+            for opened in [true, false] {
+                guard !Task.isCancelled else { return }
+                let more = await finder.files(named: words, opened: opened)
+                guard let self, !Task.isCancelled else { return }
+                let known = Set(found.map(\.path))
+                found += more.filter { !known.contains($0.path) }
+                // The old ones stay on screen until the search is complete.
+                files = opened ? found + files.filter { old in !found.contains { $0.path == old.path } } : found
+                refresh(keepingSelection: hasChosen)
+            }
+        }
+    }
 
     // MARK: Results
 
     var items: [QuickItem] { sections.flatMap(\.items) }
     var selected: QuickItem? { items.first { $0.id == selectedID } }
 
-    func select(_ id: String) { selectedID = id }
+    func select(_ id: String) {
+        hasChosen = true
+        selectedID = id
+    }
 
     func move(by offset: Int) {
         let items = items
         guard !items.isEmpty else { return }
         let index = items.firstIndex { $0.id == selectedID } ?? 0
+        hasChosen = true
         selectedID = items[(index + offset + items.count) % items.count].id
     }
 
     private var key: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
+    private var matcher: QuickMatcher {
+        QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, usage: usage, options: options, hasCommands: perform != nil,
+                     acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse, now: now)
+    }
+
     private func refresh(keepingSelection: Bool = false) {
-        sections = key.isEmpty ? startingSections : matches
+        sections = key.isEmpty ? matcher.starting : matcher.sections(for: query)
         if !keepingSelection || selected == nil { selectedID = sections.first?.items.first?.id }
-    }
-
-    private var startingSections: [QuickSection] {
-        let known = options.showsRecent ? Dictionary(uniqueKeysWithValues: allItems.map { ($0.id, $0) }) : [:]
-        let recent = usage.recent(12).compactMap { known[$0] }.prefix(4)
-        let useful: [QuickItem] = (!shows(.commands) ? [] : [.clipboard, .open(.timer), .window(.leftHalf), .window(.fill), .settings]).map { .init(content: .command($0)) }
-            + (shows(.snippets) ? snippets : []).prefix(2).map { .init(content: .snippet($0)) }
-        let rest = useful.filter { !recent.contains($0) }.prefix(recent.isEmpty ? 7 : 4)
-        return [QuickSection(title: "Recent", items: Array(recent)), QuickSection(title: "Useful", items: Array(rest))].filter { !$0.items.isEmpty }
-    }
-
-    private var allItems: [QuickItem] {
-        (shows(.apps) ? apps : []).map { .init(content: .app($0.app)) } + (shows(.commands) ? Self.commands : []).map(\.item)
-            + (shows(.snippets) ? snippets : []).map { .init(content: .snippet($0)) }
-    }
-
-    private func shows(_ kind: QuickKind) -> Bool { !options.hidden.contains(kind) && (kind != .commands || perform != nil) }
-
-    private var matches: [QuickSection] {
-        let key = key, wanted = SearchText(key), now = now
-        typealias Match = (item: QuickItem, score: Double)
-
-        func match(_ item: QuickItem, _ score: Double?) -> Match? {
-            score.map { (item, $0 + usage.boost(item.id, query: key, at: now)) }
-        }
-        func section(_ kind: QuickKind, _ matches: [Match], limit: Int) -> (section: QuickSection, best: Double)? {
-            // The sort is not stable, so the title settles ties.
-            let sorted = matches.sorted { ($0.score, $1.item.title) > ($1.score, $0.item.title) }.prefix(limit)
-            return sorted.first.map { (QuickSection(title: kind.title, items: sorted.map(\.item)), $0.score) }
-        }
-
-        func group(_ kind: QuickKind) -> (section: QuickSection, best: Double)? {
-            guard shows(kind) else { return nil }
-            switch kind {
-            // An answer is exact, so it beats any match.
-            case .answers: return answer.map { (QuickSection(title: "Answer", items: [.init(content: .answer($0))]), .infinity) }
-            case .apps: return section(kind, apps.compactMap { match(.init(content: .app($0.app)), $0.text.score(wanted)) }, limit: 8)
-            case .commands: return section(kind, Self.commands.compactMap { command in
-                // Loose matches on words the row does not show would look like mistakes.
-                let alias = command.aliases.compactMap { $0.score(wanted) }.filter { $0 >= 0.5 }.max().map { $0 * 0.92 }
-                return match(command.item, [command.title.score(wanted), alias].compactMap { $0 }.max())
-            }, limit: 6)
-            case .snippets: return section(kind, snippets.compactMap { snippet in
-                let isKeyword = !snippet.keyword.isEmpty && snippet.keyword.lowercased().hasPrefix(key)
-                let keyword = isKeyword ? (snippet.keyword.count == key.count ? 1.5 : 0.95) : nil
-                return match(.init(content: .snippet(snippet)), [SearchText(snippet.name).score(wanted), keyword].compactMap { $0 }.max())
-            }, limit: 5)
-            }
-        }
-        let groups = options.order.compactMap(group)
-        return (options.keepsOrder ? groups : groups.sorted { $0.best > $1.best }).map(\.section)
-    }
-
-    private var answer: QuickAnswer? {
-        if Calculator.looksLikeASum(key) {
-            guard case .success(let value) = Calculator.evaluate(key) else { return nil }
-            return QuickAnswer(symbol: "equal", question: query.trimmingCharacters(in: CharacterSet(charactersIn: " =")),
-                               result: Calculator.format(value), copy: Calculator.format(value, grouping: false))
-        }
-        return UnitConversion.answer(key) ?? TimeAnswer(now: now).answer(key)
     }
 
     /// Says why nothing matched when the query was a sum that cannot be worked out.
     var emptyReason: (title: String, message: String) {
         if key.isEmpty { return ("Type to search", options.shown == [.answers] ? "Try 18% of 240, 5 km in miles or time in Tokyo." : "Results appear as you type.") }
-        if shows(.answers), Calculator.looksLikeASum(key), case .failure(let failure) = Calculator.evaluate(key) {
+        if matcher.shows(.answers), Calculator.looksLikeASum(key), case .failure(let failure) = Calculator.evaluate(key) {
             switch failure {
             case .divisionByZero: return ("You cannot divide by zero", "Change the sum to see an answer.")
             case .tooLarge: return ("That number is too large", "Try a smaller power.")
             case .notASum: break
             }
         }
-        return ("Nothing matches “\(query.trimmingCharacters(in: .whitespaces))”", shows(.answers) ? "Try an app name, 18% of 240, 5 km in miles or time in Tokyo." : "Try fewer letters.")
+        return ("Nothing matches “\(query.trimmingCharacters(in: .whitespaces))”", matcher.shows(.answers) ? "Try an app name, 18% of 240, 5 km in miles or time in Tokyo." : "Try fewer letters.")
     }
 
     // MARK: Running
@@ -236,12 +241,19 @@ final class QuickModel {
     func run(_ item: QuickItem, secondary: Bool = false, paster: Paster) {
         guard !secondary || item.secondaryTitle(pastes: true) != nil else { return }
         if isDemo { return paster.dismiss() }
-        if case .app(let app) = item.content, !effects.exists(app.path) {
+        switch item.content {
+        case .app(let app) where !effects.exists(app.path):
             failure = "\(app.name) is no longer there."
             return rescan()
+        case .file(let file) where !effects.exists(file.path):
+            return failure = "\(file.name) is no longer there."
+        case .link(let link, let query) where link.url(for: query) == nil:
+            return failure = "The address of \(link.name) does not work. Check it in Settings."
+        default: break
         }
         if item.isRemembered {
-            usage.record(item.id, query: key, at: now)
+            // What was searched on the web is nobody's business.
+            usage.record(item.id, query: item.isLink ? "" : key, at: now)
             // Losing the ranking is harmless, so a failed save stays quiet.
             try? usageFile?.save(usage)
         }
@@ -253,6 +265,15 @@ final class QuickModel {
             guard effects.lockScreen() else { return failure = "macOS did not lock the screen. Press Control Command Q." }
             paster.dismiss()
         case .command(let command): perform?(command)
+        case .action(let action): act?(action)
+        case .file(let file):
+            paster.dismiss()
+            secondary ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))
+        case .link(let link, let query):
+            guard let url = link.url(for: query) else { return }
+            if secondary { return copy(url.absoluteString, paster) }
+            paster.dismiss()
+            effects.open(url)
         case .snippet(let snippet):
             let text = snippet.expanded(clipboard: effects.clipboard)
             if secondary { copy(text, paster) } else { paster.paste { $0.setString(text, forType: .string) } }
@@ -289,10 +310,18 @@ final class QuickModel {
     }
 
     private func saveSnippets() {
-        do {
-            try snippetFile?.save(snippets)
-            snippetFailure = nil
-        } catch { snippetFailure = "Could not save your snippets. \(error.localizedDescription)" }
+        store(snippets, in: snippetFile, as: "snippets")
         refresh()
+    }
+
+    func save(_ link: QuickLink) {
+        if let index = links.firstIndex(where: { $0.id == link.id }) { links[index] = link } else { links.append(link) }
+    }
+
+    private func store<Value: Codable>(_ value: Value, in file: JSONFile<Value>?, as name: String) {
+        do {
+            try file?.save(value)
+            saveFailure = nil
+        } catch { saveFailure = "Could not save your \(name). \(error.localizedDescription)" }
     }
 }

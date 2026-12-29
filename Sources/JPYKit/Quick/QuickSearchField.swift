@@ -12,8 +12,8 @@ struct QuickSearchField: NSViewRepresentable {
     let onKey: (QuickKey) -> Void
 
     static let font: NSFont = {
-        let system = NSFont.systemFont(ofSize: 22, weight: .medium)
-        return system.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 22) } ?? system
+        let system = NSFont.systemFont(ofSize: 17, weight: .medium)
+        return system.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 17) } ?? system
     }()
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }

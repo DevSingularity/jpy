@@ -102,9 +102,14 @@ struct QuickAnswer: Equatable {
 struct QuickItem: Identifiable, Equatable {
     enum Content: Equatable {
         case app(AppEntry), command(QuickCommand), snippet(Snippet), answer(QuickAnswer)
+        case action(QuickAction), file(FileEntry), link(QuickLink, query: String)
     }
 
+    static let filePrefix = "file:"
+
     var content: Content
+    /// The web search that ends the list, whatever was typed.
+    var isFallback = false
 
     var id: String {
         switch content {
@@ -112,6 +117,9 @@ struct QuickItem: Identifiable, Equatable {
         case .command(let command): "command:\(command.id)"
         case .snippet(let snippet): "snippet:\(snippet.id.uuidString)"
         case .answer: "answer"
+        case .action: "action"
+        case .file(let file): Self.filePrefix + file.path
+        case .link(let link, _): isFallback ? "web" : "link:\(link.id.uuidString)"
         }
     }
 
@@ -121,6 +129,9 @@ struct QuickItem: Identifiable, Equatable {
         case .command(let command): command.title
         case .snippet(let snippet): snippet.name
         case .answer(let answer): answer.result
+        case .action(let action): action.title
+        case .file(let file): file.name
+        case .link(let link, let query): query.isEmpty ? link.name : "Search \(link.name) for “\(query)”"
         }
     }
 
@@ -130,6 +141,9 @@ struct QuickItem: Identifiable, Equatable {
         case .command(let command): command.detail
         case .snippet(let snippet): snippet.keyword.isEmpty ? nil : snippet.keyword
         case .answer: nil
+        case .action(let action): action.activity.title
+        case .file(let file): file.folder
+        case .link(let link, let query): query.isEmpty && !link.keyword.isEmpty ? link.keyword : nil
         }
     }
 
@@ -141,20 +155,30 @@ struct QuickItem: Identifiable, Equatable {
         case .command(.window): "Move"
         case .snippet: pastes ? "Paste" : "Copy"
         case .answer: "Copy"
+        case .action(let action): action.verb
+        case .file, .link: "Open"
         }
     }
 
     func secondaryTitle(pastes: Bool) -> String? {
         switch content {
-        case .app: "Show in Finder"
-        case .command: nil
+        case .app, .file: "Show in Finder"
+        case .link: "Copy address"
+        case .command, .action: nil
         case .snippet: pastes ? "Copy" : nil
         case .answer: pastes ? "Paste" : nil
         }
     }
 
-    /// Answers are never remembered.
-    var isRemembered: Bool { if case .answer = content { false } else { true } }
+    var isLink: Bool { if case .link = content { true } else { false } }
+
+    /// Only things that will still be there next time.
+    var isRemembered: Bool {
+        switch content {
+        case .answer, .action: false
+        default: !isFallback
+        }
+    }
 }
 
 struct QuickSection: Identifiable, Equatable {

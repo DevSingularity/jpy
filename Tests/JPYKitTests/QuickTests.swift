@@ -133,9 +133,86 @@ private let german = Locale(identifier: "de_DE")
     }
 }
 
+@Suite struct QuickActionTests {
+    @Test(arguments: [
+        ("timer 10", 600), ("timer 90s", 90), ("timer 1h 30m", 5400), ("timer 1h30", 5400), ("10 min timer", 600), ("Timer for 1.5 hours", 5400), ("countdown 5", 300),
+    ])
+    func readsTimers(_ text: String, _ seconds: Int) { #expect(QuickAction.parse(text) == .timer(seconds)) }
+
+    @Test func readsTheRest() {
+        #expect(QuickAction.parse("add task Call Sam tomorrow") == .task("Call Sam tomorrow"))
+        #expect(QuickAction.parse("note Buy milk") == .note("Buy milk"))
+        #expect(QuickAction.parse("stop timer") == .stopTimer)
+        #expect(QuickAction.parse("focus") == .focus)
+        #expect(QuickAction.parse("keep awake") == .awake(.endless))
+        #expect(QuickAction.parse("awake for 2 hours") == .awake(.twoHours))
+    }
+
+    @Test func leavesOtherWordsAlone() {
+        for text in ["", "timer", "timer 0", "timer 99h", "timer ten", "timer .", "egg timer", "task", "note ", "notes", "awake 7m", "focus mode"] {
+            #expect(QuickAction.parse(text) == nil, "\(text)")
+        }
+    }
+}
+
+@Suite struct QuickLinkTests {
+    private let search = QuickLink(name: "Example", keyword: "ex", address: "https://example.com/find?q={query}&lang=en#top")
+
+    @Test func aQueryNeverChangesTheAddress() {
+        #expect(search.url(for: "a&b=c #1/é")?.absoluteString == "https://example.com/find?q=a%26b%3Dc%20%231%2F%C3%A9&lang=en#top")
+        #expect(search.url(for: "{query}")?.absoluteString == "https://example.com/find?q=%7Bquery%7D&lang=en#top")
+        #expect(search.url(for: "")?.absoluteString == "https://example.com/")
+    }
+
+    @Test func refusesAddressesThatCannotOpen() {
+        func opens(_ address: String) -> Bool { QuickLink(name: "x", address: address).isComplete }
+        #expect(opens("https://example.com") && opens("things:///add?title={query}"))
+        for address in ["", "example.com", "https://", "{query}", "file:///etc/hosts", "javascript:alert(1)"] { #expect(!opens(address), "\(address)") }
+        #expect(QuickLink.standard.allSatisfy { $0.isComplete })
+    }
+
+    @Test func readsWhatFollowsTheKeywordOrName() {
+        #expect(search.query(in: "ex Swift actors") == "Swift actors")
+        #expect(search.query(in: "example cats") == "cats")
+        for text in ["ex", "ex ", "exit now", "an ex"] { #expect(search.query(in: text) == nil, "\(text)") }
+    }
+}
+
+@Suite struct FileFilterTests {
+    @Test func aNameCannotChangeTheFilter() {
+        #expect(SpotlightFiles.filter(["bud", "20"], opened: false) == #"kMDItemFSName == "bud*"cdw && kMDItemFSName == "20*"cdw"#)
+        #expect(SpotlightFiles.filter([#"a" || "*"#], opened: true) == #"kMDItemFSName == "a || *"cdw && kMDItemLastUsedDate == "*""#)
+        #expect(SpotlightFiles.filter(["**", ""], opened: true) == nil)
+    }
+
+    @Test func leavesOutWhatProgramsMade() {
+        #expect(SpotlightFiles.isWanted("/Users/sam/Documents/Budget.pdf"))
+        for path in ["/Users/sam/Library/a.txt", "/Users/sam/.config/a", "/Users/sam/web/node_modules/a.js", "/Users/sam/Tool.app", "/Users/sam/Tool.app/Contents/a"] {
+            #expect(!SpotlightFiles.isWanted(path), "\(path)")
+        }
+    }
+
+    @Test func onlyLooksWhenANameIsLikely() {
+        #expect(QuickMatcher.fileWords("budget-2026.pdf") == ["budget", "2026", "pdf"])
+        for text in ["b", " ", "12*3", "--"] { #expect(QuickMatcher.fileWords(text) == nil, "\(text)") }
+    }
+}
+
+private actor StubFiles: FileFinder {
+    private let all: [FileEntry]
+    private(set) var asked: [[String]] = []
+
+    init(_ all: [FileEntry] = []) { self.all = all }
+
+    func files(named words: [String], opened: Bool) -> [FileEntry] {
+        if opened { asked.append(words) }
+        return all.filter { !opened || $0.lastUsed != nil }
+    }
+}
+
 @MainActor @Suite final class QuickTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-quick-\(UUID().uuidString)")
-    private var opened: [String] = [], shown: [String] = [], copied: [String] = [], commands: [QuickCommand] = []
+    private var opened: [String] = [], shown: [String] = [], copied: [String] = [], commands: [QuickCommand] = [], visited: [String] = [], actions: [QuickAction] = []
     private var dismissals = 0, locks = 0
     private var installed = true
     private let preferences = Preferences(defaults: nil)
@@ -143,10 +220,13 @@ private let german = Locale(identifier: "de_DE")
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    private func makeModel(apps: [String] = ["Safari", "Slack", "Calendar", "System Settings"]) -> QuickModel {
+    private func makeModel(apps: [String] = ["Safari", "Slack", "Calendar", "System Settings"], links: [QuickLink] = [],
+                           finder: any FileFinder = StubFiles()) -> QuickModel {
         let effects = QuickEffects(exists: { [unowned self] _ in installed }, openApp: { [unowned self] in opened.append($0) },
-                                   showInFinder: { [unowned self] in shown.append($0) }, lockScreen: { [unowned self] in locks += 1; return installed }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
-        let model = QuickModel(preferences: preferences, folder: folder, effects: effects)
+                                   showInFinder: { [unowned self] in shown.append($0) }, open: { [unowned self] in visited.append($0.absoluteString) },
+                                   lockScreen: { [unowned self] in locks += 1; return installed }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
+        let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: finder)
+        model.links = links
         model.setApps(apps.map { AppEntry(name: $0, path: "/Apps/\($0).app", version: nil) })
         model.perform = { [unowned self] in commands.append($0) }
         return model
@@ -245,7 +325,7 @@ private let german = Locale(identifier: "de_DE")
         let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
         #expect(file.load() == model.options)
         let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
-        #expect(old.order == [.snippets, .answers, .apps, .commands] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(old.order == [.snippets, .answers, .apps, .commands, .files, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
         #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
     }
 
@@ -254,6 +334,92 @@ private let german = Locale(identifier: "de_DE")
         values.windowsOptions.shortcuts[.fill] = HotKey(keyCode: 36, modifiers: [.control, .option])
         #expect(values.namedShortcuts(except: .quick).map(\.name) == ["Clipboard history", "Full"])
         #expect(values.namedShortcuts(except: .window(.fill)).map(\.name) == ["Search", "Clipboard history"])
+    }
+
+    @Test func findsOpensAndRevealsFiles() async throws {
+        let old = FileEntry(path: "/Files/Budget 2025.xlsx", lastUsed: nil), recent = FileEntry(path: "/Files/Budget 2026.xlsx", lastUsed: Date())
+        let finder = StubFiles([old, recent])
+        let model = makeModel(links: QuickLink.standard, finder: finder)
+        model.query = "budget"
+        #expect(model.selected?.isFallback == true)
+        try await eventually("both files") { model.sections.first?.items.count == 2 }
+        #expect(model.sections.map(\.title) == ["Files", "Web"])
+        #expect(model.selected?.content == .file(recent))
+        model.run(model.selected!, paster: paster)
+        model.run(model.selected!, secondary: true, paster: paster)
+        #expect(visited == ["file:///Files/Budget%202026.xlsx"] && shown == [recent.path])
+        // Still there on the next letter, before the new search is back.
+        model.query = "budget 2"
+        #expect(model.sections.first?.title == "Files")
+        installed = false
+        model.run(model.selected!, paster: paster)
+        #expect(model.failure == "Budget 2026.xlsx is no longer there.")
+        model.query = ""
+        #expect(model.selected?.title == recent.name)
+    }
+
+    @Test func lateFilesLeaveAChosenRowAlone() async throws {
+        let model = makeModel(links: QuickLink.standard, finder: StubFiles([FileEntry(path: "/Files/Safari notes.txt")]))
+        model.query = "safari"
+        model.move(by: 1)
+        let chosen = model.selectedID
+        #expect(chosen != model.items.first?.id)
+        try await eventually("the file") { model.sections.contains { $0.title == "Files" } }
+        #expect(model.selectedID == chosen && model.sections.first?.title == "Apps")
+    }
+
+    @Test func onlyTheLastQueryIsLookedUp() async throws {
+        let finder = StubFiles([FileEntry(path: "/Files/Report.pdf")])
+        let model = makeModel(finder: finder)
+        for query in ["re", "rep", "repo"] { model.query = query }
+        try await eventually("the file") { !model.items.isEmpty }
+        let asked = await finder.asked
+        #expect(asked == [["repo"]])
+        model.options.setShown(.files, false)
+        #expect(model.items.isEmpty)
+    }
+
+    @Test func linksTakeAQuery() throws {
+        let model = makeModel(links: QuickLink.standard)
+        model.query = "yt lo-fi & jazz"
+        #expect(model.selected?.title == "Search YouTube for “lo-fi & jazz”")
+        model.run(model.selected!, paster: paster)
+        model.query = "gh"
+        model.run(model.selected!, paster: paster)
+        #expect(visited == ["https://www.youtube.com/results?search_query=lo-fi%20%26%20jazz", "https://github.com/"])
+        model.query = "nothing like this"
+        #expect(model.items.map(\.title) == ["Search Google for “nothing like this”"])
+        model.run(model.selected!, secondary: true, paster: paster)
+        #expect(copied == ["https://www.google.com/search?q=nothing%20like%20this"])
+        let saved = try #require(JSONFile<QuickUsage>(url: folder.appending(path: "search-usage.json")).load())
+        #expect(saved.picks.isEmpty && saved.entries.count == 2)
+        model.query = "12*3"
+        #expect(model.sections.map(\.title) == ["Answer"])
+        model.options.setShown(.links, false)
+        model.query = "nothing like this"
+        #expect(model.items.isEmpty)
+    }
+
+    @Test func linksSurviveARelaunch() {
+        let model = makeModel(links: QuickLink.standard)
+        var link = QuickLink(name: "Wiki", keyword: "wiki", address: "https://wiki.example.com/?q={query}")
+        model.save(link)
+        link.name = "Team wiki"
+        model.save(link)
+        #expect(JSONFile<[QuickLink]>(url: folder.appending(path: "links.json")).load() == QuickLink.standard + [link])
+    }
+
+    @Test func actionsRunOnlyWhenTheirComponentCan() {
+        let model = makeModel()
+        model.query = "timer 10"
+        #expect(!model.items.contains { $0.id == "action" })
+        model.act = { [unowned self] in actions.append($0) }
+        #expect(model.selected?.title == "Start a timer for 10 minutes")
+        model.run(model.selected!, paster: paster)
+        #expect(actions == [.timer(600)] && !model.hasUsage)
+        (preferences.values.pages, preferences.values.pinned, preferences.values.compactOrder) = ([], [], [])
+        model.query = "timer 20"
+        #expect(!model.items.contains { $0.id == "action" })
     }
 
     @Test func locksOrSaysWhyNot() {
@@ -315,11 +481,14 @@ private let german = Locale(identifier: "de_DE")
     }
 
     @Test func demoTouchesNothing() {
-        let model = makeModel()
+        let model = makeModel(links: QuickLink.standard)
         model.loadDemo()
         model.save(Snippet(name: "x", text: "y"))
-        model.items.forEach { model.run($0, paster: paster) }
-        #expect(opened.isEmpty && copied.isEmpty && commands.isEmpty)
+        for query in ["", "budget", "timer 10", "g cats"] {
+            model.query = query
+            model.items.forEach { model.run($0, paster: paster) }
+        }
+        #expect(visited.isEmpty && actions.isEmpty && opened.isEmpty && copied.isEmpty && commands.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
 

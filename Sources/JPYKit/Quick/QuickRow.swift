@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Always icon, title, detail, shortcut.
 struct QuickRow: View {
@@ -15,12 +16,10 @@ struct QuickRow: View {
                 QuickIcon(item: item, size: 24)
                 Text(item.title).font(.islandTitle).foregroundStyle(Theme.primary).lineLimit(1).layoutPriority(1)
                 if let detail = item.detail {
-                    Text(detail).font(.islandCaption).foregroundStyle(isSelected ? Theme.secondary : Theme.tertiary).lineLimit(1)
+                    Text(detail).font(.islandCaption).foregroundStyle(isSelected ? Theme.secondary : Theme.tertiary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
-                if let number {
-                    Text("⌘\(number)").font(.islandCaption).foregroundStyle(isSelected ? Theme.secondary : Theme.tertiary)
-                }
+                if let number { KeyCap("⌘\(number)").fixedSize() }
             }
             .padding(.horizontal, 10)
             .frame(height: 34)
@@ -50,6 +49,9 @@ struct QuickIcon: View {
             case .command(let command): symbol(command.symbol, Theme.primary)
             case .snippet: symbol("text.quote", Theme.yellow)
             case .answer(let answer): symbol(answer.symbol, Theme.green)
+            case .action(let action): symbol(action.activity.symbol, action.activity.tint)
+            case .file(let file): Image(nsImage: AppIcons.icon(for: file)).resizable().interpolation(.high)
+            case .link: symbol("magnifyingglass", Theme.blue)
             }
         }
         .frame(width: size, height: size)
@@ -69,6 +71,16 @@ enum AppIcons {
         cache.countLimit = 120
         return cache
     }()
+
+    /// By type, because a file's own icon can mean reading the file.
+    static func icon(for file: FileEntry) -> NSImage {
+        let type = file.isFolder ? .folder : UTType(filenameExtension: (file.path as NSString).pathExtension) ?? .data
+        let key = "type:\(type.identifier)" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        let icon = NSWorkspace.shared.icon(for: type)
+        cache.setObject(icon, forKey: key)
+        return icon
+    }
 
     static func icon(_ path: String) -> NSImage {
         if let cached = cache.object(forKey: path as NSString) { return cached }
