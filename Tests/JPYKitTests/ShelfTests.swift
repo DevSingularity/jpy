@@ -85,7 +85,10 @@ import Testing
         try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
         try Data("nope".utf8).write(to: store.folder.appending(path: "shelf.json"))
         #expect(store.load().isEmpty)
-        #expect(FileManager.default.fileExists(atPath: store.folder.appending(path: "shelf-unreadable.json").path))
+        try Data("nope again".utf8).write(to: store.folder.appending(path: "shelf.json"))
+        #expect(store.load().isEmpty)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: store.folder.path)
+        #expect(kept.count == 2 && kept.allSatisfy { $0.hasPrefix("shelf-unreadable-") })
     }
 
     @Test func followsAMovedFileAfterRelaunch() async throws {
@@ -123,6 +126,20 @@ import Testing
         #expect(model.items.isEmpty && model.selection.isEmpty)
         #expect(store.load().isEmpty)
         #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func clearingCanBeUndone() {
+        let model = ShelfModel(store: store)
+        _ = drop(["one" as NSString, "two" as NSString], on: model)
+        let before = model.items
+        model.clear()
+        #expect(model.items.isEmpty && store.load().isEmpty)
+        model.undoRemove()
+        #expect(model.items == before && store.load() == before)
+
+        model.clear()
+        _ = drop(["three" as NSString], on: model)
+        #expect(model.undoable == nil)
     }
 
     @Test func demoNeverWrites() {

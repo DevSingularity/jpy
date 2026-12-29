@@ -87,7 +87,11 @@ struct ShelfKeyboard: NSViewRepresentable {
             case .delete, .deleteForward, .backspace: model.actions.removeSelection()
             case .carriageReturn, .enter: model.actions.openSelection()
             default:
-                if event.charactersIgnoringModifiers == " " { model.actions.togglePreview() } else { super.keyDown(with: event) }
+                switch event.charactersIgnoringModifiers {
+                case " ": model.actions.togglePreview()
+                case "z" where event.modifierFlags.contains(.command): model.undoRemove()
+                default: super.keyDown(with: event)
+                }
             }
         }
 
