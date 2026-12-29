@@ -134,8 +134,8 @@ private extension PrompterControls {
     }
 }
 
-/// Hidden controls take no clicks, so a press on the moving text always pauses it.
+/// Hidden controls take no clicks and no focus, so a press on the moving text always pauses it.
 private struct Shown: ViewModifier {
     let isShown: Bool
-    func body(content: Content) -> some View { content.opacity(isShown ? 1 : 0).allowsHitTesting(isShown) }
+    func body(content: Content) -> some View { content.opacity(isShown ? 1 : 0).allowsHitTesting(isShown).disabled(!isShown) }
 }

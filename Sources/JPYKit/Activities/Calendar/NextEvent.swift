@@ -18,6 +18,11 @@ enum NextEvent {
         return minutes % 60 == 0 ? "in \(minutes / 60)h" : "in \(minutes / 60)h \(minutes % 60)m"
     }
 
+    static func spokenWait(_ seconds: TimeInterval) -> String {
+        guard seconds > 0 else { return "now" }
+        return "in \(Duration.seconds((seconds / 60).rounded(.up) * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)))"
+    }
+
     /// The next timed event that has not started.
     static func upcoming(in events: [CalendarEvent], after now: Date) -> CalendarEvent? {
         events.filter { isTimed($0) && $0.start > now }.min { $0.start < $1.start }

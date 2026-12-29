@@ -48,13 +48,17 @@ struct ShelfView: View {
             Text("Shelf").font(.islandTitle)
             Text(count).font(.islandTitle).foregroundStyle(Theme.blue).contentTransition(.numericText())
             if model.saveFailed {
-                Text("Not saved").font(.islandCaption).foregroundStyle(Theme.red)
+                problem("Not saved")
                     .help("The shelf could not be written to disk and will be lost when jpy quits.")
             }
             if model.arriving > 0 {
                 Text("Adding \(model.arriving)").font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
             } else if let notice = model.notice {
-                Text(notice.text).font(.islandCaption).foregroundStyle(notice == .copiedPath ? Theme.secondary : Theme.red).lineLimit(1)
+                if notice == .copiedPath {
+                    Text(notice.text).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+                } else {
+                    problem(notice.text)
+                }
             }
             Spacer(minLength: 0)
             if model.undoable != nil {
@@ -75,13 +79,22 @@ struct ShelfView: View {
         .padding(.top, 8)
     }
 
+    private func problem(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true)
+            Text(text).lineLimit(1)
+        }
+        .font(.islandCaption)
+        .foregroundStyle(Theme.red)
+    }
+
     private var count: String {
         model.selection.isEmpty ? "\(model.items.count)" : "\(model.selection.count) of \(model.items.count)"
     }
 
     private var grid: some View {
-        FadingScroll {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
+        ScrollViewReader { proxy in FadingScroll {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: ShelfGrid.smallest), spacing: ShelfGrid.gap)], spacing: ShelfGrid.gap) {
                 ForEach(model.items) { ShelfCard(item: $0, model: model) }
             }
             .padding(.horizontal, Theme.margin)
@@ -89,6 +102,7 @@ struct ShelfView: View {
             .contentShape(.rect)
             .onTapGesture { model.selectNone() }
         }
+        .onChange(of: model.selected?.id) { if let id = model.selected?.id { proxy.scrollTo(id) } } }
     }
 
     private var empty: some View {

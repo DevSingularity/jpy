@@ -63,7 +63,8 @@ private struct CalendarDay: View {
                     DayStripView(model: model, count: 7)
                 }
                 .frame(width: 260)
-                pane(isWide: true)
+                .focusSection()
+                pane(isWide: true).focusSection()
             }
         } else {
             HStack(alignment: .top, spacing: 10) {
@@ -76,10 +77,12 @@ private struct CalendarDay: View {
                     actions
                 }
                 .frame(width: 84, alignment: .leading)
+                .focusSection()
                 VStack(spacing: 8) {
-                    if model.draft == nil { DayStripView(model: model, count: 5) }
-                    pane(isWide: false)
+                    if model.draft == nil { DayStripView(model: model, count: 5).focusSection() }
+                    pane(isWide: false).focusSection()
                 }
+                .focusSection()
             }
         }
     }

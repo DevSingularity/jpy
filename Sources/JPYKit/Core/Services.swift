@@ -82,8 +82,18 @@ final class Services {
         }
     }
 
-    @ViewBuilder
+    /// One step back in what is on screen. False when Escape should close the panel.
+    func escape() -> Bool {
+        ActivityID.allCases.contains { viewCounts[$0, default: 0] > 0 && model(for: $0).escape() }
+    }
+
+    /// Tab goes through one tile before it reaches the next.
     func view(for activity: ActivityID, size: ActivitySize) -> some View {
+        tile(for: activity, size: size).modifier(TileFocus(isFirst: (state.solo ?? currentPage.left) == activity))
+    }
+
+    @ViewBuilder
+    private func tile(for activity: ActivityID, size: ActivitySize) -> some View {
         switch activity {
         case .calendar: CalendarView(model: calendar, size: size)
         case .weather: WeatherView(model: weather, size: size)

@@ -27,6 +27,16 @@ struct QuickSettings: View {
         } header: { Text("Shortcuts") } footer: {
             SectionNote("They work in every app. Click one, then press the new keys.")
         }
+        Section {
+            LabeledContent("Next or previous control", value: "Tab, Shift Tab")
+            LabeledContent("Move in a list, change a value", value: "Arrow keys")
+            LabeledContent("Press the control", value: "Space")
+            LabeledContent("One step back, then close", value: "Escape")
+        } header: { Text("In the open notch") } footer: {
+            if !NSApp.isFullKeyboardAccessEnabled {
+                SectionNote("Tab reaches buttons once Keyboard navigation is on in System Settings, under Keyboard.")
+            }
+        }
         results
         linkSection
         Section {

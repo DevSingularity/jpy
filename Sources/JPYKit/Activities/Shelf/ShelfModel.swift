@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftUI
 
 @MainActor @Observable
 final class ShelfModel: ActivityModel {
@@ -367,4 +368,14 @@ final class ShelfModel: ActivityModel {
     func toggle(_ id: UUID) { selection.formSymmetricDifference([id]) }
     func selectAll() { selection = Set(items.map(\.id)) }
     func selectNone() { selection = [] }
+
+    /// The one selected item. nil when there are none or several.
+    var selected: ShelfItem? { selection.count == 1 ? items.first { selection.contains($0.id) } : nil }
+
+    func selectNext(by key: KeyEquivalent, columns: Int, isRightToLeft: Bool = false) {
+        guard let first = items.first else { return }
+        guard let index = items.lastIndex(where: { selection.contains($0.id) }) else { return select(first.id) }
+        let next = ArrowStep.index(from: index, by: key, count: items.count, columns: columns, isRightToLeft: isRightToLeft)
+        next.map { select(items[$0].id) }
+    }
 }

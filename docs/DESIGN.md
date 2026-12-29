@@ -42,6 +42,29 @@ A half tile is 301 x 156 and a full one is 612 x 156. Tile padding is 14, gaps a
 
 Every activity handles: ready, loading, empty, permission needed, and failed. The last four use `Notice`, say what happened, and offer the next step. Never show invented numbers for missing data.
 
+## Keyboard
+
+The same key does the same thing in every component. New ones use these before adding any of their own.
+
+| Key | Does |
+| --- | --- |
+| Tab, Shift Tab | Next or previous control. One column, then the next, one tile, then the next. |
+| Up, Down | Move in a list. In the script, one line. |
+| Left, Right | Change a value: the tape, the hour, the day, the reading speed. In a grid, move sideways. |
+| Space | Press the control. Where nothing can be pressed, its one main action: play the script, mark a free hour, preview a file. |
+| Return | Finish what is typed, or open what is chosen. |
+| Delete | Take out the chosen row or file, only where Undo is offered. |
+| Escape | One step back: a form or a message, then the panel. |
+
+- Opened with the keyboard, the panel starts in the first tile. Opened with the pointer, it never takes the keyboard from the app in front.
+- In long text Tab types a tab, and Control Tab leaves, as everywhere in macOS.
+- A field with results under it keeps the keyboard, and the arrows choose a result.
+- Buttons take Tab when Keyboard navigation is on in System Settings, as in other Mac apps. Text, the tape, the hour slider and the script always do.
+- Controls that show on hover also show when they have the focus.
+- Lists use `arrowKeys(through:focus:)`, columns use `.focusSection()`, forms answer `escape()` in their model.
+- An icon that is the whole label of a button is never `accessibilityHidden`, because that hides the focus from VoiceOver too.
+- Tell people about a key where they would need it: in the help text of a dial, and once in the settings of Search.
+
 ## Customization
 
 Every component has a page in Settings with a live preview, where it shows, and its own options. Right-clicking a tile leads there.

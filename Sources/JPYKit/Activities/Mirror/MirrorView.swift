@@ -4,6 +4,7 @@ struct MirrorView: View {
     let model: MirrorModel
     let size: ActivitySize
     @State private var hovering = false
+    @FocusState private var hasFocus: Bool
     @Environment(\.openURL) private var openURL
 
     init(model: MirrorModel, size: ActivitySize) {
@@ -12,7 +13,7 @@ struct MirrorView: View {
     }
 
     /// Feedback has to be seen even after the pointer moved on.
-    private var showsControls: Bool { hovering || model.photo != .idle }
+    private var showsControls: Bool { hovering || hasFocus || model.photo != .idle }
 
     var body: some View {
         if model.phase == .live {
@@ -22,7 +23,7 @@ struct MirrorView: View {
                         .accessibilityElement()
                         .accessibilityLabel("Camera picture")
                 } controls: {
-                    MirrorControls(model: model, size: size)
+                    MirrorControls(model: model, size: size).focused($hasFocus)
                 }
             }
             .contentShape(.rect)

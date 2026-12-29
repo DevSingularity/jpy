@@ -49,6 +49,8 @@ final class TasksModel: ActivityModel {
     private(set) var note: Note?
     /// Kept here so closing the panel does not lose what was typed.
     var entryText = ""
+    /// Half a page shows the field in place of the list.
+    var isAdding = false
     /// Opens the Connections page in Settings. The app sets it.
     var openConnections: (() -> Void)?
 
@@ -101,11 +103,19 @@ final class TasksModel: ActivityModel {
         let open = openItems
         guard !open.isEmpty else { return nil }
         var item = CompactItem(activity: .tasks, symbol: ActivityID.tasks.symbol, tint: ActivityID.tasks.tint, text: "\(open.count)")
+        item.spoken = open.count == 1 ? "1 task left today" : "\(open.count) tasks left today"
         if options.closed == .next, let next = TaskGlance.next(in: open, at: now, calendar: calendar), let due = next.due {
             item.leading = TaskGlance.short(next.title)
             item.text = due.label(at: now, calendar: calendar)
+            item.spoken = "\(next.title), \(item.text)"
         }
         return item
+    }
+
+    func escape() -> Bool {
+        guard isAdding else { return false }
+        isAdding = false
+        return true
     }
 
     // MARK: What the view shows

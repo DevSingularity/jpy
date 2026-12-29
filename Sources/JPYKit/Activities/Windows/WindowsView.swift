@@ -5,6 +5,7 @@ struct WindowsView: View {
     let state: NotchState
     let size: ActivitySize
     @State private var hovered: WindowAction?
+    @FocusState private var focused: WindowAction?
 
     var body: some View {
         Tile {
@@ -31,11 +32,13 @@ struct WindowsView: View {
                                 model.perform(action)
                             }
                             .disabled(!model.isAvailable(action))
+                            .focused($focused, equals: action)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .arrowKeys(through: grid.flatMap { $0 }, columns: grid[0].count, focus: $focused)
         }
     }
 

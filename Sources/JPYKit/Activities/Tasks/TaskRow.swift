@@ -1,5 +1,11 @@
 import SwiftUI
 
+struct TaskFocus: Hashable {
+    enum Part { case check, title }
+    var id: TaskItem.ID
+    var part: Part
+}
+
 struct TaskRow: View {
     let model: TasksModel
     let item: TaskItem
@@ -7,6 +13,7 @@ struct TaskRow: View {
     /// Off under a heading that already says it.
     let showsSource: Bool
     let isWide: Bool
+    let focus: FocusState<TaskFocus?>.Binding
     @State private var isHovering = false
 
     private var isLocked: Bool { isDone && !model.isTicked(item) && !item.canReopen }
@@ -17,6 +24,7 @@ struct TaskRow: View {
         HStack(spacing: 2) {
             CheckButton(isDone: isDone, isRaised: item.priority.isRaised, title: item.title) { model.toggle(item) }
                 .disabled(isLocked)
+                .focused(focus, equals: TaskFocus(id: item.id, part: .check))
             Button { TaskLinks.open(item) } label: {
                 Group { if isWide { wide } else { narrow } }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -24,6 +32,7 @@ struct TaskRow: View {
                     .opacity(isDone ? 0.5 : 1)
             }
             .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
+            .focused(focus, equals: TaskFocus(id: item.id, part: .title))
             .help([item.title, item.code].compactMap { $0 }.joined(separator: "  "))
             .accessibilityLabel(spoken)
             .accessibilityHint("Opens in \(item.source.title)")

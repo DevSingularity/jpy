@@ -25,7 +25,7 @@ struct ColorTile: View {
                 Text("Nothing yet").font(.islandBody).foregroundStyle(Theme.secondary)
             }
         } controls: {
-            if !colors.saved.colors.isEmpty { Swatches(colors: colors, count: ColorPicker.limit, side: 22).frame(height: 24) }
+            if !colors.saved.colors.isEmpty { Swatches(colors: colors, count: ColorPicker.limit, side: 22) }
             HStack(spacing: 6) {
                 PickButton(colors: colors, state: state)
                 Spacer(minLength: 0)
@@ -95,7 +95,7 @@ private struct Swatches: View {
     let side: CGFloat
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: side - 19) {
             ForEach(colors.saved.colors.prefix(count), id: \.self) { color in
                 Swatch(color: color, name: color.text(in: colors.saved.format), isCopied: colors.copied == color, side: side) { colors.copy(color) }
             }
@@ -124,9 +124,11 @@ private struct Swatch: View {
                     if isCopied { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(tick) }
                 }
                 .frame(width: side, height: side)
-                .contentShape(.circle)
+                .frame(width: 24, height: 24)
+                .contentShape(.interaction, .rect)
+                .contentShape(.focusEffect, .circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle())
         .onHover { isHovering = $0 }
         .help("Copy \(name)")
         .accessibilityLabel("Copy \(name)")

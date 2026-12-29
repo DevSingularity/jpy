@@ -44,7 +44,7 @@ struct QuickIcon: View {
             case .app(let app):
                 Image(nsImage: AppIcons.icon(app.path)).resizable().interpolation(.high)
             case .command(.window(let action)):
-                WindowDiagram(action: action, size: CGSize(width: size, height: (size * 0.67).rounded()), fill: AnyShapeStyle(ActivityID.windows.tint))
+                WindowDiagram(action: action, size: CGSize(width: size, height: (size * 0.67).rounded()), fill: AnyShapeStyle(ActivityID.windows.tint)).accessibilityHidden(true)
             case .command(.open(let activity)): symbol(activity.symbol, activity.tint)
             case .command(let command): symbol(command.symbol, Theme.primary)
             case .snippet: symbol("text.quote", Theme.yellow)

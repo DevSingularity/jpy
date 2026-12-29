@@ -67,7 +67,8 @@ final class CalendarModel: ActivityModel {
         guard access == .granted, let next = call ?? NextEvent.due(in: events, at: now, notice: options.notice) else { return nil }
         let title = NextEvent.short(next.title), wait = NextEvent.wait(next.start.timeIntervalSince(now))
         func item(_ text: String, leading: String? = nil) -> CompactItem {
-            CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text, leading: leading)
+            CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text, leading: leading,
+                        spoken: "\(next.title), \(NextEvent.spokenWait(next.start.timeIntervalSince(now)))")
         }
         if call != nil {
             var call = item(wait, leading: NextEvent.short(next.title, limit: 24))
@@ -163,6 +164,12 @@ final class CalendarModel: ActivityModel {
             nearby = nil
             planTick()
         }
+    }
+
+    func escape() -> Bool {
+        guard draft != nil else { return false }
+        draft = nil
+        return true
     }
 
     func select(_ day: Date) {

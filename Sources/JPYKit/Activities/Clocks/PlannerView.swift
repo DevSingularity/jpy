@@ -106,12 +106,14 @@ private struct ThemLabel: View {
     let model: ClocksModel
     let state: NotchState
     let them: ClockPlace
+    @State private var anchor = MenuAnchor()
 
     var body: some View {
         let label = PersonLabel(name: them.displayName, entry: model.entry(for: them), isChoice: model.places.count > 1)
         if model.places.count > 1 {
             Button(action: choose) { label.contentShape(.rect) }
                 .buttonStyle(.plain)
+                .background { MenuAnchorView(anchor: anchor) }
                 .help("Compare with someone else")
                 .accessibilityHint("Compare with someone else")
         } else {
@@ -123,9 +125,7 @@ private struct ThemLabel: View {
     private func choose() {
         let places = model.places
         let chooser = MenuChooser(titles: places.map(\.displayName), selected: places.firstIndex(of: them))
-        state.holds += 1
-        defer { state.holds -= 1 }
-        if let index = chooser.run() { model.options.plannerPlace = places[index].id }
+        if let index = chooser.run(below: anchor, holding: state) { model.options.plannerPlace = places[index].id }
     }
 }
 
@@ -146,8 +146,8 @@ private final class MenuChooser: NSObject {
     }
 
     /// Returns once the menu has closed.
-    func run() -> Int? {
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    func run(below anchor: MenuAnchor, holding state: NotchState) -> Int? {
+        anchor.open(menu, holding: state)
         return choice
     }
 

@@ -7,33 +7,18 @@ struct MenuButton: View {
     let label: String
     let state: NotchState
     let items: () -> [NSMenuItem]
-    @State private var anchor = Anchor()
+    @State private var anchor = MenuAnchor()
 
     var body: some View {
         IconButton(symbol: symbol, label: label, action: open)
-            .background { AnchorView(anchor: anchor) }
+            .background { MenuAnchorView(anchor: anchor) }
     }
 
     private func open() {
-        guard let view = anchor.view else { return }
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.items = items()
-        state.holds += 1
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -6), in: view)
-        state.holds -= 1
-    }
-
-    private final class Anchor { weak var view: NSView? }
-
-    private struct AnchorView: NSViewRepresentable {
-        let anchor: Anchor
-        func makeNSView(context: Context) -> NSView {
-            let view = NSView()
-            anchor.view = view
-            return view
-        }
-        func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+        anchor.open(menu, holding: state)
     }
 }
 

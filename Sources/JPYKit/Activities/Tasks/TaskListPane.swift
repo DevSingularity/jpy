@@ -4,25 +4,29 @@ import SwiftUI
 struct TaskListPane: View {
     let model: TasksModel
     let isWide: Bool
+    @FocusState private var focused: TaskFocus?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let groups = model.groups
+        let groups = model.groups, ids = groups.flatMap(\.items).map(\.id)
         VStack(spacing: 4) {
             if groups.isEmpty {
                 AllDone(hasProblems: !model.problems.isEmpty)
             } else {
-                FadingScroll {
+                ScrollViewReader { proxy in FadingScroll {
                     VStack(spacing: isWide ? 0 : 2) {
                         ForEach(groups) { group in
                             if let title = group.title { GroupHeader(title: title, source: group.source).padding(.top, group.id == groups.first?.id ? 0 : 4) }
                             ForEach(group.items) { item in
-                                TaskRow(model: model, item: item, isDone: group.isDone || model.isTicked(item), showsSource: group.source == nil, isWide: isWide)
+                                TaskRow(model: model, item: item, isDone: group.isDone || model.isTicked(item), showsSource: group.source == nil, isWide: isWide, focus: $focused)
                                     .transition(.opacity)
                             }
                         }
                     }
                 }
+                // Straight down the column the focus is in.
+                .arrowKeys(through: ids.map { TaskFocus(id: $0, part: focused?.part ?? .check) }, focus: $focused)
+                .onChange(of: focused) { if let focused { proxy.scrollTo(focused.id) } } }
             }
             TaskMessages(model: model, isWide: isWide)
         }

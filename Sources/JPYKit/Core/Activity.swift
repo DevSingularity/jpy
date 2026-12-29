@@ -154,6 +154,10 @@ struct CompactItem: Equatable {
     var leading: String?
     /// Set when this one needs the person now, such as an agent waiting for an answer.
     var needsAttention = false
+    /// For VoiceOver, in place of `leading` and `text`, where those are too short to follow.
+    var spoken: String?
+
+    var spokenText: String { spoken ?? [leading, text].compactMap { $0 }.joined(separator: ", ") }
 }
 
 @MainActor
@@ -168,8 +172,11 @@ protocol ActivityModel: AnyObject {
     func setVisible(_ visible: Bool)
     /// Fills the model with fixed sample data. No timers, network, disk or permissions.
     func loadDemo()
+    /// One step back with Escape, out of a form or a message. False when there is nothing to leave.
+    func escape() -> Bool
 }
 
 extension ActivityModel {
+    func escape() -> Bool { false }
     func stop() { setVisible(false) }
 }

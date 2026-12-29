@@ -201,6 +201,12 @@ final class KeepAwake {
         return Self.text(end.timeIntervalSince(now))
     }
 
+    var spokenLeft: String {
+        guard let end = session?.end else { return "Keep awake is on" }
+        let minutes = max(1, (end.timeIntervalSince(now) / 60).rounded(.up))
+        return "Awake for \(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)))"
+    }
+
     var fractionLeft: Double? {
         guard let end = session?.end, let seconds = session?.span.seconds else { return nil }
         return min(max(end.timeIntervalSince(now) / seconds, 0), 1)

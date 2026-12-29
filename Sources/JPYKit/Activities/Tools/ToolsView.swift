@@ -14,12 +14,12 @@ struct ToolsView: View {
             column(tools.prefix(ToolsOptions.halfLimit))
         } else if tools.count > ToolsOptions.halfLimit {
             HStack(spacing: Theme.gap) {
-                column(tools.prefix((tools.count + 1) / 2))
-                column(tools.dropFirst((tools.count + 1) / 2))
+                column(tools.prefix((tools.count + 1) / 2)).focusSection()
+                column(tools.dropFirst((tools.count + 1) / 2)).focusSection()
             }
         } else {
             HStack(spacing: Theme.gap) {
-                ForEach(tools) { tool in Tile(glow: tool == .awake ? glow : nil) { tile(tool) } }
+                ForEach(tools) { tool in Tile(glow: tool == .awake ? glow : nil) { tile(tool) }.focusSection() }
             }
         }
     }

@@ -53,7 +53,7 @@ struct WindowsSettings: View {
     }
 
     private func diagram(_ action: WindowAction) -> some View {
-        WindowDiagram(action: action, size: CGSize(width: 29, height: 18), fill: AnyShapeStyle(.secondary), outline: .secondary, gap: options.wrappedValue.gap)
+        WindowDiagram(action: action, size: CGSize(width: 29, height: 18), fill: AnyShapeStyle(.secondary), outline: .secondary, gap: options.wrappedValue.gap).accessibilityHidden(true)
     }
 
     // MARK: Shortcuts
