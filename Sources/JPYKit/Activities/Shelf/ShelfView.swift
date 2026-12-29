@@ -29,7 +29,7 @@ struct ShelfView: View {
                 }
             }
         }
-        .background { ShelfKeyboard(model: model) }
+        .background { ShelfKeyboard(model: model, state: state) }
         .overlay { ShelfDropTarget(model: model) }
         .animation(Theme.content, value: isDropping)
         .animation(Theme.content, value: model.items)

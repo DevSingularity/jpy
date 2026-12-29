@@ -37,7 +37,32 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 3. Next to the message about jpy, click **Open Anyway**.
 4. Confirm with **Open Anyway** or **Open**, and your password or Touch ID if macOS asks.
 
-After that it opens like any other app. If you do not want to allow it, build it yourself: an app built on your own Mac does not get this warning. After an update macOS may ask you to allow jpy, and its permissions, again.
+After that it opens like any other app. If you do not want to allow it, build it yourself: an app built on your own Mac does not get this warning.
+
+If you open jpy straight from the disk image or your downloads, it offers to copy itself to Applications. It never replaces a newer copy, and an older one goes to the Trash only if you agree. macOS may refuse once more when the copy opens for the first time. Allow it the same way.
+
+## Update
+
+In Settings, under **General**, click **Check for updates**. You can also have jpy look once a week, which is off until you turn it on. jpy shows what is new and opens the release page. It never downloads or installs anything itself.
+
+To update, quit jpy, drag the new one to Applications and choose **Replace**. macOS may ask you to allow it again, as it did the first time.
+
+Because jpy is not notarized, macOS also forgets some permissions after an update. Accessibility is the confusing one: the list still shows jpy as allowed, but it is not. Remove jpy from the list with the minus button, then add it again. jpy tells you when this happens.
+
+## Uninstall
+
+1. In Settings, under **General**, click **Erase everything**. This removes your settings, focus times, notes, scripts, countdowns, shelf, clipboard history and tokens, and stops jpy from opening at login. jpy then quits.
+2. Drag jpy from Applications to the Trash.
+
+If you added the command for Claude Code limits, take it out of your Claude Code settings too. It writes a small file to the same folder.
+
+Is the app already gone? Delete `~/Library/Application Support/jpy`, delete the entries called `dev.devsingularity.jpy` in Keychain Access, and run this in Terminal:
+
+```sh
+defaults delete dev.devsingularity.jpy
+```
+
+macOS keeps its own list of permissions. To clear jpy from it, run `tccutil reset All dev.devsingularity.jpy`.
 
 ## Open it
 
@@ -67,10 +92,11 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 
 | Address | When | What is sent |
 |---|---|---|
-| `api.open-meteo.com` | You use Weather | The coordinates of the chosen city, San Francisco until you change it |
+| `api.open-meteo.com` | You use Weather | The coordinates of the chosen city. Until you choose, that is the city your time zone is named after |
 | `geocoding-api.open-meteo.com` | You search for a city | The text you typed |
 | `api.todoist.com` | You connected Todoist | Your token, filters, and the tasks you add or complete |
 | `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add or change |
+| `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
 
 <!-- Pull requests: add GitHub's address here when it is ready. -->
 

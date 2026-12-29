@@ -48,6 +48,12 @@ struct PrompterSettings: View {
                 Text("For teleprompter glass in front of a camera.")
             }
         }
+        Section {
+            Toggle(isOn: $preferences.values.prompterOptions.hidesFromScreenSharing) {
+                Text("Hide from screen sharing")
+                Text("Asks macOS to leave jpy out while a script is open. macOS may ignore it, so check with a test recording first.")
+            }
+        }
     }
 
     @ViewBuilder

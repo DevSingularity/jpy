@@ -107,7 +107,7 @@ struct ClipboardSettings: View {
                     if !canPaste { Button("Allow") { requestAccessibility() } }
                 } label: {
                     Label {
-                        Text(canPaste ? "Accessibility is allowed" : "Needs Accessibility to press the keys for you")
+                        Text(canPaste ? "Accessibility is allowed" : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "Needs Accessibility to press the keys for you")
                     } icon: {
                         Image(systemName: canPaste ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .foregroundStyle(canPaste ? .green : .orange)

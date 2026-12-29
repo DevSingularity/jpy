@@ -50,7 +50,7 @@ private struct EmptyScript: View {
                 if model.archive.library.scripts.count > 1 || model.removed != nil { ScriptMenu(model: model, state: state) }
                 Button("Write") { model.isEditing = true }.buttonStyle(IslandButtonStyle())
                 Button("Import") { ScriptPicker.open(model: model, state: state) }.buttonStyle(IslandButtonStyle())
-                Button("Paste script") { model.paste(NSPasteboard.general.string(forType: .string)) }
+                Button("Paste script") { model.paste(Clipboard.general.string(forType: .string)) }
                     .buttonStyle(IslandButtonStyle(kind: .filled))
             }
             .padding(.top, 4)

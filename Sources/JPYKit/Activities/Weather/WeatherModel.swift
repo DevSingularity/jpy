@@ -9,7 +9,7 @@ final class WeatherModel: ActivityModel {
     }
 
     private static let refreshInterval: TimeInterval = 15 * 60
-    private static let defaultPlace = PreferenceValues().places[0]
+    private static let defaultPlace = Place.local
     private let preferences: Preferences
     private var cache: [String: Cached] = [:]
     private(set) var isDemo = false
@@ -153,7 +153,7 @@ final class WeatherModel: ActivityModel {
 
     private static let demoTime = Date(timeIntervalSince1970: 1_749_837_000)
     private static let demoPlaces = [
-        defaultPlace,
+        Place.sanFrancisco,
         Place(name: "Copenhagen", region: "Denmark", latitude: 55.6761, longitude: 12.5683),
     ]
 }

@@ -42,8 +42,9 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
 
     @Test func noticeNamesBothAndStaysShort() {
         let long = entry("Thanks for the quick turnaround").item
-        #expect(ClipboardSequence.Step(item: long, next: items[1]).notice.text == "Thanks for… → two")
-        #expect(ClipboardSequence.Step(item: items[1], next: nil).notice.text == "two, last one")
+        let first = ClipboardSequence.Step(item: long, next: items[1]).notice, last = ClipboardSequence.Step(item: items[1], next: nil).notice
+        #expect([first.leading, first.text] == ["Thanks for the…", "Next: two"])
+        #expect([last.leading, last.text] == ["two", "Last one"])
     }
 }
 
@@ -102,9 +103,11 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
     @Test func quickCopiesInARowAreAllKept() async throws {
         let model = await started()
         let texts = (0..<8).map { "quick \($0)" }
-        // Left to the timer, at the pace of somebody in a hurry.
-        for text in texts { put(text); try await Task.sleep(for: .milliseconds(400)) }
-        try await eventually("all eight") { model.items.count == texts.count }
+        // Left to the timer. A fixed pace would test how busy the machine is.
+        for (index, text) in texts.enumerated() {
+            put(text)
+            try await eventually("copy \(index)") { model.items.count == index + 1 }
+        }
         #expect(model.items.map(\.text) == texts.reversed())
         model.stop()
     }

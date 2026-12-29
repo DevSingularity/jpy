@@ -127,25 +127,35 @@ private final class IslandContainer: NSView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
 
+    private var isDragging = false
+
     /// Any click on the closed island opens it, except one on the button to join a call.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let island, let controller, let window, !controller.isOpen(on: island) else { return super.hitTest(point) }
-        return controller.isOnJoin(window.convertPoint(toScreen: point), of: island) ? super.hitTest(point) : self
+        let place = window.convertPoint(toScreen: point)
+        // While it closes, the window is still as large as the panel was.
+        guard controller.isOnClosed(place, of: island) else { return nil }
+        return controller.isOnJoin(place, of: island) ? super.hitTest(point) : self
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { if let island { controller?.show(on: island) } }
+    override func mouseDown(with event: NSEvent) {
+        if let island, let window { controller?.openShown(on: island, at: window.convertPoint(toScreen: event.locationInWindow)) }
+    }
     override func mouseEntered(with event: NSEvent) { pointerMoved() }
     override func mouseMoved(with event: NSEvent) { pointerMoved() }
-    override func mouseExited(with event: NSEvent) { controller?.pointerLeft() }
+    override func mouseExited(with event: NSEvent) { if let island { controller?.pointerLeft(island) } }
     private func pointerMoved() { if let island { controller?.pointerMoved(on: island) } }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         // Items dragged out of the shelf start inside this window.
-        guard sender.draggingSource == nil else { return [] }
-        controller?.dragEntered(on: island)
+        guard sender.draggingSource == nil, let controller, let island, let window else { return [] }
+        guard controller.isOpen(on: island) || controller.isOnClosed(window.convertPoint(toScreen: sender.draggingLocation), of: island) else { return [] }
+        isDragging = true
+        controller.dragEntered(on: island)
         return .copy
     }
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { sender.draggingSource == nil ? .copy : [] }
-    override func draggingExited(_ sender: NSDraggingInfo?) { controller?.dragExited() }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { isDragging ? .copy : draggingEntered(sender) }
+    override func draggingExited(_ sender: NSDraggingInfo?) { isDragging = false; controller?.dragExited() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { isDragging = false }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { controller?.drop(sender.draggingPasteboard) ?? false }
 }

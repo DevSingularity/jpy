@@ -61,10 +61,11 @@ struct ShelfPointer: NSViewRepresentable {
 /// Holds keyboard focus for the whole shelf, so it survives a card being removed.
 struct ShelfKeyboard: NSViewRepresentable {
     let model: ShelfModel
+    let state: NotchState
 
     func makeNSView(context: Context) -> KeyView {
-        let view = KeyView(model: model)
-        model.actions.keyboard = view
+        let view = KeyView(model: model, state: state)
+        model.actions.keyboards.add(view)
         return view
     }
 
@@ -72,9 +73,11 @@ struct ShelfKeyboard: NSViewRepresentable {
 
     final class KeyView: NSView {
         private let model: ShelfModel
+        private(set) weak var state: NotchState?
 
-        init(model: ShelfModel) {
+        init(model: ShelfModel, state: NotchState) {
             self.model = model
+            self.state = state
             super.init(frame: .zero)
         }
 
@@ -105,7 +108,7 @@ struct ShareAnchor: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        actions.shareAnchor = view
+        actions.shareAnchors.add(view)
         return view
     }
 
