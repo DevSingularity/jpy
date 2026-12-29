@@ -2,14 +2,18 @@ import ServiceManagement
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, pages, calendar, weather, agents, alerts, about
+    case general, library, pages, connections, search, clipboard, calendar, weather, agents, alerts, about
 
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var symbol: String {
         switch self {
         case .general: "gearshape"
+        case .library: "square.grid.2x2"
         case .pages: "rectangle.split.2x1"
+        case .connections: "link"
+        case .search: "magnifyingglass"
+        case .clipboard: "doc.on.clipboard"
         case .calendar: "calendar"
         case .weather: "cloud.sun"
         case .agents: "terminal"
@@ -19,25 +23,38 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     }
 }
 
+@MainActor @Observable
+final class SettingsNavigation {
+    var section = SettingsSection.general
+}
+
 struct SettingsView: View {
     let services: Services
-    @State var section: SettingsSection? = .general
+    @Bindable var navigation: SettingsNavigation
+
+    private var selection: Binding<SettingsSection?> {
+        Binding { navigation.section } set: { if let section = $0 { navigation.section = section } }
+    }
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsSection.allCases, selection: $section) { item in
+            List(SettingsSection.allCases, selection: selection) { item in
                 Label(item.title, systemImage: item.symbol).tag(item)
             }
             .navigationSplitViewColumnWidth(180)
         } detail: {
-            detail.navigationTitle((section ?? .general).title)
+            detail.navigationTitle(navigation.section.title)
         }
     }
 
     @ViewBuilder
     private var detail: some View {
-        switch section ?? .general {
+        switch navigation.section {
         case .general: Form { GeneralSettings(preferences: services.preferences) }.formStyle(.grouped)
+        case .library: LibraryView(preferences: services.preferences, connections: services.connections) { navigation.section = .connections }
+        case .connections: Form { ConnectionsSettings(connections: services.connections) }.formStyle(.grouped)
+        case .search: Form { QuickSettings(model: services.quick, preferences: services.preferences) }.formStyle(.grouped)
+        case .clipboard: Form { ClipboardSettings(model: services.clipboard, preferences: services.preferences) }.formStyle(.grouped)
         case .pages: Form { PagesSettings(preferences: services.preferences) }.formStyle(.grouped)
         case .calendar: Form { CalendarSettings(model: services.calendar, preferences: services.preferences) }.formStyle(.grouped)
         case .weather: Form { WeatherSettings(model: services.weather, preferences: services.preferences) }.formStyle(.grouped)
@@ -70,7 +87,15 @@ private struct GeneralSettings: View {
             }
             .disabled(!preferences.values.opensOnHover)
         } header: { Text("Opening") } footer: {
-            Text("You can always click the notch or swipe down on it with two fingers.")
+            SectionNote("You can always click the notch or swipe down on it with two fingers.")
+        }
+        Section("Behaviour") {
+            Toggle("Calm motion", isOn: $preferences.values.calmMotion)
+            Toggle("Hide in fullscreen", isOn: $preferences.values.hidesInFullscreen)
+            Picker("Show on", selection: $preferences.values.display) {
+                Text("Display with a notch").tag(DisplayChoice.notch)
+                Text("Main display").tag(DisplayChoice.main)
+            }
         }
         Section {
             LabeledContent("With a notch") {
@@ -80,7 +105,7 @@ private struct GeneralSettings: View {
                 Stepper("\(Int(preferences.values.flatHeight)) pt", value: $preferences.values.flatHeight, in: 22...44)
             }
         } header: { Text("Height") } footer: {
-            Text("With a notch, this is added to the height of the camera housing.")
+            SectionNote("With a notch, this is added to the height of the camera housing.")
         }
     }
 
@@ -123,15 +148,15 @@ private struct PagesSettings: View {
                 .buttonStyle(.borderless)
             }
             Button("Add page") { preferences.values.pages.append(Page(left: .calendar, right: .timer)) }
-                .disabled(preferences.values.pages.count >= 5)
+                .disabled(preferences.values.pages.count >= PreferenceValues.pageLimit)
         } header: { Text("Pages") } footer: {
-            Text("Swipe sideways with two fingers to change pages. You can have up to five.")
+            SectionNote("Swipe sideways with two fingers to change pages. You can have up to eight.")
         }
         Section {
             ForEach(ActivityID.allCases) { activity in
                 Toggle(activity.title, systemImage: activity.symbol, isOn: membership(of: activity, in: \.pinned, limit: 4))
             }
-        } header: { Text("Header shortcuts") } footer: { Text("Up to four.") }
+        } header: { Text("Header shortcuts") } footer: { SectionNote("Up to four.") }
         Section {
             ForEach([ActivityID.timer, .agents, .calendar]) { activity in
                 Toggle(activity.title, systemImage: activity.symbol, isOn: membership(of: activity, in: \.compactOrder, limit: 3))
@@ -141,7 +166,7 @@ private struct PagesSettings: View {
                     ForEach(preferences.values.compactOrder) { Text($0.title).tag($0) }
                 }
             }
-        } header: { Text("While closed") } footer: { Text("Shown beside the camera when there is something to report.") }
+        } header: { Text("While closed") } footer: { SectionNote("Shown beside the camera when there is something to report.") }
     }
 
     private var first: Binding<ActivityID> {
@@ -179,6 +204,16 @@ private struct ActivityPicker: View {
             ForEach(ActivityID.allCases.filter { $0 != excluding }) { Text($0.title).tag($0) }
         }
         .labelsHidden()
+    }
+}
+
+/// Forms push footers to the trailing edge otherwise.
+struct SectionNote: View {
+    let text: LocalizedStringKey
+    init(_ text: LocalizedStringKey) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

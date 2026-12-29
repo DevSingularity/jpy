@@ -12,11 +12,14 @@ struct NotchMetrics: Equatable {
 @MainActor @Observable
 final class NotchState {
     enum Phase { case closed, open }
+    /// Keyboard-first screens that replace the pages.
+    enum Tall { case quick, clipboard }
 
     var phase = Phase.closed
     var pageIndex = 0
     /// Set when one activity takes over the panel, such as from a header shortcut.
     var solo: ActivityID?
+    var tall: Tall?
     var isDropTarget = false
     var metrics = NotchMetrics.sample
     /// Above zero while a menu, picker or share sheet must keep the panel open.
@@ -35,11 +38,11 @@ struct NotchLayout: Equatable {
 
     static func headerHeight(_ metrics: NotchMetrics) -> CGFloat { max(metrics.height, 32) + 6 }
 
-    static func open(_ metrics: NotchMetrics) -> NotchLayout {
+    static func open(_ metrics: NotchMetrics, isTall: Bool = false) -> NotchLayout {
         let flare: CGFloat = 12
         return NotchLayout(
             size: CGSize(width: Theme.panelWidth + flare * 2,
-                         height: headerHeight(metrics) + Theme.contentHeight + Theme.margin),
+                         height: headerHeight(metrics) + (isTall ? Theme.tallContentHeight : Theme.contentHeight) + Theme.margin),
             flare: flare, radius: Theme.panelRadius, wing: 0, hasBubble: false)
     }
 
@@ -68,13 +71,18 @@ struct NotchLayout: Equatable {
 extension Services {
     var layout: NotchLayout {
         state.phase == .open
-            ? .open(state.metrics)
-            : .closed(state.metrics, items: compactItems, hud: preferences.values.showsHUD ? hud.current : nil)
+            ? .open(state.metrics, isTall: state.tall != nil)
+            : .closed(state.metrics, items: compactItems, hud: visibleHUD)
     }
 
     var currentPage: Page {
         let pages = preferences.values.pages
         return pages[min(max(state.pageIndex, 0), pages.count - 1)]
+    }
+
+    /// Moves relative to the page on screen, which can differ from `pageIndex` after pages are removed.
+    func step(by offset: Int) {
+        select(page: min(max(state.pageIndex, 0), preferences.values.pages.count - 1) + offset)
     }
 
     func select(page index: Int) {

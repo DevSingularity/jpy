@@ -22,7 +22,7 @@ final class NotchController {
 
     private var state: NotchState { services.state }
 
-    init(services: Services, openSettings: @escaping () -> Void) {
+    init(services: Services, openSettings: @escaping (SettingsSection) -> Void) {
         self.services = services
         panel = NotchPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -32,11 +32,10 @@ final class NotchController {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.level = .init(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
 
         let container = IslandContainer(frame: .zero)
         container.controller = self
-        let host = NSHostingView(rootView: NotchRootView(services: services, openSettings: openSettings))
+        let host = NSHostingView(rootView: NotchRootView(services: services, openSettings: openSettings, close: { [weak self] in self?.close() }))
         host.sizingOptions = []
         host.frame = container.bounds
         host.autoresizingMask = [.width, .height]
@@ -68,7 +67,7 @@ final class NotchController {
         if let solo { state.solo = solo }
         guard state.phase == .closed else { return }
         pointerHasEntered = pointerIsInside(NotchLayout.open(state.metrics))
-        resize(to: NotchLayout.open(state.metrics))
+        resize(to: NotchLayout.open(state.metrics, isTall: state.tall != nil))
         state.phase = .open
         let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.watchPointer() }
@@ -77,14 +76,28 @@ final class NotchController {
         watcher = timer
     }
 
+    /// Shows a keyboard-first screen, or closes it when it is already up.
+    func toggle(_ tall: NotchState.Tall) {
+        if state.phase == .open, state.tall == tall { return close() }
+        resize(to: .open(state.metrics, isTall: true))
+        state.tall = tall
+        open()
+        panel.makeKey()
+    }
+
     func close() {
         guard state.phase == .open else { return }
         watcher?.invalidate()
         watcher = nil
         state.phase = .closed
         state.solo = nil
+        state.tall = nil
         state.isDropTarget = false
-        panel.resignKey()
+        // Hands the keyboard back to the app in front.
+        if panel.isKeyWindow {
+            panel.orderOut(nil)
+            panel.orderFrontRegardless()
+        }
     }
 
     func pointerEntered() {
@@ -93,15 +106,18 @@ final class NotchController {
         hoverTask = Task { [weak self] in
             guard let self else { return }
             try? await Task.sleep(for: .seconds(services.preferences.values.hoverDelay))
-            guard !Task.isCancelled, pointerIsInside(services.layout) else { return }
-            open()
+            // The window is wider than the island while a bubble shows or it is still closing.
+            while !Task.isCancelled {
+                if state.phase == .closed, pointerIsInside(services.layout, includingBubble: true) { return open() }
+                try? await Task.sleep(for: .milliseconds(60))
+            }
         }
     }
 
     func pointerExited() { hoverTask?.cancel() }
 
     /// The camera permission prompt sits outside the panel, and closing would cancel the request.
-    private var isHeldOpen: Bool { state.holds > 0 || services.mirror.phase == .starting }
+    private var isHeldOpen: Bool { state.holds > 0 || state.tall != nil && panel.isKeyWindow && NSEvent.pressedMouseButtons == 0 || services.mirror.phase == .starting }
 
     private func watchPointer() {
         if pointerIsInside(services.layout, tolerance: 10) {
@@ -116,8 +132,9 @@ final class NotchController {
         close()
     }
 
-    private func pointerIsInside(_ layout: NotchLayout, tolerance: CGFloat = 0) -> Bool {
+    private func pointerIsInside(_ layout: NotchLayout, tolerance: CGFloat = 0, includingBubble: Bool = false) -> Bool {
         var rect = frame(for: layout.size).insetBy(dx: -tolerance, dy: -tolerance)
+        if includingBubble, layout.hasBubble { rect.size.width += layout.size.height + NotchLayout.bubbleGap }
         // The pointer stops exactly on the top edge, which CGRect treats as outside.
         rect.size.height += 2
         return rect.contains(NSEvent.mouseLocation)
@@ -135,8 +152,8 @@ final class NotchController {
         }
         let isOpen = state.phase == .open
         switch swipe.consume(event) {
-        case .left where isOpen: services.select(page: state.pageIndex + 1)
-        case .right where isOpen: services.select(page: state.pageIndex - 1)
+        case .left where isOpen: services.step(by: 1)
+        case .right where isOpen: services.step(by: -1)
         case .down where !isOpen: open()
         default: break
         }
@@ -159,12 +176,15 @@ final class NotchController {
     // MARK: Window
 
     private var screen: NSScreen? {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first
+        let main = NSScreen.screens.first
+        guard services.preferences.values.display == .notch else { return main }
+        return NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? main
     }
 
     private func updateMetrics() {
         guard let screen else { return }
         let values = services.preferences.values
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, values.hidesInFullscreen ? .fullScreenNone : .fullScreenAuxiliary]
         let metrics: NotchMetrics
         if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             metrics = NotchMetrics(notchWidth: screen.frame.width - left.width - right.width + 2,

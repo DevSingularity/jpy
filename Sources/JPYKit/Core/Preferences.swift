@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -19,7 +20,25 @@ struct Place: Codable, Equatable, Identifiable {
     var id: String { "\(latitude),\(longitude)" }
 }
 
+enum DisplayChoice: String, Codable, CaseIterable {
+    case notch, main
+}
+
+struct HotKey: Codable, Equatable {
+    var keyCode: UInt16
+    private var flags: UInt
+
+    init(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+        self.keyCode = keyCode
+        flags = modifiers.intersection([.command, .option, .control, .shift]).rawValue
+    }
+
+    var modifiers: NSEvent.ModifierFlags { .init(rawValue: flags) }
+}
+
 struct PreferenceValues: Codable, Equatable {
+    static let pageLimit = 8
+
     var pages: [Page] = [
         Page(left: .calendar, right: .weather),
         Page(left: .timer, right: .system),
@@ -44,6 +63,69 @@ struct PreferenceValues: Codable, Equatable {
     var temperatureUnit: TemperatureUnit = Locale.current.measurementSystem == .us ? .fahrenheit : .celsius
     var hiddenCalendars: Set<String> = []
     var timerSound = true
+    var calmMotion = false
+    var hidesInFullscreen = true
+    var display = DisplayChoice.notch
+    var focusMinutes = 25
+    var breakMinutes = 5
+    /// EventKit identifier. nil uses the system default.
+    var newEventCalendar: String?
+    /// Time zone identifiers.
+    var clocks = ["America/New_York", "Europe/London", "Asia/Tokyo"]
+    var clipboardDays = 90
+    /// Bundle identifiers whose copies are never kept.
+    var clipboardIgnoredApps = ["com.apple.Passwords", "com.apple.keychainaccess", "com.1password.1password", "com.bitwarden.desktop"]
+    /// Pastes into the app in front. Needs Accessibility, copies otherwise.
+    var pastesDirectly = true
+    var quickShortcut: HotKey? = HotKey(keyCode: 49, modifiers: [.option])
+    var clipboardShortcut: HotKey? = HotKey(keyCode: 9, modifiers: [.command, .shift])
+    /// Words per minute.
+    var prompterSpeed = 130.0
+    var scriptCommand = ""
+    var scriptMinutes = 5
+    var pullsRepositories: [String] = []
+}
+
+extension PreferenceValues {
+    /// Only components in this set run.
+    var inUse: Set<ActivityID> {
+        Set(pages.flatMap { [$0.left, $0.right].compactMap { $0 } } + pinned + compactOrder)
+    }
+
+    /// The clipboard shortcut works without the component on a page.
+    var running: Set<ActivityID> { clipboardShortcut == nil ? inUse : inUse.union([.clipboard]) }
+
+    func isOnPage(_ activity: ActivityID) -> Bool {
+        pages.contains { $0.left == activity || $0.right == activity }
+    }
+
+    var hasRoom: Bool { pages.count < Self.pageLimit || pages.contains { $0.right == nil && $0.left != .agents } }
+
+    /// Fills a free half before adding a page. Agents keeps its whole page.
+    mutating func add(_ activity: ActivityID) {
+        guard !isOnPage(activity) else { return }
+        if activity != .agents, let index = pages.lastIndex(where: { $0.right == nil && $0.left != .agents }) {
+            pages[index].right = activity
+        } else if pages.count < Self.pageLimit {
+            pages.append(Page(left: activity, right: nil))
+        }
+    }
+
+    mutating func remove(_ activity: ActivityID) {
+        pages = pages.compactMap { page in
+            var page = page
+            if page.right == activity { page.right = nil }
+            guard page.left == activity else { return page }
+            guard let right = page.right else { return nil }
+            page.left = right
+            page.right = nil
+            return page
+        }
+        // One page always stays, so there is something to open.
+        if pages.isEmpty { pages = [Page(left: activity == .calendar ? .timer : .calendar, right: nil)] }
+        pinned.removeAll { $0 == activity }
+        compactOrder.removeAll { $0 == activity }
+    }
 }
 
 @MainActor @Observable

@@ -25,14 +25,23 @@ enum Renderer {
         for index in PreferenceValues().pages.indices {
             island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
         }
+        island("quick", height: 440) { $0.state.phase = .open; $0.state.tall = .quick }
+        island("clipboard", height: 440) { $0.state.phase = .open; $0.state.tall = .clipboard }
+        island("many-pages") { services in
+            services.state.phase = .open
+            [ActivityID.tasks, .notes, .clocks, .clipboard, .tools, .pulls, .script, .prompter].forEach { services.preferences.values.add($0) }
+            services.state.pageIndex = 4
+        }
         for activity in ActivityID.allCases {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
         for section in SettingsSection.allCases {
             let services = demoServices()
-            write(SettingsView(services: services, section: section).frame(width: 720, height: 560),
-                  size: CGSize(width: 720, height: 560), to: folder.appending(path: "settings-\(section.rawValue).png"))
+            let navigation = SettingsNavigation()
+            navigation.section = section
+            write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.rawValue).png"))
         }
     }
 
@@ -61,6 +70,7 @@ enum Renderer {
         window.isReleasedWhenClosed = false
         window.contentView = host
         host.frame = CGRect(origin: .zero, size: size)
+        window.appearance = NSAppearance(named: .darkAqua)
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.25))
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),

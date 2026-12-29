@@ -30,8 +30,10 @@ public enum JPYApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let services: Services
     private var notch: NotchController?
+    private var hotKeys: HotKeyCenter?
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
+    private let settings = SettingsNavigation()
 
     init(isDemo: Bool) {
         services = Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
@@ -39,9 +41,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         services.isDemo ? services.loadDemo() : services.start()
-        let notch = NotchController(services: services) { [weak self] in self?.openSettings() }
+        let notch = NotchController(services: services) { [weak self] in self?.showSettings($0) }
         notch.start()
         self.notch = notch
+        let hotKeys = HotKeyCenter { [weak notch] action in notch?.toggle(action == .quick ? .quick : .clipboard) }
+        self.hotKeys = hotKeys
+        syncShortcuts()
         installStatusItem()
         installMainMenu()
     }
@@ -49,6 +54,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         openSettings()
         return false
+    }
+
+    private func syncShortcuts() {
+        let (quick, clipboard) = withObservationTracking {
+            (services.preferences.values.quickShortcut, services.preferences.values.clipboardShortcut)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.syncShortcuts() }
+        }
+        hotKeys?.set(quick, for: .quick)
+        hotKeys?.set(clipboard, for: .clipboard)
     }
 
     private func installStatusItem() {
@@ -61,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.setAccessibilityLabel("jpy")
         let menu = NSMenu()
         menu.addItem(withTitle: "Open jpy", action: #selector(openPanel), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Search", action: #selector(openQuick), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Clipboard History", action: #selector(openClipboard), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit jpy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -83,17 +100,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = main
     }
 
+    @objc private func openQuick() { notch?.toggle(.quick) }
+    @objc private func openClipboard() { notch?.toggle(.clipboard) }
     @objc private func openPanel() { notch?.open() }
 
-    @objc private func openSettings() {
+    @objc private func openSettings() { showSettings(settings.section) }
+
+    private func showSettings(_ section: SettingsSection) {
         notch?.close()
+        settings.section = section
         if settingsWindow == nil {
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 720, height: 500),
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 560),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.title = "jpy Settings"
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(services: services))
+            window.contentView = NSHostingView(rootView: SettingsView(services: services, navigation: settings))
             window.contentMinSize = CGSize(width: 640, height: 420)
             window.center()
             settingsWindow = window
