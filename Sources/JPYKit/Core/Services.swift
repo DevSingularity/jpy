@@ -25,6 +25,7 @@ final class Services {
     let prompter: PrompterModel
     let script: ScriptModel
     let countdown: CountdownModel
+    let capture: CaptureModel
     let devices: DevicesModel
     let connections: Connections
     let hardware: HardwareMonitor
@@ -54,6 +55,7 @@ final class Services {
         tools = ToolsModel(preferences: preferences)
         windows = WindowsModel(preferences: preferences)
         devices = DevicesModel(preferences: preferences)
+        capture = CaptureModel(preferences: preferences)
         countdown = CountdownModel(preferences: preferences)
         script = ScriptModel(preferences: preferences)
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
@@ -78,6 +80,7 @@ final class Services {
         case .prompter: prompter
         case .script: script
         case .countdown: countdown
+        case .capture: capture
         case .devices: devices
         }
     }
@@ -102,6 +105,7 @@ final class Services {
         case .prompter: PrompterView(model: prompter, state: state, size: size)
         case .script: ScriptView(model: script, state: state, size: size)
         case .countdown: CountdownView(model: countdown, state: state, size: size)
+        case .capture: CaptureView(model: capture, state: state, size: size)
         case .devices: DevicesView(model: devices, state: state, size: size)
         }
     }
@@ -131,8 +135,9 @@ final class Services {
     }
 
     var compactItems: [CompactItem] {
-        let order = preferences.values.compactOrder
-        return (order.filter(\.isLive) + order.filter { !$0.isLive }).compactMap { model(for: $0).compact }
+        let items = preferences.values.compactOrder.compactMap { model(for: $0).compact }
+        let live = items.filter { !$0.needsAttention && $0.activity.isLive }
+        return items.filter(\.needsAttention) + live + items.filter { !$0.needsAttention && !$0.activity.isLive }
     }
 
     func start() {
