@@ -42,6 +42,17 @@ A half tile is 301 x 156 and a full one is 612 x 156. Tile padding is 14, gaps a
 
 Every activity handles: ready, loading, empty, permission needed, and failed. The last four use `Notice`, say what happened, and offer the next step. Never show invented numbers for missing data.
 
+## Customization
+
+Every component has a page in Settings with a live preview, where it shows, and its own options. Right-clicking a tile leads there.
+
+- Options live in `XOptions` in the component's folder, saved as `preferences.values.xOptions`. Each one needs a default that suits most people. Dictionaries start empty.
+- Offer a choice only when people really differ: which things to show, in what order, in what unit, and what the closed notch says. Around three to seven options. Never offer a choice to avoid making a decision.
+- Layout stays ours. Options change content, not margins, fonts or colours, so no combination can look broken.
+- The change shows in the preview at once. Nothing needs a restart or a save button.
+- Common choices are also reachable on the tile itself.
+- While closed, a component shows only what it is told to. If it is not in `compactOrder`, it does no work for the closed notch.
+
 ## Signature pieces
 
 - **Timer:** a straight tape measure you drag, with a fixed centre needle.

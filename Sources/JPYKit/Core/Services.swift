@@ -17,10 +17,10 @@ final class Services {
     let tasks: TasksModel
     let pulls: PullsModel
     let clipboard: ClipboardModel
-    let notes = NotesModel()
+    let notes: NotesModel
     let clocks: ClocksModel
-    let tools = ToolsModel()
-    let windows = WindowsModel()
+    let tools: ToolsModel
+    let windows: WindowsModel
     let quick: QuickModel
     let prompter: PrompterModel
     let script: ScriptModel
@@ -37,17 +37,20 @@ final class Services {
         calendar = CalendarModel(preferences: preferences)
         weather = WeatherModel(preferences: preferences)
         timer = TimerModel(preferences: preferences)
-        shelf = ShelfModel()
-        agents = AgentsModel()
-        system = SystemModel()
-        mirror = MirrorModel()
+        shelf = ShelfModel(preferences: preferences)
+        agents = AgentsModel(preferences: preferences)
+        system = SystemModel(preferences: preferences)
+        mirror = MirrorModel(preferences: preferences)
         connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
-        tasks = TasksModel(connections: connections)
+        tasks = TasksModel(connections: connections, preferences: preferences)
         pulls = PullsModel(connections: connections, preferences: preferences)
         clipboard = ClipboardModel(preferences: preferences)
         clocks = ClocksModel(preferences: preferences)
         prompter = PrompterModel(preferences: preferences)
         quick = QuickModel(preferences: preferences)
+        notes = NotesModel(preferences: preferences)
+        tools = ToolsModel(preferences: preferences)
+        windows = WindowsModel(preferences: preferences)
         script = ScriptModel(preferences: preferences)
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
     }
@@ -108,6 +111,10 @@ final class Services {
         guard viewCounts[activity] == 0, !isDemo else { return }
         model(for: activity).setVisible(false)
         if visiting.remove(activity) != nil { model(for: activity).stop() }
+    }
+
+    func showsWhileClosed(_ activity: ActivityID) -> Binding<Bool> {
+        Binding { self.preferences.values.showsWhileClosed(activity) } set: { self.preferences.values.setShowsWhileClosed(activity, $0) }
     }
 
     var visibleHUD: HUDEvent? {

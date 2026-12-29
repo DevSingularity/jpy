@@ -4,6 +4,7 @@ import Observation
 
 @MainActor @Observable
 final class TasksModel: ActivityModel {
+    let preferences: Preferences
     enum Phase: Equatable { case unconnected, loading, failed, ready }
 
     struct Note: Equatable {
@@ -69,7 +70,9 @@ final class TasksModel: ActivityModel {
 
     init(connections: Connections, reminders: any RemindersProvider = RemindersSource(), transport: any TaskTransport = WebTransport(),
          calendar: Calendar = .autoupdatingCurrent, clock: @escaping () -> Date = Date.init,
-         pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+         pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+         preferences: Preferences? = nil) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
         self.connections = connections
         self.reminders = reminders
         self.transport = transport

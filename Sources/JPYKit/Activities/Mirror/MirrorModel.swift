@@ -13,6 +13,7 @@ struct CameraAccess {
 
 @MainActor @Observable
 final class MirrorModel: ActivityModel {
+    let preferences: Preferences
     enum Phase: Equatable {
         case off, starting, live, interrupted, denied, restricted
         case problem(CameraProblem)
@@ -29,7 +30,8 @@ final class MirrorModel: ActivityModel {
     /// Changes on every start and stop, so late answers from an earlier start are ignored.
     @ObservationIgnored private var attempt = 0
 
-    init(camera: (any MirrorCamera)? = nil, access: CameraAccess = .system) {
+    init(camera: (any MirrorCamera)? = nil, access: CameraAccess = .system, preferences: Preferences? = nil) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
         self.camera = camera ?? CaptureCamera()
         self.access = access
         self.camera.onEvent = { [weak self] in self?.handle($0) }

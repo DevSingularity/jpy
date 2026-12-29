@@ -3,6 +3,7 @@ import Observation
 
 @MainActor @Observable
 final class AgentsModel: ActivityModel {
+    let preferences: Preferences
     private(set) var snapshots: [AgentTool: AgentSnapshot] = [:]
     private var compactTool: AgentTool?
 
@@ -12,6 +13,8 @@ final class AgentsModel: ActivityModel {
     @ObservationIgnored private var running = false
     @ObservationIgnored private var visible = false
     @ObservationIgnored private var demo = false
+
+    init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
 
     var compact: CompactItem? {
         compactTool.map {

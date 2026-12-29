@@ -19,6 +19,9 @@ enum Renderer {
         island("closed-idle", height: 60) { $0.preferences.values.compactOrder = [] }
         island("closed-one", height: 60) { $0.preferences.values.compactOrder = [.timer] }
         island("closed-two", height: 60) { _ in }
+        for activity in ActivityID.closedChoices {
+            island("closed-\(activity.rawValue)", height: 60) { $0.preferences.values.compactOrder = [activity] }
+        }
         for (name, event) in HardwareMonitor.demoEvents {
             island("hud-\(name)", height: 60) { $0.hud.show(event, for: 60) }
         }
@@ -36,12 +39,12 @@ enum Renderer {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
-        for section in SettingsSection.allCases {
+        for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()
             navigation.section = section
             write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
-                  size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.rawValue).png"))
+                  size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
         }
     }
 

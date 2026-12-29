@@ -25,6 +25,10 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Windows | Snap windows, the reason people buy window managers | Accessibility |
 | Script | Shows the output of your own command | |
 
+## Make it yours
+
+Each component is worth customizing, not only choosing. Examples: two cities either side of the camera, the reading System shows while closed, which calendars count, what a focus session looks like. See Customization in DESIGN.md for the rules.
+
 ## Search and clipboard
 
 Clipboard history is what many people keep a launcher for, so it is a first-class screen with its own shortcut (Shift Command V), not only a tile. It keeps 90 days on this Mac, skips passwords and ignored apps, finds text inside images, and pastes into the app in front.

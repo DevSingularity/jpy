@@ -3,6 +3,7 @@ import Observation
 
 @MainActor @Observable
 final class ShelfModel: ActivityModel {
+    let preferences: Preferences
     private(set) var items: [ShelfItem] = []
     private(set) var missing: Set<UUID> = []
     private(set) var selection: Set<UUID> = []
@@ -22,7 +23,8 @@ final class ShelfModel: ActivityModel {
     /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
 
-    init(store: ShelfStore? = .standard) {
+    init(store: ShelfStore? = .standard, preferences: Preferences? = nil) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = store
     }
 

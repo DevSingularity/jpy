@@ -3,6 +3,7 @@ import Observation
 
 @MainActor @Observable
 final class WindowsModel: ActivityModel {
+    let preferences: Preferences
     struct Target: Equatable {
         var pid: pid_t
         var name: String
@@ -25,7 +26,9 @@ final class WindowsModel: ActivityModel {
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var isDemo = false
 
-    init(control: any WindowControl = AccessibilityWindows(), frontApp: @escaping @MainActor () -> Target? = WindowsModel.frontmost) {
+    init(control: any WindowControl = AccessibilityWindows(), frontApp: @escaping @MainActor () -> Target? = WindowsModel.frontmost,
+         preferences: Preferences? = nil) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
         self.control = control
         self.frontApp = frontApp
     }

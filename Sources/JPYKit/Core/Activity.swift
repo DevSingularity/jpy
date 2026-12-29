@@ -115,6 +115,11 @@ extension ActivityID {
     }
 }
 
+extension ActivityID {
+    /// Components with something worth a glance beside the camera.
+    static let closedChoices: [ActivityID] = [.timer, .agents, .calendar, .clocks, .weather, .system, .tasks, .pulls, .tools, .script]
+}
+
 /// Half shares a page with another activity. Full has the page to itself.
 enum ActivitySize {
     case half, full
@@ -129,6 +134,8 @@ struct CompactItem: Equatable {
     var text: String
     /// 0...1 draws a ring instead of the symbol when set.
     var progress: Double?
+    /// Replaces the symbol on the left of the camera, as short as `text`.
+    var leading: String?
 }
 
 @MainActor

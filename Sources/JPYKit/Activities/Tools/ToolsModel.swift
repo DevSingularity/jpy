@@ -3,11 +3,13 @@ import Observation
 
 @MainActor @Observable
 final class ToolsModel: ActivityModel {
+    let preferences: Preferences
     let awake: KeepAwake
     let colors: ColorPicker
     let microphone: Microphone
 
-    init(awake: KeepAwake? = nil, colors: ColorPicker? = nil, microphone: Microphone? = nil) {
+    init(awake: KeepAwake? = nil, colors: ColorPicker? = nil, microphone: Microphone? = nil, preferences: Preferences? = nil) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
         self.awake = awake ?? KeepAwake(defaults: .standard)
         self.colors = colors ?? ColorPicker(defaults: .standard)
         self.microphone = microphone ?? Microphone(defaults: .standard)

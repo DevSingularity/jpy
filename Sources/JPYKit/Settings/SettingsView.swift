@@ -1,11 +1,25 @@
 import ServiceManagement
 import SwiftUI
 
-enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, library, pages, connections, search, clipboard, calendar, weather, agents, alerts, about
+enum SettingsSection: Hashable, Identifiable {
+    case general, library, pages, connections, search, alerts, about
+    case component(ActivityID)
 
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    static let main: [SettingsSection] = [.general, .library, .pages, .connections, .search, .alerts, .about]
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .library: "Library"
+        case .pages: "Pages"
+        case .connections: "Connections"
+        case .search: "Search"
+        case .alerts: "Alerts"
+        case .about: "About"
+        case .component(let activity): activity.title
+        }
+    }
     var symbol: String {
         switch self {
         case .general: "gearshape"
@@ -13,12 +27,9 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .pages: "rectangle.split.2x1"
         case .connections: "link"
         case .search: "magnifyingglass"
-        case .clipboard: "doc.on.clipboard"
-        case .calendar: "calendar"
-        case .weather: "cloud.sun"
-        case .agents: "terminal"
         case .alerts: "speaker.wave.2"
         case .about: "info.circle"
+        case .component(let activity): activity.symbol
         }
     }
 }
@@ -38,8 +49,11 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsSection.allCases, selection: selection) { item in
-                Label(item.title, systemImage: item.symbol).tag(item)
+            List(selection: selection) {
+                ForEach(SettingsSection.main, content: row)
+                Section("Your components") {
+                    ForEach(components.map(SettingsSection.component), content: row)
+                }
             }
             .navigationSplitViewColumnWidth(180)
         } detail: {
@@ -47,20 +61,27 @@ struct SettingsView: View {
         }
     }
 
+    /// Components in use, plus the one being looked at from the library.
+    private var components: [ActivityID] {
+        let running = services.preferences.values.running
+        return ActivityID.allCases.filter { running.contains($0) || navigation.section == .component($0) }
+    }
+
+    private func row(_ item: SettingsSection) -> some View {
+        Label(item.title, systemImage: item.symbol).tag(item)
+    }
+
     @ViewBuilder
     private var detail: some View {
         switch navigation.section {
         case .general: Form { GeneralSettings(preferences: services.preferences) }.formStyle(.grouped)
-        case .library: LibraryView(preferences: services.preferences, connections: services.connections) { navigation.section = .connections }
+        case .library: LibraryView(preferences: services.preferences, connections: services.connections) { navigation.section = $0 }
         case .connections: Form { ConnectionsSettings(connections: services.connections) }.formStyle(.grouped)
         case .search: Form { QuickSettings(model: services.quick, preferences: services.preferences) }.formStyle(.grouped)
-        case .clipboard: Form { ClipboardSettings(model: services.clipboard, preferences: services.preferences) }.formStyle(.grouped)
         case .pages: Form { PagesSettings(preferences: services.preferences) }.formStyle(.grouped)
-        case .calendar: Form { CalendarSettings(model: services.calendar, preferences: services.preferences) }.formStyle(.grouped)
-        case .weather: Form { WeatherSettings(model: services.weather, preferences: services.preferences) }.formStyle(.grouped)
-        case .agents: Form { AgentsSettings(model: services.agents) }.formStyle(.grouped)
         case .alerts: Form { HUDSettings(monitor: services.hardware, preferences: services.preferences) }.formStyle(.grouped)
         case .about: AboutView()
+        case .component(let activity): ComponentSettings(activity: activity, services: services).id(activity)
         }
     }
 }
@@ -158,23 +179,39 @@ private struct PagesSettings: View {
             }
         } header: { Text("Header shortcuts") } footer: { SectionNote("Up to four.") }
         Section {
-            ForEach([ActivityID.timer, .agents, .calendar]) { activity in
-                Toggle(activity.title, systemImage: activity.symbol, isOn: membership(of: activity, in: \.compactOrder, limit: 3))
+            ForEach(preferences.values.compactOrder) { activity in
+                HStack {
+                    Label(activity.title, systemImage: activity.symbol)
+                    Spacer()
+                    Button("Show \(activity.title) earlier", systemImage: "chevron.up") { moveClosed(activity, by: -1) }
+                        .labelStyle(.iconOnly)
+                        .disabled(activity == preferences.values.compactOrder.first)
+                    Button("Show \(activity.title) later", systemImage: "chevron.down") { moveClosed(activity, by: 1) }
+                        .labelStyle(.iconOnly)
+                        .disabled(activity == preferences.values.compactOrder.last)
+                    Button("Hide \(activity.title) while closed", systemImage: "minus.circle") {
+                        preferences.values.setShowsWhileClosed(activity, false)
+                    }
+                    .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
             }
-            if preferences.values.compactOrder.count > 1 {
-                Picker("Show first", selection: first) {
-                    ForEach(preferences.values.compactOrder) { Text($0.title).tag($0) }
+            Menu("Add") {
+                ForEach(ActivityID.closedChoices.filter { !preferences.values.showsWhileClosed($0) }) { activity in
+                    Button(activity.title, systemImage: activity.symbol) { preferences.values.setShowsWhileClosed(activity, true) }
                 }
             }
-        } header: { Text("While closed") } footer: { SectionNote("Shown beside the camera when there is something to report.") }
+            .fixedSize()
+            .disabled(preferences.values.compactOrder.count >= PreferenceValues.closedLimit)
+        } header: { Text("While closed") } footer: {
+            SectionNote("Up to three. The first with something to say sits beside the camera, the next one in the bubble.")
+        }
     }
 
-    private var first: Binding<ActivityID> {
-        Binding {
-            preferences.values.compactOrder.first ?? .timer
-        } set: { choice in
-            preferences.values.compactOrder = [choice] + preferences.values.compactOrder.filter { $0 != choice }
-        }
+    private func moveClosed(_ activity: ActivityID, by offset: Int) {
+        guard let index = preferences.values.compactOrder.firstIndex(of: activity),
+              preferences.values.compactOrder.indices.contains(index + offset) else { return }
+        preferences.values.compactOrder.swapAt(index, index + offset)
     }
 
     private func membership(of activity: ActivityID, in list: WritableKeyPath<PreferenceValues, [ActivityID]>, limit: Int) -> Binding<Bool> {

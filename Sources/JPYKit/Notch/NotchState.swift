@@ -53,7 +53,7 @@ struct NotchLayout: Equatable {
             return NotchLayout(size: CGSize(width: metrics.notchWidth, height: metrics.height),
                                flare: 0, radius: min(radius, 10), wing: 0, hasBubble: false)
         }
-        return withWings(max(metrics.height + 4, 20 + CGFloat(first.text.count) * 8), metrics, radius, bubble: items.count > 1)
+        return withWings(max(metrics.height + 4, 20 + CGFloat(max(first.text.count, first.leading?.count ?? 0)) * 8), metrics, radius, bubble: items.count > 1)
     }
 
     private static func withWings(_ wing: CGFloat, _ metrics: NotchMetrics, _ radius: CGFloat, bubble: Bool) -> NotchLayout {

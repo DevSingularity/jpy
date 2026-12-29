@@ -17,6 +17,7 @@ struct SystemSeries {
 
 @MainActor @Observable
 final class SystemModel: ActivityModel {
+    let preferences: Preferences
     var resource: SystemResource = .cpu {
         didSet {
             if resource != oldValue { updateNettop() }
@@ -25,6 +26,8 @@ final class SystemModel: ActivityModel {
 
     private var series: [SystemResource: SystemSeries] = [:]
     var current: SystemSeries { series[resource, default: SystemSeries()] }
+    init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
+
     var compact: CompactItem? { nil }
 
     @ObservationIgnored private let nettop = NettopSampler()

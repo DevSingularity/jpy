@@ -4,6 +4,7 @@ import Observation
 
 @MainActor @Observable
 final class NotesModel: ActivityModel {
+    let preferences: Preferences
     enum LoadState: Equatable {
         case notLoaded
         case loaded
@@ -35,7 +36,8 @@ final class NotesModel: ActivityModel {
     @ObservationIgnored private var terminationObserver: NSObjectProtocol?
     @ObservationIgnored private var isHoldingFocus = false
 
-    init() {
+    init(preferences: Preferences? = nil) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = NoteStore(directory: NoteStore.defaultDirectory)
         self.debounce = .milliseconds(450)
         self.notificationCenter = .default
@@ -44,8 +46,10 @@ final class NotesModel: ActivityModel {
     init(
         directory: URL,
         debounce: Duration = .milliseconds(450),
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter = .default,
+        preferences: Preferences? = nil
     ) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = NoteStore(directory: directory)
         self.debounce = debounce
         self.notificationCenter = notificationCenter

@@ -56,9 +56,19 @@ struct NotchRootView: View {
             HUDView(event: event, wing: layout.wing)
         } else if let item = services.compactItems.first {
             HStack(spacing: 0) {
-                CompactGlyph(item: item)
-                    .frame(width: layout.size.height, height: layout.size.height)
-                    .frame(width: layout.wing, alignment: .leading)
+                Group {
+                    if let leading = item.leading {
+                        Text(leading)
+                            .font(.islandTitle)
+                            .foregroundStyle(Theme.primary)
+                            .lineLimit(1)
+                            .contentTransition(.numericText())
+                            .padding(.leading, 8)
+                    } else {
+                        CompactGlyph(item: item).frame(width: layout.size.height, height: layout.size.height)
+                    }
+                }
+                .frame(width: layout.wing, alignment: .leading)
                 Spacer(minLength: 0)
                 Text(item.text)
                     .font(.islandTitle)
@@ -70,7 +80,7 @@ struct NotchRootView: View {
             }
             .frame(height: layout.size.height)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(item.activity.title), \(item.text)")
+            .accessibilityLabel("\(item.activity.title), \(item.leading.map { "\($0), " } ?? "")\(item.text)")
         }
     }
 }
@@ -159,6 +169,16 @@ struct PanelView: View {
     private func host(_ activity: ActivityID, _ size: ActivitySize) -> some View {
         services.view(for: activity, size: size)
             .frame(width: size == .full ? Theme.fullWidth : Theme.halfWidth, height: Theme.contentHeight)
+            .contextMenu {
+                Button("Customize \(activity.title)…") { openSettings(.component(activity)) }
+                if ActivityID.closedChoices.contains(activity) {
+                    Toggle("Show while closed", isOn: services.showsWhileClosed(activity))
+                }
+                if services.preferences.values.isOnPage(activity) {
+                    Divider()
+                    Button("Remove from jpy") { services.preferences.values.remove(activity) }
+                }
+            }
             .onAppear { services.viewAppeared(activity) }
             .onDisappear { services.viewDisappeared(activity) }
     }

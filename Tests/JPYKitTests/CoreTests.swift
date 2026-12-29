@@ -14,6 +14,44 @@ import Testing
         #expect(!Preferences.decode(Data(#"{"pages":[]}"#.utf8)).pages.isEmpty)
     }
 
+    @Test func clearedShortcutStaysCleared() {
+        var values = PreferenceValues()
+        values.quickShortcut = nil
+        let restored = Preferences.decode(Preferences.encode(values))
+        #expect(restored.quickShortcut == nil)
+        #expect(restored == values)
+    }
+
+    @Test func oneUnreadablePreferenceOnlyLosesItself() {
+        let values = Preferences.decode(Data(#"{"hoverDelay":0.5,"display":"projector"}"#.utf8))
+        #expect(values.hoverDelay == 0.5)
+        #expect(values.display == .notch)
+    }
+
+    @Test func threeComponentsShowWhileClosed() {
+        var values = PreferenceValues()
+        values.compactOrder = [.timer, .agents, .calendar]
+        values.setShowsWhileClosed(.clocks, true)
+        #expect(!values.showsWhileClosed(.clocks))
+        values.setShowsWhileClosed(.agents, false)
+        values.setShowsWhileClosed(.clocks, true)
+        #expect(values.compactOrder == [.timer, .calendar, .clocks])
+    }
+
+    @Test func offPagesKeepsTheOtherPlaces() {
+        var values = PreferenceValues()
+        values.takeOffPages(.timer)
+        #expect(!values.isOnPage(.timer))
+        #expect(values.showsWhileClosed(.timer))
+    }
+
+    @Test func leadingTextWidensTheIsland() {
+        var item = CompactItem(activity: .clocks, symbol: "globe", tint: .white, text: "9:41")
+        let narrow = NotchLayout.closed(.sample, items: [item], hud: nil).wing
+        item.leading = "NYC 12:41 PM"
+        #expect(NotchLayout.closed(.sample, items: [item], hud: nil).wing > narrow)
+    }
+
     @Test func idleIslandMatchesTheNotch() {
         let layout = NotchLayout.closed(.sample, items: [], hud: nil)
         #expect(layout.size == CGSize(width: 180, height: 32))

@@ -4,7 +4,7 @@ import SwiftUI
 struct LibraryView: View {
     @Bindable var preferences: Preferences
     let connections: Connections
-    let openConnections: () -> Void
+    let open: (SettingsSection) -> Void
     @State private var search = ""
 
     private let columns = [GridItem(.adaptive(minimum: 230), spacing: 12)]
@@ -66,14 +66,20 @@ struct LibraryView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if !activity.connectors.isEmpty {
-                Button(action: openConnections) {
-                    Text("Works with \(activity.connectors.map(\.title).formatted(.list(type: .and)))")
-                        .font(.caption)
-                        .multilineTextAlignment(.leading)
+            HStack(alignment: .firstTextBaseline) {
+                if !activity.connectors.isEmpty {
+                    Button { open(.connections) } label: {
+                        Text("Works with \(activity.connectors.map(\.title).formatted(.list(type: .and)))")
+                            .multilineTextAlignment(.leading)
+                    }
                 }
-                .buttonStyle(.link)
+                Spacer(minLength: 0)
+                Button("Customize") { open(.component(activity)) }
+                    .fixedSize()
+                    .accessibilityLabel("Customize \(activity.title)")
             }
+            .font(.caption)
+            .buttonStyle(.link)
         }
         .padding(12)
         .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
