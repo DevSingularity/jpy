@@ -35,12 +35,15 @@ final class PlainText {
     }
 
     private static let styled: Set<NSPasteboard.PasteboardType> = [.rtf, .rtfd, .html]
+
     /// A copied file carries its name as text, and a password must keep the mark that hides it from clipboard histories.
-    private static let untouched: Set<NSPasteboard.PasteboardType> = [.fileURL, .init("org.nspasteboard.ConcealedType"), .init("org.nspasteboard.TransientType")]
+    private static func isUntouched(_ types: Set<NSPasteboard.PasteboardType>) -> Bool {
+        types.contains(.fileURL) || ClipboardReader.isPrivate(Array(types.subtracting([Paster.ownType])))
+    }
 
     static func clean(_ pasteboard: NSPasteboard) -> Result {
         let types = Set(pasteboard.types ?? [])
-        guard types.isDisjoint(with: untouched), let text = pasteboard.string(forType: .string), !text.isEmpty else { return .noText }
+        guard !isUntouched(types), let text = pasteboard.string(forType: .string), !text.isEmpty else { return .noText }
         guard !types.isDisjoint(with: styled) else { return .alreadyPlain }
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)

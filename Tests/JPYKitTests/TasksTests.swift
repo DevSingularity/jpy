@@ -416,7 +416,7 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(model.phase == .unconnected)
         try? connections.connect(.todoist, token: "secret")
         try await eventually("loaded") { model.items.count == 1 }
-        connections.disconnect(.todoist)
+        try connections.disconnect(.todoist)
         try await eventually("cleared") { model.phase == .unconnected && model.items.isEmpty }
         model.stop()
     }

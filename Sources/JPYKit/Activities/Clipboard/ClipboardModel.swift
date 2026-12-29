@@ -22,6 +22,7 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored private var watcher: ClipboardWatcher?
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var recognition: Task<Void, Never>?
+    @ObservationIgnored private var dayChange: NSObjectProtocol?
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isPasting = false
     @ObservationIgnored private var isStarted = false
@@ -58,6 +59,10 @@ final class ClipboardModel: ActivityModel {
                 items = loaded
                 status = .ready
                 prune()
+                // Copies grow old even when nothing new is copied.
+                dayChange = NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.prune() }
+                }
                 watcher?.start()
                 recognizeText()
             } catch {
@@ -73,6 +78,8 @@ final class ClipboardModel: ActivityModel {
         loading?.cancel()
         recognition?.cancel()
         recognition = nil
+        dayChange.map(NotificationCenter.default.removeObserver)
+        dayChange = nil
         watcher?.stop()
         watcher = nil
         items = []
@@ -243,6 +250,7 @@ final class ClipboardModel: ActivityModel {
     }
 
     func browserOpened() {
+        prune()
         refreshAccess()
         finder.reset()
     }

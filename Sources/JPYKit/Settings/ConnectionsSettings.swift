@@ -46,7 +46,7 @@ private struct ConnectorRow: View {
             Button(isEditing ? "Cancel" : "Add") { toggleEditor() }
         case .token:
             if connections.connected.contains(connector) {
-                Button("Disconnect") { connections.disconnect(connector) }
+                Button("Disconnect", action: disconnect)
             } else {
                 Button(isEditing ? "Cancel" : "Connect") { toggleEditor() }
             }
@@ -99,6 +99,15 @@ private struct ConnectorRow: View {
         }
     }
 
+    private func disconnect() {
+        do {
+            try connections.disconnect(connector)
+            failure = nil
+        } catch {
+            failure = "Could not delete the token. \(error.localizedDescription)"
+        }
+    }
+
     /// The Calendar app handles subscriptions, repeating events included.
     private func subscribe() {
         guard let url = CalendarLink.subscription(from: trimmed) else {
@@ -111,9 +120,10 @@ private struct ConnectorRow: View {
 }
 
 enum CalendarLink {
+    /// Plain http is refused, since these addresses are often secret.
     static func subscription(from text: String) -> URL? {
         guard var parts = URLComponents(string: text), let scheme = parts.scheme?.lowercased(),
-              ["http", "https", "webcal"].contains(scheme), parts.host?.isEmpty == false else { return nil }
+              ["https", "webcal"].contains(scheme), parts.host?.isEmpty == false else { return nil }
         parts.scheme = "webcal"
         return parts.url
     }
