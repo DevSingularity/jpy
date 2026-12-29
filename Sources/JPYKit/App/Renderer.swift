@@ -65,6 +65,17 @@ enum Renderer {
         }
     }
 
+    static func renderDiskImage(to folder: URL) {
+        for scale in [1, 2] {
+            let renderer = ImageRenderer(content: DiskImageBackground())
+            renderer.scale = CGFloat(scale)
+            guard let image = renderer.cgImage else { continue }
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            bitmap.size = DiskImageBackground.size
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "background-\(scale).png"))
+        }
+    }
+
     private static func demoServices() -> Services {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()

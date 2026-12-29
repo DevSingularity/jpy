@@ -28,6 +28,7 @@ final class Services {
     let devices: DevicesModel
     let connections: Connections
     let hardware: HardwareMonitor
+    let updates: UpdateModel
     private var running: Set<ActivityID> = []
     /// Shown from search without being on a page. They run only for the visit.
     private var visiting: Set<ActivityID> = []
@@ -57,6 +58,7 @@ final class Services {
         countdown = CountdownModel(preferences: preferences)
         script = ScriptModel(preferences: preferences)
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
+        updates = UpdateModel(defaults: isDemo ? nil : .standard)
     }
 
     func model(for activity: ActivityID) -> any ActivityModel {

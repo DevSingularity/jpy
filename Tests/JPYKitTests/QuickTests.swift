@@ -599,8 +599,10 @@ private actor StubFiles: FileFinder {
     @Test func typingStaysFast() {
         let model = makeModel(apps: (0..<600).map { "Some Vendor Application \($0) Pro" })
         let queries = ["s", "sv", "app", "vendor pro", "smvnd", "left", "5 km in mi", "12*3", ":he", ":arrow"]
-        // The best of several rounds, so other work on the machine does not count against it.
-        let elapsed = (0..<5).map { _ in ContinuousClock().measure { queries.forEach { model.query = $0 } } }.min()!
+        // Processor time, so other work on the machine does not count.
+        let before = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        queries.forEach { model.query = $0 }
+        let elapsed = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - before)
         // A debug build of a heavy case, far under one frame each in release.
         #expect(elapsed / queries.count < .milliseconds(60))
     }
