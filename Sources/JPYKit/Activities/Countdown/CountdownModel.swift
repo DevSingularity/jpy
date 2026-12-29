@@ -1,13 +1,302 @@
+import AppKit
 import Observation
 
 @MainActor @Observable
 final class CountdownModel: ActivityModel {
+    struct Deleted: Equatable {
+        var item: CountdownItem
+        var index: Int
+        var date: Date
+    }
+
     let preferences: Preferences
+    private(set) var items: [CountdownItem] = []
+    private(set) var now: Date
+    private(set) var zone: TimeZone
+    /// Set when the file is there but cannot be read. Nothing is written over it.
+    private(set) var loadError: String?
+    private(set) var saveError: String?
+    private(set) var deleted: Deleted?
+    /// The form on the tile. nil shows the dates.
+    var draft: CountdownDraft?
+    /// Set from the tile for this visit only.
+    var pageForNow: CountdownOptions.Page?
 
-    init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
+    @ObservationIgnored private let store: CountdownStore
+    @ObservationIgnored private let clock: () -> Date
+    @ObservationIgnored private let currentZone: () -> TimeZone
+    @ObservationIgnored private let center: NotificationCenter
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var minuteTask: Task<Void, Never>?
+    @ObservationIgnored private var isStarted = false
+    @ObservationIgnored private var isVisible = false
+    @ObservationIgnored private var hasLoaded = false
+    private var isDemo = false
 
-    var compact: CompactItem? { nil }
-    func start() {}
-    func setVisible(_ visible: Bool) {}
-    func loadDemo() {}
+    convenience init(preferences: Preferences? = nil) {
+        self.init(preferences: preferences, store: CountdownStore())
+    }
+
+    init(
+        preferences: Preferences? = nil,
+        store: CountdownStore,
+        now: @escaping () -> Date = Date.init,
+        zone: @escaping () -> TimeZone = { .current },
+        center: NotificationCenter = .default
+    ) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
+        self.store = store
+        self.center = center
+        clock = now
+        currentZone = zone
+        self.now = now()
+        self.zone = zone()
+    }
+
+    // MARK: Reading
+
+    var options: CountdownOptions {
+        get { preferences.values.countdownOptions }
+        set { preferences.values.countdownOptions = newValue }
+    }
+
+    var page: CountdownOptions.Page { pageForNow ?? options.page }
+    var today: WallDay { WallDay(now, in: zone) }
+    var locale: Locale { isDemo ? Locale(identifier: "en_US") : .current }
+    var shown: [CountdownItem] { CountdownItem.arranged(items, today: today, options: options) }
+    var fileURL: URL { store.url }
+
+    private var calendar: Calendar {
+        var calendar = isDemo ? Calendar(identifier: .gregorian) : .current
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    /// Friday and Saturday in some countries.
+    private var weekend: Set<Int> {
+        let calendar = calendar
+        return Set((0..<7).map { today.adding($0) }.filter { calendar.isDateInWeekend($0.start(in: zone)) }.map(\.weekday))
+    }
+
+    func count(_ item: CountdownItem) -> CountdownCount {
+        CountdownCount(item, today: today, style: options.style, hours: options.hoursOnLastDay ? hoursLeft(to: item) : nil, weekend: weekend)
+    }
+
+    private func hoursLeft(to item: CountdownItem) -> Int {
+        max(1, Int((item.target(today: today).start(in: zone).timeIntervalSince(now) / 3600).rounded(.up)))
+    }
+
+    /// "Sun, Mar 14", and how many years when that is known.
+    func detail(_ item: CountdownItem) -> String {
+        let target = item.target(today: today).text(today: today, locale: locale)
+        if case .since = item.status(today: today) { return "Since \(target)" }
+        guard let years = item.years(today: today) else { return target }
+        return "\(target), \(years) \(years == 1 ? "year" : "years")"
+    }
+
+    func progress(_ item: CountdownItem) -> Double? { item.progress(today: today) }
+    func passed(_ unit: TimePassed.Unit) -> TimePassed { TimePassed(unit, at: now, calendar: calendar) }
+    var dateLine: String { today.text(today: today, locale: locale) }
+
+    var compact: CompactItem? {
+        switch options.closed {
+        case .month: return passedItem(.month)
+        case .year: return passedItem(.year)
+        case .next: return shown.first.map(compactItem)
+        case .item(let id): return (items.first { $0.id == id } ?? shown.first).map(compactItem)
+        }
+    }
+
+    private func compactItem(_ item: CountdownItem) -> CompactItem {
+        let isEmoji = CountdownIcon.isEmoji(item.icon)
+        return CompactItem(activity: .countdown, symbol: isEmoji ? ActivityID.countdown.symbol : item.icon, tint: item.tint.color,
+                           text: count(item).short, leading: isEmoji ? item.icon : nil)
+    }
+
+    private func passedItem(_ unit: TimePassed.Unit) -> CompactItem {
+        let passed = passed(unit)
+        return CompactItem(activity: .countdown, symbol: ActivityID.countdown.symbol, tint: ActivityID.countdown.tint,
+                           text: passed.percent, progress: passed.fraction)
+    }
+
+    // MARK: Changing
+
+    func newDraft() { draft = CountdownDraft() }
+    func edit(_ item: CountdownItem) { draft = CountdownDraft(editing: item) }
+
+    /// Returns false when a name or a date is still missing.
+    @discardableResult
+    func commit(_ draft: CountdownDraft) -> Bool {
+        guard loadError == nil, let item = draft.item(today: today, locale: locale) else { return false }
+        if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item } else { items.append(item) }
+        save()
+        return true
+    }
+
+    func commitDraft() {
+        if let draft, commit(draft) { self.draft = nil }
+    }
+
+    func update(_ item: CountdownItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }), items[index] != item else { return }
+        items[index] = item
+        save()
+    }
+
+    func delete(_ id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        deleted = Deleted(item: items.remove(at: index), index: index, date: clock())
+        if draft?.original?.id == id { draft = nil }
+        save()
+    }
+
+    func undoDelete() {
+        guard let deleted else { return }
+        items.insert(deleted.item, at: min(deleted.index, items.count))
+        self.deleted = nil
+        save()
+    }
+
+    /// Moves past the neighbour people can see, and keeps the order they see from then on.
+    func move(_ id: UUID, by offset: Int) {
+        var visible = shown
+        guard let index = visible.firstIndex(where: { $0.id == id }), visible.indices.contains(index + offset) else { return }
+        visible.swapAt(index, index + offset)
+        let hidden = items.filter { item in !visible.contains { $0.id == item.id } }
+        items = visible + hidden
+        if options.sort != .hand { options.sort = .hand }
+        save()
+    }
+
+    func retry() {
+        hasLoaded = false
+        load()
+    }
+
+    func showInFinder() { NSWorkspace.shared.activateFileViewerSelecting([store.url]) }
+
+    /// Also what the warning on the tile does.
+    func save() {
+        guard !isDemo, loadError == nil else { return }
+        do {
+            try store.save(items)
+            saveError = nil
+        } catch {
+            saveError = "Not saved. \(error.localizedDescription)"
+        }
+    }
+
+    private func load() {
+        guard !hasLoaded, !isDemo else { return }
+        hasLoaded = true
+        switch store.load() {
+        case .items(let items): (self.items, loadError) = (items, nil)
+        case .unreadable(let message): loadError = message
+        }
+    }
+
+    // MARK: Lifecycle
+
+    /// What keeps it up to date right now. Tests read these.
+    var isFollowingDays: Bool { !observers.isEmpty }
+    var isTicking: Bool { minuteTask != nil }
+
+    func start() {
+        guard !isStarted, !isDemo else { return }
+        isStarted = true
+        load()
+        followClosedChoice()
+    }
+
+    func stop() {
+        isStarted = false
+        setVisible(false)
+    }
+
+    func setVisible(_ visible: Bool) {
+        guard !isDemo else { return }
+        isVisible = visible
+        if visible { load() } else { leave() }
+        sync()
+    }
+
+    private func leave() {
+        if saveError != nil { save() }
+        pageForNow = nil
+        // A half typed name survives an accidental close.
+        if draft?.text.trimmed == nil { draft = nil }
+        if let deleted, clock().timeIntervalSince(deleted.date) > 60 { self.deleted = nil }
+    }
+
+    private func followClosedChoice() {
+        guard isStarted else { return }
+        withObservationTracking { _ = preferences.values.showsWhileClosed(.countdown) } onChange: { [weak self] in
+            Task { @MainActor in self?.followClosedChoice() }
+        }
+        sync()
+    }
+
+    private func sync() {
+        followDays(isVisible || isStarted && preferences.values.showsWhileClosed(.countdown))
+        followMinutes(isVisible)
+    }
+
+    /// The system says when a new day starts, also right after sleep, so there is no timer of our own.
+    private func followDays(_ follows: Bool) {
+        guard follows else {
+            observers.forEach(center.removeObserver)
+            observers = []
+            return
+        }
+        refresh()
+        guard observers.isEmpty else { return }
+        observers = [NSNotification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                if name == .NSSystemTimeZoneDidChange { NSTimeZone.resetSystemTimeZone() }
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        }
+    }
+
+    /// Hours and percentages move while someone looks at them.
+    private func followMinutes(_ follows: Bool) {
+        guard follows else {
+            minuteTask?.cancel()
+            minuteTask = nil
+            return
+        }
+        guard minuteTask == nil else { return }
+        minuteTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let delay = self.map({ ClockMath.nextMinuteDelay(from: $0.clock()) }) else { return }
+                try? await Task.sleep(for: .seconds(delay))
+                if !Task.isCancelled { self?.refresh() }
+            }
+        }
+    }
+
+    private func refresh() {
+        now = clock()
+        let zone = currentZone()
+        if zone != self.zone { self.zone = zone }
+    }
+
+    // MARK: Demo
+
+    func loadDemo() {
+        isDemo = true
+        followDays(false)
+        followMinutes(false)
+        // Wednesday 14 October 2026, 8:30 in San Francisco.
+        now = Date(timeIntervalSince1970: 1_791_991_800)
+        zone = TimeZone(identifier: "America/Los_Angeles") ?? .gmt
+        (loadError, saveError, deleted, draft) = (nil, nil, nil, nil)
+        let today = today
+        items = [
+            CountdownItem(title: "Lisbon", day: today.adding(12), added: today.adding(-28), icon: "airplane", tint: .cyan),
+            CountdownItem(title: "Version 2 launch", day: today.adding(41), added: today.adding(-9), icon: "paperplane.fill", tint: .orange),
+            CountdownItem(title: "Maya's birthday", day: WallDay(1994, 12, 3) ?? today, added: today.adding(-90), repeats: true, countsYears: true, icon: "🎂", tint: .red),
+            CountdownItem(title: "Morning runs", day: today.adding(-41), added: today.adding(-41), countsUp: true, icon: "flame.fill", tint: .yellow),
+        ]
+    }
 }
