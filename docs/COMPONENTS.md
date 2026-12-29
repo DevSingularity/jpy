@@ -41,7 +41,7 @@ The weather now and in the coming hours, for any city.
 
 ![Timer](images/timer.jpg)
 
-A timer you set by dragging a tape, a stopwatch, and focus sessions with breaks. The time left stays in the closed notch. Breaks start by themselves, and when one ends the notch offers the next round for a minute.
+A timer you set by dragging a tape, a stopwatch, and focus sessions with breaks. The time left stays in the closed notch. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
 
 **Options:** length of focus and breaks, a long break after several sessions, whether breaks start by themselves, up to four presets, the end sound, and time left or end time while closed.
 
