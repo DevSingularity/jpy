@@ -8,20 +8,21 @@ enum ClipboardRanking {
     }
 
     /// `items` must be newest first.
-    static func matches(_ query: String, in items: [ClipboardItem]) -> [ClipboardItem] {
+    static func matches(_ query: String, in items: [ClipboardItem], groups: [ClipboardGroup] = []) -> [ClipboardItem] {
         let phrase = fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !phrase.isEmpty else { return items }
         let words = phrase.split(separator: 32).map(Array.init)
+        let matchingGroups = Set(groups.filter { quality(of: phrase, in: fold($0.name)) > 1 }.map(\.id))
         var sources: [String: Bool] = [:]
         var tiers: [Int: [ClipboardItem]] = [:]
         for item in items {
             var score = score(phrase, words, in: item.searchText)
             if score == nil {
-                // "slack" finds everything copied from Slack, below real matches.
+                // "slack" finds everything copied from Slack, and "work" everything in Work, below real matches.
                 let name = item.source.name
                 let isSource = sources[name] ?? (quality(of: phrase, in: fold(name)) > 1)
                 sources[name] = isSource
-                score = isSource ? 0 : nil
+                score = isSource || item.group.map(matchingGroups.contains) == true ? 0 : nil
             }
             if let score { tiers[score, default: []].append(item) }
         }

@@ -6,7 +6,7 @@ final class ClipboardModel: ActivityModel {
     enum Status { case loading, ready, failed }
 
     /// Newest first.
-    private(set) var items: [ClipboardItem] = [] { didSet { finder.update(items) } }
+    private(set) var items: [ClipboardItem] = [] { didSet { finder.update(items, groups: options.groups) } }
     private(set) var status = Status.loading
     /// macOS does not let jpy read other apps' copies.
     private(set) var isBlocked = false
@@ -24,23 +24,31 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored private var recognition: Task<Void, Never>?
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isPasting = false
+    @ObservationIgnored private var isStarted = false
+    @ObservationIgnored private let playSound: () -> Void
 
     /// Nothing is opened or created before `start`.
-    init(preferences: Preferences, folder: URL = ClipboardStore.standardFolder, pasteboard: NSPasteboard = .general) {
+    init(preferences: Preferences, folder: URL = ClipboardStore.standardFolder, pasteboard: NSPasteboard = .general,
+         playSound: @escaping () -> Void = { NSSound(named: "Pop")?.play() }) {
         self.preferences = preferences
         self.pasteboard = pasteboard
+        self.playSound = playSound
         store = ClipboardStore(folder: folder)
         store?.onFailure = { [weak self] in Task { @MainActor in self?.saveFailed = true } }
+        trackOptions()
     }
+
+    var options: ClipboardOptions { preferences.values.clipboardOptions }
 
     var compact: CompactItem? { nil }
 
     // MARK: Lifecycle
 
     func start() {
-        guard watcher == nil, let store else { return }
-        let watcher = ClipboardWatcher(pasteboard: pasteboard) { [weak self] in self?.copied($0, from: $1) }
-        self.watcher = watcher
+        guard !isStarted, let store else { return }
+        isStarted = true
+        // Made now, so a copy during loading still counts as new.
+        watcher = options.keepsHistory ? makeWatcher() : nil
         status = .loading
         refreshAccess()
         loading = Task {
@@ -50,11 +58,12 @@ final class ClipboardModel: ActivityModel {
                 items = loaded
                 status = .ready
                 prune()
-                watcher.start()
+                watcher?.start()
                 recognizeText()
             } catch {
                 guard !Task.isCancelled else { return }
-                self.watcher = nil
+                watcher = nil
+                isStarted = false
                 status = .failed
             }
         }
@@ -68,6 +77,33 @@ final class ClipboardModel: ActivityModel {
         watcher = nil
         items = []
         deleted = nil
+        isStarted = false
+    }
+
+    private func makeWatcher() -> ClipboardWatcher {
+        ClipboardWatcher(pasteboard: pasteboard) { [weak self] in self?.copied($0, from: $1) }
+    }
+
+    private func trackOptions() {
+        withObservationTracking { _ = preferences.values.clipboardOptions } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.optionsChanged()
+                self?.trackOptions()
+            }
+        }
+    }
+
+    private func optionsChanged() {
+        finder.update(items, groups: options.groups)
+        // While loading, `start` turns the watcher on itself.
+        guard isStarted, status == .ready else { return }
+        if !options.keepsHistory {
+            watcher?.stop()
+            watcher = nil
+        } else if watcher == nil {
+            watcher = makeWatcher()
+            watcher?.start()
+        }
     }
 
     func setVisible(_ visible: Bool) { if visible { refreshAccess() } }
@@ -91,6 +127,7 @@ final class ClipboardModel: ActivityModel {
 
     // MARK: Keeping copies
 
+    var isWatching: Bool { watcher != nil }
     func checkNow() { watcher?.check() }
 
     private func copied(_ pasteboard: NSPasteboard, from frontApp: ClipboardSource) {
@@ -101,16 +138,19 @@ final class ClipboardModel: ActivityModel {
         guard !isBlocked, let content = ClipboardReader.content(of: pasteboard) else { return }
         let date = Date.now
         guard case .image = content else {
-            if let entry = ClipboardReader.entry(for: content, source: source, date: date) { keep(entry) }
+            if let entry = ClipboardReader.entry(for: content, source: source, date: date) { keep(entry); confirmCopy() }
             return
         }
         Task {
             let entry = await Task.detached(priority: .userInitiated) { ClipboardReader.entry(for: content, source: source, date: date) }.value
             guard watcher != nil, let entry else { return }
             keep(entry)
+            confirmCopy()
             recognizeText()
         }
     }
+
+    private func confirmCopy() { if options.playsSound { playSound() } }
 
     /// A repeat moves up and keeps its pin and recognised text.
     func keep(_ entry: ClipboardEntry) {
@@ -118,6 +158,7 @@ final class ClipboardModel: ActivityModel {
         if let index = updated.firstIndex(where: { $0.id == entry.item.id }) {
             let old = updated.remove(at: index)
             entry.item.isPinned = old.isPinned
+            entry.item.group = old.group
             entry.item.found = old.found
         }
         updated.insert(entry.item, at: updated.firstIndex { $0.date <= entry.item.date } ?? updated.count)
@@ -128,10 +169,15 @@ final class ClipboardModel: ActivityModel {
 
     /// Drops copies past their time. Also called when the setting changes.
     func prune() {
-        let expired = ClipboardRetention.expired(items, days: preferences.values.clipboardDays, now: .now)
+        let expired = expired(days: preferences.values.clipboardDays, limit: options.limit)
         guard !expired.isEmpty else { return }
         store?.delete(items.filter { expired.contains($0.id) })
         items.removeAll { expired.contains($0.id) }
+    }
+
+    /// What other settings would remove right now.
+    func expired(days: Int, limit: Int) -> Set<String> {
+        ClipboardRetention.expired(items, days: days, limit: limit, now: .now)
     }
 
     private func recognizeText() {
@@ -152,11 +198,27 @@ final class ClipboardModel: ActivityModel {
 
     // MARK: Editing
 
-    func togglePin(_ item: ClipboardItem) {
+    func togglePin(_ item: ClipboardItem) { setPinned(!item.isPinned, group: nil, for: item) }
+
+    func setPinned(_ isPinned: Bool, group: UUID?, for item: ClipboardItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[index].isPinned.toggle()
-        store?.setPinned(items[index].isPinned, id: item.id)
+        var updated = items[index]
+        updated.isPinned = isPinned
+        updated.group = group
+        items[index] = updated
+        store?.setPinned(isPinned, group: group, id: item.id)
     }
+
+    /// Pins into the next named group, and after the last one into none.
+    func stepGroup(_ item: ClipboardItem) {
+        let ids = options.groups.map(\.id)
+        guard !ids.isEmpty else { return }
+        let current = item.group.flatMap { ids.firstIndex(of: $0) }
+        let next = item.isPinned ? current.map { $0 + 1 } ?? 0 : 0
+        setPinned(true, group: ids.indices.contains(next) ? ids[next] : nil, for: item)
+    }
+
+    func groupName(of item: ClipboardItem) -> String? { options.groups.first { $0.id == item.group }?.title }
 
     func delete(_ item: ClipboardItem) {
         items.removeAll { $0.id == item.id }
@@ -190,6 +252,8 @@ final class ClipboardModel: ActivityModel {
         finder.reset()
     }
 
+    func turnOn() { preferences.values.clipboardOptions.keepsHistory = true }
+
     // MARK: Using copies
 
     /// What Return does. Without Accessibility it can only copy.
@@ -201,11 +265,13 @@ final class ClipboardModel: ActivityModel {
         await store?.payload(for: item) ?? ClipboardPayload(text: item.text)
     }
 
-    func paste(_ item: ClipboardItem, plain: Bool = false, with paster: Paster) {
+    func paste(_ item: ClipboardItem, isShiftDown: Bool = false, with paster: Paster) {
+        let plain = options.isPlain(item.kind, isShiftDown: isShiftDown)
         use(item) { payload in paster.paste { ClipboardWriter.write(item, payload, plain: plain, to: $0) } }
     }
 
-    func copy(_ item: ClipboardItem, plain: Bool = false, dismiss: @escaping () -> Void) {
+    func copy(_ item: ClipboardItem, plain: Bool? = nil, dismiss: @escaping () -> Void) {
+        let plain = plain ?? options.isPlain(item.kind)
         use(item) { [pasteboard] payload in
             pasteboard.clearContents()
             ClipboardWriter.write(item, payload, plain: plain, to: pasteboard)

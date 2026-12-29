@@ -9,8 +9,6 @@ struct ClipboardSettings: View {
     @State private var canPaste = Paster.canPaste
     @State private var asksToClear = false
 
-    private static let shortcut = PreferenceValues().clipboardShortcut
-
     init(model: ClipboardModel, preferences: Preferences) {
         self.model = model
         self.preferences = preferences
@@ -18,9 +16,9 @@ struct ClipboardSettings: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: isOn) {
-                Text("Open with a shortcut")
-                if preferences.values.clipboardShortcut == Self.shortcut { Text("Shift Command V") }
+            Toggle(isOn: $preferences.values.clipboardOptions.keepsHistory) {
+                Text("Keep a history")
+                if !preferences.values.clipboardOptions.keepsHistory { Text("What you have stays until you clear it.") }
             }
             if model.isBlocked {
                 LabeledContent {
@@ -30,11 +28,16 @@ struct ClipboardSettings: View {
                     Text("Under Paste from Other Apps, set jpy to Allow.")
                 }
             }
+            Toggle("Play a sound when something is copied", isOn: $preferences.values.clipboardOptions.playsSound)
+                .disabled(!preferences.values.clipboardOptions.keepsHistory)
         } header: { Text("Clipboard history") } footer: {
-            SectionNote(preferences.values.inUse.contains(.clipboard)
-                ? "Clipboard is on a page or in the header, so history is kept even without the shortcut."
-                : "Without the shortcut, jpy keeps no history.")
+            if preferences.values.running.contains(.clipboard) {
+                SectionNote("Change the shortcut that opens it under Search.")
+            } else {
+                SectionNote("Copies are kept once Clipboard is on a page or has a shortcut under Search.")
+            }
         }
+        look
         pasting
         keeping
         Section {
@@ -53,8 +56,33 @@ struct ClipboardSettings: View {
         }
     }
 
-    private var isOn: Binding<Bool> {
-        Binding { preferences.values.clipboardShortcut != nil } set: { preferences.values.clipboardShortcut = $0 ? Self.shortcut : nil }
+    private var look: some View {
+        Group {
+            Section("Look") {
+                Picker("On the tile", selection: $preferences.values.clipboardOptions.tile) {
+                    Text("Recent copies").tag(ClipboardOptions.Shows.recent)
+                    Text("Pinned copies").tag(ClipboardOptions.Shows.pinned)
+                }
+                Picker("Rows", selection: $preferences.values.clipboardOptions.rows) {
+                    Text("Comfortable").tag(ClipboardOptions.Rows.comfortable)
+                    Text("Compact").tag(ClipboardOptions.Rows.compact)
+                }
+            }
+            Section {
+                ForEach($preferences.values.clipboardOptions.groups) { $group in
+                    HStack {
+                        TextField("Name", text: $group.name, prompt: Text("Name")).labelsHidden()
+                        Button("Remove \(group.title)", systemImage: "minus.circle") {
+                            preferences.values.clipboardOptions.groups.removeAll { $0.id == group.id }
+                        }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    }
+                }
+                Button("Add group") { preferences.values.clipboardOptions.groups.append(ClipboardGroup(name: "")) }
+            } header: { Text("Pinned groups") } footer: {
+                SectionNote("Sort pinned copies under names such as Work or Replies. Right-click a copy, or press Command G in the history. Removing a group keeps its copies pinned.")
+            }
+        }
     }
 
     private var pasting: some View {
@@ -62,6 +90,10 @@ struct ClipboardSettings: View {
             Toggle(isOn: $preferences.values.pastesDirectly) {
                 Text("Paste into the app in front")
                 Text("Otherwise jpy copies, and you paste.")
+            }
+            Toggle(isOn: $preferences.values.clipboardOptions.pastesPlain) {
+                Text("Paste without styling")
+                Text("Hold Shift to do the opposite.")
             }
             if preferences.values.pastesDirectly {
                 LabeledContent {
@@ -79,12 +111,20 @@ struct ClipboardSettings: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in canPaste = Paster.canPaste }
     }
 
+    private var limit: Int { preferences.values.clipboardOptions.limit }
+
     private var keeping: some View {
         Section {
-            Picker("Keep copies", selection: $preferences.values.clipboardDays) {
-                ForEach([(7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"), (0, "Forever")], id: \.0) { Text($0.1).tag($0.0) }
-            }
-            .onChange(of: preferences.values.clipboardDays) { model.prune() }
+            ConfirmingPicker(title: "Keep copies for",
+                             options: [(7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"), (0, "Any time")],
+                             selection: $preferences.values.clipboardDays,
+                             removals: { model.expired(days: $0, limit: limit).count }, noun: ("older copy", "older copies"))
+                .onChange(of: preferences.values.clipboardDays) { model.prune() }
+            ConfirmingPicker(title: "Keep at most",
+                             options: [(100, "100 copies"), (500, "500 copies"), (1000, "1,000 copies"), (5000, "5,000 copies"), (0, "No limit")],
+                             selection: $preferences.values.clipboardOptions.limit,
+                             removals: { model.expired(days: preferences.values.clipboardDays, limit: $0).count }, noun: ("older copy", "older copies"))
+                .onChange(of: limit) { model.prune() }
             LabeledContent {
                 Button("Clear history…", role: .destructive) { asksToClear = true }.disabled(model.items.isEmpty)
             } label: {
@@ -97,8 +137,8 @@ struct ClipboardSettings: View {
                 }
                 Button("Clear everything", role: .destructive) { model.clear(keepsPinned: false) }
             } message: { Text("You cannot undo this.") }
-        } header: { Text("History") } footer: {
-            SectionNote("Pinned copies always stay. A shorter time removes older copies right away.")
+        } header: { Text("Keeping") } footer: {
+            SectionNote("Pinned copies always stay, and do not count towards the limit.")
         }
     }
 

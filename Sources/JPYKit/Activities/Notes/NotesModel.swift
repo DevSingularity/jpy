@@ -4,43 +4,31 @@ import Observation
 
 @MainActor @Observable
 final class NotesModel: ActivityModel {
+    typealias LoadState = Note.LoadState
+
     let preferences: Preferences
-    enum LoadState: Equatable {
-        case notLoaded
-        case loaded
-        case unreadable(String)
-    }
-
-    var text = "" {
-        didSet {
-            guard !isApplyingLoad, text != oldValue else { return }
-            if !text.isEmpty { clearedUndoText = nil }
-            scheduleSave()
-        }
-    }
-
-    private(set) var loadState: LoadState = .notLoaded
+    /// Never empty: with nothing on disk there is one blank note.
+    private(set) var notes = [Note(id: 1)]
+    private(set) var selectedID = 1
     private(set) var saveError: String?
-    private(set) var clearedUndoText: String?
+    /// The text just cleared from the only note, or a note just deleted.
+    private(set) var undoable: Note?
     private(set) var justCopied = false
     private(set) var hasPendingSave = false
+    /// Where the cursor is in the open note, in UTF-16 units.
+    @ObservationIgnored var cursor = 0
 
     @ObservationIgnored private let store: NoteStore
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private let notificationCenter: NotificationCenter
     @ObservationIgnored private var isDemo = false
-    @ObservationIgnored private var isApplyingLoad = false
-    @ObservationIgnored private var lastSavedText = ""
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var copiedTask: Task<Void, Never>?
     @ObservationIgnored private var terminationObserver: NSObjectProtocol?
     @ObservationIgnored private var isHoldingFocus = false
 
-    init(preferences: Preferences? = nil) {
-        self.preferences = preferences ?? Preferences(defaults: nil)
-        self.store = NoteStore(directory: NoteStore.defaultDirectory)
-        self.debounce = .milliseconds(450)
-        self.notificationCenter = .default
+    convenience init(preferences: Preferences? = nil) {
+        self.init(directory: NoteStore.defaultDirectory, preferences: preferences)
     }
 
     init(
@@ -56,15 +44,30 @@ final class NotesModel: ActivityModel {
     }
 
     var compact: CompactItem? { nil }
+    var options: NotesOptions { preferences.values.notesOptions }
+
+    // MARK: The open note
+
+    private var index: Int { notes.firstIndex { $0.id == selectedID } ?? 0 }
+    var note: Note { notes[index] }
+    var loadState: LoadState { note.state }
+    var fileURL: URL { store.url(for: note.id) }
+
+    var text: String {
+        get { note.text }
+        set {
+            guard newValue != note.text else { return }
+            notes[index].text = newValue
+            // Typing in the note that was cleared settles it. A deleted note can still come back.
+            if !newValue.isEmpty, undoable?.id == note.id { undoable = nil }
+            scheduleSave()
+        }
+    }
 
     var wordCount: Int { NoteStats.wordCount(text) }
-
-    var wordCountText: String { NoteStats.wordCountLabel(wordCount) }
-
-    var canClear: Bool { !text.isEmpty }
-
-    var canUndoClear: Bool { clearedUndoText != nil && text.isEmpty }
-
+    var counterText: String? { NoteStats.label(text, counter: options.counter) }
+    var canClear: Bool { !text.isEmpty || notes.count > 1 }
+    var canUndoClear: Bool { undoable != nil }
     var canCopy: Bool { !text.isEmpty }
 
     var isUnreadable: Bool {
@@ -72,7 +75,7 @@ final class NotesModel: ActivityModel {
         return false
     }
 
-    var fileURL: URL { store.fileURL }
+    // MARK: Lifecycle
 
     func start() {
         guard !isDemo else { return }
@@ -82,22 +85,23 @@ final class NotesModel: ActivityModel {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.flush() }
+                MainActor.assumeIsolated { self?.leave() }
             }
         }
-        if loadState == .notLoaded {
-            loadFromDisk()
-        }
+        guard notes.allSatisfy({ $0.state == .notLoaded }) else { return }
+        let ids = store.ids()
+        notes = (ids.isEmpty ? [1] : ids).map(load)
+        let place = store.place()
+        selectedID = notes.first { $0.id == place?.note }?.id ?? notes[0].id
+        cursor = selectedID == place?.note ? place?.cursor ?? 0 : 0
     }
 
     func setVisible(_ visible: Bool) {
-        if !visible {
-            flush()
-        }
+        if !visible { leave() }
     }
 
     func stop() {
-        flush()
+        leave()
         if let observer = terminationObserver {
             notificationCenter.removeObserver(observer)
             terminationObserver = nil
@@ -106,35 +110,107 @@ final class NotesModel: ActivityModel {
 
     func retryLoad() {
         guard !isDemo else { return }
-        loadFromDisk()
+        notes[index] = load(note.id)
+        saveError = nil
     }
 
+    private func load(_ id: Int) -> Note {
+        switch store.load(id) {
+        case .missing: Note(id: id, state: .loaded)
+        case .loaded(let text): Note(id: id, text: text, saved: text, state: .loaded)
+        case .unreadable(let message): Note(id: id, state: .unreadable(message))
+        }
+    }
+
+    private func leave() {
+        flush()
+        if !isDemo, loadState == .loaded { store.savePlace(NotePlace(note: selectedID, cursor: cursor)) }
+    }
+
+    /// Writes every note that changed. One that cannot be written stays in memory and is tried again.
     func flush() {
         saveTask?.cancel()
         saveTask = nil
         hasPendingSave = false
-        guard !isDemo, loadState == .loaded, text != lastSavedText else { return }
-        do {
-            try store.save(text)
-            lastSavedText = text
-            saveError = nil
-        } catch {
-            saveError = error.localizedDescription
+        guard !isDemo else { return }
+        var failure: String?
+        for (index, note) in notes.enumerated() where note.needsSaving {
+            do {
+                try store.save(note.text, id: note.id)
+                notes[index].saved = note.text
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+        if saveError != failure { saveError = failure }
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = nil
+        hasPendingSave = !isDemo && note.needsSaving
+        guard hasPendingSave else { return }
+        let delay = debounce
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.flush()
         }
     }
 
+    // MARK: Several notes
+
+    func select(_ id: Int) {
+        guard id != selectedID, let note = notes.first(where: { $0.id == id }) else { return }
+        flush()
+        selectedID = id
+        cursor = (note.text as NSString).length
+    }
+
+    /// Opens a blank note, using one that is already there.
+    func add() {
+        if let blank = notes.first(where: { $0.state == .loaded && $0.text.isEmpty }) { return select(blank.id) }
+        flush()
+        let note = Note(id: max(notes.map(\.id).max() ?? 0, undoable?.id ?? 0) + 1, state: .loaded)
+        notes.append(note)
+        selectedID = note.id
+        cursor = 0
+    }
+
+    /// Empties the only note, or removes this one when there are more.
     func clear() {
-        guard !text.isEmpty else { return }
-        let previous = text
-        text = ""
-        clearedUndoText = previous
+        guard loadState == .loaded, canClear else { return }
+        let removed = note
+        guard notes.count > 1 else {
+            text = ""
+            undoable = removed
+            return
+        }
+        if !isDemo {
+            do { try store.delete(removed.id) } catch { return saveError = error.localizedDescription }
+        }
+        let position = index
+        notes.remove(at: position)
+        selectedID = notes[min(position, notes.count - 1)].id
+        cursor = (text as NSString).length
+        undoable = removed.text.isEmpty ? nil : removed
     }
 
     func undoClear() {
-        guard let previous = clearedUndoText, text.isEmpty else { return }
-        clearedUndoText = nil
-        text = previous
+        guard var restored = undoable else { return }
+        undoable = nil
+        if let index = notes.firstIndex(where: { $0.id == restored.id }) {
+            notes[index].text = restored.text
+        } else {
+            restored.saved = nil
+            notes.insert(restored, at: notes.firstIndex { $0.id > restored.id } ?? notes.count)
+        }
+        selectedID = restored.id
+        cursor = (restored.text as NSString).length
+        scheduleSave()
     }
+
+    // MARK: Actions
 
     func copyAll(to pasteboard: NSPasteboard = .general) {
         guard !text.isEmpty else { return }
@@ -151,6 +227,34 @@ final class NotesModel: ActivityModel {
         }
     }
 
+    /// Asks where to save a copy of the open note as a text file.
+    func export(state: NotchState) {
+        guard !isDemo, !text.isEmpty else { return }
+        let text = text, panel = NSSavePanel()
+        panel.nameFieldStringValue = note.fileName
+        panel.allowedContentTypes = [.plainText]
+        // The island floats above the menu bar and would cover the panel.
+        panel.level = .init(rawValue: NSWindow.Level.mainMenu.rawValue + 4)
+        state.holds += 1
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { [weak self] response in
+            MainActor.assumeIsolated {
+                state.holds -= 1
+                guard response == .OK, let url = panel.url else { return }
+                do { try Data(text.utf8).write(to: url, options: .atomic) } catch { self?.saveError = error.localizedDescription }
+            }
+        }
+    }
+
+    func stepTextSize(by offset: Int) {
+        preferences.values.notesOptions.textSize = options.textSize.stepped(by: offset)
+    }
+
+    func showInFinder() {
+        flush()
+        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+    }
+
     func setFocused(_ focused: Bool, state: NotchState) {
         guard focused != isHoldingFocus else { return }
         isHoldingFocus = focused
@@ -163,52 +267,13 @@ final class NotesModel: ActivityModel {
         saveTask = nil
         hasPendingSave = false
         saveError = nil
-        clearedUndoText = nil
-        loadState = .loaded
-        applyLoadedText("Design review at 2:30\n- Check dark contrast on tiles\n- Test DST transition in Clocks\n- Send updated build link to Maya")
-    }
-
-    private func loadFromDisk() {
-        switch store.load() {
-        case .missing:
-            loadState = .loaded
-            lastSavedText = ""
-            saveError = nil
-            applyLoadedText("")
-        case .loaded(let content):
-            loadState = .loaded
-            lastSavedText = content
-            saveError = nil
-            applyLoadedText(content)
-        case .unreadable(let message):
-            loadState = .unreadable(message)
-            saveError = nil
-        }
-    }
-
-    private func applyLoadedText(_ content: String) {
-        isApplyingLoad = true
-        text = content
-        isApplyingLoad = false
-    }
-
-    private func scheduleSave() {
-        saveTask?.cancel()
-        saveTask = nil
-        guard !isDemo, loadState == .loaded else {
-            hasPendingSave = false
-            return
-        }
-        guard text != lastSavedText else {
-            hasPendingSave = false
-            return
-        }
-        hasPendingSave = true
-        let delay = debounce
-        saveTask = Task { [weak self] in
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, let self else { return }
-            self.flush()
-        }
+        undoable = nil
+        notes = [
+            Note(id: 1, text: "Design review at 2:30\n- [x] Check dark contrast on tiles\n- [ ] Test daylight saving in Clocks\n- [ ] Send the new build to Maya", state: .loaded),
+            Note(id: 2, text: "Groceries\n- [ ] Oat milk\n- [ ] Lemons", state: .loaded),
+            Note(id: 3, text: "Ideas for the talk in March", state: .loaded),
+        ]
+        selectedID = 1
+        cursor = 0
     }
 }

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum ClipboardCommand: Equatable {
-    case move(Int), use, usePlain, copy, pin, delete, undo, pick(Int), filter(Int), escape
+    case move(Int), use, usePlain, copy, pin, group, delete, undo, pick(Int), filter(Int), escape
 
     /// The top-row digits, which sit in the same place on every layout.
     private static let digits: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
@@ -17,6 +17,7 @@ enum ClipboardCommand: Equatable {
             switch characters?.lowercased() {
             case "c": self = .copy
             case "p": self = .pin
+            case "g": self = .group
             case "z": self = .undo
             default: return nil
             }
@@ -55,8 +56,8 @@ struct ClipboardField: NSViewRepresentable {
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true
-        let base = NSFont.systemFont(ofSize: 15, weight: .medium)
-        let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 15) } ?? base
+        let base = NSFont.systemFont(ofSize: 17, weight: .medium)
+        let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 17) } ?? base
         field.font = font
         field.textColor = .white
         field.placeholderAttributedString = NSAttributedString(string: "Search the clipboard", attributes: [

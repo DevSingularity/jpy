@@ -14,6 +14,9 @@ struct ClipboardEmptyNotice: View {
             Notice(symbol: "lock.fill", title: "Clipboard access is off",
                    message: "Under Paste from Other Apps, set jpy to Allow.",
                    actionTitle: "Open settings") { openURL(ClipboardAccess.settings) }
+        } else if !model.options.keepsHistory {
+            Notice(symbol: "pause.fill", title: "History is off", message: "Nothing you copy is kept.",
+                   actionTitle: "Turn on", action: model.turnOn)
         } else {
             switch model.status {
             case .loading: Color.clear
@@ -28,17 +31,26 @@ struct ClipboardEmptyNotice: View {
     }
 }
 
-struct ClipboardAccessBanner: View {
-    @Environment(\.openURL) private var openURL
+/// One line above a history that is no longer growing. Empty while copies are kept.
+struct ClipboardPausedBanner: View {
+    let model: ClipboardModel
     var padding: CGFloat = 8
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
+        if model.isBlocked {
+            line("lock.fill", "New copies are not kept", "Allow access") { openURL(ClipboardAccess.settings) }
+        } else if !model.options.keepsHistory {
+            line("pause.fill", "History is off", "Turn on", action: model.turnOn)
+        }
+    }
+
+    private func line(_ symbol: String, _ title: String, _ button: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "lock.fill").font(.islandCaption).foregroundStyle(Theme.orange)
-            Text("New copies are not kept").font(.islandCaption).lineLimit(1)
+            Image(systemName: symbol).font(.islandCaption).foregroundStyle(Theme.orange)
+            Text(title).font(.islandCaption).lineLimit(1)
             Spacer(minLength: 0)
-            Button("Allow access") { openURL(ClipboardAccess.settings) }
-                .buttonStyle(.plain).font(.islandCaption).foregroundStyle(Theme.cyan)
+            Button(button, action: action).buttonStyle(.plain).font(.islandCaption).foregroundStyle(Theme.cyan)
         }
         .padding(.horizontal, padding)
         .frame(height: 20)

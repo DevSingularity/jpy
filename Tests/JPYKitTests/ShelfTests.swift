@@ -6,6 +6,7 @@ import Testing
 @MainActor @Suite final class ShelfTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-shelf-\(UUID().uuidString)")
     private let pasteboard = NSPasteboard.withUniqueName()
+    private let inbox = NotificationCenter()
     private var store: ShelfStore { ShelfStore(folder: folder.appending(path: "store")) }
 
     init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
@@ -28,14 +29,14 @@ import Testing
     }
 
     @Test func acceptsSeveralFilesInOrder() throws {
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         let files = [try makeFile("a.txt"), try makeFile("b c.txt")]
         #expect(drop(files.map { $0 as NSURL }, on: model))
         #expect(model.items.map(\.name) == ["a.txt", "b c.txt"])
     }
 
     @Test func acceptsLinksAndText() {
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         #expect(drop([NSURL(string: "https://example.com/a")!], on: model))
         #expect(drop(["https://example.com/b" as NSString], on: model))
         #expect(drop(["see https://example.com/c" as NSString], on: model))
@@ -50,20 +51,20 @@ import Testing
         let item = NSPasteboardItem()
         item.setString("https://example.com/", forType: .URL)
         item.setString("Example page", forType: .init("public.url-name"))
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         #expect(drop([item], on: model))
         #expect(model.items.first?.content == .link(ShelfLink(url: URL(string: "https://example.com/")!, title: "Example page")))
     }
 
     @Test func refusesNothingUseful() {
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         #expect(!drop(["  \n" as NSString], on: model))
         #expect(!drop([folder.appending(path: "never-existed") as NSURL], on: model))
         #expect(model.items.isEmpty)
     }
 
     @Test func droppingAgainMovesToTheFront() throws {
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         let a = try makeFile("a.txt"), b = try makeFile("b.txt")
         _ = drop([a as NSURL, b as NSURL], on: model)
         let id = model.items[1].id
@@ -73,9 +74,9 @@ import Testing
     }
 
     @Test func survivesRelaunch() throws {
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         _ = drop([try makeFile("a.txt") as NSURL, "note" as NSString, NSURL(string: "https://example.com")!], on: model)
-        let relaunched = ShelfModel(store: store)
+        let relaunched = ShelfModel(store: store, inbox: inbox)
         relaunched.start()
         #expect(relaunched.items.count == 3)
         #expect(relaunched.items == model.items)
@@ -93,9 +94,9 @@ import Testing
 
     @Test func followsAMovedFileAfterRelaunch() async throws {
         let file = try makeFile("a.txt")
-        _ = drop([file as NSURL], on: ShelfModel(store: store))
+        _ = drop([file as NSURL], on: ShelfModel(store: store, inbox: inbox))
         try FileManager.default.moveItem(at: file, to: folder.appending(path: "renamed.txt"))
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         model.start()
         await model.locateFiles()
         #expect(model.items.first?.name == "renamed.txt")
@@ -103,7 +104,7 @@ import Testing
     }
 
     @Test func marksMissingFilesAndRecovers() async throws {
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         let file = try makeFile("a.txt")
         _ = drop([file as NSURL, "note" as NSString], on: model)
         let id = model.items[0].id
@@ -118,7 +119,7 @@ import Testing
     }
 
     @Test func removingLeavesTheFileAlone() throws {
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         let file = try makeFile("a.txt")
         _ = drop([file as NSURL], on: model)
         model.selectAll()
@@ -129,7 +130,7 @@ import Testing
     }
 
     @Test func clearingCanBeUndone() {
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         _ = drop(["one" as NSString, "two" as NSString], on: model)
         let before = model.items
         model.clear()
@@ -143,10 +144,156 @@ import Testing
     }
 
     @Test func demoNeverWrites() {
-        let model = ShelfModel(store: store)
+        let model = ShelfModel(store: store, inbox: inbox)
         model.loadDemo()
         #expect(drop(["note" as NSString], on: model))
         #expect(!FileManager.default.fileExists(atPath: store.folder.path))
+    }
+
+    // MARK: Shelves and options from before
+
+    /// Exactly what the first version wrote.
+    private func writeOldShelf(_ texts: [String]) throws {
+        try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
+        let items = texts.map { "{\"id\":\"\(UUID().uuidString)\",\"content\":{\"text\":{\"_0\":\"\($0)\"}}}" }
+        try Data("[\(items.joined(separator: ","))]".utf8).write(to: store.folder.appending(path: "shelf.json"))
+    }
+
+    @Test func loadsAShelfWithoutDates() throws {
+        try writeOldShelf(["one", "two"])
+        let preferences = Preferences(defaults: nil)
+        preferences.values.shelfOptions.clearsAfterDays = 1
+        let model = ShelfModel(store: store, preferences: preferences, inbox: inbox)
+        model.start()
+        #expect(model.items.map(\.content) == [.text("one"), .text("two")])
+        #expect(model.items.allSatisfy { $0.added != nil })
+    }
+
+    @Test func aDropBeforeTheFirstOpeningKeepsWhatWasThere() throws {
+        try writeOldShelf(["old"])
+        #expect(drop(["new" as NSString], on: ShelfModel(store: store, inbox: inbox)))
+        #expect(store.load().map(\.content) == [.text("new"), .text("old")])
+    }
+
+    @Test func oldOptionsKeepTheirValues() throws {
+        let defaults = try #require(UserDefaults(suiteName: "jpy-\(UUID().uuidString)"))
+        defaults.set(Data(#"{"shelfOptions":{"clearsAfterDays":7},"mirrorOptions":{"zoom":2}}"#.utf8), forKey: "preferences")
+        let values = Preferences(defaults: defaults).values
+        #expect(values.shelfOptions.clearsAfterDays == 7 && values.shelfOptions.keepsAfterDragOut)
+        #expect(values.shelfOptions.dropActions == ShelfDropAction.allCases)
+        #expect(values.mirrorOptions.zoom == 2 && values.mirrorOptions.isFlipped)
+    }
+
+    @Test func oldItemsLeaveAfterTheChosenTime() {
+        let now = Date.now
+        let items = [0.5, 2, 8].map { ShelfItem(content: .text("\($0)"), added: now.addingTimeInterval(-$0 * 86_400)) } + [ShelfItem(content: .text("undated"))]
+        #expect(items.expired(afterDays: 0, now: now).isEmpty)
+        #expect(items.expired(afterDays: 1, now: now) == [items[1].id, items[2].id])
+        #expect(items.expired(afterDays: 7, now: now) == [items[2].id])
+    }
+
+    // MARK: Files of our own
+
+    private struct FakePromise: ShelfPromise {
+        var name: String?
+        func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void) {
+            DispatchQueue.global().async {
+                guard let name else { return done(.failure(CocoaError(.fileWriteUnknown))) }
+                let url = folder.appending(path: name)
+                try? Data(name.utf8).write(to: url)
+                done(.success(url))
+            }
+        }
+    }
+
+    private var received: [String] { (try? FileManager.default.contentsOfDirectory(atPath: store.received.url.path)) ?? [] }
+
+    @Test func promisedFilesLiveWithTheShelfAndLeaveWithIt() async throws {
+        let model = ShelfModel(store: store, inbox: inbox)
+        model.start()
+        model.setVisible(true)
+        let own = try makeFile("own.txt")
+        _ = drop([own as NSURL], on: model)
+        model.receive([FakePromise(name: "photo.jpg"), FakePromise(name: "photo.jpg"), FakePromise()])
+        #expect(model.arriving == 3)
+        try await eventually("promises settle") { model.arriving == 0 }
+        #expect(model.items.map(\.name).sorted() == ["own.txt", "photo.jpg", "photo.jpg"])
+        #expect(model.notice == .missed(1))
+        let photo = try #require(model.items.first { $0.name == "photo.jpg" }?.file?.path)
+        #expect(FileManager.default.fileExists(atPath: photo))
+
+        model.clear()
+        #expect(FileManager.default.fileExists(atPath: photo), "undo still needs it")
+        #expect(model.undoSavesFiles)
+        model.undoRemove()
+        #expect(model.items.count == 3)
+        model.clear()
+        model.setVisible(false)
+        #expect(received.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: own.path))
+    }
+
+    @Test func receivedFilesSurviveARelaunchAndAnUnreadableList() throws {
+        let model = ShelfModel(store: store, inbox: inbox)
+        ShelfInbox.send(Data("x".utf8), named: "Photo.jpg", through: inbox)
+        #expect(model.items.map(\.name) == ["Photo.jpg"])
+        ShelfModel(store: store, inbox: NotificationCenter()).start()
+        #expect(received.count == 1)
+
+        try Data("nope".utf8).write(to: store.folder.appending(path: "shelf.json"))
+        ShelfModel(store: store, inbox: NotificationCenter()).start()
+        #expect(received.count == 1, "the list set aside may still name it")
+    }
+
+    @Test func draggingOutCanTakeItemsOff() throws {
+        let preferences = Preferences(defaults: nil)
+        let model = ShelfModel(store: store, preferences: preferences, inbox: inbox)
+        model.start()
+        model.receive(Data("x".utf8), named: "Photo.jpg")
+        let ids = Set(model.items.map(\.id))
+        model.draggedOut(ids)
+        #expect(model.items.count == 1)
+        preferences.values.shelfOptions.keepsAfterDragOut = false
+        model.draggedOut(ids)
+        model.setVisible(false)
+        #expect(model.items.isEmpty)
+        #expect(received.count == 1, "the other app may still be reading")
+    }
+
+    // MARK: Drop actions
+
+    @Test func zipsWithoutTouchingTheOriginals() async throws {
+        let model = ShelfModel(store: store, inbox: inbox)
+        let sub = folder.appending(path: "sub")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let a = try makeFile("a.txt"), b = sub.appending(path: "a.txt")
+        try Data("b".utf8).write(to: b)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([a as NSURL, b as NSURL])
+        #expect(model.accept(pasteboard, in: .action(.zip)))
+        try await eventually("zip arrives") { model.arriving == 0 }
+        let zip = try #require(model.items.first?.file)
+        #expect(model.items.count == 1 && zip.name == "Archive.zip")
+        #expect([a, b].allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        #expect(ShelfZip.uniqueNames(["a.txt", "A.txt", "a.txt", "b"]) == ["a.txt", "A 2.txt", "a 3.txt", "b"])
+        let slot = zip.url.deletingLastPathComponent()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: slot.path) == ["Archive.zip"])
+    }
+
+    @Test func dropZonesFollowThePointer() {
+        let size = CGSize(width: 300, height: 156), all = ShelfDropAction.allCases
+        #expect(ShelfDropZone.at(CGPoint(x: 150, y: 20), in: size, actions: all) == .keep)
+        #expect(ShelfDropZone.at(CGPoint(x: 20, y: 130), in: size, actions: all) == .action(.airDrop))
+        #expect(ShelfDropZone.at(CGPoint(x: 150, y: 130), in: size, actions: all) == .action(.copyPath))
+        #expect(ShelfDropZone.at(CGPoint(x: 280, y: 130), in: size, actions: all) == .action(.zip))
+        #expect(ShelfDropZone.at(CGPoint(x: 280, y: 130), in: size, actions: []) == .keep)
+    }
+
+    @Test func onlyFilesAndLinksOpenTheNotch() {
+        #expect(ShelfDragWatcher.isWanted([.string, .fileURL]))
+        #expect(ShelfDragWatcher.isWanted([.URL]))
+        #expect(ShelfDragWatcher.isWanted([PasteboardPromise.types[0]]))
+        #expect(!ShelfDragWatcher.isWanted([.string, .rtf]))
     }
 
     @Test func holdsAlwaysBalance() {
@@ -178,6 +325,16 @@ import Testing
             completions.append(completion)
         }
         func stop() { isRunning = false }
+
+        var picture: Data?
+        var photos = 0
+        func takePhoto(completion: @escaping @MainActor (Data?) -> Void) {
+            photos += 1
+            completion(picture)
+        }
+        func findCameras(completion: @escaping @MainActor ([CameraOption]) -> Void) {
+            completion([CameraOption(id: "a", name: "Built in", isBuiltIn: true)])
+        }
     }
 
     private let camera = FakeCamera()
@@ -186,8 +343,9 @@ import Testing
         return CameraFeed(active: options[0], options: options)
     }()
 
-    private func model(_ status: AVAuthorizationStatus = .authorized, request: @escaping @MainActor () async -> Bool = { true }) -> MirrorModel {
-        MirrorModel(camera: camera, access: CameraAccess(status: { status }, request: request))
+    private func model(_ status: AVAuthorizationStatus = .authorized, request: @escaping @MainActor () async -> Bool = { true },
+                       preferences: Preferences? = nil, pasteboard: NSPasteboard = .withUniqueName(), inbox: NotificationCenter = NotificationCenter()) -> MirrorModel {
+        MirrorModel(camera: camera, access: CameraAccess(status: { status }, request: request), preferences: preferences, pasteboard: pasteboard, inbox: inbox)
     }
 
     @Test func staysOffUntilAsked() {
@@ -263,5 +421,98 @@ import Testing
         model.switchCamera()
         #expect(camera.starts == [nil, "b"])
         #expect(CameraOption.builtInFirst(feed.options.reversed()).map(\.id) == ["a", "b"])
+    }
+
+    // MARK: Options
+
+    private func live(_ model: MirrorModel) -> MirrorModel {
+        model.setVisible(true)
+        model.turnOn()
+        camera.completions.last?(.success(feed))
+        return model
+    }
+
+    /// Red on the left, blue on the right.
+    private func picture() throws -> Data {
+        let context = try #require(CGContext(data: nil, width: 80, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 40, y: 0, width: 40, height: 40))
+        let image = try #require(context.makeImage())
+        return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+    }
+
+    @Test func theCameraChoiceIsRemembered() async throws {
+        let preferences = Preferences(defaults: nil)
+        let model = live(model(preferences: preferences))
+        model.switchCamera()
+        camera.completions.last?(.success(feed))
+        #expect(preferences.values.mirrorOptions.camera == "b")
+        preferences.values.mirrorOptions.camera = nil
+        try await eventually("settings move a running picture") { camera.starts == [nil, "b", nil] }
+        camera.completions.last?(.success(feed))
+        preferences.values.mirrorOptions.zoom = 2
+        for _ in 0..<20 { await Task.yield() }
+        #expect(camera.starts.count == 3 && model.phase == .live)
+    }
+
+    @Test func zoomStaysInRangeAndIsSavedOnce() {
+        let preferences = Preferences(defaults: nil)
+        let model = live(model(preferences: preferences))
+        #expect([1, 1.3, 1.5, 2, 3].map(MirrorOptions.nextZoom) == [1.5, 1.5, 2, 3, 1])
+        model.pinched(by: 0.5, isOver: false)
+        #expect(model.zoom == 1.5 && preferences.values.mirrorOptions.zoom == 1)
+        model.pinched(by: 9, isOver: false)
+        model.pinched(by: 0, isOver: true)
+        #expect(model.pinch == nil && preferences.values.mirrorOptions.zoom == 3)
+    }
+
+    @Test func photosLookLikeTheMirror() throws {
+        func colors(zoom: Double, isFlipped: Bool) throws -> (size: CGSize, leftIsRed: Bool) {
+            let data = try #require(MirrorPhoto.develop(picture(), zoom: zoom, isFlipped: isFlipped))
+            let image = try #require(NSBitmapImageRep(data: data))
+            let color = try #require(image.colorAt(x: 2, y: 10))
+            return (CGSize(width: image.pixelsWide, height: image.pixelsHigh), color.redComponent > color.blueComponent)
+        }
+        let plain = try colors(zoom: 1, isFlipped: false), flipped = try colors(zoom: 2, isFlipped: true)
+        #expect(plain.size == CGSize(width: 80, height: 40) && plain.leftIsRed)
+        #expect(flipped.size == CGSize(width: 40, height: 20) && !flipped.leftIsRed)
+        #expect(MirrorPhoto.develop(Data("nope".utf8), zoom: 1, isFlipped: true) == nil)
+    }
+
+    @Test func photosGoWhereAsked() async throws {
+        let preferences = Preferences(defaults: nil), pasteboard = NSPasteboard.withUniqueName(), inbox = NotificationCenter()
+        defer { pasteboard.releaseGlobally() }
+        var names: [String] = []
+        let observer = inbox.addObserver(forName: ShelfInbox.name, object: nil, queue: nil) { note in
+            MainActor.assumeIsolated { names.append(ShelfInbox.read(note)?.name ?? "") }
+        }
+        defer { inbox.removeObserver(observer) }
+        camera.picture = try picture()
+        let model = model(preferences: preferences, pasteboard: pasteboard, inbox: inbox)
+        model.takePhoto()
+        #expect(camera.photos == 0, "nothing to take while off")
+        _ = live(model)
+        model.takePhoto()
+        try await eventually("photo on the shelf") { model.photo == .saved(.shelf) }
+        #expect(names.count == 1 && names[0].hasPrefix("Photo ") && names[0].hasSuffix(".jpg") && !names[0].contains(":"))
+
+        preferences.values.mirrorOptions.photos = .clipboard
+        model.takePhoto()
+        try await eventually("photo on the clipboard") { model.photo == .saved(.clipboard) }
+        #expect(NSImage(pasteboard: pasteboard) != nil && names.count == 1)
+
+        camera.picture = nil
+        model.takePhoto()
+        try await eventually("failure is shown") { model.photo == .failed }
+    }
+
+    @Test func demoNeverLooksForCameras() {
+        let model = model()
+        model.loadDemo()
+        model.findCameras()
+        #expect(model.cameras.isEmpty)
     }
 }

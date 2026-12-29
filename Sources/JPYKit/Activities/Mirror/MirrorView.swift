@@ -11,47 +11,33 @@ struct MirrorView: View {
         self.size = size
     }
 
+    /// Feedback has to be seen even after the pointer moved on.
+    private var showsControls: Bool { hovering || model.photo != .idle }
+
     var body: some View {
         if model.phase == .live {
             Tile(padding: 0) {
-                CameraPreview(session: model.session)
-                    .accessibilityElement()
-                    .accessibilityLabel("Camera picture")
-                    .overlay(alignment: .bottom) { controls.opacity(hovering ? 1 : 0) }
+                MirrorFrame(options: model.options, showsControls: showsControls) {
+                    CameraPreview(session: model.session, isFlipped: model.options.isFlipped, zoom: model.zoom) { model.pinched(by: $0, isOver: $1) }
+                        .accessibilityElement()
+                        .accessibilityLabel("Camera picture")
+                } controls: {
+                    MirrorControls(model: model, size: size)
+                }
             }
             .contentShape(.rect)
             .onHover { hovering = $0 }
-            .animation(Theme.content, value: hovering)
+            .animation(Theme.content, value: showsControls)
+        } else if model.phase == .off {
+            MirrorIdle(options: model.options, start: model.turnOn)
         } else {
             Tile { notice }
         }
     }
 
-    private var controls: some View {
-        HStack(spacing: 8) {
-            if let feed = model.feed, feed.options.count > 1 {
-                IconButton(symbol: "arrow.triangle.2.circlepath.camera.fill", label: "Switch camera", tint: Theme.primary) { model.switchCamera() }
-                    .background(Theme.ink, in: .circle)
-                Text(feed.active.name)
-                    .font(.islandCaption)
-                    .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(Theme.ink, in: .capsule)
-            }
-            Spacer(minLength: 0)
-            IconButton(symbol: "stop.fill", label: "Stop camera", tint: Theme.primary) { model.turnOff() }
-                .background(Theme.ink, in: .circle)
-        }
-        .padding(10)
-    }
-
     private var notice: Notice {
         switch model.phase {
-        case .off, .live:
-            Notice(symbol: "web.camera.fill", title: "Mirror", message: "The camera stays off until you start it.",
-                   actionTitle: "Start", action: model.turnOn)
-        case .starting:
+        case .off, .live, .starting:
             Notice(symbol: "web.camera.fill", title: "Starting the camera", actionTitle: "Cancel", action: model.turnOff)
         case .interrupted:
             Notice(symbol: "pause.fill", title: "Camera paused", message: "The picture returns when the camera is free.",

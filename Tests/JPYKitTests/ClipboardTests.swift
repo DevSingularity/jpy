@@ -65,6 +65,29 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         #expect(ClipboardRanking.matches("  ", in: items) == items)
     }
 
+    @Test func limitKeepsPinsAndTheNewest() {
+        var items = (0..<5).map { entry("copy \($0)", daysAgo: Double($0)).item }
+        items[4].isPinned = true
+        #expect(ClipboardRetention.expired(items, days: 0, limit: 2, now: .now) == [items[2].id, items[3].id])
+        #expect(ClipboardRetention.expired(items, days: 0, limit: 0, now: .now).isEmpty)
+    }
+
+    @Test func plainSettingOnlyTouchesText() {
+        var options = ClipboardOptions()
+        #expect(!options.isPlain(.text) && options.isPlain(.text, isShiftDown: true))
+        options.pastesPlain = true
+        #expect(options.isPlain(.text) && !options.isPlain(.text, isShiftDown: true))
+        #expect(!options.isPlain(.image) && !options.isPlain(.file) && options.isPlain(.image, isShiftDown: true))
+    }
+
+    @Test func optionsFromAnOlderVersionStillLoad() {
+        let saved = Data(#"{"clipboardDays":30,"clipboardOptions":{"limit":500}}"#.utf8)
+        let values = Preferences.decode(saved)
+        #expect(values.clipboardDays == 30 && values.clipboardOptions.limit == 500)
+        #expect(values.clipboardOptions.keepsHistory && values.clipboardOptions.tile == .recent)
+        #expect(Preferences.decode(Data("{}".utf8)).clipboardOptions == ClipboardOptions())
+    }
+
     @Test func mapsKeys() {
         #expect(ClipboardCommand(shortcut: "c", keyCode: 8, modifiers: .command) == .copy)
         #expect(ClipboardCommand(shortcut: "1", keyCode: 18, modifiers: .command) == .pick(0))
@@ -255,7 +278,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         pinned.isPinned = true
         finder.update([entry("new").item, entry("https://example.com").item, pinned])
         #expect(finder.selected?.text == "pinned")
-        #expect(finder.rows.first == .header("Pinned"))
+        #expect(finder.rows.first == .header("Pinned", id: "Pinned"))
         finder.move(by: 10)
         #expect(finder.selected?.text == "https://example.com")
         finder.stepFilter(by: 2)
@@ -267,5 +290,75 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         #expect(!finder.escape())
         finder.reset()
         #expect(finder.selected?.text == "new")
+    }
+
+    @Test func historyFromBeforeGroupsStillLoads() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = try SQLiteDatabase(path: folder.appending(path: "history.sqlite").path)
+        try old.run("""
+            CREATE TABLE items (
+                id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, files TEXT, image TEXT,
+                width INTEGER, height INTEGER, bytes INTEGER, words INTEGER, found TEXT,
+                rich BLOB, richType TEXT, bundleID TEXT, sourceName TEXT NOT NULL, date REAL NOT NULL, pinned INTEGER NOT NULL
+            )
+            """)
+        for (id, pinned) in [("a", 1), ("b", 0)] {
+            try old.run("INSERT INTO items (id, kind, text, sourceName, date, pinned) VALUES (?, 'text', ?, 'Editor', ?, ?)",
+                        [.text(id), .text("old \(id)"), .real(Date.now.timeIntervalSinceReferenceDate - (id == "a" ? 0 : 60)), .int(pinned)])
+        }
+        let group = ClipboardGroup(name: "Work")
+        preferences.values.clipboardOptions.groups = [group]
+        let model = await started()
+        #expect(model.items.map(\.text) == ["old a", "old b"] && model.items[0].isPinned)
+        model.setPinned(true, group: group.id, for: model.items[1])
+        await close(model)
+        let again = await started()
+        #expect(again.items.map(\.group) == [nil, group.id])
+        #expect(again.finder.rows.first == .header("Work", id: group.id.uuidString))
+        await close(again)
+    }
+
+    @Test func turningHistoryOffStopsKeepingButLosesNothing() async throws {
+        let model = await started()
+        copy("before", on: model)
+        preferences.values.clipboardOptions.keepsHistory = false
+        try await eventually("the watcher stops") { !model.isWatching }
+        copy("while off", on: model)
+        model.turnOn()
+        try await eventually("the watcher is back") { model.isWatching }
+        copy("after", on: model)
+        #expect(model.items.map(\.text) == ["after", "before"])
+        await close(model)
+    }
+
+    @Test func soundPlaysOnlyWhenAskedFor() async {
+        var played = 0
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard) { played += 1 }
+        model.start()
+        await model.loaded()
+        copy("quiet", on: model)
+        preferences.values.clipboardOptions.playsSound = true
+        copy("loud", on: model)
+        copy("secret", on: model, extra: "org.nspasteboard.ConcealedType")
+        #expect(played == 1)
+        await close(model)
+    }
+
+    @Test func groupsOrderSearchAndStep() {
+        let work = ClipboardGroup(name: "Work"), replies = ClipboardGroup(name: "Replies")
+        preferences.values.clipboardOptions.groups = [work, replies]
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard)
+        model.keep(entry("one", daysAgo: 1))
+        model.keep(entry("two"))
+        model.stepGroup(model.items[1])
+        #expect(model.items[1].isPinned && model.groupName(of: model.items[1]) == "Work")
+        #expect(ClipboardRanking.matches("work", in: model.items, groups: [work, replies]).map(\.text) == ["one"])
+        model.stepGroup(model.items[1])
+        #expect(model.groupName(of: model.items[1]) == "Replies")
+        model.stepGroup(model.items[1])
+        #expect(model.items[1].isPinned && model.items[1].group == nil)
+
+        model.setPinned(true, group: work.id, for: model.items[1])
+        #expect(ClipboardSection.pinned(model.items, groups: []).map(\.title) == ["Pinned"], "a removed group keeps its copies pinned")
     }
 }
