@@ -105,10 +105,28 @@ struct AgentLogState {
     var claudeUsage: [ClaudeUsageKey: AgentUsage] = [:]
     var codexUsage: [CodexUsageKey: CodexUsageSample] = [:]
     var codexLimits: (date: Date, limits: AgentLimits)?
+    var turn: AgentTurn?
+    var thread: String?
+    var parent: String?
     private var boundaryHash: Int?
     private var codexTotal: AgentTokens?
 
     var hasSummary: Bool { !claudeUsage.isEmpty || !codexUsage.isEmpty || codexLimits != nil }
+
+    /// Starts near the end, for a closed notch that has never read this file.
+    init(tailOf file: AgentLogInfo, tool: AgentTool, parser: AgentLogParser) throws {
+        let handle = try file.open()
+        defer { try? handle.close() }
+        let length: UInt64 = 256 * 1024
+        guard file.size > length else { return }
+        // Codex names a session only on the first line.
+        if tool == .codex, let head = try handle.read(upToCount: Int(length)), let end = head.firstIndex(of: 0x0A),
+           let entry = parser.parse(head[..<end], tool: tool) { absorb(entry) }
+        offset = file.size - length
+        boundaryHash = try fingerprint(handle)
+    }
+
+    init() {}
 
     mutating func read(_ file: AgentLogInfo, tool: AgentTool, parser: AgentLogParser) throws {
         guard lastReadSize != file.size || lastModified != file.modified else { return }
@@ -163,7 +181,8 @@ struct AgentLogState {
 
     private mutating func absorb(_ entry: AgentLogEntry) {
         switch entry {
-        case let .claude(usage, key, project, verb):
+        case let .claude(usage, key, project, verb, mark, date):
+            if let date { absorb(mark, at: date) }
             if let usage, let key { claudeUsage[key] = usage }
             if let project { self.project = project }
             if let verb { self.verb = verb }
@@ -184,10 +203,20 @@ struct AgentLogState {
             }
             let key = CodexUsageKey(date: date, total: total)
             codexUsage[key] = codexUsage[key].map { .preferred($0, sample) } ?? sample
+        case .turn(let mark, let date):
+            absorb(mark, at: date)
+        case let .thread(id, parent, project):
+            // A copied session repeats the first line of the one it came from.
+            if thread == nil { (thread, self.parent) = (id, parent) }
+            if let project { self.project = project }
         case .project(let project):
             self.project = project
         case .verb(let verb):
             self.verb = verb
         }
+    }
+
+    private mutating func absorb(_ mark: AgentTurnMark, at date: Date) {
+        if turn == nil { turn = AgentTurn(mark, at: date) } else { turn?.absorb(mark, at: date) }
     }
 }
