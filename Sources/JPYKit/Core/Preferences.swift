@@ -170,7 +170,7 @@ final class Preferences {
     var values: PreferenceValues { didSet { if values != oldValue { save() } } }
 
     @ObservationIgnored private let defaults: UserDefaults?
-    private static let key = "preferences"
+    static let key = "preferences"
 
     /// Pass nil to keep everything in memory.
     init(defaults: UserDefaults?) {

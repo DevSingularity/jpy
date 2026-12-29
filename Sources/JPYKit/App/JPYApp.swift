@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotKeys: HotKeyCenter?
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
+    private var welcomeWindow: NSWindow?
     private let settings = SettingsNavigation()
 
     init(isDemo: Bool) {
@@ -40,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Asked first, because starting a component can save preferences.
+        let isNew = !services.isDemo && Welcome.isDue(hasSeen: UserDefaults.standard.bool(forKey: Welcome.seenKey),
+                                                      savedPreferences: UserDefaults.standard.data(forKey: Preferences.key))
         services.isDemo ? services.loadDemo() : services.start()
         let notch = NotchController(services: services) { [weak self] in self?.showSettings($0) }
         notch.start()
@@ -63,6 +67,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         installStatusItem()
         installMainMenu()
+        if isNew { showWelcome() }
+    }
+
+    private func showWelcome() {
+        let window = WelcomeWindow.make(services: services) { [weak self] in self?.welcomeWindow?.close() }
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                UserDefaults.standard.set(true, forKey: Welcome.seenKey)
+                self?.welcomeWindow = nil
+            }
+        }
+        welcomeWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

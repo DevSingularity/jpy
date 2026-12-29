@@ -40,6 +40,9 @@ enum Renderer {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
+        for (index, step) in WelcomeStep.allCases.enumerated() {
+            write(WelcomePreview(step: step), size: CGSize(width: 640, height: 480), to: folder.appending(path: "welcome-\(index + 1).png"))
+        }
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()
