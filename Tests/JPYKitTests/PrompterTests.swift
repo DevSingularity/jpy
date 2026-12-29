@@ -90,7 +90,7 @@ import Testing
         model.toggle(holding: state)
         #expect(model.phase == .counting(3))
         #expect(state.holds == 1)
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually("starts after the count") { model.phase == .playing && model.position(at: Date()) > 0 }
         #expect(model.phase == .playing)
         #expect(state.holds == 1)
         model.toggle(holding: state)

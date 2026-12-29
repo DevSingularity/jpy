@@ -122,7 +122,7 @@ struct LevelBar: View {
         GeometryReader { proxy in
             Capsule().fill(Theme.track)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(tint)
+                    Capsule().fill(Theme.lit(tint))
                         .frame(width: proxy.size.width * min(max(level, 0), 1))
                 }
                 .clipShape(.capsule)
@@ -142,7 +142,7 @@ struct Ring: View {
         Circle().stroke(Theme.track, lineWidth: lineWidth)
             .overlay {
                 Circle().trim(from: 0, to: min(max(progress, 0), 1))
-                    .stroke(tint, style: .init(lineWidth: lineWidth, lineCap: .round))
+                    .stroke(Theme.lit(tint), style: .init(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
             .padding(lineWidth / 2)
@@ -165,7 +165,7 @@ struct Notice: View {
                 Text(message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
             }
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(IslandButtonStyle()).padding(.top, 2)
+                Button(actionTitle, action: action).buttonStyle(IslandButtonStyle(kind: .filled)).padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

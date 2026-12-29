@@ -46,7 +46,7 @@ struct PreferenceValues: Codable, Equatable {
         Page(left: .agents, right: nil),
         Page(left: .shelf, right: .mirror),
     ]
-    var pinned: [ActivityID] = [.shelf, .timer, .system, .agents]
+    var pinned: [ActivityID] = [.clipboard]
     /// Order in which running activities claim the closed notch.
     var compactOrder: [ActivityID] = [.timer, .agents, .calendar]
     var opensOnHover = true

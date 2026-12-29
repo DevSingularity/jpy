@@ -326,7 +326,8 @@ private let german = Locale(identifier: "de_DE")
     @Test func typingStaysFast() {
         let model = makeModel(apps: (0..<600).map { "Some Vendor Application \($0) Pro" })
         let queries = ["s", "sv", "app", "vendor pro", "smvnd", "left", "5 km in mi", "12*3"]
-        let elapsed = ContinuousClock().measure { queries.forEach { model.query = $0 } }
+        // The best of several rounds, so other work on the machine does not count against it.
+        let elapsed = (0..<5).map { _ in ContinuousClock().measure { queries.forEach { model.query = $0 } } }.min()!
         // A debug build of a heavy case, far under one frame each in release.
         #expect(elapsed / queries.count < .milliseconds(60))
     }

@@ -229,11 +229,11 @@ private struct BatteryRing: View {
 
     private var tint: Color {
         if battery.isCharging { return Theme.green }
-        return battery.level <= 0.2 ? Theme.red : Theme.primary
+        return battery.level <= 0.2 ? Theme.red : Theme.secondary
     }
 
     var body: some View {
-        Ring(progress: battery.level, tint: tint, lineWidth: 2.5)
+        Ring(progress: battery.level, tint: tint, lineWidth: 2)
             .overlay {
                 Text("\(Int((battery.level * 100).rounded()))")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
