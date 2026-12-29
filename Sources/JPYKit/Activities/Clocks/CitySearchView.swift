@@ -8,7 +8,7 @@ struct CitySearchView: View {
     @State private var isHolding = false
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
                 TextField("City, country or time zone", text: $model.searchQuery)
@@ -19,10 +19,9 @@ struct CitySearchView: View {
                     .onSubmit { if let first = model.searchResults.first { model.add(first.place) } }
                 IconButton(symbol: "xmark", label: "Cancel", action: model.cancelAdding)
             }
-            .padding(.leading, 10)
-            .frame(height: 28)
-            .background(Theme.raised, in: .rect(cornerRadius: 13, style: .circular))
-            .overlay { RoundedRectangle(cornerRadius: 13, style: .circular).strokeBorder(isFocused ? Theme.violet.opacity(0.65) : .clear, lineWidth: 1) }
+            .padding(.leading, 12)
+            .padding(.trailing, 2)
+            .tileField(isFocused: isFocused)
             results.frame(maxHeight: .infinity, alignment: .top)
         }
         .onAppear { isFocused = true }
@@ -35,11 +34,7 @@ struct CitySearchView: View {
     private var results: some View {
         let options = model.searchResults
         if options.isEmpty {
-            VStack(spacing: 4) {
-                Text("No city found").font(.islandTitle)
-                Text("Try a bigger city nearby. You can rename it in Settings.").font(.islandCaption).foregroundStyle(Theme.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Notice(symbol: "magnifyingglass", title: "No city found", message: "Try a bigger city nearby.\nYou can rename it in settings.")
         } else {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: size == .full ? 2 : 1), spacing: 4) {
                 ForEach(options.prefix(size == .full ? 6 : 3)) { option in

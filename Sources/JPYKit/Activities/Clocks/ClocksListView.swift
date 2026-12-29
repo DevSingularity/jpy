@@ -16,7 +16,7 @@ struct ClocksListView: View {
                 IconButton(symbol: "calendar.badge.clock", label: "Show planner") { model.fullViewForNow = .planner }
                 IconButton(symbol: "plus", label: "Add city", action: model.beginAdding)
             }
-            .frame(height: 28)
+            .tileHeader()
             clocks.frame(maxHeight: .infinity)
             HStack(spacing: 8) {
                 DayStepper(model: model).frame(width: PlannerView.labelWidth)

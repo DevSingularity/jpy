@@ -18,7 +18,7 @@ struct PlannerView: View {
                 Spacer(minLength: 8)
                 actions
             }
-            .frame(height: 28)
+            .tileHeader()
             HStack(alignment: .top, spacing: 8) {
                 VStack(spacing: 0) {
                     DayStepper(model: model)
