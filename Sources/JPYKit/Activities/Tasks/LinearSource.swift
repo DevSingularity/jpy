@@ -59,8 +59,8 @@ struct LinearSource: TaskSource {
 
     private func run<Variables: Encodable, Answer: Decodable>(_ query: String, _ variables: Variables, as: Answer.Type) async throws -> Answer {
         let body = try JSONEncoder().encode(Question(query: query, variables: variables))
-        let data = try await client.send("/graphql", body: body, method: "POST")
-        // GraphQL reports most errors inside a normal answer.
+        // GraphQL reports errors inside a normal answer, and Linear sends its rate limit with status 400.
+        let data = try await client.send("/graphql", body: body, method: "POST", readsBadRequests: true)
         if let error = try JSONDecoder().decode(Problems.self, from: data).errors?.first { throw error.failure }
         guard let answer = try JSONDecoder().decode(Envelope<Answer>.self, from: data).data else { throw TaskFailure.unreadable }
         return answer
@@ -186,7 +186,7 @@ private struct Issue: Decodable {
     func item(_ calendar: Calendar, isDone: Bool = false) -> TaskItem {
         let done = isDone ? nil : team.states.nodes.min { $0.position < $1.position }
         return TaskItem(source: .linear, key: id, title: title, due: dueDate.flatMap { Stamp.due($0, calendar) },
-                        priority: [1: .urgent, 2: .high, 3: .medium, 4: .low][Int(priority)] ?? .none,
+                        priority: [1: .urgent, 2: .high, 3: .medium, 4: .low][priority] ?? .none,
                         code: identifier, links: links,
                         workflow: done.map { .init(open: state.id, done: $0.id) }, place: TaskPlace.id(.linear, team.id))
     }

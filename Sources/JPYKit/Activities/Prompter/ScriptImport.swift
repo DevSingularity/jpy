@@ -52,14 +52,21 @@ enum ScriptImport {
     /// Keeps the words and drops the marks, so nobody reads out a hash sign.
     static func markdown(_ text: String) -> String {
         var lines = tidy(text).components(separatedBy: "\n")
-        if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") { lines.removeSubrange(0...end) }
+        if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---"), isFrontMatter(lines[1..<end]) { lines.removeSubrange(0...end) }
         let result = lines.compactMap { line -> String? in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") || trimmed.wholeMatch(of: #/(-\s*){3,}|(\*\s*){3,}|(_\s*){3,}|=+/#) != nil { return nil }
+            // A fence has no backtick after its opening ones. Otherwise it is code within the line.
+            if trimmed.hasPrefix("```") && !trimmed.drop(while: { $0 == "`" }).contains("`") || trimmed.wholeMatch(of: #/(-\s*){3,}|(\*\s*){3,}|(_\s*){3,}|=+/#) != nil { return nil }
             let bare = trimmed.replacing(#/^(>\s*)+/#, with: "").replacing(#/^#{1,6}\s+/#, with: "").replacing(#/^[-*+]\s+(\[[ xX]\]\s+)?/#, with: "")
             return inline(bare)
         }
         return result.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// "title: Launch" and its lists. Anything else between two rules is the script.
+    private static func isFrontMatter(_ lines: ArraySlice<String>) -> Bool {
+        let lines = lines.filter { !$0.allSatisfy(\.isWhitespace) }
+        return lines.first?.contains(#/^([\w-]+\s*:(\s|$)|#)/#) ?? true && lines.allSatisfy { $0.contains(#/^([\w-]+\s*:(\s|$)|#|\s|-\s)/#) }
     }
 
     private static func inline(_ line: String) -> String {

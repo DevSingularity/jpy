@@ -2,7 +2,7 @@ import Foundation
 
 /// Sums with brackets, powers and percentages. Decimal keeps 0.1 + 0.2 at 0.3.
 enum Calculator {
-    enum Failure: Error, Equatable { case notASum, divisionByZero, tooLarge }
+    enum Failure: Error, Equatable { case notASum, divisionByZero, tooLarge, tooSmall }
 
     /// Forgives an unfinished sum, so the answer does not come and go while typing.
     static func evaluate(_ text: String, locale: Locale = .current) -> Result<Decimal, Failure> {
@@ -20,9 +20,12 @@ enum Calculator {
 
     /// False for a plain number, which needs no answer.
     static func looksLikeASum(_ text: String) -> Bool {
-        text.contains(where: \.isNumber) && text.contains { "+-−*×x/÷^%()".contains($0) }
+        text.contains(where: \.isNumber) && text.contains { "+-−*×x/÷^%()".contains($0) } && !text.contains(#/^\s*\d{4}-\d{2}-\d{2}\s*$/#)
             && text.allSatisfy { $0.isNumber || $0.isWhitespace || "+-−*×xX/÷^%().,'’=".contains($0) || $0 == "o" || $0 == "f" }
     }
+
+    /// False for "x86" and "1-2-3)", which only look like one, so they are still searched for.
+    static func isSum(_ text: String) -> Bool { looksLikeASum(text) && evaluate(text) != .failure(.notASum) }
 
     static func format(_ value: Decimal, digits: Int = 10, grouping: Bool = true, locale: Locale = .current) -> String {
         let size = abs(value)
@@ -76,7 +79,7 @@ enum Calculator {
         return result
     }
 
-    /// Reads 1,234.5 and, where people write it that way, 1.234,5.
+    /// Reads 1,234.5, 1,00,000 and, where people write it that way, 1.234,5.
     static func number(_ text: String, locale: Locale) -> Decimal? {
         let usesComma = locale.decimalSeparator == ","
         let point: Character = usesComma ? "," : ".", group: Character = usesComma ? "." : ","
@@ -87,7 +90,10 @@ enum Calculator {
         var digits = groups.joined()
         var fraction = parts.count == 2 ? String(parts[1]) : ""
         if groups.count > 1 {
-            let isGrouped = (1...3).contains(groups[0].count) && groups.dropFirst().allSatisfy { $0.count == 3 }
+            let middle = groups.dropFirst().dropLast()
+            // Nobody groups after a leading zero, so 0.125 is a fraction everywhere.
+            let isGrouped = (1...3).contains(groups[0].count) && groups[0].first != "0" && groups.last?.count == 3
+                && (middle.allSatisfy { $0.count == 3 } || (groups[0].count < 3 && middle.allSatisfy { $0.count == 2 }))
             if !isGrouped {
                 // Many keypads type a point even where a comma is usual.
                 guard usesComma, groups.count == 2, parts.count == 1 else { return nil }
@@ -124,7 +130,7 @@ enum Calculator {
                 index += 1
                 let (value, isPercent) = try product()
                 // 200 + 10% means ten percent of the 200.
-                let change = isPercent ? total * value : value
+                let change = isPercent ? try multiply(total, value) : value
                 total = isPlus ? total + change : total - change
             }
         }
@@ -135,13 +141,13 @@ enum Calculator {
                 switch token {
                 case .times, .of:
                     index += 1
-                    value *= try signed().value
+                    value = try multiply(value, signed().value)
                 case .divide:
                     index += 1
                     let divisor = try signed().value
                     guard divisor != 0 else { throw Failure.divisionByZero }
-                    value /= divisor
-                case .open: value *= try signed().value
+                    value = try checked(value / divisor, value.double / divisor.double)
+                case .open: value = try multiply(value, signed().value)
                 default: return (value, isPercent)
                 }
                 isPercent = false
@@ -168,20 +174,33 @@ enum Calculator {
             return value
         }
 
+        private func multiply(_ a: Decimal, _ b: Decimal) throws -> Decimal { try checked(a * b, a.double * b.double) }
+
+        /// Decimal loses its digits, or wraps round to something huge, when a result is very small. A Double notices.
+        private func checked(_ exact: Decimal, _ estimate: Double) throws -> Decimal {
+            guard estimate != 0 else { return 0 }
+            guard abs(estimate) < 1e100 else { throw Failure.tooLarge }
+            guard abs(estimate) > 1e-100 else { throw Failure.tooSmall }
+            if !exact.isNaN, abs(exact.double - estimate) <= abs(estimate) * 1e-12 { return exact }
+            return Decimal(string: String(estimate)) ?? .nan
+        }
+
         private func raise(_ base: Decimal, to exponent: Decimal) throws -> Decimal {
-            let power = NSDecimalNumber(decimal: exponent).doubleValue
+            let power = exponent.double
             if base == 0, power < 0 { throw Failure.divisionByZero }
-            let estimate = Foundation.pow(NSDecimalNumber(decimal: base).doubleValue, power)
+            let estimate = Foundation.pow(base.double, power)
             guard !estimate.isNaN else { throw Failure.notASum }
             guard abs(estimate) < 1e100 else { throw Failure.tooLarge }
             if power == power.rounded(), abs(power) <= 400 {
                 var result = Decimal(1)
                 for _ in 0..<Int(abs(power)) { result *= base }
-                if result.isNaN { throw Failure.tooLarge }
-                if power >= 0 { return result }
-                return result == 0 ? Decimal(estimate) : 1 / result
+                return try checked(power < 0 && result != 0 ? 1 / result : result, estimate)
             }
-            return Decimal(string: String(estimate)) ?? .nan
+            return try checked(.nan, estimate)
         }
     }
+}
+
+private extension Decimal {
+    var double: Double { NSDecimalNumber(decimal: self).doubleValue }
 }
