@@ -10,7 +10,7 @@ struct SQLiteError: Error {
 /// The few SQLite calls the history needs. Use from one queue only.
 final class SQLiteDatabase {
     enum Value {
-        case text(String?), int(Int), real(Double), blob(Data?)
+        case text(String?), int(Int), real(Double?), blob(Data?)
     }
 
     struct Row {
@@ -18,6 +18,9 @@ final class SQLiteDatabase {
 
         func int(_ column: Int32) -> Int { Int(sqlite3_column_int64(statement, column)) }
         func real(_ column: Int32) -> Double { sqlite3_column_double(statement, column) }
+        func date(_ column: Int32) -> Date? {
+            sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : Date(timeIntervalSinceReferenceDate: real(column))
+        }
         func text(_ column: Int32) -> String? { blob(column).map { String(decoding: $0, as: UTF8.self) } }
         func blob(_ column: Int32) -> Data? {
             guard sqlite3_column_type(statement, column) != SQLITE_NULL else { return nil }
@@ -77,13 +80,13 @@ final class SQLiteDatabase {
         let copy = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         switch value {
         case .int(let number): sqlite3_bind_int64(statement, index, Int64(number))
-        case .real(let number): sqlite3_bind_double(statement, index, number)
+        case .real(let number?): sqlite3_bind_double(statement, index, number)
         case .text(let text?): sqlite3_bind_text(statement, index, text, Int32(text.utf8.count), copy)
         case .blob(let data?):
             data.withUnsafeBytes { bytes in
                 _ = data.isEmpty ? sqlite3_bind_zeroblob(statement, index, 0) : sqlite3_bind_blob(statement, index, bytes.baseAddress, Int32(data.count), copy)
             }
-        case .text(nil), .blob(nil): sqlite3_bind_null(statement, index)
+        case .text(nil), .real(nil), .blob(nil): sqlite3_bind_null(statement, index)
         }
     }
 }

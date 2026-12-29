@@ -29,9 +29,9 @@ struct ClipboardRow: View {
         .frame(height: isCompact ? 28 : 40)
         .background(fill, in: .rect(cornerRadius: 10, style: .continuous))
         .overlay {
-            ClipboardPointer(item: item, model: model, press: { model.finder.select(at: index) }) { clicks, _ in
+            ClipboardPointer(item: item, model: model, press: { model.finder.showPreview(); model.finder.select(at: index) }) { clicks, _ in
                 if clicks == 2 { model.paste(item, with: paster) }
-            } menu: { _ in model.menu(for: item, paster: paster) }
+            } menu: { _ in model.menu(for: item, paster: paster, isInBrowser: true) }
         }
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
@@ -40,6 +40,7 @@ struct ClipboardRow: View {
         .accessibilityAction { model.paste(item, with: paster) }
         .accessibilityAction(named: item.isPinned ? "Unpin" : "Pin") { model.togglePin(item) }
         .accessibilityAction(named: "Delete") { model.delete(item) }
+        .accessibilityAction(named: "Actions") { model.finder.select(at: index); model.perform(.actions, with: paster) }
     }
 
     private var fill: Color { isSelected ? Theme.raisedHover : hovering ? Theme.raised : .clear }

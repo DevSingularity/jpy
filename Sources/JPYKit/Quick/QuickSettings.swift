@@ -24,8 +24,9 @@ struct QuickSettings: View {
         Section {
             recorder("Search", key: $preferences.values.quickShortcut, action: .quick, owner: .quick)
             recorder("Clipboard history", key: $preferences.values.clipboardShortcut, action: .clipboard, owner: .clipboard)
+            recorder("Paste one after another", key: $preferences.values.clipboardOptions.pasteNextShortcut, action: .pasteNext, owner: .pasteNext)
         } header: { Text("Shortcuts") } footer: {
-            SectionNote("They work in every app. Click one, then press the new keys.")
+            SectionNote("They work in every app. Click one, then press the new keys. Paste one after another starts with your newest copy, and each press pastes the one before it.")
         }
         results
         linkSection

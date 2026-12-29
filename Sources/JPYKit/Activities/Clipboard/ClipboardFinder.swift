@@ -42,14 +42,24 @@ final class ClipboardFinder {
         }
     }
 
+    /// What stands beside or over the list. All but the first belong to `subject`.
+    enum Pane: Equatable { case preview, actions, edit, name, snippet }
+
     private static let pageSize = 150
 
-    var query = "" { didSet { if query != oldValue { search(keepsSelection: false) } } }
+    var query = "" { didSet { if query != oldValue { showPreview(); search(keepsSelection: false) } } }
     var filter = ClipboardFilter.all { didSet { if filter != oldValue { search(keepsSelection: false) } } }
     private(set) var results: [ClipboardItem] = []
     /// The part of the results on screen. Grows as the list is scrolled.
     private(set) var rows: [Row] = []
     private(set) var index = 0
+    private(set) var pane = Pane.preview
+    /// The copy being changed. It stays the same when new copies arrive.
+    private(set) var subject: ClipboardItem?
+    /// The text or name being typed.
+    var draft = ""
+    private(set) var original = ""
+    var actionIndex = 0
 
     @ObservationIgnored private var items: [ClipboardItem] = []
     @ObservationIgnored private var groups: [ClipboardGroup] = []
@@ -63,7 +73,17 @@ final class ClipboardFinder {
         search(keepsSelection: true)
     }
 
+    func show(_ pane: Pane, for item: ClipboardItem, draft: String = "") {
+        (self.pane, subject, self.draft, original, actionIndex) = (pane, item, draft, draft, 0)
+    }
+
+    func showPreview() {
+        guard pane != .preview else { return }
+        (pane, subject, draft, original) = (.preview, nil, "", "")
+    }
+
     func reset() {
+        showPreview()
         query = ""
         filter = .all
         search(keepsSelection: false)
@@ -71,8 +91,12 @@ final class ClipboardFinder {
         select(at: results.firstIndex { !$0.isPinned } ?? 0)
     }
 
-    /// Clears the search. Returns false when there was nothing to clear and the panel should close.
+    /// Goes back one step. Returns false when there was none left and the panel should close.
     func escape() -> Bool {
+        guard pane == .preview else {
+            showPreview()
+            return true
+        }
         guard !query.isEmpty else { return false }
         query = ""
         return true
@@ -114,7 +138,7 @@ final class ClipboardFinder {
         for (index, item) in items.enumerated() {
             if !isSearching {
                 let group = item.isPinned ? groups.first { $0.id == item.group } : nil
-                let title = group?.title ?? (item.isPinned ? "Pinned" : day(of: item.date, now: now, calendar: calendar))
+                let title = group?.title ?? (item.isPinned ? "Pinned" : day(of: item.place, now: now, calendar: calendar))
                 let id = group?.id.uuidString ?? title
                 if id != last { rows.append(.header(title, id: id)) }
                 last = id
