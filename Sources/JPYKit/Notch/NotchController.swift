@@ -19,6 +19,7 @@ final class NotchController {
     private var pointerHasEntered = false
     private var swipe = SwipeTracker()
     private var monitors: [Any] = []
+    private var isMenuOpen = false
 
     private var state: NotchState { services.state }
 
@@ -50,6 +51,11 @@ final class NotchController {
         trackMetricPreferences()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateMetrics() }
+        }
+        for (name, isOpen) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.isMenuOpen = isOpen }
+            }
         }
         let local = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
@@ -117,7 +123,7 @@ final class NotchController {
     func pointerExited() { hoverTask?.cancel() }
 
     /// The camera permission prompt sits outside the panel, and closing would cancel the request.
-    private var isHeldOpen: Bool { state.holds > 0 || state.tall != nil && panel.isKeyWindow && NSEvent.pressedMouseButtons == 0 || services.mirror.phase == .starting }
+    private var isHeldOpen: Bool { isMenuOpen || state.holds > 0 || state.tall != nil && panel.isKeyWindow && NSEvent.pressedMouseButtons == 0 || services.mirror.phase == .starting }
 
     private func watchPointer() {
         if pointerIsInside(services.layout, tolerance: 10) {
