@@ -100,16 +100,19 @@ final class NotchController {
 
     func pointerExited() { hoverTask?.cancel() }
 
+    /// The camera permission prompt sits outside the panel, and closing would cancel the request.
+    private var isHeldOpen: Bool { state.holds > 0 || services.mirror.phase == .starting }
+
     private func watchPointer() {
         if pointerIsInside(services.layout, tolerance: 10) {
             pointerHasEntered = true
-        } else if pointerHasEntered, state.holds == 0, NSEvent.pressedMouseButtons == 0, !(panel.firstResponder is NSTextView) {
+        } else if pointerHasEntered, !isHeldOpen, NSEvent.pressedMouseButtons == 0, !(panel.firstResponder is NSTextView) {
             close()
         }
     }
 
     private func closeIfPointerOutside() {
-        guard state.phase == .open, state.holds == 0, !pointerIsInside(services.layout) else { return }
+        guard state.phase == .open, !isHeldOpen, !pointerIsInside(services.layout) else { return }
         close()
     }
 

@@ -161,6 +161,7 @@ private struct PageTab: View {
             HStack(spacing: 5) {
                 ForEach(activities) { activity in
                     Image(systemName: activity.symbol)
+                        .symbolRenderingMode(.monochrome)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(isSelected ? activity.tint : Theme.secondary)
                         .frame(width: 15)

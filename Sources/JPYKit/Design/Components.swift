@@ -64,6 +64,7 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .symbolRenderingMode(.monochrome)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(isSelected ? Color.black : (hovering ? Theme.primary : tint))
                 .frame(width: 28, height: 28)
