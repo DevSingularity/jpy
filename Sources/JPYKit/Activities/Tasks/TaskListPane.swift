@@ -7,23 +7,35 @@ struct TaskListPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let items = model.items
+        let groups = model.groups
+        let count = groups.reduce(0) { $0 + $1.items.count + ($1.title == nil ? 0 : 1) }
         VStack(spacing: 4) {
-            if items.isEmpty {
+            if groups.isEmpty {
                 AllDone(hasProblems: !model.problems.isEmpty)
             } else {
                 ScrollView(.vertical) {
                     VStack(spacing: isWide ? 0 : 2) {
-                        ForEach(items) { TaskRow(model: model, item: $0, isWide: isWide).transition(.opacity) }
+                        ForEach(groups) { group in
+                            if let title = group.title { GroupHeader(title: title, source: group.source).padding(.top, group.id == groups.first?.id ? 0 : 4) }
+                            ForEach(group.items) { item in
+                                TaskRow(model: model, item: item, isDone: group.isDone || model.isTicked(item), showsSource: group.source == nil, isWide: isWide)
+                                    .transition(.opacity)
+                            }
+                        }
                     }
-                    .padding(.bottom, isWide ? 0 : 12)
+                    .padding(.bottom, isCut(groups, count) ? 12 : 0)
                 }
                 .scrollIndicators(.never)
-                .mask { fade(isOn: !isWide && items.count > 3) }
+                .mask { fade(isOn: isCut(groups, count)) }
             }
             TaskMessages(model: model, isWide: isWide)
         }
-        .animation(reduceMotion ? nil : Theme.content, value: items.map(\.id))
+        .animation(reduceMotion ? nil : Theme.content, value: groups)
+    }
+
+    /// Five plain rows fit a full tile exactly, so only headings push one over the edge there.
+    private func isCut(_ groups: [TaskGroup], _ count: Int) -> Bool {
+        isWide ? groups.contains { $0.title != nil } && count > 5 : count > 3
     }
 
     /// Rows are cut at the edge here, so the last one trails off instead.
@@ -32,6 +44,23 @@ struct TaskListPane: View {
             Color.black
             LinearGradient(colors: [.black, .black.opacity(isOn ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 18)
         }
+    }
+}
+
+private struct GroupHeader: View {
+    let title: String
+    let source: ConnectorID?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+            Spacer(minLength: 4)
+            if let source { SourceMark(source: source).padding(.trailing, 6) }
+        }
+        .padding(.leading, 6)
+        .frame(height: 18)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -64,7 +93,9 @@ private struct TaskMessages: View {
         }
         ForEach(model.problems) { problem in
             MessageLine(text: problem.text, isFailure: true) {
-                if problem.canRetry {
+                if problem.needsToken, problem.canRetry, let open = model.openConnections {
+                    MessageButton(title: "Connections", symbol: isWide ? nil : "link", action: open)
+                } else if problem.canRetry {
                     MessageButton(title: "Retry", symbol: isWide ? nil : "arrow.clockwise") { model.retry(problem.id) }
                 }
             }

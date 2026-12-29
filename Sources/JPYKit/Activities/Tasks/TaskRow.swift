@@ -3,16 +3,20 @@ import SwiftUI
 struct TaskRow: View {
     let model: TasksModel
     let item: TaskItem
+    let isDone: Bool
+    /// Off under a heading that already says it.
+    let showsSource: Bool
     let isWide: Bool
     @State private var isHovering = false
 
-    private var isDone: Bool { model.isDone(item) }
-    private var isOverdue: Bool { model.isOverdue(item) }
+    private var isLocked: Bool { isDone && !model.isTicked(item) && !item.canReopen }
+    private var isOverdue: Bool { !isDone && model.isOverdue(item) }
     private var due: String? { item.due?.label(at: model.now, calendar: model.calendar) }
 
     var body: some View {
         HStack(spacing: 2) {
             CheckButton(isDone: isDone, isRaised: item.priority.isRaised, title: item.title) { model.toggle(item) }
+                .disabled(isLocked)
             Button { TaskLinks.open(item) } label: {
                 Group { if isWide { wide } else { narrow } }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -20,7 +24,7 @@ struct TaskRow: View {
                     .opacity(isDone ? 0.5 : 1)
             }
             .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
-            .help(item.title)
+            .help([item.title, item.code].compactMap { $0 }.joined(separator: "  "))
             .accessibilityLabel(spoken)
             .accessibilityHint("Opens in \(item.source.title)")
         }
@@ -32,11 +36,17 @@ struct TaskRow: View {
 
     private var wide: some View {
         HStack(spacing: 8) {
-            title
-            if let code = item.code { Text(code).font(.islandCaption).foregroundStyle(Theme.tertiary).fixedSize() }
+            // The title matters more, so a code that does not fit is left out.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    title.fixedSize()
+                    if let code = item.code { Text(code).font(.islandCaption).foregroundStyle(Theme.tertiary).fixedSize() }
+                }
+                title
+            }
             Spacer(minLength: 4)
             if let due { Text(due).font(.islandCaption).foregroundStyle(isOverdue ? Theme.red : Theme.secondary).fixedSize() }
-            SourceMark(source: item.source)
+            if showsSource { SourceMark(source: item.source) }
         }
     }
 
@@ -48,7 +58,7 @@ struct TaskRow: View {
                     .font(.islandCaption).foregroundStyle(isOverdue ? Theme.red : Theme.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            SourceMark(source: item.source)
+            if showsSource { SourceMark(source: item.source) }
         }
     }
 

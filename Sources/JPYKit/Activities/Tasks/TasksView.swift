@@ -44,18 +44,30 @@ private struct TasksConnectNotice: View {
     let askForAccess: () -> Void
 
     var body: some View {
-        if model.access == .notAsked, !model.requestFailed {
-            Notice(symbol: ActivityID.tasks.symbol, title: "See today's tasks here",
-                   message: "Start with Reminders. Todoist and Linear\nare in Settings, Connections.",
-                   actionTitle: "Use Reminders", action: askForAccess)
-        } else if model.access == .restricted {
-            Notice(symbol: ActivityID.tasks.symbol, title: "Reminders is restricted on this Mac",
-                   message: "Connect Todoist or Linear in Settings,\nConnections.")
-        } else {
-            Notice(symbol: ActivityID.tasks.symbol, title: "Reminders access is off",
-                   message: "Turn it on for jpy, or connect Todoist or\nLinear in Settings, Connections.",
-                   actionTitle: "Open settings", action: TaskLinks.openPrivacySettings)
+        VStack(spacing: 8) {
+            Notice(symbol: ActivityID.tasks.symbol, title: title, message: message).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                if model.canAskForReminders {
+                    Button("Use Reminders", action: askForAccess).buttonStyle(IslandButtonStyle(kind: .filled))
+                } else if model.access != .restricted {
+                    Button("Allow Reminders", action: TaskLinks.openPrivacySettings).buttonStyle(IslandButtonStyle(kind: .filled))
+                }
+                if let open = model.openConnections {
+                    Button("Connections", action: open).buttonStyle(IslandButtonStyle())
+                }
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var title: String {
+        if model.canAskForReminders { return "See today's tasks here" }
+        return model.access == .restricted ? "Reminders is restricted on this Mac" : "Reminders access is off"
+    }
+
+    private var message: String {
+        let place = model.openConnections == nil ? "in Settings, Connections" : "in Connections"
+        return model.canAskForReminders ? "Start with Reminders, or connect\nTodoist or Linear \(place)." : "You can also connect Todoist or\nLinear \(place)."
     }
 }
 
@@ -159,6 +171,8 @@ private struct TaskCount: View {
     var body: some View {
         Text("\(count)")
             .font(.islandHero)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .contentTransition(.numericText(countsDown: true))
             .animation(reduceMotion ? nil : Theme.content, value: count)
             .frame(height: 40)
@@ -174,6 +188,7 @@ private struct TaskSummary: View {
         VStack(alignment: .leading, spacing: 1) {
             Text("left today").font(.islandTitle).foregroundStyle(ActivityID.tasks.tint).accessibilityHidden(true)
             if overdue > 0 { Text("\(overdue) overdue").font(.islandBody).foregroundStyle(Theme.red) }
+            if model.options.showsDone, !model.doneItems.isEmpty { Text("\(model.doneItems.count) done").font(.islandBody).foregroundStyle(Theme.secondary) }
         }
         .lineLimit(1)
         .fixedSize()

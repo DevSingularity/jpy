@@ -9,28 +9,41 @@ struct TodoistSource: TaskSource {
         client = TaskClient(host: "api.todoist.com", authorization: "Bearer \(token)", transport: transport)
     }
 
-    func today(now: Date, calendar: Calendar) async throws -> TaskList {
-        var items: [TaskItem] = []
+    func today(_ query: TaskQuery) async throws -> TaskList {
+        let mine = "!assigned to: others"
+        async let open: [Entry] = pages("/api/v1/tasks/filter", [.init(name: "query", value: "(today | overdue) & \(mine)"), .init(name: "lang", value: "en")])
+        async let projects: [Project] = pages("/api/v1/projects")
+        var list = try await TaskList(items: open.map { $0.item(query.calendar) }, places: projects.map(\.place))
+        if query.includesDone {
+            let done: [Entry] = try await pages("/api/v1/tasks/completed/by_completion_date", [
+                .init(name: "since", value: query.day.start.formatted(.iso8601)), .init(name: "until", value: query.day.end.formatted(.iso8601)),
+                .init(name: "filter_query", value: mine), .init(name: "filter_lang", value: "en"),
+            ])
+            list.done = done.map { $0.item(query.calendar) }
+        }
+        return list
+    }
+
+    private func pages<Element: Decodable & Identifiable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> [Element] where Element.ID == String {
+        var found: [Element] = []
         var seen: Set<String> = []
         var cursor: String?
         for _ in 0..<Self.pageLimit {
-            var query = [URLQueryItem(name: "query", value: "(today | overdue) & !assigned to: others"),
-                         URLQueryItem(name: "lang", value: "en"), URLQueryItem(name: "limit", value: "200")]
-            if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
-            let page = try JSONDecoder().decode(Page.self, from: await client.send("/api/v1/tasks/filter", query: query))
-            // A task can show up twice when the list changes between pages.
-            items += page.results.filter { seen.insert($0.id).inserted }.map { $0.item(calendar) }
+            let paging = [URLQueryItem(name: "limit", value: "200")] + (cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? [])
+            let page = try JSONDecoder().decode(Page<Element>.self, from: await client.send(path, query: query + paging))
+            // An entry can show up twice when the list changes between pages.
+            found += (page.results ?? page.items ?? []).filter { seen.insert($0.id).inserted }
             cursor = page.next_cursor
             if cursor == nil { break }
         }
-        return TaskList(items: items, destinations: [TaskDestination(source: id)])
+        return found
     }
 
     func complete(_ item: TaskItem) async throws { try await post("/api/v1/tasks/\(item.key)/close") }
     func undoComplete(_ item: TaskItem) async throws { try await post("/api/v1/tasks/\(item.key)/reopen") }
 
-    func add(_ draft: TaskDraft, to destination: TaskDestination, calendar: Calendar) async throws {
-        var body = ["content": draft.title]
+    func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws {
+        var body = ["content": draft.title, "project_id": place.key]
         switch draft.due {
         case .day(let day): body["due_date"] = Stamp.day(day, calendar)
         case .time(let time):
@@ -46,18 +59,31 @@ struct TodoistSource: TaskSource {
         _ = try await client.send(path, body: body, method: "POST")
     }
 
-    private struct Page: Decodable {
-        var results: [Entry]
+    /// Finished tasks come as `items`, everything else as `results`.
+    private struct Page<Element: Decodable>: Decodable {
+        var results: [Element]?
+        var items: [Element]?
         var next_cursor: String?
     }
 
-    private struct Entry: Decodable {
+    private struct Project: Decodable, Identifiable {
+        var id, name: String
+        var inbox_project: Bool?
+        var is_frozen: Bool?
+
+        var place: TaskPlace {
+            TaskPlace(source: .todoist, key: id, title: name, acceptsTasks: is_frozen != true, isDefault: inbox_project == true)
+        }
+    }
+
+    private struct Entry: Decodable, Identifiable {
         struct Due: Decodable {
             var date: String
             var is_recurring: Bool?
         }
         var id: String
         var content: String
+        var project_id: String?
         var priority: Int?
         var due: Due?
 
@@ -67,7 +93,8 @@ struct TodoistSource: TaskSource {
             return TaskItem(source: .todoist, key: id, title: plain ?? content, due: due.flatMap { Stamp.due($0.date, calendar) },
                             priority: TaskPriority(rawValue: (priority ?? 1) == 1 ? 0 : priority ?? 0) ?? .none,
                             isRepeating: due?.is_recurring ?? false,
-                            links: ["todoist://task?id=\(id)", "https://app.todoist.com/app/task/\(id)"].compactMap(URL.init))
+                            links: ["todoist://task?id=\(id)", "https://app.todoist.com/app/task/\(id)"].compactMap(URL.init),
+                            place: project_id.map { TaskPlace.id(.todoist, $0) })
         }
     }
 }
