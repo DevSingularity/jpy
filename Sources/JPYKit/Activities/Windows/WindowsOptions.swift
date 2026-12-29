@@ -9,37 +9,10 @@ struct WindowsOptions: Codable, Equatable {
     var layouts = WindowAction.standard
     /// Points between snapped windows and around them.
     var gap = 0
-    /// Off by default, because it takes over clicks while the keys are held.
-    var dragsWindows = false
-    var dragModifier = DragModifier.controlOption
     /// Empty until someone records one.
     var shortcuts: [WindowAction: HotKey] = [:]
     /// Pressing the same shortcut again goes from half to a third to two thirds.
     var cyclesSizes = true
-}
-
-enum DragModifier: String, Codable, CaseIterable, Identifiable {
-    case controlOption, command, option, control
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .controlOption: "⌃⌥ Control Option"
-        case .command: "⌘ Command"
-        case .option: "⌥ Option"
-        case .control: "⌃ Control"
-        }
-    }
-
-    var flags: CGEventFlags {
-        switch self {
-        case .controlOption: [.maskControl, .maskAlternate]
-        case .command: .maskCommand
-        case .option: .maskAlternate
-        case .control: .maskControl
-        }
-    }
 }
 
 extension WindowsOptions {

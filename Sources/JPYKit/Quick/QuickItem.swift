@@ -102,10 +102,11 @@ struct QuickAnswer: Equatable {
 struct QuickItem: Identifiable, Equatable {
     enum Content: Equatable {
         case app(AppEntry), command(QuickCommand), snippet(Snippet), answer(QuickAnswer)
-        case action(QuickAction), file(FileEntry), link(QuickLink, query: String)
+        case action(QuickAction), file(FileEntry), link(QuickLink, query: String), emoji(Emoji)
     }
 
     static let filePrefix = "file:"
+    static let emojiPrefix = "emoji:"
 
     var content: Content
     /// The web search that ends the list, whatever was typed.
@@ -120,6 +121,7 @@ struct QuickItem: Identifiable, Equatable {
         case .action: "action"
         case .file(let file): Self.filePrefix + file.path
         case .link(let link, _): isFallback ? "web" : "link:\(link.id.uuidString)"
+        case .emoji(let emoji): Self.emojiPrefix + emoji.text
         }
     }
 
@@ -132,6 +134,7 @@ struct QuickItem: Identifiable, Equatable {
         case .action(let action): action.title
         case .file(let file): file.name
         case .link(let link, let query): query.isEmpty ? link.name : "Search \(link.name) for “\(query)”"
+        case .emoji(let emoji): emoji.name
         }
     }
 
@@ -144,6 +147,7 @@ struct QuickItem: Identifiable, Equatable {
         case .action(let action): action.activity.title
         case .file(let file): file.folder
         case .link(let link, let query): query.isEmpty && !link.keyword.isEmpty ? link.keyword : nil
+        case .emoji: nil
         }
     }
 
@@ -153,7 +157,7 @@ struct QuickItem: Identifiable, Equatable {
         case .app, .command(.open), .command(.clipboard), .command(.settings), .command(.library): "Open"
         case .command(.lockScreen): "Lock"
         case .command(.window): "Move"
-        case .snippet: pastes ? "Paste" : "Copy"
+        case .snippet, .emoji: pastes ? "Paste" : "Copy"
         case .answer: "Copy"
         case .action(let action): action.verb
         case .file, .link: "Open"
@@ -165,7 +169,7 @@ struct QuickItem: Identifiable, Equatable {
         case .app, .file: "Show in Finder"
         case .link: "Copy address"
         case .command, .action: nil
-        case .snippet: pastes ? "Copy" : nil
+        case .snippet, .emoji: pastes ? "Copy" : nil
         case .answer: pastes ? "Paste" : nil
         }
     }

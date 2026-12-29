@@ -21,6 +21,7 @@ struct LinkEditor: View {
                     if !link.address.isEmpty, link.url(for: "a") == nil {
                         Text("Start with https:// or the address of another app.").font(.callout).foregroundStyle(.orange)
                     }
+                    if link.opensApp { Text("This opens another app, not a website.").font(.callout).foregroundStyle(.secondary) }
                 } footer: {
                     SectionNote("Put {query} where the words you type belong. Leave it out to open the same page every time.")
                 }

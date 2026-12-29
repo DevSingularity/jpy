@@ -10,25 +10,12 @@ extension AXUIElement {
         return app.element(kAXFocusedWindowAttribute) ?? app.element(kAXMainWindowAttribute)
     }
 
-    /// The movable window under a point. nil over the desktop, the Dock, the menu bar and jpy itself.
-    static func window(at point: CGPoint) -> AXUIElement? {
-        let everything = AXUIElementCreateSystemWide()
-        // A held click waits for this answer, so give up on a busy app quickly.
-        AXUIElementSetMessagingTimeout(everything, 0.25)
-        var found: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(everything, Float(point.x), Float(point.y), &found) == .success, let found, found.pid != getpid() else { return nil }
-        let window = found.isWindow ? found : found.element(kAXWindowAttribute) ?? found.element(kAXTopLevelUIElementAttribute)
-        guard let window, window.isWindow, !window.isFullScreen, window.canSet(kAXPositionAttribute) else { return nil }
-        return window
-    }
-
     var pid: pid_t? {
         var pid: pid_t = 0
         return AXUIElementGetPid(self, &pid) == .success ? pid : nil
     }
 
     var isFullScreen: Bool { value("AXFullScreen") as? Bool == true }
-    private var isWindow: Bool { value(kAXRoleAttribute) as? String == kAXWindowRole }
 
     func value(_ name: String) -> CFTypeRef? {
         var value: CFTypeRef?

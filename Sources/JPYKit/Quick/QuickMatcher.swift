@@ -37,7 +37,7 @@ struct QuickMatcher {
 
     var starting: [QuickSection] {
         let known = options.showsRecent ? Dictionary(everything.map { ($0.id, $0) }) { first, _ in first } : [:]
-        let recent = usage.recent(12).compactMap { known[$0] ?? recentFile($0) }.prefix(4)
+        let recent = usage.recent(40).compactMap { known[$0] ?? recentFile($0) }.prefix(4)
         let useful: [QuickItem] = (!listsCommands ? [] : [.clipboard, .open(.timer), .window(.leftHalf), .window(.fill), .settings]).map { .init(content: .command($0)) }
             + (shows(.snippets) ? snippets : []).prefix(2).map { .init(content: .snippet($0)) }
         let rest = useful.filter { !recent.contains($0) }.prefix(recent.isEmpty ? 7 : 4)
@@ -63,10 +63,22 @@ struct QuickMatcher {
 
     func sections(for query: String) -> [QuickSection] {
         let text = query.trimmingCharacters(in: .whitespaces)
+        if let wanted = Emoji.query(in: text) { return emoji(wanted) + (snippetGroup(text).map { [$0] } ?? []) }
         let search = Search(text: text, key: text.lowercased(), wanted: SearchText(text))
         let groups = options.order.filter(shows).compactMap { group($0, search) }
         let sections = (options.keepsOrder ? groups : groups.sorted { $0.best > $1.best }).map(\.section)
         return sections + webSearch(text, unless: sections)
+    }
+
+    /// Snippet keywords can start with ":" too.
+    private func snippetGroup(_ text: String) -> QuickSection? {
+        shows(.snippets) && text.count > 1 ? group(.snippets, Search(text: text, key: text.lowercased(), wanted: SearchText(text)))?.section : nil
+    }
+
+    private func emoji(_ query: String) -> [QuickSection] {
+        let recent = options.showsRecent ? usage.recent(QuickUsage.limit).filter { $0.hasPrefix(QuickItem.emojiPrefix) }.map { String($0.dropFirst(QuickItem.emojiPrefix.count)) } : []
+        let found = EmojiIndex.shared.matches(query, recent: recent, limit: 30) { usage.boost(QuickItem.emojiPrefix + $0.text, query: Emoji.trigger + query, at: now) }
+        return found.isEmpty ? [] : [QuickSection(title: "Emoji and symbols", items: found.map { .init(content: .emoji($0)) })]
     }
 
     private struct Search {
@@ -128,7 +140,7 @@ struct QuickMatcher {
     /// What to ask Spotlight. nil when a file name is not a likely meaning.
     static func fileWords(_ text: String) -> [String]? {
         let text = text.trimmingCharacters(in: .whitespaces)
-        guard text.count > 1, !Calculator.looksLikeASum(text) else { return nil }
+        guard text.count > 1, Emoji.query(in: text) == nil, !Calculator.looksLikeASum(text) else { return nil }
         // The index keeps words apart where names have dots and dashes.
         let words = text.split { !($0.isLetter || $0.isNumber) }.map(String.init)
         return words.isEmpty ? nil : words

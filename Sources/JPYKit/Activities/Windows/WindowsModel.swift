@@ -9,8 +9,6 @@ final class WindowsModel: ActivityModel {
         var path: String?
     }
 
-    enum DragStatus { case off, on, needsAccess, refused }
-
     let preferences: Preferences
     var compact: CompactItem? { nil }
     private(set) var hasAccess = false
@@ -21,17 +19,14 @@ final class WindowsModel: ActivityModel {
     /// Width over height, so the diagrams match the real display.
     private(set) var aspect = 1.6
     private(set) var displayCount = 1
-    private(set) var dragStatus = DragStatus.off
     /// Shortcuts another app holds. Set by whoever owns `HotKeyCenter`.
     var unavailableShortcuts: Set<WindowAction> = []
     /// Pauses the global shortcuts while a new one is recorded.
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
 
     @ObservationIgnored private let control: any WindowControl
-    @ObservationIgnored private let drag: WindowDrag
     @ObservationIgnored private let frontApp: @MainActor () -> Target?
     @ObservationIgnored private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
-    @ObservationIgnored private var accessObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isStarted = false
@@ -44,15 +39,14 @@ final class WindowsModel: ActivityModel {
     private static let accessDelay = Duration.milliseconds(300)
 
     init(control: any WindowControl = AccessibilityWindows(), frontApp: @escaping @MainActor () -> Target? = WindowsModel.frontmost,
-         preferences: Preferences? = nil, drag: WindowDrag? = nil) {
+         preferences: Preferences? = nil) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.control = control
         self.frontApp = frontApp
-        self.drag = drag ?? WindowDrag()
     }
 
     var options: WindowsOptions { preferences.values.windowsOptions }
-    /// Dragging and shortcuts need the component on a page or in the header.
+    /// Shortcuts need the component on a page or in the header.
     var isInUse: Bool { preferences.values.inUse.contains(.windows) }
 
     func start() {
@@ -66,7 +60,6 @@ final class WindowsModel: ActivityModel {
         setVisible(false)
         isStarted = false
         run += 1
-        syncDragging()
     }
 
     func setVisible(_ visible: Bool) {
@@ -124,7 +117,6 @@ final class WindowsModel: ActivityModel {
     private func refresh() {
         hasAccess = control.hasAccess()
         if hasAccess { ask { control, pid, area in try await control.front(of: pid, area: area) } }
-        syncDragging()
     }
 
     private func ask(_ body: @escaping @Sendable (any WindowControl, pid_t, SnapArea) async throws -> FrontWindow) {
@@ -152,7 +144,7 @@ final class WindowsModel: ActivityModel {
         }
     }
 
-    // MARK: Dragging
+    // MARK: Options
 
     private func trackOptions(_ run: Int) {
         guard run == self.run else { return }
@@ -160,48 +152,7 @@ final class WindowsModel: ActivityModel {
             Task { @MainActor in self?.trackOptions(run) }
         }
         // Whether a window counts as snapped depends on the gap.
-        if !observers.isEmpty, options.gap != askedGap { refresh() } else { syncDragging() }
-    }
-
-    /// The tap exists only while the component is in use, the option is on and access is granted.
-    private func syncDragging() {
-        guard isStarted, isInUse, options.dragsWindows else {
-            drag.stop()
-            if let accessObserver { DistributedNotificationCenter.default().removeObserver(accessObserver) }
-            accessObserver = nil
-            return dragStatus = .off
-        }
-        watchAccess()
-        hasAccess = control.hasAccess()
-        guard hasAccess else {
-            drag.stop()
-            return dragStatus = .needsAccess
-        }
-        let control = control
-        dragStatus = drag.start(modifier: options.dragModifier, actions: .init(
-            hasAccess: { control.hasAccess() },
-            toggleFill: { [weak self] point in
-                guard let area = await self?.snapArea else { return false }
-                return await control.toggleFill(at: point, area: area)
-            },
-            lostAccess: { [weak self] in Task { @MainActor in self?.syncDragging() } }
-        )) ? .on : .refused
-    }
-
-    /// Lets go of the pointer before asking what changed. A tap without access can hold up every click.
-    private func watchAccess() {
-        guard accessObserver == nil else { return }
-        accessObserver = DistributedNotificationCenter.default().addObserver(forName: Self.accessChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.accessMayHaveChanged() }
-        }
-    }
-
-    func accessMayHaveChanged() {
-        drag.stop()
-        Task {
-            try? await Task.sleep(for: Self.accessDelay)
-            syncDragging()
-        }
+        if !observers.isEmpty, options.gap != askedGap { refresh() }
     }
 
     // MARK: Mac

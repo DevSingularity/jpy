@@ -171,10 +171,45 @@ private let german = Locale(identifier: "de_DE")
         #expect(QuickLink.standard.allSatisfy { $0.isComplete })
     }
 
+    @Test func saysWhenALinkOpensAnApp() {
+        #expect(QuickLink(name: "x", address: "shortcuts://run-shortcut?name={query}").opensApp)
+        for address in ["https://example.com/?q={query}", "HTTP://example.com", "example.com", ""] { #expect(!QuickLink(name: "x", address: address).opensApp, "\(address)") }
+    }
+
     @Test func readsWhatFollowsTheKeywordOrName() {
         #expect(search.query(in: "ex Swift actors") == "Swift actors")
         #expect(search.query(in: "example cats") == "cats")
         for text in ["ex", "ex ", "exit now", "an ex"] { #expect(search.query(in: text) == nil, "\(text)") }
+    }
+}
+
+@Suite struct EmojiTests {
+    private func find(_ query: String, recent: [String] = []) -> [String] {
+        EmojiIndex.shared.matches(query, recent: recent, limit: 30) { _ in 0 }.map(\.text)
+    }
+
+    @Test func readsTheQuery() {
+        #expect(Emoji.query(in: ":Heart") == "heart" && Emoji.query(in: " :thumbs up ") == "thumbs up" && Emoji.query(in: ":tada:") == "tada" && Emoji.query(in: ":") == "")
+        #expect(Emoji.query(in: "5:30") == nil && Emoji.query(in: "") == nil)
+    }
+
+    @Test(arguments: [
+        ("heart", "❤️"), ("thumbs up", "👍"), ("tada", "🎉"), ("rocket", "🚀"), ("coffee", "☕"), ("thanks", "🙏"), ("shrug", "🤷"), ("right arrow", "→"), ("euro", "€"),
+        ("degree", "°"), ("command", "⌘"), ("japan", "🇯🇵"), ("pi", "π"), ("ohm", "Ω"), ("not equal", "≠"), ("check", "✅"), ("fire", "🔥"), ("copyright", "©️"),
+    ])
+    func findsWhatPeopleMean(_ query: String, _ expected: String) { #expect(find(query).first == expected, "\(find(query).prefix(5))") }
+
+    @Test func recentOnesLead() {
+        #expect(find("", recent: ["🐙", "gone"]).prefix(2) == ["🐙", "👍"])
+        #expect(find("heart", recent: ["🐙", "💙"]).prefix(2) == ["💙", "❤️"])
+        #expect(find("zzqx", recent: ["🐙"]).isEmpty && find("+").isEmpty)
+    }
+
+    @Test func everyoneIsWholeAndOnlyThereOnce() {
+        let all = EmojiIndex.shared.all
+        #expect(all.count > 3000 && Set(all.map(\.text)).count == all.count)
+        #expect(all.allSatisfy { $0.text.count == 1 && !$0.name.isEmpty })
+        #expect(EmojiIndex.shared["❤️"]?.code == "U+2764")
     }
 }
 
@@ -222,7 +257,7 @@ private actor StubFiles: FileFinder {
 
     private func makeModel(apps: [String] = ["Safari", "Slack", "Calendar", "System Settings"], links: [QuickLink] = [],
                            finder: any FileFinder = StubFiles()) -> QuickModel {
-        let effects = QuickEffects(exists: { [unowned self] _ in installed }, openApp: { [unowned self] in opened.append($0) },
+        let effects = QuickEffects(exists: { [unowned self] _ in installed }, isRisky: RiskyFile.isRisky, openApp: { [unowned self] in opened.append($0) },
                                    showInFinder: { [unowned self] in shown.append($0) }, open: { [unowned self] in visited.append($0.absoluteString) },
                                    lockScreen: { [unowned self] in locks += 1; return installed }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
         let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: finder)
@@ -358,6 +393,45 @@ private actor StubFiles: FileFinder {
         #expect(model.selected?.title == recent.name)
     }
 
+    @Test func filesThatCanRunAreOnlyShown() async throws {
+        let model = makeModel(finder: StubFiles([FileEntry(path: "/Files/invoice.command")]))
+        model.query = "invoice"
+        try await eventually("the file") { !model.items.isEmpty }
+        let item = try #require(model.selected)
+        #expect(model.primaryTitle(item, pastes: true) == "Show in Finder" && model.secondaryTitle(item, pastes: true) == nil)
+        model.run(item, paster: paster)
+        #expect(shown == ["/Files/invoice.command"] && visited.isEmpty)
+    }
+
+    @Test func knowsWhatCanRun() throws {
+        try FileManager.default.createDirectory(at: folder.appending(path: "Folder"), withIntermediateDirectories: true)
+        func make(_ name: String, mode: Int = 0o644) throws -> String {
+            let path = folder.appending(path: name).path
+            #expect(FileManager.default.createFile(atPath: path, contents: Data(), attributes: [.posixPermissions: mode]))
+            return path
+        }
+        #expect(try !RiskyFile.isRisky(make("Budget.pdf")) && !RiskyFile.isRisky(folder.appending(path: "Folder").path))
+        for name in ["a.COMMAND", "b.terminal", "c.pkg", "d.inetloc", "e.mobileconfig", "f.dmg", "g.workflow"] { #expect(RiskyFile.isRisky("/Files/" + name), "\(name)") }
+        #expect(try RiskyFile.isRisky(make("invoice", mode: 0o755)))
+        let link = folder.appending(path: "Letter.pdf")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.appending(path: "invoice"))
+        #expect(RiskyFile.isRisky(link.path))
+    }
+
+    @Test func thePrivateClipboardStaysPrivate() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("hunter2", forType: .string)
+        #expect(QuickEffects.read(board) == "hunter2")
+        board.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+        #expect(QuickEffects.read(board) == nil)
+        QuickEffects.write("3600", to: board)
+        #expect(ClipboardReader.isPrivate(board.types ?? []) && ClipboardReader.content(of: board) == nil)
+        // Marked as jpy's own, which is no secret.
+        #expect(QuickEffects.read(board) == "3600")
+    }
+
     @Test func lateFilesLeaveAChosenRowAlone() async throws {
         let model = makeModel(links: QuickLink.standard, finder: StubFiles([FileEntry(path: "/Files/Safari notes.txt")]))
         model.query = "safari"
@@ -407,6 +481,27 @@ private actor StubFiles: FileFinder {
         link.name = "Team wiki"
         model.save(link)
         #expect(JSONFile<[QuickLink]>(url: folder.appending(path: "links.json")).load() == QuickLink.standard + [link])
+    }
+
+    @Test func pastesEmojiAndRemembersThem() throws {
+        preferences.values.pastesDirectly = false
+        let finder = StubFiles([FileEntry(path: "/Files/Heart.txt")])
+        let model = makeModel(links: QuickLink.standard, finder: finder)
+        model.save(Snippet(name: "Hearts", keyword: ":hearts", text: "x"))
+        model.query = ":heart"
+        #expect(model.sections.map(\.title) == ["Emoji and symbols", "Snippets"] && model.selected?.title == "Red heart")
+        let blue = try #require(model.items.first { $0.title == "Blue heart" })
+        model.run(blue, secondary: true, paster: paster)
+        #expect(copied == ["💙"])
+        model.query = ":"
+        #expect(model.selected?.id == blue.id)
+        model.options.showsRecent = false
+        #expect(model.selected?.title == "Thumbs up sign")
+        model.query = ":zzqx"
+        #expect(model.items.isEmpty && model.emptyReason.title == "No emoji or symbol with that name")
+        model.options.showsRecent = true
+        model.query = ""
+        #expect(!model.items.contains { $0.id == blue.id })
     }
 
     @Test func actionsRunOnlyWhenTheirComponentCan() {
@@ -494,7 +589,7 @@ private actor StubFiles: FileFinder {
 
     @Test func typingStaysFast() {
         let model = makeModel(apps: (0..<600).map { "Some Vendor Application \($0) Pro" })
-        let queries = ["s", "sv", "app", "vendor pro", "smvnd", "left", "5 km in mi", "12*3"]
+        let queries = ["s", "sv", "app", "vendor pro", "smvnd", "left", "5 km in mi", "12*3", ":he", ":arrow"]
         // The best of several rounds, so other work on the machine does not count against it.
         let elapsed = (0..<5).map { _ in ContinuousClock().measure { queries.forEach { model.query = $0 } } }.min()!
         // A debug build of a heavy case, far under one frame each in release.

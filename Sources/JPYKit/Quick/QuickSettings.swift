@@ -94,7 +94,9 @@ struct QuickSettings: View {
                 Text("Best match first").tag(false)
                 Text("My order").tag(true)
             }
-        } header: { Text("Results") }
+        } header: { Text("Results") } footer: {
+            SectionNote("Type : and a word for emoji and symbols, such as :heart. The ones you used last come first.")
+        }
         Section {
             Toggle(isOn: $model.options.showsRecent) {
                 Text("Recent things before you type")
