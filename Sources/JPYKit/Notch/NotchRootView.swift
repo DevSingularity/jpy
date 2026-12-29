@@ -15,7 +15,7 @@ struct NotchRootView: View {
     }
 
     var body: some View {
-        let layout = services.layout
+        let layout = services.layout, items = services.compactItems
         let isOpen = state.phase == .open
         let shape = NotchShape(flare: layout.flare, radius: layout.radius)
 
@@ -26,7 +26,7 @@ struct NotchRootView: View {
                     .padding(.horizontal, layout.flare)
                     .transition(.opacity)
             } else {
-                closedContent(layout)
+                closedContent(layout, items.first)
                     .padding(.horizontal, layout.flare)
                     .transition(.opacity)
             }
@@ -34,14 +34,14 @@ struct NotchRootView: View {
         .frame(width: layout.size.width, height: layout.size.height, alignment: .top)
         .clipShape(shape)
         .overlay(alignment: .topTrailing) {
-            if layout.hasBubble, services.compactItems.count > 1 {
-                CompactGlyph(item: services.compactItems[1])
+            if layout.hasBubble, items.count > 1 {
+                CompactGlyph(item: items[1])
                     .frame(width: layout.size.height, height: layout.size.height)
                     .background(Theme.ink, in: .circle)
                     .offset(x: layout.size.height + NotchLayout.bubbleGap)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.4, anchor: .leading).combined(with: .opacity))
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(services.compactItems[1].activity.title), \(services.compactItems[1].text)")
+                    .accessibilityLabel("\(items[1].activity.title), \(items[1].text)")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -51,10 +51,10 @@ struct NotchRootView: View {
     }
 
     @ViewBuilder
-    private func closedContent(_ layout: NotchLayout) -> some View {
+    private func closedContent(_ layout: NotchLayout, _ item: CompactItem?) -> some View {
         if let event = services.visibleHUD {
             HUDView(event: event, wing: layout.wing)
-        } else if let item = services.compactItems.first {
+        } else if let item {
             HStack(spacing: 0) {
                 Group {
                     if let leading = item.leading {

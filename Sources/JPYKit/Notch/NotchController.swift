@@ -18,10 +18,26 @@ final class NotchController {
     private var watcher: Timer?
     private var pointerHasEntered = false
     private var swipe = SwipeTracker()
-    private var monitors: [Any] = []
+    private var keyMonitor: Any?
+    /// Clicks elsewhere matter only while open.
+    private var clickMonitor: Any?
+    private var metricWatch: ChoiceWatch<MetricChoices>?
     private var isMenuOpen = false
 
     private var state: NotchState { services.state }
+
+    /// The preferences that decide where the window goes. The rest change often and never move it.
+    private struct MetricChoices: Equatable {
+        var display: DisplayChoice
+        var hidesInFullscreen: Bool
+        var notchHeightAdjustment: Double
+        var flatHeight: Double
+
+        init(_ values: PreferenceValues) {
+            (display, hidesInFullscreen) = (values.display, values.hidesInFullscreen)
+            (notchHeightAdjustment, flatHeight) = (values.notchHeightAdjustment, values.flatHeight)
+        }
+    }
 
     init(services: Services, openSettings: @escaping (SettingsSection) -> Void) {
         self.services = services
@@ -48,7 +64,8 @@ final class NotchController {
         updateMetrics()
         panel.orderFrontRegardless()
         trackLayout()
-        trackMetricPreferences()
+        metricWatch = ChoiceWatch { [services] in MetricChoices(services.preferences.values) } onChange: { [weak self] _ in self?.updateMetrics() }
+        closeWhenNobodyIsThere()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateMetrics() }
         }
@@ -58,13 +75,18 @@ final class NotchController {
                 MainActor.assumeIsolated { self?.isMenuOpen = isOpen }
             }
         }
-        let local = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
         }
-        let outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closeIfPointerOutside() }
+    }
+
+    /// Left open, the panel would keep sampling and following the pointer all night.
+    func closeWhenNobodyIsThere() {
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.close() }
+            }
         }
-        monitors = [local, outside].compactMap { $0 }
     }
 
     // MARK: Opening and closing
@@ -76,9 +98,13 @@ final class NotchController {
         pointerHasEntered = pointerIsInside(NotchLayout.open(state.metrics))
         resize(to: NotchLayout.open(state.metrics, isTall: state.tall != nil))
         state.phase = .open
-        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.closeIfPointerOutside() }
+        }
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.watchPointer() }
         }
+        timer.tolerance = 0.05
         RunLoop.main.add(timer, forMode: .common)
         watcher = timer
     }
@@ -96,6 +122,8 @@ final class NotchController {
         guard state.phase == .open else { return }
         watcher?.invalidate()
         watcher = nil
+        clickMonitor.map(NSEvent.removeMonitor)
+        clickMonitor = nil
         state.phase = .closed
         state.solo = nil
         state.tall = nil
@@ -107,6 +135,9 @@ final class NotchController {
         }
     }
 
+    /// True while the pointer or clicks outside are being followed.
+    var isWatching: Bool { watcher != nil || clickMonitor != nil }
+
     func pointerEntered() {
         guard state.phase == .closed, services.preferences.values.opensOnHover else { return }
         hoverTask?.cancel()
@@ -114,9 +145,11 @@ final class NotchController {
             guard let self else { return }
             try? await Task.sleep(for: .seconds(services.preferences.values.hoverDelay))
             // The window is wider than the island while a bubble shows or it is still closing.
-            while !Task.isCancelled {
-                if state.phase == .closed, pointerIsInside(services.layout, includingBubble: true) { return open() }
-                try? await Task.sleep(for: .milliseconds(60))
+            // macOS can leave out the exit when the window shrinks away, so the pointer is checked as well.
+            var pace = HoverPace()
+            while !Task.isCancelled, state.phase == .closed, panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) {
+                if pointerIsInside(services.layout, includingBubble: true) { return open() }
+                try? await Task.sleep(for: pace.wait(at: NSEvent.mouseLocation))
             }
         }
     }
@@ -172,7 +205,8 @@ final class NotchController {
     func dragEntered() {
         state.isDropTarget = true
         open(solo: .shelf)
-        state.solo = .shelf
+        // Search and the clipboard cover the shelf.
+        state.tall = nil
     }
 
     func dragExited() { state.isDropTarget = false }
@@ -215,14 +249,17 @@ final class NotchController {
         shrinkTask?.cancel()
         let target = frame(for: layout.windowSize)
         let union = CGSize(width: max(target.width, panel.frame.width), height: max(target.height, panel.frame.height))
-        panel.setFrame(frame(for: union), display: true)
+        move(to: frame(for: union))
         guard union != target.size else { return }
         shrinkTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Theme.settle))
             guard !Task.isCancelled, let self else { return }
-            panel.setFrame(frame(for: services.layout.windowSize), display: true)
+            move(to: frame(for: services.layout.windowSize))
         }
     }
+
+    /// Layout is reported again on every tick of a running timer. Setting the same frame would redraw the window each time.
+    private func move(to frame: CGRect) { if panel.frame != frame { panel.setFrame(frame, display: true) } }
 
     private func trackLayout() {
         withObservationTracking { _ = services.layout } onChange: { [weak self] in
@@ -233,14 +270,17 @@ final class NotchController {
             }
         }
     }
+}
 
-    private func trackMetricPreferences() {
-        withObservationTracking { _ = services.preferences.values } onChange: { [weak self] in
-            Task { @MainActor in
-                self?.updateMetrics()
-                self?.trackMetricPreferences()
-            }
-        }
+/// Follows a moving pointer closely and one left lying next to the island once a second.
+struct HoverPace {
+    private var last: CGPoint?
+    private var still = 0
+
+    mutating func wait(at point: CGPoint) -> Duration {
+        still = point == last ? still + 1 : 0
+        last = point
+        return .milliseconds(still < 30 ? 60 : 1000)
     }
 }
 
