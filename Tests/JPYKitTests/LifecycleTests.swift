@@ -111,7 +111,7 @@ import Testing
         let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: .withUniqueName(), playSound: {})
         model.loadDemo()
         for number in 0..<400 {
-            model.keep(try #require(ClipboardReader.entry(for: .string("Copy \(number)", rich: nil), source: .unknown, date: .now)))
+            model.keep(try #require(ClipboardReader.entry(for: .string("Copy \(number)", rich: []), source: .unknown, date: .now)))
         }
         model.finder.showMore()
         let shown = model.finder.rows.count

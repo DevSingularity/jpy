@@ -327,6 +327,12 @@ final class QuickModel {
         saveSnippets()
     }
 
+    /// For text saved from elsewhere, such as the clipboard. The same text is not added twice. False when it could not be saved.
+    func addSnippet(name: String, text: String) -> Bool {
+        if !snippets.contains(where: { $0.text == text }) { save(Snippet(name: name, text: text)) }
+        return saveFailure == nil
+    }
+
     func delete(_ snippet: Snippet) {
         snippets.removeAll { $0.id == snippet.id }
         saveSnippets()

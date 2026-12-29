@@ -114,7 +114,7 @@ struct QuickView: View {
 }
 
 /// Key caps with what they do. Also a button when there is something to run.
-private struct KeyHint: View {
+struct KeyHint: View {
     let keys: [String]
     let title: String
     var action: (() -> Void)?
