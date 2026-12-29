@@ -88,6 +88,7 @@ extension Services {
     func select(page index: Int) {
         guard preferences.values.pages.indices.contains(index) else { return }
         state.solo = nil
+        state.tall = nil
         state.pageIndex = index
     }
 }

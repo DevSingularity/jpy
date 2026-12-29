@@ -110,7 +110,7 @@ struct PanelView: View {
         HStack(spacing: 0) {
             HStack(spacing: 2) {
                 ForEach(Array(services.preferences.values.pages.enumerated()), id: \.element.id) { index, page in
-                    PageTab(page: page, isCompact: services.preferences.values.pages.count > 4, isSelected: state.solo == nil && page == services.currentPage) {
+                    PageTab(page: page, isCompact: services.preferences.values.pages.count > 4, isSelected: state.solo == nil && state.tall == nil && page == services.currentPage) {
                         services.select(page: index)
                     }
                 }
@@ -121,8 +121,9 @@ struct PanelView: View {
             HStack(spacing: 2) {
                 ForEach(services.preferences.values.pinned) { activity in
                     IconButton(symbol: activity.symbol, label: activity.title, tint: activity == state.solo ? activity.tint : Theme.secondary,
-                               isSelected: activity == state.solo) {
-                        state.solo = activity == state.solo ? nil : activity
+                               isSelected: activity == state.solo && state.tall == nil) {
+                        state.solo = activity == state.solo && state.tall == nil ? nil : activity
+                        state.tall = nil
                     }
                 }
                 IconButton(symbol: "gearshape.fill", label: "Settings") { openSettings(.general) }
