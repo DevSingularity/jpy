@@ -31,12 +31,12 @@ enum ClipboardFilter: CaseIterable, Hashable {
 @MainActor @Observable
 final class ClipboardFinder {
     enum Row: Identifiable, Equatable {
-        case header(String)
+        case header(String, id: String)
         case item(ClipboardItem, index: Int)
 
         var id: String {
             switch self {
-            case .header(let title): "header " + title
+            case .header(_, let id): "header " + id
             case .item(let item, _): item.id
             }
         }
@@ -52,12 +52,14 @@ final class ClipboardFinder {
     private(set) var index = 0
 
     @ObservationIgnored private var items: [ClipboardItem] = []
+    @ObservationIgnored private var groups: [ClipboardGroup] = []
     @ObservationIgnored private var limit = pageSize
 
     var selected: ClipboardItem? { results.indices.contains(index) ? results[index] : nil }
 
-    func update(_ items: [ClipboardItem]) {
+    func update(_ items: [ClipboardItem], groups: [ClipboardGroup] = []) {
         self.items = items
+        self.groups = groups
         search(keepsSelection: true)
     }
 
@@ -93,26 +95,29 @@ final class ClipboardFinder {
     func showMore() {
         guard limit < results.count else { return }
         limit += Self.pageSize
-        rows = Self.rows(for: Array(results.prefix(limit)), isSearching: !query.isEmpty, now: .now)
+        rows = Self.rows(for: Array(results.prefix(limit)), groups: groups, isSearching: !query.isEmpty, now: .now)
     }
 
     private func search(keepsSelection: Bool) {
         let previous = keepsSelection ? selected?.id : nil
         let wanted = filter.kind.map { kind in items.filter { $0.kind == kind } } ?? items
         let isSearching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-        results = isSearching ? ClipboardRanking.matches(query, in: wanted) : wanted.filter(\.isPinned) + wanted.filter { !$0.isPinned }
+        results = isSearching ? ClipboardRanking.matches(query, in: wanted, groups: groups)
+            : ClipboardSection.pinned(wanted, groups: groups).flatMap(\.items) + wanted.filter { !$0.isPinned }
         index = previous.flatMap { id in results.firstIndex { $0.id == id } } ?? (keepsSelection ? min(index, max(results.count - 1, 0)) : 0)
         limit = max(Self.pageSize, index + Self.pageSize / 2)
-        rows = Self.rows(for: Array(results.prefix(limit)), isSearching: isSearching, now: .now)
+        rows = Self.rows(for: Array(results.prefix(limit)), groups: groups, isSearching: isSearching, now: .now)
     }
 
-    nonisolated static func rows(for items: [ClipboardItem], isSearching: Bool, now: Date, calendar: Calendar = .current) -> [Row] {
+    nonisolated static func rows(for items: [ClipboardItem], groups: [ClipboardGroup] = [], isSearching: Bool, now: Date, calendar: Calendar = .current) -> [Row] {
         var rows: [Row] = [], last: String?
         for (index, item) in items.enumerated() {
             if !isSearching {
-                let title = item.isPinned ? "Pinned" : day(of: item.date, now: now, calendar: calendar)
-                if title != last { rows.append(.header(title)) }
-                last = title
+                let group = item.isPinned ? groups.first { $0.id == item.group } : nil
+                let title = group?.title ?? (item.isPinned ? "Pinned" : day(of: item.date, now: now, calendar: calendar))
+                let id = group?.id.uuidString ?? title
+                if id != last { rows.append(.header(title, id: id)) }
+                last = id
             }
             rows.append(.item(item, index: index))
         }

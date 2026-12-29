@@ -12,6 +12,7 @@ final class ShelfActions: NSObject {
     private unowned let model: ShelfModel
     private var holds: Set<Hold> = []
     private var picker: NSSharingServicePicker?
+    private var draggedOut: Set<UUID> = []
 
     init(model: ShelfModel) { self.model = model }
 
@@ -48,6 +49,29 @@ final class ShelfActions: NSObject {
         guard !items.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects(items.map(\.payload))
+    }
+
+    /// Returns false when this Mac cannot send them.
+    @discardableResult
+    func airDrop(_ items: [ShelfItem]) -> Bool {
+        let payload = items.map(\.payload)
+        guard let service = NSSharingService(named: .sendViaAirDrop), service.canPerform(withItems: payload) else { return false }
+        NSApp.activate(ignoringOtherApps: true)
+        service.perform(withItems: payload)
+        return true
+    }
+
+    /// Paths for files, addresses for links, and text as it is.
+    func copyPaths(of items: [ShelfItem], to pasteboard: NSPasteboard = .general) {
+        let lines = items.map { item in
+            switch item.content {
+            case .file(let file): file.path
+            case .link(let link): link.url.absoluteString
+            case .text(let text): text
+            }
+        }
+        pasteboard.clearContents()
+        pasteboard.setString(lines.joined(separator: "\n"), forType: .string)
     }
 
     func removeSelection() { model.remove(model.selection) }
@@ -108,6 +132,7 @@ final class ShelfActions: NSObject {
             dragItem.setDraggingFrame(Self.fit(image.size, in: view.bounds).offsetBy(dx: offset, dy: offset), contents: image)
             return dragItem
         }
+        draggedOut = Set(items.map(\.id))
         let session = view.beginDraggingSession(with: dragged, event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
     }
@@ -145,6 +170,11 @@ final class ShelfActions: NSObject {
         add("Show in Finder", isEnabled: hasFiles) { [self] in showInFinder() }
         menu.addItem(.separator())
         add("Copy", isEnabled: !items.isEmpty) { [self] in copySelection() }
+        if hasFiles {
+            add("Copy path", isEnabled: true) { [self] in copyPaths(of: model.usableSelection) }
+            add("Zip", isEnabled: true) { [self] in model.zip(model.usableSelection.compactMap { $0.file?.url }) }
+        }
+        add("AirDrop", isEnabled: !items.isEmpty) { [self] in airDrop(model.usableSelection) }
         add("Share…", isEnabled: !items.isEmpty) { [self, weak view] in share(from: view) }
         menu.addItem(.separator())
         add("Remove from shelf", isEnabled: true) { [self] in removeSelection() }
@@ -156,6 +186,12 @@ extension ShelfActions: NSDraggingSource {
     /// Copy only, so Finder never moves the original.
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .outsideApplication ? .copy : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        // Empty when the drop was refused or cancelled.
+        if !operation.isEmpty { model.draggedOut(draggedOut) }
+        draggedOut = []
     }
 
     func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }

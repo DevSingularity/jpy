@@ -28,6 +28,8 @@ struct ShelfItem: Codable, Equatable, Identifiable {
 
     var id = UUID()
     var content: Content
+    /// When it arrived. nil on shelves saved before this was noted.
+    var added: Date?
 
     var file: ShelfFile? {
         if case .file(let file) = content { file } else { nil }
@@ -73,8 +75,15 @@ extension [ShelfItem] {
     /// Puts new items first. Something already on the shelf moves up and keeps its identity.
     func adding(_ new: [ShelfItem]) -> [ShelfItem] {
         let known = Dictionary(map { ($0.key, $0.id) }, uniquingKeysWith: { first, _ in first })
-        let front = new.map { ShelfItem(id: known[$0.key] ?? $0.id, content: $0.content) }
+        let front = new.map { ShelfItem(id: known[$0.key] ?? $0.id, content: $0.content, added: $0.added) }
         return (front + self).withoutDuplicates()
+    }
+
+    /// Items that have been here longer than `days`. 0 means they may stay.
+    func expired(afterDays days: Int, now: Date) -> Set<UUID> {
+        guard days > 0 else { return [] }
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        return Set(filter { ($0.added ?? now) < cutoff }.map(\.id))
     }
 
     func withoutDuplicates() -> [ShelfItem] {

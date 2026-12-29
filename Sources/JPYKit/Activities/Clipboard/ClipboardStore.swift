@@ -43,8 +43,8 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
-    func setPinned(_ isPinned: Bool, id: String) {
-        write { try $0.run("UPDATE items SET pinned = ? WHERE id = ?", [.int(isPinned ? 1 : 0), .text(id)]) }
+    func setPinned(_ isPinned: Bool, group: UUID?, id: String) {
+        write { try $0.run("UPDATE items SET pinned = ?, groupID = ? WHERE id = ?", [.int(isPinned ? 1 : 0), .text(group?.uuidString), .text(id)]) }
     }
 
     func setFound(_ text: String, id: String) {
@@ -115,9 +115,13 @@ final class ClipboardStore: @unchecked Sendable {
             CREATE TABLE IF NOT EXISTS items (
                 id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, files TEXT, image TEXT,
                 width INTEGER, height INTEGER, bytes INTEGER, words INTEGER, found TEXT,
-                rich BLOB, richType TEXT, bundleID TEXT, sourceName TEXT NOT NULL, date REAL NOT NULL, pinned INTEGER NOT NULL
+                rich BLOB, richType TEXT, bundleID TEXT, sourceName TEXT NOT NULL, date REAL NOT NULL, pinned INTEGER NOT NULL, groupID TEXT
             )
             """)
+        // Histories from before groups lack the column.
+        if try !database.query("PRAGMA table_info(items)", [], { $0.text(1) }).contains("groupID") {
+            try database.run("ALTER TABLE items ADD COLUMN groupID TEXT")
+        }
         try database.run("CREATE INDEX IF NOT EXISTS byDate ON items (date DESC)")
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         return database
@@ -127,7 +131,7 @@ final class ClipboardStore: @unchecked Sendable {
         let limit = ClipboardItem.excerptLength
         return try database().query("""
             SELECT id, kind, substr(text, 1, \(limit)), length(text) > \(limit), files, image, width, height, bytes, words, found,
-                   richType IS NOT NULL, bundleID, sourceName, date, pinned
+                   richType IS NOT NULL, bundleID, sourceName, date, pinned, groupID
             FROM items ORDER BY date DESC
             """) { row -> ClipboardItem? in
             guard let id = row.text(0), let kind = row.text(1).flatMap(ClipboardItem.Kind.init) else { return nil }
@@ -140,6 +144,7 @@ final class ClipboardStore: @unchecked Sendable {
             (item.width, item.height, item.bytes, item.words) = (row.int(6), row.int(7), row.int(8), row.int(9))
             item.isRich = row.int(11) == 1
             item.isPinned = row.int(15) == 1
+            item.group = row.text(16).flatMap(UUID.init)
             return item
         }.compactMap { $0 }
     }
@@ -161,13 +166,13 @@ final class ClipboardStore: @unchecked Sendable {
         let files = item.files.isEmpty ? nil : String(decoding: try JSONEncoder().encode(item.files), as: UTF8.self)
         let text = item.kind == .link ? item.text : entry.payload.text
         try database.run("""
-            INSERT INTO items (id, kind, text, files, image, width, height, bytes, words, found, rich, richType, bundleID, sourceName, date, pinned)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO items (id, kind, text, files, image, width, height, bytes, words, found, rich, richType, bundleID, sourceName, date, pinned, groupID)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET rich = excluded.rich, richType = excluded.richType, bundleID = excluded.bundleID,
                 sourceName = excluded.sourceName, date = excluded.date
             """, [.text(item.id), .text(item.kind.rawValue), .text(text), .text(files), .text(item.image),
                   .int(item.width), .int(item.height), .int(item.bytes), .int(item.words), .text(item.found),
                   .blob(entry.payload.rich?.data), .text(entry.payload.rich?.type), .text(item.source.bundleID), .text(item.source.name),
-                  .real(item.date.timeIntervalSinceReferenceDate), .int(item.isPinned ? 1 : 0)])
+                  .real(item.date.timeIntervalSinceReferenceDate), .int(item.isPinned ? 1 : 0), .text(item.group?.uuidString)])
     }
 }

@@ -34,6 +34,8 @@ struct ClipboardItem: Identifiable, Equatable, Sendable {
     var source: ClipboardSource
     var date: Date
     var isPinned = false
+    /// Which named group a pinned copy is in.
+    var group: UUID?
     private(set) var searchText: [UInt8]
 
     init(id: String, kind: Kind, text: String, files: [String] = [], found: String? = nil, source: ClipboardSource, date: Date) {
@@ -107,14 +109,14 @@ struct ClipboardEntry: Sendable {
 enum ClipboardRetention {
     static let imageLimit = 500_000_000
 
-    /// Old copies, and the oldest images once they take too much space. Pinned items always stay.
-    static func expired(_ items: [ClipboardItem], days: Int, now: Date, imageLimit: Int = imageLimit) -> Set<String> {
+    /// Old copies, those past the limit, and the oldest images once they take too much space. Pinned items always stay.
+    static func expired(_ items: [ClipboardItem], days: Int, limit: Int = 0, now: Date, imageLimit: Int = imageLimit) -> Set<String> {
         let cutoff = days > 0 ? now.addingTimeInterval(-Double(days) * 86_400) : .distantPast
         var imageBytes = items.reduce(0) { $1.kind == .image && $1.isPinned ? $0 + $1.bytes : $0 }
-        var expired = Set<String>()
+        var expired = Set<String>(), kept = 0
         for item in items.sorted(by: { $0.date > $1.date }) where !item.isPinned {
             if item.kind == .image { imageBytes += item.bytes }
-            if item.date < cutoff || (item.kind == .image && imageBytes > imageLimit) { expired.insert(item.id) }
+            if item.date < cutoff || (limit > 0 && kept >= limit) || (item.kind == .image && imageBytes > imageLimit) { expired.insert(item.id) } else { kept += 1 }
         }
         return expired
     }

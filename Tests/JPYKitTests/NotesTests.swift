@@ -164,4 +164,105 @@ import Testing
         model.setFocused(false, state: state)
         #expect(state.holds == 0)
     }
+
+    @Test func theOldNoteBecomesTheFirstOfMany() throws {
+        try Data("written before".utf8).write(to: folder.appending(path: "note.txt"))
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        #expect(model.notes.count == 1 && model.text == "written before")
+
+        model.add()
+        model.text = "second"
+        model.add()
+        model.text = "third"
+        model.select(2)
+        model.cursor = 3
+        model.stop()
+        #expect(try String(contentsOf: folder.appending(path: "note.txt"), encoding: .utf8) == "written before")
+
+        let relaunched = NotesModel(directory: folder, notificationCenter: center)
+        relaunched.start()
+        #expect(relaunched.notes.map(\.text) == ["written before", "second", "third"])
+        #expect(relaunched.text == "second" && relaunched.cursor == 3)
+    }
+
+    @Test func aDeletedNoteCanComeBack() throws {
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        model.text = "one"
+        model.add()
+        model.add()
+        #expect(model.notes.count == 2, "a blank note is reused")
+        model.text = "two"
+        model.select(1)
+        model.clear()
+        #expect(model.notes.map(\.text) == ["two"] && model.text == "two")
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "note.txt").path))
+        model.undoClear()
+        model.flush()
+        #expect(model.notes.map(\.text) == ["one", "two"] && model.text == "one")
+        #expect(try String(contentsOf: folder.appending(path: "note.txt"), encoding: .utf8) == "one")
+    }
+
+    @Test func oneUnreadableNoteLeavesTheOthersUsable() throws {
+        try Data([0xFF, 0xFE, 0x80]).write(to: folder.appending(path: "note.txt"))
+        try FileManager.default.createDirectory(at: folder.appending(path: "notes"), withIntermediateDirectories: true)
+        try Data("fine".utf8).write(to: folder.appending(path: "notes/note-2.txt"))
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        #expect(model.isUnreadable)
+        model.clear()
+        #expect(model.notes.count == 2)
+        model.select(2)
+        #expect(model.text == "fine")
+    }
+
+    @Test func readsChecklists() {
+        let text = "List\n- [ ] milk\n  - [x] eggs\n- [] no\n- plain"
+        let items = NoteChecklist.items(in: text)
+        #expect(items.map(\.isDone) == [false, true])
+        #expect((text as NSString).substring(with: items[1].mark) == "- [x]")
+        #expect((text as NSString).substring(with: items[1].words) == "eggs")
+    }
+
+    @Test func returnContinuesLists() {
+        #expect(NoteChecklist.continuation(at: 10, in: "- [x] milk") == .insert("\n- [ ] "))
+        #expect(NoteChecklist.continuation(at: 8, in: "  - eggs") == .insert("\n  - "))
+        #expect(NoteChecklist.continuation(at: 6, in: "- [ ] ") == .end(NSRange(location: 0, length: 6)))
+        #expect(NoteChecklist.continuation(at: 4, in: "text") == nil)
+        #expect(NoteChecklist.continuation(at: 0, in: "- eggs") == nil)
+    }
+
+    @Test func tickingChangesOnlyThePlainText() throws {
+        let view = NoteTextView.make()
+        view.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        view.string = "- [ ] milk"
+        view.styleChecklists()
+        view.setSelectedRange(NSRange(location: 10, length: 0))
+        view.insertNewline(nil)
+        #expect(view.string == "- [ ] milk\n- [ ] ")
+        view.insertNewline(nil)
+        #expect(view.string == "- [ ] milk\n")
+    }
+
+    @Test func titlesAndFileNames() {
+        #expect(Note(id: 1, text: "\n- [ ] Call Mina\nmore").title == "Call Mina")
+        #expect(Note(id: 1, text: "  ").title == "Empty note")
+        #expect(Note(id: 1, text: "Plan: a/b").fileName == "Plan- a-b.txt")
+    }
+
+    @Test func optionsApplyAtOnce() {
+        let preferences = Preferences(defaults: nil)
+        let model = NotesModel(directory: folder, notificationCenter: center, preferences: preferences)
+        model.text = "four words in here"
+        #expect(model.counterText == "4 words")
+        preferences.values.notesOptions.counter = .characters
+        #expect(model.counterText == "18 characters")
+        preferences.values.notesOptions.counter = .nothing
+        #expect(model.counterText == nil)
+        model.stepTextSize(by: -1)
+        #expect(preferences.values.notesOptions.textSize == .standard)
+        model.stepTextSize(by: 5)
+        #expect(preferences.values.notesOptions.textSize == .larger)
+    }
 }

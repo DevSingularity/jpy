@@ -99,6 +99,16 @@ extension ClipboardModel {
             })
         }
         entries.append(nil)
+        if !options.groups.isEmpty {
+            let groups = ActionMenuItem(title: "Pin to") {}
+            groups.submenu = NSMenu()
+            for group in options.groups {
+                let entry = ActionMenuItem(title: group.title) { self.setPinned(true, group: group.id, for: item) }
+                entry.state = item.group == group.id ? .on : .off
+                groups.submenu?.addItem(entry)
+            }
+            entries.append(groups)
+        }
         entries.append(ActionMenuItem(title: item.isPinned ? "Unpin" : "Pin") { self.togglePin(item) })
         entries.append(ActionMenuItem(title: "Delete") { self.delete(item) })
         return entries

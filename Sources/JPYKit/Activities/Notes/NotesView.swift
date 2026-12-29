@@ -4,146 +4,101 @@ struct NotesView: View {
     @Bindable var model: NotesModel
     let state: NotchState
     let size: ActivitySize
+    /// Half tiles have no room for a list beside the text, so it takes its place.
+    @State private var showsList = false
 
-    var body: some View {
-        Tile {
-            if case .unreadable(let message) = model.loadState {
-                Notice(
-                    symbol: "exclamationmark.triangle",
-                    title: "Could not read note",
-                    message: message,
-                    actionTitle: "Try again",
-                    action: model.retryLoad
-                )
-            } else {
-                VStack(spacing: 0) {
-                    PlainTextEditor(
-                        text: $model.text,
-                        fontSize: size == .full ? 13 : 12,
-                        placeholder: size == .full ? "Write a quick note. Saved automatically." : "Write a quick note...",
-                        onFocusChange: { focused in
-                            model.setFocused(focused, state: state)
-                        }
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    Divider()
-                        .overlay(Color.white.opacity(0.08))
-                        .padding(.vertical, 5)
-
-                    footer
-                        .frame(height: 24)
-                }
-                .onDisappear {
-                    model.setFocused(false, state: state)
-                }
-            }
-        }
+    init(model: NotesModel, state: NotchState, size: ActivitySize) {
+        self.model = model
+        self.state = state
+        self.size = size
     }
 
-    private var footer: some View {
-        HStack(spacing: 6) {
-            statusText
-            Spacer(minLength: 4)
-            if model.canUndoClear {
-                NoteActionButton(
-                    symbol: "arrow.uturn.backward",
-                    title: "Undo",
-                    tint: Theme.yellow,
-                    showsTitle: true,
-                    accessibilityLabel: "Undo clear",
-                    action: model.undoClear
-                )
-            } else {
-                NoteActionButton(
-                    symbol: "trash",
-                    title: "Clear",
-                    tint: Theme.secondary,
-                    showsTitle: size == .full,
-                    accessibilityLabel: "Clear note",
-                    action: model.clear
-                )
-                .disabled(!model.canClear)
-            }
+    private var hasSeveral: Bool { model.notes.count > 1 }
 
-            NoteActionButton(
-                symbol: model.justCopied ? "checkmark" : "doc.on.doc",
-                title: model.justCopied ? "Copied" : (size == .full ? "Copy all" : "Copy"),
-                tint: model.justCopied ? Theme.yellow : Theme.secondary,
-                showsTitle: size == .full || model.justCopied,
-                accessibilityLabel: model.justCopied ? "Copied all text" : "Copy all text",
-                action: { model.copyAll() }
-            )
-            .disabled(!model.canCopy)
+    var body: some View {
+        Tile(padding: 0) {
+            HStack(spacing: 0) {
+                if size == .full, hasSeveral {
+                    NoteList(model: model) {}.frame(width: 168).padding(.leading, 6)
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
+                }
+                VStack(spacing: 0) {
+                    if size == .half, hasSeveral, showsList {
+                        NoteList(model: model) { showsList = false }
+                    } else {
+                        editor.padding(.horizontal, Theme.margin).padding(.top, 12)
+                    }
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.horizontal, Theme.margin)
+                    NoteFooter(model: model, state: state, size: size, showsList: $showsList)
+                        .padding(.leading, Theme.margin).padding(.trailing, 10)
+                        .frame(height: 36)
+                }
+            }
         }
+        .onDisappear { model.setFocused(false, state: state) }
     }
 
     @ViewBuilder
-    private var statusText: some View {
-        if let error = model.saveError {
-            Button(action: model.flush) {
-                HStack(spacing: 4) {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("Not saved")
-                        .font(.islandCaption)
-                        .lineLimit(1)
-                }
-                .foregroundStyle(Theme.red)
-            }
-            .buttonStyle(.plain)
-            .help(error)
-            .accessibilityLabel("Note not saved. Click to retry.")
+    private var editor: some View {
+        if case .unreadable(let message) = model.loadState {
+            Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read this note", message: message,
+                   actionTitle: "Try again", action: model.retryLoad)
         } else {
-            HStack(spacing: 5) {
-                if model.hasPendingSave {
-                    Circle()
-                        .fill(Theme.yellow.opacity(0.85))
-                        .frame(width: 5, height: 5)
-                        .accessibilityLabel("Saving")
-                }
-                Text(model.wordCountText)
-                    .font(.islandCaption)
-                    .foregroundStyle(Theme.tertiary)
-                    .lineLimit(1)
-            }
+            PlainTextEditor(
+                text: $model.text,
+                document: model.selectedID,
+                cursor: model.cursor,
+                fontSize: model.options.textSize.points(size),
+                placeholder: "Write a note, or - [ ] for a checklist",
+                checksSpelling: model.options.checksSpelling,
+                onCursorChange: { model.cursor = $0 },
+                onSizeStep: model.stepTextSize,
+                onFocusChange: { model.setFocused($0, state: state) }
+            )
         }
     }
 }
 
-private struct NoteActionButton: View {
-    let symbol: String
-    let title: String
-    let tint: Color
-    let showsTitle: Bool
-    let accessibilityLabel: String
-    let action: () -> Void
+private struct NoteList: View {
+    let model: NotesModel
+    let onPick: () -> Void
 
-    @State private var isHovering = false
-    @Environment(\.isEnabled) private var isEnabled
+    var body: some View {
+        FadingScroll {
+            LazyVStack(spacing: 2) {
+                ForEach(model.notes) { note in
+                    NoteRow(title: note.title, isSelected: note.id == model.selectedID) {
+                        model.select(note.id)
+                        onPick()
+                    }
+                }
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+        }
+    }
+}
+
+private struct NoteRow: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .semibold))
-                if showsTitle {
-                    Text(title)
-                        .font(.islandCaption)
-                        .lineLimit(1)
-                }
-            }
-            .foregroundStyle(isHovering && isEnabled ? Theme.primary : tint)
-            .padding(.horizontal, showsTitle ? 8 : 0)
-            .frame(minWidth: 24, minHeight: 22)
-            .background(isHovering && isEnabled ? Theme.raisedHover : Theme.raised, in: .capsule)
-            .contentShape(.capsule)
-            .opacity(isEnabled ? 1 : 0.4)
+            Text(title)
+                .font(.islandBody)
+                .foregroundStyle(isSelected ? Theme.primary : Theme.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .background(isSelected ? Theme.raisedHover : hovering ? Theme.raised : .clear, in: .rect(cornerRadius: 8, style: .continuous))
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
-        .animation(Theme.content, value: isHovering)
-        .help(accessibilityLabel)
-        .accessibilityLabel(accessibilityLabel)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

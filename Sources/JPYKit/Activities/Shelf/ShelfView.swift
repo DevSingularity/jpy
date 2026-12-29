@@ -14,10 +14,14 @@ struct ShelfView: View {
 
     var body: some View {
         Tile(padding: 0) {
-            if state.isDropTarget {
-                dropZone
+            if isDropping {
+                ShelfDropView(actions: model.options.dropActions, zone: model.dropZone)
             } else if model.items.isEmpty {
-                if let undoable = model.undoable { cleared(undoable.count) } else { empty }
+                if model.arriving > 0 {
+                    Notice(symbol: "tray.and.arrow.down.fill", title: "Adding to the shelf")
+                } else if let undoable = model.undoable { cleared(undoable.count) } else {
+                    empty
+                }
             } else {
                 VStack(spacing: 4) {
                     header
@@ -26,7 +30,8 @@ struct ShelfView: View {
             }
         }
         .background { ShelfKeyboard(model: model) }
-        .animation(Theme.content, value: state.isDropTarget)
+        .overlay { ShelfDropTarget(model: model) }
+        .animation(Theme.content, value: isDropping)
         .animation(Theme.content, value: model.items)
         .onAppear { model.actions.state = state }
         .quickLookPreview($model.preview, in: model.usable.compactMap { $0.file?.url })
@@ -35,6 +40,9 @@ struct ShelfView: View {
         }
     }
 
+    /// The island reports drags anywhere on it, the tile reports the ones right above it.
+    private var isDropping: Bool { state.isDropTarget || model.dropZone != nil }
+
     private var header: some View {
         HStack(spacing: 6) {
             Text("Shelf").font(.islandTitle)
@@ -42,6 +50,11 @@ struct ShelfView: View {
             if model.saveFailed {
                 Text("Not saved").font(.islandCaption).foregroundStyle(Theme.red)
                     .help("The shelf could not be written to disk and will be lost when jpy quits.")
+            }
+            if model.arriving > 0 {
+                Text("Adding \(model.arriving)").font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+            } else if let notice = model.notice {
+                Text(notice.text).font(.islandCaption).foregroundStyle(notice == .copiedPath ? Theme.secondary : Theme.red).lineLimit(1)
             }
             Spacer(minLength: 0)
             if model.undoable != nil {
@@ -67,7 +80,7 @@ struct ShelfView: View {
     }
 
     private var grid: some View {
-        ScrollView(.vertical) {
+        FadingScroll {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
                 ForEach(model.items) { ShelfCard(item: $0, model: model) }
             }
@@ -76,8 +89,6 @@ struct ShelfView: View {
             .contentShape(.rect)
             .onTapGesture { model.selectNone() }
         }
-        .scrollIndicators(.never)
-        .scrollBounceBehavior(.basedOnSize)
     }
 
     private var empty: some View {
@@ -88,20 +99,9 @@ struct ShelfView: View {
 
     private func cleared(_ count: Int) -> some View {
         Notice(symbol: "trash", title: "Shelf cleared",
-               message: count == 1 ? "1 item left the shelf. Files stay where they are." : "\(count) items left the shelf. Files stay where they are.",
+               message: (count == 1 ? "1 item left the shelf. " : "\(count) items left the shelf. ")
+                   + (model.undoSavesFiles ? "Copies kept only here\nare deleted when this closes." : "Files stay where they are."),
                actionTitle: "Undo") { model.undoRemove() }
-    }
-
-    private var dropZone: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "tray.and.arrow.down.fill").font(.islandValue).foregroundStyle(Theme.blue)
-            Text("Drop to keep it here").font(.islandTitle)
-            Text("Files stay where they are").font(.islandCaption).foregroundStyle(Theme.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous).strokeBorder(Theme.blue, lineWidth: 2)
-        }
     }
 }
 

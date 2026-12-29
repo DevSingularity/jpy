@@ -20,7 +20,7 @@ struct ClipboardView: View {
             Tile(padding: 0) {
                 VStack(spacing: 4) {
                     header
-                    if model.isBlocked { ClipboardAccessBanner(padding: Theme.margin) }
+                    ClipboardPausedBanner(model: model, padding: Theme.margin)
                     list
                 }
             }
@@ -31,6 +31,10 @@ struct ClipboardView: View {
         HStack(spacing: 6) {
             Text("Clipboard").font(.islandTitle)
             Spacer(minLength: 0)
+            if shows == .pinned || model.items.contains(where: \.isPinned) {
+                Segments(options: [(.recent, "Recent"), (.pinned, "Pinned")],
+                         selection: Bindable(model.preferences).values.clipboardOptions.tile, tint: Theme.cyan)
+            }
             IconButton(symbol: "magnifyingglass", label: "Search the clipboard") { state.tall = .clipboard }
         }
         .frame(height: 28)
@@ -39,18 +43,31 @@ struct ClipboardView: View {
         .padding(.top, 8)
     }
 
+    private var shows: ClipboardOptions.Shows { model.options.tile }
+
+    private var shown: [ClipboardItem] {
+        shows == .recent ? Array(model.items.prefix(40)) : ClipboardSection.pinned(model.items, groups: model.options.groups).flatMap(\.items)
+    }
+
+    @ViewBuilder
     private var list: some View {
-        ScrollView(.vertical) {
+        if shown.isEmpty {
+            Notice(symbol: "pin.fill", title: "Nothing pinned yet", message: "Right-click a copy to pin it.").padding(.bottom, Theme.margin)
+        } else {
+            rows
+        }
+    }
+
+    private var rows: some View {
+        FadingScroll {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: size == .full ? 2 : 1), spacing: 2) {
-                ForEach(model.items.prefix(40)) { item in
+                ForEach(shown) { item in
                     ClipboardTileRow(item: item, model: model, state: state, isUsed: used == item.id) { use(item) }
                 }
             }
             .padding(.horizontal, 6)
             .padding(.bottom, 8)
         }
-        .scrollIndicators(.never)
-        .scrollBounceBehavior(.basedOnSize)
         .task(id: used) {
             try? await Task.sleep(for: .seconds(1.2))
             if !Task.isCancelled { used = nil }
@@ -75,12 +92,14 @@ private struct ClipboardTileRow: View {
             Spacer(minLength: 4)
             if isUsed {
                 Text(model.pastesDirectly ? "Pasted" : "Copied").font(.islandCaption).foregroundStyle(Theme.cyan)
+            } else if model.options.tile == .pinned, let group = model.groupName(of: item) {
+                Text(group).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1).frame(maxWidth: 90, alignment: .trailing)
             } else {
                 Text(item.shortTime).font(.islandCaption).foregroundStyle(Theme.secondary)
             }
         }
         .padding(.horizontal, 8)
-        .frame(height: 32)
+        .frame(height: model.options.rows == .compact ? 26 : 32)
         .background(hovering ? Theme.raisedHover : .clear, in: .rect(cornerRadius: 10, style: .continuous))
         .overlay {
             ClipboardPointer(item: item, model: model, state: state) { clicks, window in
