@@ -6,6 +6,8 @@ enum CalendarLinks {
         open("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
     }
 
+    static func join(_ meeting: MeetingLink) { NSWorkspace.shared.open(meeting.url) }
+
     static func openCalendar() {
         NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Calendar.app"))
     }

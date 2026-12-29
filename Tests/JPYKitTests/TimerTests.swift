@@ -132,4 +132,84 @@ private final class MemoryDefaults: UserDefaults {
         model.pauseTimer()
         #expect(defaults.stored.isEmpty)
     }
+
+    @Test func displayNeverSpins() {
+        #expect(abs(DisplayTick.wait(10.4) - 0.405) < 0.0001)
+        // Stuck at zero after a clock change, or exactly on a second.
+        #expect(DisplayTick.wait(0) > 1)
+        #expect(DisplayTick.wait(-3) > 1)
+        #expect(abs(DisplayTick.wait(-1.25) - 0.755) < 0.0001)
+    }
+
+    @MainActor @Test func endAlreadyPastFinishesOnClockChange() throws {
+        let defaults = MemoryDefaults()
+        let model = TimerModel(preferences: quiet(), defaults: defaults)
+        defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: Date() + 0.05))), forKey: TimerModel.storageKey)
+        model.start()
+        Thread.sleep(forTimeInterval: 0.1)
+        model.clockChanged()
+        #expect(model.compact?.text == "Done")
+        model.stop()
+        #expect(model.compact == nil)
+    }
+
+    @MainActor @Test func finishedStateClearsAfterAMinute() async throws {
+        let defaults = MemoryDefaults()
+        let ended = Date() - (TimerModel.announcement - 0.3)
+        defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: ended))), forKey: TimerModel.storageKey)
+        let model = TimerModel(preferences: quiet(), defaults: defaults)
+        model.start()
+        #expect(model.compact?.text == "Done")
+        try await Task.sleep(for: .seconds(0.6))
+        #expect(model.compact == nil)
+    }
+
+    @MainActor private func quiet() -> Preferences {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.timerSound = false
+        return preferences
+    }
+
+    @Test func focusTapeStaysInItsLimits() {
+        let tape = TapeScale(unit: .minute, limits: FocusSession.limits)
+        #expect(tape.snapped(tape.position(from: 1500, draggedBy: 1e9), keeping: 1500) == 60)
+        #expect(tape.snapped(tape.position(from: 1500, draggedBy: -1e9), keeping: 1500) == 3 * 3600)
+        #expect(tape.stepped(60, by: -1) == 60)
+    }
+
+    @Test func roundsStartOverEachDay() {
+        var log = FocusLog()
+        log.add(at: t0)
+        log.add(at: t0)
+        #expect(log.rounds(on: t0) == 2)
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: t0)!
+        #expect(log.rounds(on: tomorrow) == 0)
+        log.add(at: tomorrow)
+        #expect(log.rounds(on: tomorrow) == 1)
+    }
+
+    @Test func timersSavedBeforeFocusStillLoad() throws {
+        let saved = try JSONEncoder().encode(Countdown(duration: 60, phase: .paused(remaining: 5)))
+        #expect(!String(decoding: saved, as: UTF8.self).contains("session"))
+        #expect(try JSONDecoder().decode(Countdown.self, from: saved).session == nil)
+    }
+
+    @MainActor @Test func focusCountsOnlyFinishedFocus() throws {
+        func finish(_ session: FocusSession) throws -> TimerModel {
+            let defaults = MemoryDefaults()
+            let saved = Countdown(duration: 60, phase: .running(end: Date() - 1), session: session)
+            defaults.set(try JSONEncoder().encode(saved), forKey: TimerModel.storageKey)
+            let model = TimerModel(preferences: quiet(), defaults: defaults)
+            model.start()
+            model.setVisible(true)
+            return model
+        }
+        let focus = try finish(.focus(minutes: 25))
+        #expect(focus.focusLog.rounds == 1)
+        #expect(try finish(.rest(minutes: 5)).focusLog.rounds == 0)
+        focus.startBreak()
+        #expect(focus.countdown.total == 300)
+        focus.cancelTimer()
+        #expect(focus.countdown == Countdown(duration: 60))
+    }
 }

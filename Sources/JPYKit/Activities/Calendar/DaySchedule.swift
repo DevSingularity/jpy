@@ -37,6 +37,12 @@ struct DaySchedule: Equatable {
         event.isAllDay || (event.start <= day.start && event.end >= day.end)
     }
 
+    /// Up to three calendars for the dots in the strip.
+    var dots: [CalendarEvent] {
+        var seen: Set<String> = []
+        return Array(events.filter { seen.insert($0.calendarID).inserted }.prefix(3))
+    }
+
     /// Index of the first event below the line for now. nil when the day is not today.
     func nowIndex(at now: Date) -> Int? {
         guard now >= interval.start, now < interval.end else { return nil }
@@ -53,17 +59,5 @@ struct DaySchedule: Equatable {
         if event.end <= event.start { return event.start.formatted(time) }
         return (event.start..<event.end).formatted(
             Date.IntervalFormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone))
-    }
-}
-
-enum NextEvent {
-    static let notice: TimeInterval = 15 * 60
-    static let grace: TimeInterval = 5 * 60
-
-    /// "in 5m" before the start, "now" just after it, nil otherwise.
-    static func text(for events: [CalendarEvent], at now: Date) -> String? {
-        let waits = events.filter { !$0.isAllDay }.map { $0.start.timeIntervalSince(now) }
-        guard let wait = waits.filter({ $0 > -grace && $0 <= notice }).min() else { return nil }
-        return wait <= 0 ? "now" : "in \(Int((wait / 60).rounded(.up)))m"
     }
 }

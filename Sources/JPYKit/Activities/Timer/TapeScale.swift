@@ -27,6 +27,7 @@ enum TimerUnit: Int, CaseIterable, Identifiable {
 /// Maps time to the tape. The tape measures the whole duration, the unit only sets its zoom.
 struct TapeScale: Equatable {
     var unit: TimerUnit
+    var limits = 0...Countdown.longest
 
     /// Points between neighbouring units.
     var spacing: Double { unit == .hour ? 48 : 10 }
@@ -35,26 +36,26 @@ struct TapeScale: Equatable {
     /// Ticks drawn inside one unit.
     var subdivisions: Int { unit == .hour ? 4 : 1 }
 
-    private var longest: Double { Double(Countdown.longest) / Double(unit.rawValue) }
-
     func position(of seconds: Double) -> Double { seconds / Double(unit.rawValue) }
 
     /// Where the needle points after the tape moved. Dragging left reads higher numbers.
     func position(from duration: Int, draggedBy translation: Double) -> Double {
-        min(max(position(of: Double(duration)) - translation / spacing, 0), longest)
+        min(max(position(of: Double(duration)) - translation / spacing, position(of: Double(limits.lowerBound))),
+            position(of: Double(limits.upperBound)))
     }
 
     /// Nearest whole step that keeps the smaller units, so dragging minutes leaves seconds alone.
     func snapped(_ position: Double, keeping duration: Int) -> Int {
         let rest = duration % unit.rawValue
-        let most = (Countdown.longest - rest) / unit.rawValue
+        let least = Int((Double(limits.lowerBound - rest) / Double(unit.rawValue)).rounded(.up))
+        let most = (limits.upperBound - rest) / unit.rawValue
         let whole = Int((position - Double(rest) / Double(unit.rawValue)).rounded())
-        return min(max(whole, 0), most) * unit.rawValue + rest
+        return min(max(whole, least), most) * unit.rawValue + rest
     }
 
     func stepped(_ duration: Int, by steps: Int) -> Int {
         let next = duration + steps * unit.rawValue
-        return (0...Countdown.longest).contains(next) ? next : duration
+        return limits.contains(next) ? next : duration
     }
 
     func label(at index: Int) -> String {

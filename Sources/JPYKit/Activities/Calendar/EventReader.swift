@@ -1,11 +1,26 @@
 import EventKit
 import SwiftUI
 
+protocol EventReading: Sendable {
+    var access: CalendarAccess { get }
+    func requestAccess() async
+    func calendars() async -> CalendarList
+    func events(in interval: DateInterval) async -> [CalendarEvent]
+    func add(_ event: NewEvent, to calendarID: String?) async throws
+    /// Asks macOS to sync its accounts. macOS decides if and when it does.
+    func syncAccounts() async
+}
+
 /// Keeps EventKit off the main thread and hands out plain values.
-actor EventReader {
+actor EventReader: EventReading {
     private lazy var store = EKEventStore()
 
-    nonisolated static var access: CalendarAccess {
+    enum Failure: LocalizedError {
+        case noCalendar
+        var errorDescription: String? { "No calendar takes new events. Choose one in settings." }
+    }
+
+    nonisolated var access: CalendarAccess {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .notDetermined: .notAsked
         case .restricted: .restricted
@@ -22,10 +37,14 @@ actor EventReader {
         store.reset()
     }
 
-    func calendars() -> [CalendarSource] {
-        store.calendars(for: .event)
-            .map { CalendarSource(id: $0.calendarIdentifier, title: $0.title, account: $0.source?.title ?? "Other", color: Self.color(of: $0)) }
-            .sorted { ($0.account, $0.title) < ($1.account, $1.title) }
+    func calendars() -> CalendarList {
+        let sources = store.calendars(for: .event)
+            .map {
+                CalendarSource(id: $0.calendarIdentifier, title: $0.title, account: Self.account(of: $0), color: Self.color(of: $0),
+                               isWritable: $0.allowsContentModifications)
+            }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return CalendarList(sources: sources, defaultID: store.defaultCalendarForNewEvents?.calendarIdentifier)
     }
 
     func events(in interval: DateInterval) -> [CalendarEvent] {
@@ -37,8 +56,46 @@ actor EventReader {
             let title = event.title ?? ""
             return CalendarEvent(item: event.calendarItemIdentifier, title: title.isEmpty ? "Untitled event" : title,
                                  start: start, end: end, isAllDay: event.isAllDay, isRepeating: event.hasRecurrenceRules,
-                                 calendarID: calendar.calendarIdentifier, color: Self.color(of: calendar))
+                                 calendarID: calendar.calendarIdentifier, color: Self.color(of: calendar),
+                                 meeting: MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]))
         }
+    }
+
+    func add(_ new: NewEvent, to calendarID: String?) throws {
+        let chosen = calendarID.flatMap(store.calendar(withIdentifier:)).flatMap { $0.allowsContentModifications ? $0 : nil }
+        guard let calendar = chosen ?? store.defaultCalendarForNewEvents else { throw Failure.noCalendar }
+        let event = EKEvent(eventStore: store)
+        event.calendar = calendar
+        event.title = new.title
+        event.isAllDay = new.isAllDay
+        event.startDate = new.start
+        event.endDate = new.end
+        try store.save(event, span: .thisEvent, commit: true)
+    }
+
+    func syncAccounts() { store.refreshSourcesIfNecessary() }
+
+    private static func account(of calendar: EKCalendar) -> CalendarAccount {
+        guard let source = calendar.source else { return CalendarAccount(id: "", kind: .other, title: "Other") }
+        return account(id: source.sourceIdentifier, title: source.title, type: source.sourceType)
+    }
+
+    /// EventKit does not name the provider, so Google is recognised by the account title.
+    static func account(id: String, title: String, type: EKSourceType) -> CalendarAccount {
+        switch type {
+        case .local: return CalendarAccount(id: id, kind: .mac, title: "On this Mac")
+        case .birthdays: return CalendarAccount(id: id, kind: .birthdays, title: "Birthdays")
+        case .subscribed: return CalendarAccount(id: id, kind: .subscribed, title: "Subscribed")
+        case .exchange: return CalendarAccount(id: id, kind: .exchange, title: title)
+        default: break
+        }
+        let name = title.lowercased()
+        if name == "icloud" { return CalendarAccount(id: id, kind: .iCloud, title: title) }
+        if name.contains("google") { return CalendarAccount(id: id, kind: .google, title: title) }
+        if name.hasSuffix("@gmail.com") || name.hasSuffix("@googlemail.com") {
+            return CalendarAccount(id: id, kind: .google, title: "Google (\(title))")
+        }
+        return CalendarAccount(id: id, kind: .other, title: title)
     }
 
     private static func color(of calendar: EKCalendar) -> Color {
