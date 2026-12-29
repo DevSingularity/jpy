@@ -21,9 +21,12 @@ final class ScriptArchive {
     func load() {
         guard !isDemo else { return }
         do {
-            let library = try store.load() ?? ScriptLibrary()
+            var library = try store.load() ?? ScriptLibrary()
+            // Written while the file could not be read, so they are not in it.
+            let written = saved == nil ? self.library.scripts.filter { !$0.isBlank } : []
             saved = library
             loadFailure = nil
+            written.forEach { library.add($0) }
             self.library = library
         } catch {
             loadFailure = error.localizedDescription
