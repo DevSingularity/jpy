@@ -56,6 +56,6 @@ struct LoginToggle: View {
 
     var body: some View {
         Toggle("Open at login", isOn: Binding { item.isOn } set: { item.set($0) }).onAppear(perform: item.refresh)
-        if let problem = item.problem { Text(problem).font(.callout).foregroundStyle(.red) }
+        if let problem = item.problem { Caution(problem, isError: true) }
     }
 }
