@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.quick.pauseShortcuts = pause
         services.windows.pauseShortcuts = pause
         services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
+        services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         installStatusItem()
         installMainMenu()
@@ -95,6 +96,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// A task on its way gets a moment to arrive.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard services.tasks.prepareToQuit() else { return .terminateNow }
+        Task {
+            await services.tasks.settle(within: .seconds(4))
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) { services.preferences.flush() }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -116,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeys.set(services.preferences.values.quickShortcut, for: .quick)
         hotKeys.set(services.preferences.values.clipboardShortcut, for: .clipboard)
         let values = services.preferences.values
+        hotKeys.set(values.running.contains(.clipboard) ? values.clipboardOptions.pasteNextShortcut : nil, for: .pasteNext)
         for action in WindowAction.allCases {
             hotKeys.set(values.inUse.contains(.windows) ? values.windowsOptions.shortcuts[action] : nil, for: .window(action))
         }
@@ -128,6 +140,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch action {
         case .quick: notch?.toggle(.quick)
         case .clipboard: notch?.toggle(.clipboard)
+        case .pasteNext:
+            let paster = Paster(preferences: services.preferences) { [weak self] in self?.notch?.close() }
+            services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
         case .component(let activity): services.standalone.toggle(activity)
         }

@@ -74,7 +74,6 @@ import Testing
         case .script: return ScriptModel(preferences: preferences)
         case .countdown: return CountdownModel(preferences: preferences)
         case .devices: return DevicesModel(preferences: preferences)
-        case .capture: return CaptureModel(preferences: preferences)
         }
     }
 
@@ -111,13 +110,29 @@ import Testing
         let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: .withUniqueName(), playSound: {})
         model.loadDemo()
         for number in 0..<400 {
-            model.keep(try #require(ClipboardReader.entry(for: .string("Copy \(number)", rich: nil), source: .unknown, date: .now)))
+            model.keep(try #require(ClipboardReader.entry(for: .string("Copy \(number)", rich: []), source: .unknown, date: .now)))
         }
         model.finder.showMore()
         let shown = model.finder.rows.count
         #expect(shown > 300)
         try await changeSomethingElse(preferences)
         #expect(model.finder.rows.count == shown)
+    }
+
+    /// Clocks touch no file and ask for nothing, and nothing else runs here.
+    @Test func aComponentRemovedOnScreenRunsUntilItLeaves() {
+        let preferences = Preferences(defaults: nil)
+        (preferences.values.pages, preferences.values.pinned) = ([], [.clocks])
+        (preferences.values.compactOrder, preferences.values.clipboardShortcut) = ([], nil)
+        let services = Services(preferences: preferences)
+        services.syncRunning()
+        services.viewAppeared(.clocks)
+        #expect(services.clocks.isTicking)
+        preferences.values.pinned = []
+        services.syncRunning()
+        #expect(services.clocks.isTicking)
+        services.viewDisappeared(.clocks)
+        #expect(!services.clocks.isTicking)
     }
 
     @Test func aStoppedTimerDoesNotTick() {

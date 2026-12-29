@@ -80,6 +80,8 @@ struct TaskPlace: Identifiable, Equatable, Sendable {
 struct TaskDraft: Equatable, Sendable {
     var title: String
     var due: TaskDue?
+    /// The same for every try, so a service that takes one never adds the task twice.
+    var id: UUID?
 }
 
 struct TaskQuery: Sendable {

@@ -162,7 +162,7 @@ struct QuickMatcher {
     /// What to ask Spotlight. nil when a file name is not a likely meaning.
     static func fileWords(_ text: String) -> [String]? {
         let text = text.trimmingCharacters(in: .whitespaces)
-        guard text.count > 1, Emoji.query(in: text) == nil, !Calculator.looksLikeASum(text) else { return nil }
+        guard text.count > 1, Emoji.query(in: text) == nil, !Calculator.isSum(text) else { return nil }
         // The index keeps words apart where names have dots and dashes.
         let words = text.split { !($0.isLetter || $0.isNumber) }.map(String.init)
         return words.isEmpty ? nil : words
@@ -170,7 +170,7 @@ struct QuickMatcher {
 
     /// The last row, so a search never ends in nothing.
     private func webSearch(_ text: String, unless sections: [QuickSection]) -> [QuickSection] {
-        guard shows(.links), text.count > 1, !Calculator.looksLikeASum(text), let link = links.first(where: \.takesQuery) else { return [] }
+        guard shows(.links), text.count > 1, !Calculator.isSum(text), let link = links.first(where: \.takesQuery) else { return [] }
         let item = QuickItem(content: .link(link, query: text), isFallback: true)
         let isThere = sections.flatMap(\.items).contains { if case .link(let other, let query) = $0.content { other == link && !query.isEmpty } else { false } }
         return isThere ? [] : [QuickSection(title: "Web", items: [item])]

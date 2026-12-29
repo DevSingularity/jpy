@@ -17,7 +17,7 @@ enum UnitConversion {
             (UnitTemperature.celsius, "c °c celsius"), (UnitTemperature.fahrenheit, "f °f fahrenheit"), (UnitTemperature.kelvin, "k kelvin"),
             (UnitVolume.liters, "l liter liters litre litres"), (UnitVolume.milliliters, "ml milliliter milliliters millilitre millilitres"),
             (UnitVolume.gallons, "gal gallon gallons"), (UnitVolume.pints, "pt pint pints"), (UnitVolume.quarts, "qt quart quarts"),
-            (UnitVolume.cups, "cup cups"), (UnitVolume.tablespoons, "tbsp tablespoon tablespoons"),
+            (cups, "cup cups"), (UnitVolume.tablespoons, "tbsp tablespoon tablespoons"),
             (UnitVolume.teaspoons, "tsp teaspoon teaspoons"), (UnitVolume.fluidOunces, "floz"),
             (UnitSpeed.kilometersPerHour, "kmh km/h kph"), (UnitSpeed.milesPerHour, "mph mi/h"),
             (UnitSpeed.metersPerSecond, "m/s"), (UnitSpeed.knots, "kn knot knots"),
@@ -36,6 +36,8 @@ enum UnitConversion {
         return Dictionary(uniqueKeysWithValues: named.flatMap { unit, names in names.split(separator: " ").map { (String($0), unit) } })
     }()
 
+    /// Foundation's cup is 240 ml, which makes 15.8 to a gallon. A US cup is a sixteenth.
+    private static let cups = UnitVolume(symbol: "cup", converter: UnitConverterLinear(coefficient: 0.2365882365))
     private static let days = UnitDuration(symbol: "days", converter: UnitConverterLinear(coefficient: 86_400))
     private static let weeks = UnitDuration(symbol: "weeks", converter: UnitConverterLinear(coefficient: 604_800))
 
@@ -51,20 +53,34 @@ enum UnitConversion {
     }
 
     private static func convert(_ source: String, to target: Dimension, locale: Locale) -> QuickAnswer? {
+        if let height = height(source, locale: locale) {
+            return answer(height.inches, UnitLength.inches, question: height.text, to: target, locale: locale)
+        }
         for start in source.indices where source[start].isLetter || "°'\"".contains(source[start]) {
             let name = source[start...].trimmingCharacters(in: .whitespaces)
-            guard let unit = units[name], type(of: unit) == type(of: target),
+            guard let unit = units[name], type(of: unit).baseUnit() == type(of: target).baseUnit(),
                   case .success(let amount) = Calculator.evaluate(String(source[..<start]), locale: locale) else { continue }
-            let value = Measurement(value: NSDecimalNumber(decimal: amount).doubleValue, unit: unit).converted(to: target).value
-            guard value.isFinite, let number = Decimal(string: String(value)) else { return nil }
-            let digits = abs(value) >= 100 ? 2 : abs(value) >= 0.01 ? 4 : 8
-            return QuickAnswer(symbol: "arrow.left.arrow.right",
-                               question: "\(Calculator.format(amount, locale: locale)) \(unit.symbol)",
-                               result: "\(Calculator.format(number, digits: digits, locale: locale)) \(target.symbol)",
-                               copy: "\(Calculator.format(number, digits: digits, grouping: false, locale: locale)) \(target.symbol)",
-                               note: rate(from: unit, to: target, locale: locale))
+            return answer(amount, unit, question: "\(Calculator.format(amount, locale: locale)) \(unit.symbol)", to: target, locale: locale)
         }
         return nil
+    }
+
+    private static func answer(_ amount: Decimal, _ unit: Dimension, question: String, to target: Dimension, locale: Locale) -> QuickAnswer? {
+        guard type(of: unit).baseUnit() == type(of: target).baseUnit() else { return nil }
+        let value = Measurement(value: NSDecimalNumber(decimal: amount).doubleValue, unit: unit).converted(to: target).value
+        guard value.isFinite, let number = Decimal(string: String(value)) else { return nil }
+        let digits = abs(value) >= 100 ? 2 : abs(value) >= 0.01 ? 4 : 8
+        return QuickAnswer(symbol: "arrow.left.arrow.right", question: question,
+                           result: "\(Calculator.format(number, digits: digits, locale: locale)) \(target.symbol)",
+                           copy: "\(Calculator.format(number, digits: digits, grouping: false, locale: locale)) \(target.symbol)",
+                           note: rate(from: unit, to: target, locale: locale))
+    }
+
+    /// 5'10", 5' 10 and 5 ft 10 in. Three digits after the mark are a grouped number, such as 1'000.
+    private static func height(_ text: String, locale: Locale) -> (inches: Decimal, text: String)? {
+        guard let match = text.wholeMatch(of: #/(\d{1,4})\s*(?:['’′]|ft|foot|feet)\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:["”″]|''|in|inch|inches)?/#),
+              let feet = Decimal(string: String(match.1)), let inches = Calculator.number(String(match.2), locale: locale) else { return nil }
+        return (feet * 12 + inches, "\(match.1) ft \(Calculator.format(inches, locale: locale)) in")
     }
 
     /// Temperatures have no single rate.

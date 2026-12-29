@@ -106,6 +106,9 @@ struct QuickItem: Identifiable, Equatable {
         case action(QuickAction), file(FileEntry), link(QuickLink, query: String), emoji(Emoji)
     }
 
+    /// What VoiceOver says for a result.
+    var spoken: String { [title, detail].compactMap { $0 }.joined(separator: ", ") }
+
     static let filePrefix = "file:"
     static let emojiPrefix = "emoji:"
 
@@ -220,7 +223,6 @@ extension ActivityID {
         case .script: ["Shell command", "Terminal"]
         case .devices: ["Battery", "Bluetooth", "Headphones", "AirPods"]
         case .countdown: ["Days until", "Birthday", "Anniversary"]
-        case .capture: ["Screenshot", "Text from screen", "OCR", "QR code"]
         }
     }
 }

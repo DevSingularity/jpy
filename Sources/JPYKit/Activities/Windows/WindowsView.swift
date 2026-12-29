@@ -118,7 +118,7 @@ private struct LayoutButton: View {
         let gap: Int
         let isHovered: Bool
         @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityDifferentiateWithoutColor) private var avoidsColor
 
         func makeBody(configuration: Configuration) -> some View {
             let isLit = isHovered && isEnabled
@@ -139,9 +139,9 @@ private struct LayoutButton: View {
             .padding(.horizontal, cell.label == .beside ? 6 : 0)
             .frame(width: cell.size.width, height: cell.size.height)
             .background(configuration.isPressed ? Theme.track : isLit ? Theme.raisedHover : Theme.raised, in: shape)
-            .overlay { if isFocused { shape.strokeBorder(Theme.primary, lineWidth: 1.5) } }
-            .contentShape(shape)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.35)
+            .overlay { if isCurrent, avoidsColor { shape.strokeBorder(Theme.primary, lineWidth: 1.5) } }
+            .contentShape([.interaction, .focusEffect], shape)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : Theme.disabled)
         }
     }
 }

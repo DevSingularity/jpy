@@ -129,6 +129,7 @@ struct WelcomeGestures: View {
                 Text(title(gesture)).fontWeight(.medium)
                 Text(detail(gesture)).font(.callout).foregroundStyle(.secondary)
             }
+            .spoken("\(title(gesture)). \(detail(gesture))", value: isDone ? "Done" : "Not tried yet")
             Spacer(minLength: 12)
             if let keys = keys(gesture) {
                 Text(keys).font(.body).padding(.horizontal, 8).frame(height: 24).background(.quaternary, in: .rect(cornerRadius: 6))

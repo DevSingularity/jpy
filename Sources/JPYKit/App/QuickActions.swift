@@ -17,8 +17,7 @@ extension Services {
             return true
         case .task(let text):
             // The tile shows whether the service took it.
-            tasks.entryText = text
-            tasks.add()
+            tasks.add(text)
             return false
         case .note(let text):
             guard notes.loadState == .loaded else { return false }

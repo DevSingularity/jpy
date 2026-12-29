@@ -36,7 +36,7 @@ struct TaskClient: Sendable {
     let authorization: String
     let transport: any TaskTransport
 
-    func send(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, method: String = "GET") async throws -> Data {
+    func send(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, method: String = "GET", type: String = "application/json", readsBadRequests: Bool = false) async throws -> Data {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = host
@@ -51,12 +51,13 @@ struct TaskClient: Sendable {
         request.httpMethod = method
         request.httpBody = body
         request.setValue(authorization, forHTTPHeaderField: "Authorization")
-        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        if body != nil { request.setValue(type, forHTTPHeaderField: "Content-Type") }
 
         try Task.checkCancellation()
         let (data, response) = try await transport.send(request)
         switch response.statusCode {
         case 200..<300: return data
+        case 400 where readsBadRequests: return data
         case 401: throw TaskFailure.refused
         case 403: throw TaskFailure.forbidden
         case 404: throw TaskFailure.notFound

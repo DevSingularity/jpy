@@ -18,7 +18,7 @@ struct SnippetEditor: View {
                 Section {
                     TextField("Name", text: $snippet.name, prompt: Text("Email sign-off"))
                     TextField("Keyword", text: $snippet.keyword, prompt: Text("Optional, such as ;thanks"))
-                    if hasClash { Text("Another snippet uses that keyword.").font(.callout).foregroundStyle(.orange) }
+                    if hasClash { Caution("Another snippet uses that keyword.") }
                 }
                 Section {
                     TextEditor(text: $snippet.text)

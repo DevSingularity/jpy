@@ -107,7 +107,6 @@ struct PreferenceValues: Codable, Equatable {
     var hudOptions = HUDOptions()
     var devicesOptions = DevicesOptions()
     var countdownOptions = CountdownOptions()
-    var captureOptions = CaptureOptions()
     var standaloneOptions = StandaloneOptions()
 }
 
@@ -219,7 +218,7 @@ final class Preferences {
     nonisolated static func decode(_ data: Data?) -> PreferenceValues {
         let fallback = PreferenceValues()
         guard let data, let base = object(fallback),
-              let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+              let saved = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]).map(withoutUnknownComponents)
         else { return fallback }
         // One unreadable value only loses itself.
         var values = values(from: overlay(saved, on: base))
@@ -227,6 +226,23 @@ final class Preferences {
             ?? fallback
         if values.pages.isEmpty { values.pages = fallback.pages }
         return values
+    }
+
+    /// A component this version does not have only loses its own place, not every page.
+    private nonisolated static func withoutUnknownComponents(_ saved: [String: Any]) -> [String: Any] {
+        func known(_ name: Any?) -> String? { (name as? String).flatMap(ActivityID.init)?.rawValue }
+        var saved = saved
+        if let pages = saved["pages"] as? [[String: Any]] {
+            saved["pages"] = pages.compactMap { page in
+                let halves = [page["left"], page["right"]].compactMap(known)
+                guard let left = halves.first else { return nil as [String: Any]? }
+                return page.merging(["left": left, "right": halves.count > 1 ? halves[1] : NSNull()]) { $1 }
+            }
+        }
+        for key in ["pinned", "compactOrder"] {
+            if let names = saved[key] as? [Any] { saved[key] = names.compactMap(known) }
+        }
+        return saved
     }
 
     private nonisolated static func object(_ values: PreferenceValues) -> [String: Any]? {

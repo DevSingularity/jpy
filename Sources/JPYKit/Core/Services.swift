@@ -25,7 +25,6 @@ final class Services {
     let prompter: PrompterModel
     let script: ScriptModel
     let countdown: CountdownModel
-    let capture: CaptureModel
     let devices: DevicesModel
     let connections: Connections
     let hardware: HardwareMonitor
@@ -47,7 +46,7 @@ final class Services {
         system = SystemModel(preferences: preferences)
         mirror = MirrorModel(preferences: preferences)
         connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
-        tasks = TasksModel(connections: connections, preferences: preferences)
+        tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
         pulls = PullsModel(connections: connections, preferences: preferences)
         clipboard = ClipboardModel(preferences: preferences)
         clocks = ClocksModel(preferences: preferences)
@@ -57,7 +56,6 @@ final class Services {
         tools = ToolsModel(preferences: preferences)
         windows = WindowsModel(preferences: preferences)
         devices = DevicesModel(preferences: preferences)
-        capture = CaptureModel(preferences: preferences)
         countdown = CountdownModel(preferences: preferences)
         script = ScriptModel(preferences: preferences)
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
@@ -82,7 +80,6 @@ final class Services {
         case .prompter: prompter
         case .script: script
         case .countdown: countdown
-        case .capture: capture
         case .devices: devices
         }
     }
@@ -109,7 +106,6 @@ final class Services {
         case .prompter: PrompterView(model: prompter, state: state, size: size)
         case .script: ScriptView(model: script, state: state, size: size)
         case .countdown: CountdownView(model: countdown, state: state, size: size)
-        case .capture: CaptureView(model: capture, state: state, size: size)
         case .devices: DevicesView(model: devices, state: state, size: size)
         }
     }
@@ -163,14 +159,14 @@ final class Services {
     }
 
     /// Starts components the user added and stops the ones they removed.
-    private func syncRunning() {
+    func syncRunning() {
         let wanted = withObservationTracking { preferences.values.running } onChange: { [weak self] in
             Task { @MainActor in self?.syncRunning() }
         }
         wanted.subtracting(running).subtracting(visiting).forEach { model(for: $0).start() }
         visiting.subtract(wanted)
+        // Taken out of the notch while still on screen, it runs until it leaves.
         for activity in running.subtracting(wanted) {
-            // Taken out of the notch while a window still shows it.
             if viewCounts[activity, default: 0] > 0 { visiting.insert(activity) } else { model(for: activity).stop() }
         }
         running = wanted
