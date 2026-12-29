@@ -5,15 +5,27 @@ import Observation
 @MainActor
 struct QuickEffects {
     var exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    var isRisky: (String) -> Bool = RiskyFile.isRisky
     var openApp: (String) -> Void = { NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: $0), configuration: .init()) }
     var showInFinder: (String) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: $0)]) }
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// False when macOS does not offer it.
     var lockScreen: () -> Bool = ScreenLock.lock
-    var clipboard: () -> String? = { NSPasteboard.general.string(forType: .string) }
-    var copy: (String) -> Void = {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString($0, forType: .string)
+    var clipboard: () -> String? = { read(.general) }
+    var copy: (String) -> Void = { write($0, to: .general) }
+
+    /// nil when a password manager or another app marked it as private.
+    static func read(_ board: NSPasteboard) -> String? {
+        // jpy's own mark only keeps things out of the history. What it copied itself is fine to use.
+        let types = ((board.types ?? []) + (board.pasteboardItems ?? []).flatMap(\.types)).filter { $0 != Paster.ownType }
+        return ClipboardReader.isPrivate(types) ? nil : board.string(forType: .string)
+    }
+
+    /// Marked as jpy's own, so the clipboard history skips it.
+    static func write(_ text: String, to board: NSPasteboard) {
+        board.clearContents()
+        board.setString(text, forType: .string)
+        board.setData(Data(), forType: Paster.ownType)
     }
 }
 
@@ -135,6 +147,8 @@ final class QuickModel {
         query = ""
         refresh()
         rescan()
+        // Ready before anyone types a colon.
+        Task.detached(priority: .utility) { _ = EmojiIndex.shared }
     }
 
     /// Nothing may search once the panel is gone.
@@ -233,13 +247,20 @@ final class QuickModel {
             case .notASum: break
             }
         }
+        if Emoji.query(in: query) != nil { return ("No emoji or symbol with that name", "Try another word, such as :heart or :arrow.") }
         return ("Nothing matches “\(query.trimmingCharacters(in: .whitespaces))”", matcher.shows(.answers) ? "Try an app name, 18% of 240, 5 km in miles or time in Tokyo." : "Try fewer letters.")
     }
 
     // MARK: Running
 
+    /// True for a file that Search shows in Finder, because opening it can run something.
+    func onlyReveals(_ item: QuickItem) -> Bool { if case .file(let file) = item.content { effects.isRisky(file.path) } else { false } }
+
+    func primaryTitle(_ item: QuickItem, pastes: Bool) -> String { onlyReveals(item) ? "Show in Finder" : item.primaryTitle(pastes: pastes) }
+    func secondaryTitle(_ item: QuickItem, pastes: Bool) -> String? { onlyReveals(item) ? nil : item.secondaryTitle(pastes: pastes) }
+
     func run(_ item: QuickItem, secondary: Bool = false, paster: Paster) {
-        guard !secondary || item.secondaryTitle(pastes: true) != nil else { return }
+        guard !secondary || secondaryTitle(item, pastes: true) != nil else { return }
         if isDemo { return paster.dismiss() }
         switch item.content {
         case .app(let app) where !effects.exists(app.path):
@@ -268,7 +289,7 @@ final class QuickModel {
         case .action(let action): act?(action)
         case .file(let file):
             paster.dismiss()
-            secondary ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))
+            secondary || effects.isRisky(file.path) ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))
         case .link(let link, let query):
             guard let url = link.url(for: query) else { return }
             if secondary { return copy(url.absoluteString, paster) }
@@ -277,6 +298,8 @@ final class QuickModel {
         case .snippet(let snippet):
             let text = snippet.expanded(clipboard: effects.clipboard)
             if secondary { copy(text, paster) } else { paster.paste { $0.setString(text, forType: .string) } }
+        case .emoji(let emoji):
+            if secondary { copy(emoji.text, paster) } else { paster.paste { $0.setString(emoji.text, forType: .string) } }
         case .answer(let answer):
             if secondary { paster.paste { $0.setString(answer.copy, forType: .string) } } else { copy(answer.copy, paster) }
         }
