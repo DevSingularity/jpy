@@ -55,7 +55,7 @@ import Testing
         #expect(model.hasPendingSave)
         #expect(!FileManager.default.fileExists(atPath: model.fileURL.path))
 
-        try await Task.sleep(for: .milliseconds(200))
+        try await eventually("saves after the pause") { !model.hasPendingSave }
         let saved = try String(contentsOf: model.fileURL, encoding: .utf8)
         #expect(saved == "abc")
         #expect(!model.hasPendingSave)

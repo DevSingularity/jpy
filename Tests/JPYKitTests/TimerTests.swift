@@ -118,8 +118,7 @@ private final class MemoryDefaults: UserDefaults {
         let model = TimerModel(preferences: preferences, defaults: nil)
         model.setDuration(1)
         model.startTimer()
-        try await Task.sleep(for: .seconds(1.3))
-        #expect(model.compact?.text == "Done")
+        try await eventually("finishes") { model.compact?.text == "Done" }
         model.startTimer()
         #expect(model.countdown.isRunning && !model.announcesEnd)
         model.cancelTimer()
@@ -160,8 +159,7 @@ private final class MemoryDefaults: UserDefaults {
         let model = TimerModel(preferences: quiet(), defaults: defaults)
         model.start()
         #expect(model.compact?.text == "Done")
-        try await Task.sleep(for: .seconds(0.6))
-        #expect(model.compact == nil)
+        try await eventually("clears") { model.compact == nil }
     }
 
     @MainActor private func quiet() -> Preferences {

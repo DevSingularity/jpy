@@ -214,17 +214,15 @@ import Testing
         model.setVisible(true)
         #expect(model.schedule(for: model.selectedDay) == nil)
         // Refreshes arrive faster than a read finishes.
-        for _ in 0..<20 {
+        try await eventually("loads during refreshes") {
             model.refresh()
-            try await Task.sleep(for: .milliseconds(10))
+            return model.schedule(for: model.selectedDay) != nil
         }
-        #expect(model.schedule(for: model.selectedDay) != nil)
 
         model.setVisible(false)
         #expect(model.schedule(for: model.selectedDay) == nil)
         model.setVisible(true)
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(model.schedule(for: model.selectedDay) != nil)
+        try await eventually("loads again") { model.schedule(for: model.selectedDay) != nil }
         model.stop()
     }
 
@@ -233,7 +231,7 @@ import Testing
         model.setVisible(true)
         model.draft = .init(text: "Lunch 1pm")
         model.saveDraft()
-        for _ in 0..<300 where model.draft?.failure == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("reports the failure") { model.draft?.failure != nil }
         #expect(model.draft?.text == "Lunch 1pm")
         #expect(model.draft?.failure != nil && model.draft?.isSaving == false)
     }
