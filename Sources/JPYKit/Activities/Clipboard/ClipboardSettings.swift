@@ -215,7 +215,7 @@ private struct IgnoredAppRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(nsImage: app.icon).resizable().frame(width: 22, height: 22).opacity(app.isInstalled ? 1 : 0.5)
+            Image(nsImage: app.icon).resizable().frame(width: 22, height: 22).opacity(app.isInstalled ? 1 : 0.5).accessibilityHidden(true)
             Text(app.name)
             if !app.isInstalled { Text("Not installed").foregroundStyle(.secondary) }
             Spacer()

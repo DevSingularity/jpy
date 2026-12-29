@@ -56,11 +56,11 @@ struct ClipboardPausedBanner: View {
             Text(title).font(.islandCaption).lineLimit(1)
             Spacer(minLength: 0)
             if let button {
-                Button(action: action) { Text(button).font(.islandCaption).fixedSize().padding(.horizontal, 10).frame(height: 20) }
-                    .buttonStyle(ChipStyle(radius: 10))
+                Button(action: action) { Text(button).font(.islandCaption).fixedSize().padding(.horizontal, 10).frame(height: 24) }
+                    .buttonStyle(ChipStyle())
             }
         }
         .padding(.horizontal, padding)
-        .frame(height: 20)
+        .frame(height: 24)
     }
 }

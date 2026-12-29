@@ -432,4 +432,38 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         #expect(PreferenceValues().clipboardOptions.pasteNextShortcut == nil)
         #expect(Preferences.decode(Preferences.encode(preferences.values)).clipboardOptions == preferences.values.clipboardOptions)
     }
+
+    /// Set once the history is on screen, because opening it starts fresh.
+    static let screens: [Screen] = [
+        screen("actions") { $0.finder.show(.actions, for: $0.items[2]) },
+        screen("edit") { $0.finder.show(.edit, for: $0.items[0], draft: "Text") },
+        screen("name") { $0.finder.show(.name, for: $0.items[0]) },
+        screen("snippet") { $0.finder.show(.snippet, for: $0.items[0], draft: "Text") },
+        screen("history off") { $0.preferences.values.clipboardOptions.keepsHistory = false },
+        .settings(.component(.clipboard)),
+    ]
+
+    private static func screen(_ name: String, _ change: @escaping @MainActor (ClipboardModel) -> Void) -> Screen {
+        .panel(name, height: 440) { services in
+            services.state.tall = .clipboard
+            RunLoop.main.perform { MainActor.assumeIsolated { change(services.clipboard) } }
+        }
+    }
+
+    @Test(arguments: screens) func everyStateHasNamesAndLargeTargets(_ screen: Screen) {
+        let items = screen.items()
+        #expect(items.count > 3)
+        #expect(items.filter(\.lacksName).isEmpty, "\(items.filter(\.lacksName).map { "\($0.role) \($0.frame)" })")
+        guard screen.name != "settings of Clipboard" else { return }
+        let small = items.filter { $0.role == "AXButton" && min($0.frame.width, $0.frame.height) < 23.5 }
+        #expect(small.isEmpty, "\(small.map { "\($0.label) \($0.frame.size)" })")
+    }
+
+    @Test func actionsAndFieldsAreSpoken() {
+        let actions = Self.screens[0].items()
+        #expect(actions.first { $0.label == "Paste its text" || $0.label == "Copy its text" } != nil)
+        #expect(actions.contains { $0.label == "Delete the last 5 minutes, 1 copy" })
+        #expect(Self.screens[2].items().contains { $0.role == "AXTextField" && $0.label == "Name this copy" })
+        #expect(Self.screens[1].items().contains { $0.role == "AXTextArea" && $0.label == "Text to edit" })
+    }
 }

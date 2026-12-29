@@ -18,14 +18,10 @@ struct ClipboardField: NSViewRepresentable {
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true
-        let base = NSFont.systemFont(ofSize: 17, weight: .medium)
-        let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 17) } ?? base
-        field.font = font
+        field.font = Self.font
         field.textColor = .white
-        field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [
-            .font: font, .foregroundColor: NSColor(Theme.tertiary),
-        ])
-        field.setAccessibilityLabel(prompt)
+        // VoiceOver reads the cell, not the field.
+        field.cell?.setAccessibilityLabel(prompt)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
@@ -34,8 +30,22 @@ struct ClipboardField: NSViewRepresentable {
     func updateNSView(_ field: KeyField, context: Context) {
         context.coordinator.parent = self
         field.perform = perform
+        let alignment: NSTextAlignment = context.environment.layoutDirection == .rightToLeft ? .right : .left
+        if field.alignment != alignment || field.placeholderAttributedString == nil {
+            field.alignment = alignment
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = alignment
+            field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [
+                .font: Self.font, .foregroundColor: NSColor(Theme.tertiary), .paragraphStyle: paragraph,
+            ])
+        }
         if field.stringValue != text { field.stringValue = text }
     }
+
+    private static let font: NSFont = {
+        let base = NSFont.systemFont(ofSize: 17, weight: .medium)
+        return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 17) } ?? base
+    }()
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: ClipboardField
