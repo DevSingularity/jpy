@@ -5,7 +5,7 @@ import SwiftUI
 public enum JPYApp {
     private static var delegate: AppDelegate?
 
-    /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset.
+    /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
         MainActor.assumeIsolated {
             let app = NSApplication.shared
@@ -18,6 +18,10 @@ public enum JPYApp {
                 Renderer.renderIconset(to: URL(fileURLWithPath: arguments[index + 1]))
                 return
             }
+            if let index = arguments.firstIndex(of: "--disk-image"), arguments.indices.contains(index + 1) {
+                Renderer.renderDiskImage(to: URL(fileURLWithPath: arguments[index + 1]))
+                return
+            }
             Clipboard.isLive = true
             let delegate = AppDelegate(isDemo: arguments.contains("--demo"))
             self.delegate = delegate
@@ -28,11 +32,13 @@ public enum JPYApp {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let services: Services
     private var notch: NotchController?
     private var hotKeys: HotKeyCenter?
     private var statusItem: NSStatusItem?
+    private let updateItem = NSMenuItem(title: "", action: #selector(openRelease), keyEquivalent: "")
+    private let accessItem = NSMenuItem(title: "Accessibility Is Off…", action: #selector(openAccess), keyEquivalent: "")
     private var settingsWindow: NSWindow?
     private var welcomeWindow: NSWindow?
     private let settings = SettingsNavigation()
@@ -42,7 +48,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if !services.isDemo { AppFolder.makePrivate() }
+        if !services.isDemo {
+            if let first = SingleInstance.alreadyRunning() { return SingleInstance.handOver(to: first) }
+            if InstallOffer.makeIfDue() { return }
+            AppFolder.makePrivate()
+            AccessMemory.shared.refresh()
+            services.updates.followChoice(in: services.preferences)
+        }
         // Asked first, because starting a component can save preferences.
         let isNew = !services.isDemo && Welcome.isDue(hasSeen: UserDefaults.standard.bool(forKey: Welcome.seenKey),
                                                       savedPreferences: UserDefaults.standard.data(forKey: Preferences.key))
@@ -86,6 +98,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        services.preferences.flush()
+        // Notices an answer given since the start, for after the next update.
+        if notch != nil, !services.isDemo { AccessMemory.shared.refresh() }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if !services.isDemo { AccessMemory.shared.refresh() }
+        updateItem.isHidden = services.updates.available == nil
+        updateItem.title = services.updates.available.map { "Version \($0.version) Is Out" } ?? ""
+        accessItem.isHidden = !AccessMemory.shared.isForgotten
+    }
+
+    @objc private func openRelease() { services.updates.available.map { _ = NSWorkspace.shared.open($0.page) } }
+    @objc private func openAccess() {
+        let alert = NSAlert()
+        alert.messageText = "jpy lost Accessibility"
+        alert.informativeText = AccessMemory.explanation
+        alert.addButton(withTitle: "Open settings")
+        alert.addButton(withTitle: "Not now")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(AccessMemory.settingsPage) }
+    }
+
     /// A task on its way gets a moment to arrive.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard services.tasks.prepareToQuit() else { return .terminateNow }
@@ -95,8 +131,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return .terminateLater
     }
-
-    func applicationWillTerminate(_ notification: Notification) { services.preferences.flush() }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         openSettings()
@@ -172,6 +206,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = icon
         item.button?.setAccessibilityLabel("jpy")
         let menu = NSMenu()
+        menu.delegate = self
+        for item in [updateItem, accessItem] {
+            item.target = self
+            item.isHidden = true
+            menu.addItem(item)
+        }
         menu.addItem(withTitle: "Open jpy", action: #selector(openPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Search", action: #selector(openQuick), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Clipboard History", action: #selector(openClipboard), keyEquivalent: "").target = self

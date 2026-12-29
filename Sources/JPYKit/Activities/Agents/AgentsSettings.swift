@@ -40,6 +40,11 @@ struct AgentsSettings: View {
             SectionNote("Once per window: when a limit is likely to run out early, or a week is about to reset mostly unused. Needs Agents open, or shown while closed with a limit.")
         }
         Section {
+            Toggle("Say when a session is done", isOn: $model.options.saysWhenDone)
+        } footer: {
+            SectionNote("Once, when a session goes silent with its final answer after more than a minute of work. Needs Agents open or shown while closed.")
+        }
+        Section {
             Picker("Show", selection: $model.options.compact) {
                 ForEach(AgentsOptions.Compact.allCases, id: \.self) { mode in
                     Text(mode.title).tag(mode)
@@ -53,7 +58,7 @@ struct AgentsSettings: View {
         } header: {
             Text("Closed display")
         } footer: {
-            SectionNote("Limit left uses the first available 5-hour reading. Tool and limit follows the working tool when one is active.")
+            SectionNote("Limit left uses the first available 5-hour reading. Tool and limit follows the working tool when one is active. Working sessions counts those whose log is still growing.")
         }
         Section("Claude Code limits") {
             Text("Save the command as `~/.claude/jpy-limits.sh`. Add this to your Claude Code `statusLine` script.")
@@ -78,6 +83,7 @@ struct AgentsSettings: View {
         }
         Section("Privacy") {
             Text("jpy reads local usage, limits, and activity metadata. Claude’s script saves only limit percentages and reset times.")
+            Text("Recent sessions come from the same local logs, which are only read. A log can’t tell a question from a long command, so jpy only says how long a session has been quiet.")
             Text("Usage counts input, output, and cache writes, excluding cache reads.")
         }
     }

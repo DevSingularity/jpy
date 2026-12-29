@@ -2,23 +2,30 @@ import Foundation
 
 struct AgentsOptions: Codable, Equatable {
     enum Compact: String, CaseIterable, Codable {
-        case working, limit, both
+        case working, limit, both, sessions
 
         var title: String {
             switch self {
             case .working: "Working tool"
             case .limit: "Limit left"
             case .both: "Tool and limit"
+            case .sessions: "Working sessions"
             }
         }
 
-        var needsLimits: Bool { self != .working }
+        var needsLimits: Bool { self == .limit || self == .both }
     }
 
     enum Hero: String, CaseIterable, Codable {
-        case limits, tokens
+        case limits, tokens, sessions
 
-        var title: String { self == .limits ? "Limits" : "Token usage" }
+        var title: String {
+            switch self {
+            case .limits: "Limits"
+            case .tokens: "Token usage"
+            case .sessions: "Recent sessions"
+            }
+        }
     }
 
     var tools = AgentTool.allCases
@@ -28,6 +35,7 @@ struct AgentsOptions: Codable, Equatable {
     var lowLimitPercent = 15
     var showsProject = true
     var warnsAboutLimits = true
+    var saysWhenDone = false
 
     var orderedTools: [AgentTool] {
         var seen: Set<AgentTool> = []
