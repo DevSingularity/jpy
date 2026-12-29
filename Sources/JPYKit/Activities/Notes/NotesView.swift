@@ -49,11 +49,12 @@ struct NotesView: View {
                 document: model.selectedID,
                 cursor: model.cursor,
                 fontSize: model.options.textSize.points(size),
-                placeholder: "Write a note, or - [ ] for a checklist",
+                placeholder: "Write a note, or a sum such as 12 * 3 =",
                 checksSpelling: model.options.checksSpelling,
                 onCursorChange: { model.cursor = $0 },
                 onSizeStep: model.stepTextSize,
-                onFocusChange: { model.setFocused($0, state: state) }
+                onFocusChange: { model.setFocused($0, state: state) },
+                onUse: { model.editor = $0 }
             )
         }
     }

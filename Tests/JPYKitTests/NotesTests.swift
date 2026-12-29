@@ -245,6 +245,55 @@ import Testing
         #expect(view.string == "- [ ] milk\n")
     }
 
+    // MARK: Lists and sums
+
+    @Test func linesBecomeAChecklistAndBack() {
+        let list = "- [ ] Milk\n\n  - [ ] Oats\n- [ ] 2 lemons\n- [x] Tea"
+        #expect(NoteChecklist.toggled("• Milk\n\n  - Oats\n1. 2 lemons\n- [x] Tea") == list)
+        #expect(NoteChecklist.toggled(list) == "Milk\n\n  Oats\n2 lemons\nTea")
+        #expect(NoteChecklist.toggled("") == "- [ ] " && NoteChecklist.toggled("3.5 kg") == "- [ ] 3.5 kg")
+    }
+
+    @Test func aListPastedIntoAnItemBecomesItems() {
+        #expect(NoteChecklist.pasted("Milk\n- Oats\n\n- [x] Tea\n", at: 6, in: "- [ ] ") == "Milk\n- [ ] Oats\n- [x] Tea")
+        #expect(NoteChecklist.pasted("Milk\nOats", at: 0, in: "") == nil && NoteChecklist.pasted("Milk", at: 6, in: "- [ ] ") == nil)
+    }
+
+    @Test(arguments: [("12 * 3 =", "36"), ("12*3= ", "36"), ("- [ ] Rent $1,200 + $80 =", "1,280"), ("Seats - 4 * 12 =", "48"), ("tax 5 x 3 =", "15"),
+                      ("Change -4 + 10 =", "6"), ("(2 + 3) * 4 =", "20"), ("200 + 10% =", "220")])
+    func answersLinesThatEndInEquals(_ line: String, _ answer: String) {
+        #expect(NoteSum.answer(to: line, locale: Locale(identifier: "en_US")) == answer)
+    }
+
+    @Test(arguments: ["12 * 3", "a =", "=", "x = 4", "12 =", "4 / 0 =", "12 * 3 = 36", "let x ="]) func leavesOtherLinesAlone(_ line: String) {
+        #expect(NoteSum.answer(to: line, locale: Locale(identifier: "en_US")) == nil)
+    }
+
+    @Test func returnAndTabKeepTheAnswer() {
+        let view = NoteTextView.make()
+        func type(_ text: String) {
+            view.string = text
+            view.styleChecklists()
+            view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        }
+        type("12 * 3 =")
+        #expect(view.string == "12 * 3 =", "Nothing is written until somebody asks")
+        view.insertTab(nil)
+        #expect(view.string == "12 * 3 = 36")
+        type("- [ ] 12 * 3 =")
+        view.insertNewline(nil)
+        #expect(view.string == "- [ ] 12 * 3 = 36\n- [ ] ")
+        type("Milk\nOats\nTea")
+        view.setSelectedRange(NSRange(location: 2, length: 5))
+        view.toggleChecklist()
+        #expect(view.string == "- [ ] Milk\n- [ ] Oats\nTea")
+        view.toggleChecklist()
+        #expect(view.string == "Milk\nOats\nTea")
+        view.setSelectedRange(NSRange(location: 0, length: 5))
+        view.toggleChecklist()
+        #expect(view.string == "- [ ] Milk\nOats\nTea", "The line after the selection is left alone")
+    }
+
     @Test func titlesAndFileNames() {
         #expect(Note(id: 1, text: "\n- [ ] Call Mina\nmore").title == "Call Mina")
         #expect(Note(id: 1, text: "  ").title == "Empty note")
