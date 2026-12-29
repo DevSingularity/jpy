@@ -11,6 +11,17 @@ The notch is hardware. jpy should look like the hardware got bigger, not like a 
 5. **Closed is still useful.** The closed island shows a number, not a logo. A second running activity becomes a detached bubble.
 6. **Elastic open, calm close.** Opening uses `Theme.open`, closing uses `Theme.close`. Content only fades. Reduce Motion replaces both with a fade.
 
+## Notch or window
+
+The notch is for what stays in sight. A window is for what you need now. Every component works in both, from the same view.
+
+- A component that is not in the notch runs only while its window is open. A timer that is running and a Mac that is kept awake carry on after the window closes, because closing the window does not mean stop.
+- A window is one component on the island's black, with a header to pin and close it. It takes the keyboard without bringing jpy to the front.
+- Escape and a click elsewhere close it, unless it is pinned. Shelf, Teleprompter and Windows start pinned, because using them means clicking elsewhere.
+- Teleprompter opens at the top of the display, close to the camera. The rest open in the upper middle, and all of them stay where you put them.
+- Search, shortcuts, links and the button in the notch all open the same window. A link can only show a component. Script has no link, because showing it runs a command.
+- The window fades in and closes at once. Reduce Motion leaves out the fade.
+
 ## Light and gradients
 
 A gradient here is light on a surface, never decoration.
@@ -63,7 +74,7 @@ Every component has a page in Settings with a live preview, where it shows, and 
 - **Shelf:** real thumbnails in a row, on the tile.
 - **Mirror:** the picture fills the tile.
 
-- **Clipboard and Search:** the panel grows to 372 points. Search field on top, list left, preview right, key hints along the bottom. Row anatomy never changes: icon, title, detail, shortcut.
+- **Clipboard and Search:** the panel grows to 372 points. Search field on top, list left, preview right, key hints along the bottom. Row anatomy never changes: icon, title, detail, shortcut. Before you type, Search is the launcher: a grid of every component, the last used first, and the last two other things under it.
 
 ## Mark
 

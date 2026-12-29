@@ -17,7 +17,7 @@ enum ShortcutProblem: Equatable {
 
 /// Everything in jpy a global shortcut can start.
 enum ShortcutOwner: Equatable {
-    case quick, clipboard, window(WindowAction)
+    case quick, clipboard, window(WindowAction), component(ActivityID)
 }
 
 extension PreferenceValues {
@@ -25,7 +25,8 @@ extension PreferenceValues {
     func namedShortcuts(except owner: ShortcutOwner) -> [(name: String, key: HotKey)] {
         let main: [(ShortcutOwner, String, HotKey?)] = [(.quick, "Search", quickShortcut), (.clipboard, "Clipboard history", clipboardShortcut)]
         let windows = WindowAction.allCases.map { (ShortcutOwner.window($0), $0.title, windowsOptions.shortcuts[$0]) }
-        return (main + windows).filter { $0.0 != owner }.compactMap { entry in entry.2.map { (entry.1, $0) } }
+        let components = ActivityID.allCases.map { (ShortcutOwner.component($0), "the \($0.title) window", standaloneOptions.shortcuts[$0]) }
+        return (main + windows + components).filter { $0.0 != owner }.compactMap { entry in entry.2.map { (entry.1, $0) } }
     }
 }
 

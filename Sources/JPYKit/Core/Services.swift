@@ -29,8 +29,10 @@ final class Services {
     let devices: DevicesModel
     let connections: Connections
     let hardware: HardwareMonitor
+    /// Components in windows of their own.
+    private(set) lazy var standalone = StandaloneWindows(services: self, defaults: isDemo ? nil : .standard)
     private var running: Set<ActivityID> = []
-    /// Shown from search without being on a page. They run only for the visit.
+    /// Shown without being on a page, from search or in a window. They run only for the visit.
     private var visiting: Set<ActivityID> = []
     private var viewCounts: [ActivityID: Int] = [:]
 
@@ -85,8 +87,10 @@ final class Services {
         }
     }
 
+    /// A window passes its own state, so nothing it does reaches the notch.
     @ViewBuilder
-    func view(for activity: ActivityID, size: ActivitySize) -> some View {
+    func view(for activity: ActivityID, size: ActivitySize, state: NotchState? = nil) -> some View {
+        let state = state ?? self.state
         switch activity {
         case .calendar: CalendarView(model: calendar, size: size)
         case .weather: WeatherView(model: weather, size: size)
@@ -122,7 +126,16 @@ final class Services {
         viewCounts[activity, default: 1] -= 1
         guard viewCounts[activity] == 0, !isDemo else { return }
         model(for: activity).setVisible(false)
-        if visiting.remove(activity) != nil { model(for: activity).stop() }
+        if !hasUnfinishedWork(activity), visiting.remove(activity) != nil { model(for: activity).stop() }
+    }
+
+    /// A timer still has to ring and the Mac has to stay awake after the window they were started in is closed.
+    private func hasUnfinishedWork(_ activity: ActivityID) -> Bool {
+        switch activity {
+        case .timer: timer.countdown.isRunning
+        case .tools: tools.awake.session != nil
+        default: false
+        }
     }
 
     func showsWhileClosed(_ activity: ActivityID) -> Binding<Bool> {
@@ -156,7 +169,10 @@ final class Services {
         }
         wanted.subtracting(running).subtracting(visiting).forEach { model(for: $0).start() }
         visiting.subtract(wanted)
-        running.subtracting(wanted).forEach { model(for: $0).stop() }
+        for activity in running.subtracting(wanted) {
+            // Taken out of the notch while a window still shows it.
+            if viewCounts[activity, default: 0] > 0 { visiting.insert(activity) } else { model(for: activity).stop() }
+        }
         running = wanted
     }
 

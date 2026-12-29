@@ -108,6 +108,7 @@ struct PreferenceValues: Codable, Equatable {
     var devicesOptions = DevicesOptions()
     var countdownOptions = CountdownOptions()
     var captureOptions = CaptureOptions()
+    var standaloneOptions = StandaloneOptions()
 }
 
 extension PreferenceValues {

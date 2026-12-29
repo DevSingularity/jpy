@@ -135,7 +135,7 @@ final class QuickModel {
             Snippet(name: "Email sign-off", keyword: ";thanks", text: "Thanks for the quick reply. I will get back to you by tomorrow.\n\nBest,\nSam"),
         ]
         usage = QuickUsage()
-        let recent = ["command:\(QuickCommand.window(.leftHalf).id)", "snippet:\(snippets[0].id)", "app:/System/Applications/Notes.app", "app:/System/Applications/Mail.app"]
+        let recent = ["command:\(QuickCommand.open(.mirror).id)", "command:\(QuickCommand.open(.clocks).id)", "snippet:\(snippets[0].id)", "app:/System/Applications/Notes.app", "app:/System/Applications/Mail.app"]
         for (offset, id) in recent.enumerated() { usage.record(id, query: "", at: now.addingTimeInterval(Double(offset))) }
         refresh()
     }
@@ -217,19 +217,23 @@ final class QuickModel {
         selectedID = id
     }
 
-    func move(by offset: Int) {
+    func move(_ direction: QuickMove) {
         let items = items
         guard !items.isEmpty else { return }
         let index = items.firstIndex { $0.id == selectedID } ?? 0
         hasChosen = true
-        selectedID = items[(index + offset + items.count) % items.count].id
+        selectedID = items[direction.target(from: index, grid: sections.first { $0.isGrid }?.items.count ?? 0, count: items.count)].id
     }
+
+    /// Rows that Command and a digit run. The grid shows no digits, so it has none.
+    var numbered: [QuickItem] { Array(sections.filter { !$0.isGrid }.flatMap(\.items).prefix(9)) }
 
     private var key: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, usage: usage, options: options, hasCommands: perform != nil,
-                     acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse, now: now)
+                     acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse,
+                     place: preferences.values.place, now: now)
     }
 
     private func refresh(keepingSelection: Bool = false) {
@@ -285,6 +289,7 @@ final class QuickModel {
         case .command(.lockScreen):
             guard effects.lockScreen() else { return failure = "macOS did not lock the screen. Press Control Command Q." }
             paster.dismiss()
+        case .command(.open(let activity, let place)): perform?(.open(activity, secondary ? place.other : place))
         case .command(let command): perform?(command)
         case .action(let action): act?(action)
         case .file(let file):

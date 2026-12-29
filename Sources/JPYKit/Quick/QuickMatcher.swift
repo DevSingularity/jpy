@@ -22,10 +22,20 @@ struct QuickMatcher {
     var hasCommands: Bool
     /// Components whose typed actions can run.
     var acting: Set<ActivityID>
+    var place: (ActivityID) -> ComponentPlace
     var now: Date
 
     private typealias Match = (item: QuickItem, score: Double)
     private typealias Group = (section: QuickSection, best: Double)
+
+    /// With the place each component opens in now.
+    private var commands: [(item: QuickItem, title: SearchText, aliases: [SearchText])] {
+        guard hasCommands else { return [] }
+        return Self.commands.map { command in
+            guard let activity = command.item.component else { return command }
+            return (QuickItem(content: .command(.open(activity, place(activity)))), command.title, command.aliases)
+        }
+    }
 
     private static let commands = QuickCommand.all.map { command in
         (item: QuickItem(content: .command(command)), title: SearchText(command.title), aliases: command.aliases.map(SearchText.init))
@@ -35,11 +45,23 @@ struct QuickMatcher {
 
     // MARK: Before typing
 
+    /// The launcher: every component, the last used first.
+    private var launcher: QuickSection {
+        let all = commands.map(\.item).filter { $0.component != nil }
+        let used = options.showsRecent ? usage.recent(QuickUsage.limit).compactMap { id in all.first { $0.id == id } } : []
+        return QuickSection(title: "Components", items: used + all.filter { !used.contains($0) }, isGrid: true)
+    }
+
     var starting: [QuickSection] {
         let known = options.showsRecent ? Dictionary(everything.map { ($0.id, $0) }) { first, _ in first } : [:]
-        let recent = usage.recent(40).compactMap { known[$0] ?? recentFile($0) }.prefix(4)
-        let useful: [QuickItem] = (!listsCommands ? [] : [.clipboard, .open(.timer), .window(.leftHalf), .window(.fill), .settings]).map { .init(content: .command($0)) }
-            + (shows(.snippets) ? snippets : []).prefix(2).map { .init(content: .snippet($0)) }
+        let used = usage.recent(40).compactMap { known[$0] ?? recentFile($0) }
+        if listsCommands {
+            // What fits under the grid without scrolling.
+            let recent = Array(used.filter { $0.component == nil }.prefix(2))
+            return [launcher] + (recent.isEmpty ? [] : [QuickSection(title: "Recent", items: recent)])
+        }
+        let recent = used.prefix(4)
+        let useful: [QuickItem] = (shows(.snippets) ? snippets : []).prefix(2).map { .init(content: .snippet($0)) }
         let rest = useful.filter { !recent.contains($0) }.prefix(recent.isEmpty ? 7 : 4)
         return [QuickSection(title: "Recent", items: Array(recent)), QuickSection(title: "Useful", items: Array(rest))].filter { !$0.items.isEmpty }
     }
@@ -47,7 +69,7 @@ struct QuickMatcher {
     private var listsCommands: Bool { hasCommands && shows(.commands) }
 
     private var everything: [QuickItem] {
-        (shows(.apps) ? apps : []).map { .init(content: .app($0.app)) } + (listsCommands ? Self.commands : []).map(\.item)
+        (shows(.apps) ? apps : []).map { .init(content: .app($0.app)) } + (listsCommands ? commands : []).map(\.item)
             + (shows(.snippets) ? snippets : []).map { .init(content: .snippet($0)) }
             + (shows(.links) ? links : []).map { .init(content: .link($0, query: "")) }
     }
@@ -120,7 +142,7 @@ struct QuickMatcher {
 
     private func commandMatches(_ search: Search) -> [(QuickItem, Double?)] {
         let action = QuickAction.parse(search.text).filter { acting.contains($0.activity) }
-        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + (hasCommands ? Self.commands : []).map { command in
+        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + commands.map { command in
             // Loose matches on words the row does not show would look like mistakes.
             let alias = command.aliases.compactMap { $0.score(search.wanted) }.filter { $0 >= 0.5 }.max().map { $0 * 0.92 }
             return (command.item, [command.title.score(search.wanted), alias].compactMap { $0 }.max())

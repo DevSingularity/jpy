@@ -34,6 +34,7 @@ struct ComponentSettings: View {
                 }
             } header: { Text("Where it shows") } footer: { SectionNote("\(activity.summary)") }
             services.options(for: activity)
+            StandaloneSettings(activity: activity, quick: services.quick, preferences: preferences)
         }
         .formStyle(.grouped)
     }

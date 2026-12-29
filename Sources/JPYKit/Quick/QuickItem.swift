@@ -2,15 +2,15 @@ import Foundation
 
 /// What Search asks the rest of jpy to do.
 enum QuickCommand: Hashable {
-    case open(ActivityID), clipboard, settings, library, lockScreen, window(WindowAction)
+    case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, lockScreen, window(WindowAction)
 
     static let all: [QuickCommand] = [.clipboard, .settings, .library, .lockScreen]
-        + ActivityID.allCases.map(QuickCommand.open)
+        + ActivityID.allCases.map { .open($0) }
         + WindowAction.allCases.map(QuickCommand.window)
 
     var id: String {
         switch self {
-        case .open(let activity): "open.\(activity.rawValue)"
+        case .open(let activity, _): "open.\(activity.rawValue)"
         case .clipboard: "clipboard"
         case .settings: "settings"
         case .library: "library"
@@ -21,7 +21,7 @@ enum QuickCommand: Hashable {
 
     var title: String {
         switch self {
-        case .open(let activity): "Open \(activity.title)"
+        case .open(let activity, _): "Open \(activity.title)"
         case .clipboard: "Clipboard history"
         case .settings: "jpy settings"
         case .library: "Component library"
@@ -36,6 +36,7 @@ enum QuickCommand: Hashable {
 
     var detail: String {
         switch self {
+        case .open(_, let place): place == .notch ? "In the notch" : "In a window"
         case .window: "Front window"
         case .lockScreen: "Mac"
         default: "jpy"
@@ -44,7 +45,7 @@ enum QuickCommand: Hashable {
 
     var summary: String {
         switch self {
-        case .open(let activity): activity.summary
+        case .open(let activity, _): activity.summary
         case .clipboard: "Everything you copied lately. Find it, then paste it."
         case .settings: "Pages, shortcuts, connections and snippets."
         case .library: "Choose which components live in the notch."
@@ -55,7 +56,7 @@ enum QuickCommand: Hashable {
 
     var symbol: String {
         switch self {
-        case .open(let activity): activity.symbol
+        case .open(let activity, _): activity.symbol
         case .clipboard: "clock.arrow.circlepath"
         case .settings: "gearshape.fill"
         case .library: "square.grid.2x2.fill"
@@ -67,7 +68,7 @@ enum QuickCommand: Hashable {
     /// Other words people type for the same thing.
     var aliases: [String] {
         switch self {
-        case .open(let activity): [activity.title]
+        case .open(let activity, _): [activity.title] + activity.searchWords
         case .clipboard: ["Paste history", "Copied"]
         case .settings: ["Preferences"]
         case .library: ["Add component"]
@@ -154,7 +155,8 @@ struct QuickItem: Identifiable, Equatable {
     /// `pastes` is false when jpy can only copy.
     func primaryTitle(pastes: Bool) -> String {
         switch content {
-        case .app, .command(.open), .command(.clipboard), .command(.settings), .command(.library): "Open"
+        case .command(.open(_, let place)): "Open \(place.phrase)"
+        case .app, .command(.clipboard), .command(.settings), .command(.library): "Open"
         case .command(.lockScreen): "Lock"
         case .command(.window): "Move"
         case .snippet, .emoji: pastes ? "Paste" : "Copy"
@@ -168,11 +170,14 @@ struct QuickItem: Identifiable, Equatable {
         switch content {
         case .app, .file: "Show in Finder"
         case .link: "Copy address"
+        case .command(.open(_, let place)): "Open \(place.other.phrase)"
         case .command, .action: nil
         case .snippet, .emoji: pastes ? "Copy" : nil
         case .answer: pastes ? "Paste" : nil
         }
     }
+
+    var component: ActivityID? { if case .command(.open(let activity, _)) = content { activity } else { nil } }
 
     var isLink: Bool { if case .link = content { true } else { false } }
 
@@ -188,5 +193,34 @@ struct QuickItem: Identifiable, Equatable {
 struct QuickSection: Identifiable, Equatable {
     var title: String
     var items: [QuickItem]
+    /// Drawn as a grid instead of rows.
+    var isGrid = false
     var id: String { title }
+}
+
+extension ActivityID {
+    /// What people type when they do not remember the name.
+    var searchWords: [String] {
+        switch self {
+        case .calendar: ["Meetings", "Agenda", "Events", "Schedule"]
+        case .weather: ["Forecast", "Temperature", "Rain"]
+        case .timer: ["Stopwatch", "Pomodoro", "Focus session", "Alarm"]
+        case .shelf: ["Files", "Drop zone", "Tray"]
+        case .agents: ["Claude", "Codex", "Tokens", "Usage limits"]
+        case .system: ["CPU", "Memory", "RAM", "Network", "Activity"]
+        case .mirror: ["Camera", "Webcam"]
+        case .tasks: ["To do", "Todo", "Reminders", "Todoist", "Linear"]
+        case .pulls: ["PR", "GitHub", "Code review"]
+        case .clipboard: ["Pasteboard", "Copies"]
+        case .notes: ["Scratchpad", "Checklist", "Memo"]
+        case .clocks: ["Time zones", "World clock", "Planner"]
+        case .tools: ["Keep awake", "Caffeine", "Colour picker", "Color picker", "Mute microphone", "Eject disks"]
+        case .windows: ["Snap", "Tiling", "Layouts"]
+        case .prompter: ["Prompter", "Autocue", "Speech"]
+        case .script: ["Shell command", "Terminal"]
+        case .devices: ["Battery", "Bluetooth", "Headphones", "AirPods"]
+        case .countdown: ["Days until", "Birthday", "Anniversary"]
+        case .capture: ["Screenshot", "Text from screen", "OCR", "QR code"]
+        }
+    }
 }
