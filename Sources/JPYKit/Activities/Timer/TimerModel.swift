@@ -36,6 +36,9 @@ final class TimerModel: ActivityModel {
         if countdown.isRunning {
             return item(TimerFormat.clock(countdown.secondsLeft(at: now)), symbol: "timer", progress: countdown.fractionLeft(at: now))
         }
+        if case .paused = countdown.phase {
+            return CompactItem(activity: .timer, symbol: "pause.fill", tint: Theme.secondary, text: TimerFormat.clock(countdown.secondsLeft(at: now)))
+        }
         if announcesEnd { return item("Done", symbol: "bell.fill") }
         if stopwatch.isRunning { return item(TimerFormat.clock(Int(stopwatch.elapsed(at: now))), symbol: "stopwatch.fill") }
         return nil

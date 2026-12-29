@@ -90,6 +90,8 @@ private final class MemoryDefaults: UserDefaults {
         second.start()
         #expect(second.countdown == first.countdown)
         #expect(second.compact?.text == "25:00")
+        second.pauseTimer()
+        #expect(second.compact?.symbol == "pause.fill")
         second.cancelTimer()
         #expect(second.compact == nil)
     }
