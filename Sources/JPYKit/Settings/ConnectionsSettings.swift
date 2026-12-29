@@ -25,7 +25,7 @@ private struct ConnectorRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: connector.symbol).frame(width: 22).foregroundStyle(.secondary)
+                Image(systemName: connector.symbol).frame(width: 22).foregroundStyle(.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(connector.title)
                     Text(connector.summary).font(.callout).foregroundStyle(.secondary)
@@ -35,7 +35,7 @@ private struct ConnectorRow: View {
             }
             if isEditing { editor }
             if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
-            if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
+            if let failure { Caution(failure, isError: true) }
         }
         .padding(.vertical, 2)
     }

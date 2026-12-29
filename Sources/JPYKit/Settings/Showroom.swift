@@ -1,0 +1,50 @@
+import AppKit
+import SwiftUI
+
+/// Pictures of every component with sample data. The real ones would start the camera and read your calendar.
+@MainActor
+enum Showroom {
+    private static let services: Services = {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        return services
+    }()
+    private static var pictures: [String: NSImage] = [:]
+
+    /// What it shows beside the camera.
+    static func compact(_ activity: ActivityID) -> CompactItem? { services.model(for: activity).compact }
+
+    static func picture(_ activity: ActivityID, _ size: ActivitySize) -> NSImage {
+        let key = "\(activity.rawValue) \(size)"
+        if let picture = pictures[key] { return picture }
+        let extent = CGSize(width: size == .full ? Theme.fullWidth : Theme.halfWidth, height: Theme.contentHeight)
+        let host = NSHostingView(rootView: services.view(for: activity, size: size).foregroundStyle(Theme.primary).environment(\.colorScheme, .dark)
+            .frame(width: extent.width, height: extent.height))
+        host.frame = CGRect(origin: .zero, size: extent)
+        // Never shown. Some views only draw inside a window.
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let image = NSImage(size: extent)
+        if let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(extent.width * 2), pixelsHigh: Int(extent.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+            bitmap.size = extent
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            image.addRepresentation(bitmap)
+        }
+        pictures[key] = image
+        return image
+    }
+}
+
+/// Fills the width it gets.
+struct ComponentPicture: View {
+    let activity: ActivityID
+    var size = ActivitySize.half
+
+    var body: some View {
+        Image(nsImage: Showroom.picture(activity, size)).resizable().interpolation(.high).aspectRatio(contentMode: .fit).accessibilityHidden(true)
+    }
+}
