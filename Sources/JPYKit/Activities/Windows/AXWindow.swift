@@ -1,0 +1,71 @@
+import ApplicationServices
+
+/// The few Accessibility calls windows need. Each waits for the other app, so never call them on the main thread.
+extension AXUIElement {
+    private static let patience: Float = 1
+
+    static func frontWindow(of pid: pid_t) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, patience)
+        return app.element(kAXFocusedWindowAttribute) ?? app.element(kAXMainWindowAttribute)
+    }
+
+    /// The movable window under a point. nil over the desktop, the Dock, the menu bar and jpy itself.
+    static func window(at point: CGPoint) -> AXUIElement? {
+        let everything = AXUIElementCreateSystemWide()
+        // A held click waits for this answer, so give up on a busy app quickly.
+        AXUIElementSetMessagingTimeout(everything, 0.25)
+        var found: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(everything, Float(point.x), Float(point.y), &found) == .success, let found, found.pid != getpid() else { return nil }
+        let window = found.isWindow ? found : found.element(kAXWindowAttribute) ?? found.element(kAXTopLevelUIElementAttribute)
+        guard let window, window.isWindow, !window.isFullScreen, window.canSet(kAXPositionAttribute) else { return nil }
+        return window
+    }
+
+    var pid: pid_t? {
+        var pid: pid_t = 0
+        return AXUIElementGetPid(self, &pid) == .success ? pid : nil
+    }
+
+    var isFullScreen: Bool { value("AXFullScreen") as? Bool == true }
+    private var isWindow: Bool { value(kAXRoleAttribute) as? String == kAXWindowRole }
+
+    func value(_ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(self, name as CFString, &value) == .success ? value : nil
+    }
+
+    private func element(_ name: String) -> AXUIElement? {
+        guard let value = value(name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        let element = value as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, Self.patience)
+        return element
+    }
+
+    func canSet(_ name: String) -> Bool {
+        var canSet = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(self, name as CFString, &canSet) == .success && canSet.boolValue
+    }
+
+    var frame: CGRect? {
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard let position = value(kAXPositionAttribute), let extent = value(kAXSizeAttribute),
+              CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(extent) == AXValueGetTypeID(),
+              AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    @discardableResult
+    func set(_ size: CGSize) -> Bool {
+        var size = size
+        guard let value = AXValueCreate(.cgSize, &size) else { return false }
+        return AXUIElementSetAttributeValue(self, kAXSizeAttribute as CFString, value) == .success
+    }
+
+    @discardableResult
+    func set(_ origin: CGPoint) -> Bool {
+        var origin = origin
+        guard let value = AXValueCreate(.cgPoint, &origin) else { return false }
+        return AXUIElementSetAttributeValue(self, kAXPositionAttribute as CFString, value) == .success
+    }
+}

@@ -26,6 +26,15 @@ final class QuickModel {
     /// Why the last action did not work.
     private(set) var failure: String?
     private(set) var snippets: [Snippet] = []
+    /// Saved beside the snippets.
+    var options = QuickOptions() {
+        didSet {
+            guard options != oldValue else { return }
+            try? optionsFile?.save(options)
+            refresh()
+        }
+    }
+    private(set) var hasUsage = false
     private(set) var snippetFailure: String?
     /// Shortcuts another app holds. Set by whoever owns `HotKeyCenter`.
     var unavailableShortcuts: Set<HotKeyCenter.Action> = []
@@ -39,7 +48,8 @@ final class QuickModel {
     @ObservationIgnored private let effects: QuickEffects
     @ObservationIgnored private var snippetFile: JSONFile<[Snippet]>?
     @ObservationIgnored private var usageFile: JSONFile<QuickUsage>?
-    @ObservationIgnored private var usage = QuickUsage()
+    @ObservationIgnored private var optionsFile: JSONFile<QuickOptions>?
+    @ObservationIgnored private var usage = QuickUsage() { didSet { hasUsage = !usage.entries.isEmpty } }
     @ObservationIgnored private var frozen: Date?
     @ObservationIgnored private var apps: [Candidate] = []
     @ObservationIgnored private var scan: Task<Void, Never>?
@@ -58,6 +68,7 @@ final class QuickModel {
         self.effects = effects ?? QuickEffects()
         snippetFile = JSONFile(url: folder.appending(path: "snippets.json"))
         usageFile = JSONFile(url: folder.appending(path: "search-usage.json"))
+        optionsFile = JSONFile(url: folder.appending(path: "search-options.json"))
     }
 
     var isDemo: Bool { frozen != nil }
@@ -66,6 +77,7 @@ final class QuickModel {
     func start() {
         snippets = snippetFile?.load() ?? []
         usage = usageFile?.load() ?? QuickUsage()
+        options = optionsFile?.load() ?? QuickOptions()
         rescan()
     }
 
@@ -73,6 +85,7 @@ final class QuickModel {
         frozen = Date(timeIntervalSinceReferenceDate: 800_000_000)
         snippetFile = nil
         usageFile = nil
+        optionsFile = nil
         perform = { _ in }
         setApps([
             ("Calendar", "", "16.0"), ("Calculator", "", "12.0"), ("Mail", "", "16.0"), ("Maps", "", "3.0"), ("Messages", "", "26.0"),
@@ -146,17 +159,20 @@ final class QuickModel {
     }
 
     private var startingSections: [QuickSection] {
-        let known = Dictionary(uniqueKeysWithValues: allItems.map { ($0.id, $0) })
+        let known = options.showsRecent ? Dictionary(uniqueKeysWithValues: allItems.map { ($0.id, $0) }) : [:]
         let recent = usage.recent(12).compactMap { known[$0] }.prefix(4)
-        let useful: [QuickItem] = (perform == nil ? [] : [.clipboard, .open(.timer), .window(.leftHalf), .window(.fill), .settings]).map { .init(content: .command($0)) }
-            + snippets.prefix(2).map { .init(content: .snippet($0)) }
+        let useful: [QuickItem] = (!shows(.commands) ? [] : [.clipboard, .open(.timer), .window(.leftHalf), .window(.fill), .settings]).map { .init(content: .command($0)) }
+            + (shows(.snippets) ? snippets : []).prefix(2).map { .init(content: .snippet($0)) }
         let rest = useful.filter { !recent.contains($0) }.prefix(recent.isEmpty ? 7 : 4)
         return [QuickSection(title: "Recent", items: Array(recent)), QuickSection(title: "Useful", items: Array(rest))].filter { !$0.items.isEmpty }
     }
 
     private var allItems: [QuickItem] {
-        apps.map { .init(content: .app($0.app)) } + (perform == nil ? [] : Self.commands.map(\.item)) + snippets.map { .init(content: .snippet($0)) }
+        (shows(.apps) ? apps : []).map { .init(content: .app($0.app)) } + (shows(.commands) ? Self.commands : []).map(\.item)
+            + (shows(.snippets) ? snippets : []).map { .init(content: .snippet($0)) }
     }
+
+    private func shows(_ kind: QuickKind) -> Bool { !options.hidden.contains(kind) && (kind != .commands || perform != nil) }
 
     private var matches: [QuickSection] {
         let key = key, wanted = SearchText(key), now = now
@@ -165,27 +181,32 @@ final class QuickModel {
         func match(_ item: QuickItem, _ score: Double?) -> Match? {
             score.map { (item, $0 + usage.boost(item.id, query: key, at: now)) }
         }
-        func section(_ title: String, _ matches: [Match], limit: Int) -> (section: QuickSection, best: Double)? {
+        func section(_ kind: QuickKind, _ matches: [Match], limit: Int) -> (section: QuickSection, best: Double)? {
             // The sort is not stable, so the title settles ties.
             let sorted = matches.sorted { ($0.score, $1.item.title) > ($1.score, $0.item.title) }.prefix(limit)
-            return sorted.first.map { (QuickSection(title: title, items: sorted.map(\.item)), $0.score) }
+            return sorted.first.map { (QuickSection(title: kind.title, items: sorted.map(\.item)), $0.score) }
         }
 
-        let commands = perform == nil ? [] : Self.commands
-        let groups = [
-            section("Apps", apps.compactMap { match(.init(content: .app($0.app)), $0.text.score(wanted)) }, limit: 8),
-            section("Commands", commands.compactMap { command in
+        func group(_ kind: QuickKind) -> (section: QuickSection, best: Double)? {
+            guard shows(kind) else { return nil }
+            switch kind {
+            // An answer is exact, so it beats any match.
+            case .answers: return answer.map { (QuickSection(title: "Answer", items: [.init(content: .answer($0))]), .infinity) }
+            case .apps: return section(kind, apps.compactMap { match(.init(content: .app($0.app)), $0.text.score(wanted)) }, limit: 8)
+            case .commands: return section(kind, Self.commands.compactMap { command in
                 // Loose matches on words the row does not show would look like mistakes.
                 let alias = command.aliases.compactMap { $0.score(wanted) }.filter { $0 >= 0.5 }.max().map { $0 * 0.92 }
                 return match(command.item, [command.title.score(wanted), alias].compactMap { $0 }.max())
-            }, limit: 6),
-            section("Snippets", snippets.compactMap { snippet in
+            }, limit: 6)
+            case .snippets: return section(kind, snippets.compactMap { snippet in
                 let isKeyword = !snippet.keyword.isEmpty && snippet.keyword.lowercased().hasPrefix(key)
                 let keyword = isKeyword ? (snippet.keyword.count == key.count ? 1.5 : 0.95) : nil
                 return match(.init(content: .snippet(snippet)), [SearchText(snippet.name).score(wanted), keyword].compactMap { $0 }.max())
-            }, limit: 5),
-        ].compactMap { $0 }.sorted { $0.best > $1.best }.map(\.section)
-        return (answer.map { [QuickSection(title: "Answer", items: [.init(content: .answer($0))])] } ?? []) + groups
+            }, limit: 5)
+            }
+        }
+        let groups = options.order.compactMap(group)
+        return (options.keepsOrder ? groups : groups.sorted { $0.best > $1.best }).map(\.section)
     }
 
     private var answer: QuickAnswer? {
@@ -199,14 +220,15 @@ final class QuickModel {
 
     /// Says why nothing matched when the query was a sum that cannot be worked out.
     var emptyReason: (title: String, message: String) {
-        if Calculator.looksLikeASum(key), case .failure(let failure) = Calculator.evaluate(key) {
+        if key.isEmpty { return ("Type to search", options.shown == [.answers] ? "Try 18% of 240, 5 km in miles or time in Tokyo." : "Results appear as you type.") }
+        if shows(.answers), Calculator.looksLikeASum(key), case .failure(let failure) = Calculator.evaluate(key) {
             switch failure {
             case .divisionByZero: return ("You cannot divide by zero", "Change the sum to see an answer.")
             case .tooLarge: return ("That number is too large", "Try a smaller power.")
             case .notASum: break
             }
         }
-        return ("Nothing matches “\(query.trimmingCharacters(in: .whitespaces))”", "Try an app name, 18% of 240, 5 km in miles or time in Tokyo.")
+        return ("Nothing matches “\(query.trimmingCharacters(in: .whitespaces))”", shows(.answers) ? "Try an app name, 18% of 240, 5 km in miles or time in Tokyo." : "Try fewer letters.")
     }
 
     // MARK: Running
@@ -237,6 +259,13 @@ final class QuickModel {
         case .answer(let answer):
             if secondary { paster.paste { $0.setString(answer.copy, forType: .string) } } else { copy(answer.copy, paster) }
         }
+    }
+
+    /// Clears the ranking and the recent list.
+    func forgetUsage() {
+        usage = QuickUsage()
+        try? usageFile?.save(usage)
+        refresh()
     }
 
     private func copy(_ text: String, _ paster: Paster) {

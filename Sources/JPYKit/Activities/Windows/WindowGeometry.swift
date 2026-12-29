@@ -27,8 +27,13 @@ struct DisplayArea: Equatable, Sendable {
 enum WindowGeometry {
     static let tolerance: CGFloat = 12
 
-    static func frame(for action: WindowAction, window: CGRect, on display: DisplayArea) -> CGRect? {
-        if let unit = action.unitRect { return place(unit, in: display.usable) }
+    /// `cycles` picks the next size when the window already has one of the action's sizes.
+    static func frame(for action: WindowAction, window: CGRect, on display: DisplayArea, gap: CGFloat = 0, cycles: Bool = false) -> CGRect? {
+        if let unit = action.unitRect {
+            guard cycles else { return place(unit, in: display.usable, gap: gap) }
+            let frames = action.cycle.map { place($0, in: display.usable, gap: gap) }
+            return frames[((frames.firstIndex { isClose(window, $0) } ?? -1) + 1) % frames.count]
+        }
         guard action == .centre else { return nil }
         let size = fitted(window.size, in: display.usable)
         return CGRect(x: (display.usable.midX - size.width / 2).rounded(), y: (display.usable.midY - size.height / 2).rounded(),
@@ -36,10 +41,12 @@ enum WindowGeometry {
     }
 
     /// Rounds edges, not sizes, so neighbours meet without a gap or overlap.
-    static func place(_ unit: CGRect, in area: CGRect) -> CGRect {
+    /// Half the gap goes around the area and half around each window, so every space is the same.
+    static func place(_ unit: CGRect, in area: CGRect, gap: CGFloat = 0) -> CGRect {
+        let area = area.insetBy(dx: gap / 2, dy: gap / 2)
         let left = (area.minX + area.width * unit.minX).rounded(), right = (area.minX + area.width * unit.maxX).rounded()
         let top = (area.minY + area.height * unit.minY).rounded(), bottom = (area.minY + area.height * unit.maxY).rounded()
-        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top).insetBy(dx: gap / 2, dy: gap / 2)
     }
 
     private static func fitted(_ size: CGSize, in area: CGRect) -> CGSize {
@@ -69,8 +76,8 @@ enum WindowGeometry {
     }
 
     /// A snapped window stays snapped. Any other keeps its size and its place relative to the free space.
-    static func move(_ window: CGRect, from source: DisplayArea, to target: DisplayArea) -> CGRect {
-        if let layout = layout(of: window, on: source), let unit = layout.unitRect { return place(unit, in: target.usable) }
+    static func move(_ window: CGRect, from source: DisplayArea, to target: DisplayArea, gap: CGFloat = 0) -> CGRect {
+        if let layout = layout(of: window, on: source, gap: gap), let unit = layout.unitRect { return place(unit, in: target.usable, gap: gap) }
         let size = fitted(window.size, in: target.usable)
         func position(_ offset: CGFloat, _ free: CGFloat, _ newFree: CGFloat) -> CGFloat {
             newFree * (free > 0 ? min(max(offset / free, 0), 1) : 0.5)
@@ -81,10 +88,10 @@ enum WindowGeometry {
     }
 
     /// Which layout a window already has. Terminals snap to whole characters, hence the tolerance.
-    static func layout(of window: CGRect, on display: DisplayArea) -> WindowAction? {
+    static func layout(of window: CGRect, on display: DisplayArea, gap: CGFloat = 0) -> WindowAction? {
         WindowAction.allCases.first { action in
             guard let unit = action.unitRect else { return false }
-            return isClose(window, place(unit, in: display.usable))
+            return isClose(window, place(unit, in: display.usable, gap: gap))
         }
     }
 

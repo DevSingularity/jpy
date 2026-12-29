@@ -14,13 +14,12 @@ struct QuickSettings: View {
 
     var body: some View {
         Section {
-            recorder("Search", key: $preferences.values.quickShortcut, action: .quick,
-                     other: ("Clipboard history", preferences.values.clipboardShortcut))
-            recorder("Clipboard history", key: $preferences.values.clipboardShortcut, action: .clipboard,
-                     other: ("Search", preferences.values.quickShortcut))
+            recorder("Search", key: $preferences.values.quickShortcut, action: .quick, owner: .quick)
+            recorder("Clipboard history", key: $preferences.values.clipboardShortcut, action: .clipboard, owner: .clipboard)
         } header: { Text("Shortcuts") } footer: {
             SectionNote("They work in every app. Click one, then press the new keys.")
         }
+        results
         Section {
             if model.snippets.isEmpty {
                 VStack(spacing: 4) {
@@ -41,8 +40,47 @@ struct QuickSettings: View {
         .sheet(item: $draft) { SnippetEditor(model: model, snippet: $0.snippet, isNew: $0.isNew) }
     }
 
-    private func recorder(_ title: String, key: Binding<HotKey?>, action: HotKeyCenter.Action, other: (name: String, key: HotKey?)) -> some View {
-        ShortcutRecorder(title: title, key: key, others: other.key.map { [(other.name, $0)] } ?? [],
+    @ViewBuilder
+    private var results: some View {
+        @Bindable var model = model
+        Section {
+            ForEach(model.options.order) { kind in
+                HStack(spacing: 10) {
+                    Image(systemName: kind.symbol).foregroundStyle(.secondary).frame(width: 20).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(kind.title)
+                        Text(kind.summary).font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 12)
+                    if model.options.keepsOrder { OrderButtons(item: kind, title: kind.title, list: $model.options.order) }
+                    Toggle("Show \(kind.title.lowercased())", isOn: Binding { !model.options.hidden.contains(kind) } set: { model.options.setShown(kind, $0) })
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .disabled(model.options.shown == [kind])
+                }
+            }
+            Picker("Order", selection: $model.options.keepsOrder) {
+                Text("Best match first").tag(false)
+                Text("My order").tag(true)
+            }
+        } header: { Text("Results") }
+        Section {
+            Toggle(isOn: $model.options.showsRecent) {
+                Text("Recent things before you type")
+                Text("Turn this off if you often share your screen.")
+            }
+            LabeledContent {
+                Button("Forget", action: model.forgetUsage).disabled(!model.hasUsage)
+            } label: {
+                Text("What you use")
+                Text("Search learns from what you pick. It stays on this Mac.")
+            }
+        } header: { Text("Habits") }
+    }
+
+    private func recorder(_ title: String, key: Binding<HotKey?>, action: HotKeyCenter.Action, owner: ShortcutOwner) -> some View {
+        ShortcutRecorder(title: title, key: key, others: preferences.values.namedShortcuts(except: owner),
                          isUnavailable: model.unavailableShortcuts.contains(action), pause: model.pauseShortcuts)
     }
 }

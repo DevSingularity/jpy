@@ -19,17 +19,21 @@ struct WindowsView: View {
     }
 
     private var layouts: some View {
-        VStack(spacing: 8) {
+        let options = model.options, grid = options.grid
+        let cell = LayoutCell(rows: grid.count, columns: grid.first?.count ?? 1, size: size, aspect: model.aspect)
+        return VStack(spacing: 8) {
             header.frame(height: 18)
-            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-                ForEach(0..<3) { row in
-                    GridRow {
-                        ForEach(WindowAction.allCases[row * 5..<row * 5 + 5]) { action in
-                            LayoutButton(action: action, isCurrent: model.front?.layout == action, showsTitle: size == .full, aspect: model.aspect,
-                                         hovered: $hovered) { model.perform(action) }
-                                .disabled(!model.isAvailable(action))
+            VStack(spacing: LayoutCell.gap) {
+                ForEach(grid, id: \.self) { row in
+                    HStack(spacing: LayoutCell.gap) {
+                        ForEach(row) { action in
+                            LayoutButton(action: action, isCurrent: model.front?.layout == action, cell: cell, gap: options.gap, hovered: $hovered) {
+                                model.perform(action)
+                            }
+                            .disabled(!model.isAvailable(action))
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -51,23 +55,51 @@ struct WindowsView: View {
     }
 
     private var status: String {
-        if let hovered { return hovered.title }
+        if let hovered { return [hovered.title, model.options.shortcuts[hovered]?.label].compactMap { $0 }.joined(separator: "  ") }
         if let failure = model.failure { return failure.message }
         return model.front?.layout?.title ?? ""
+    }
+}
+
+/// Sizes for one button, worked out from how many there are.
+struct LayoutCell: Equatable {
+    enum Label { case none, beside, below }
+
+    static let gap: CGFloat = 6
+    /// What the header leaves of a tile.
+    private static let height = Theme.contentHeight - Theme.margin * 2 - 26
+
+    let size: CGSize
+    let diagram: CGSize
+    let label: Label
+
+    init(rows: Int, columns: Int, size: ActivitySize, aspect: Double) {
+        let width = (size == .full ? Theme.fullWidth : Theme.halfWidth) - Theme.margin * 2
+        self.size = CGSize(width: (width - Self.gap * CGFloat(columns - 1)) / CGFloat(columns),
+                           height: ((Self.height - Self.gap * CGFloat(rows - 1)) / CGFloat(rows)).rounded(.down))
+        label = size == .half ? .none : rows == 3 ? .beside : .below
+        let aspect = min(max(aspect, 1.3), 1.8)
+        let room = switch label {
+        case .none: self.size.height - 8
+        case .beside: self.size.height - 14
+        case .below: self.size.height - 26
+        }
+        let height = min(room, (self.size.width - 12) / aspect, 56).rounded(.down)
+        diagram = CGSize(width: (height * aspect).rounded(), height: height)
     }
 }
 
 private struct LayoutButton: View {
     let action: WindowAction
     let isCurrent: Bool
-    let showsTitle: Bool
-    let aspect: Double
+    let cell: LayoutCell
+    let gap: Int
     @Binding var hovered: WindowAction?
     let run: () -> Void
 
     var body: some View {
         Button(action: run) { EmptyView() }
-            .buttonStyle(Style(action: action, isCurrent: isCurrent, showsTitle: showsTitle, aspect: aspect, isHovered: hovered == action))
+            .buttonStyle(Style(action: action, isCurrent: isCurrent, cell: cell, gap: gap, isHovered: hovered == action))
             .onHover { inside in
                 if inside { hovered = action } else if hovered == action { hovered = nil }
             }
@@ -79,8 +111,8 @@ private struct LayoutButton: View {
     private struct Style: ButtonStyle {
         let action: WindowAction
         let isCurrent: Bool
-        let showsTitle: Bool
-        let aspect: Double
+        let cell: LayoutCell
+        let gap: Int
         let isHovered: Bool
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
@@ -88,18 +120,21 @@ private struct LayoutButton: View {
         func makeBody(configuration: Configuration) -> some View {
             let isLit = isHovered && isEnabled
             let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-            let height: CGFloat = showsTitle ? 16 : 22
-            HStack(spacing: 5) {
-                WindowDiagram(action: action, size: CGSize(width: (height * min(max(aspect, 1.3), 1.8)).rounded(), height: height),
+            let layout = cell.label == .below ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 5))
+            layout {
+                WindowDiagram(action: action, size: cell.diagram,
                               fill: isCurrent ? AnyShapeStyle(Theme.lit(ActivityID.windows.tint)) : AnyShapeStyle(isLit ? Theme.primary : Theme.secondary),
-                              outline: isLit ? Theme.secondary : Theme.tertiary)
-                if showsTitle {
-                    Text(action.title).font(.islandCaption).foregroundStyle(isLit || isCurrent ? Theme.primary : Theme.secondary).lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                              outline: isLit ? Theme.secondary : Theme.tertiary, gap: gap)
+                if cell.label != .none {
+                    Text(action.shortTitle)
+                        .font(.islandCaption)
+                        .foregroundStyle(isLit || isCurrent ? Theme.primary : Theme.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: cell.label == .beside ? .infinity : nil, alignment: .leading)
                 }
             }
-            .padding(.horizontal, showsTitle ? 6 : 0)
-            .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30)
+            .padding(.horizontal, cell.label == .beside ? 6 : 0)
+            .frame(width: cell.size.width, height: cell.size.height)
             .background(configuration.isPressed ? Theme.track : isLit ? Theme.raisedHover : Theme.raised, in: shape)
             .overlay { if isFocused { shape.strokeBorder(Theme.primary, lineWidth: 1.5) } }
             .contentShape(shape)

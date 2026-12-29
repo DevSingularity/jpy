@@ -3,13 +3,15 @@ import Observation
 
 @MainActor @Observable
 final class WindowsModel: ActivityModel {
-    let preferences: Preferences
     struct Target: Equatable {
         var pid: pid_t
         var name: String
         var path: String?
     }
 
+    enum DragStatus { case off, on, needsAccess, refused }
+
+    let preferences: Preferences
     var compact: CompactItem? { nil }
     private(set) var hasAccess = false
     /// The app whose window moves.
@@ -19,31 +21,62 @@ final class WindowsModel: ActivityModel {
     /// Width over height, so the diagrams match the real display.
     private(set) var aspect = 1.6
     private(set) var displayCount = 1
+    private(set) var dragStatus = DragStatus.off
+    /// Shortcuts another app holds. Set by whoever owns `HotKeyCenter`.
+    var unavailableShortcuts: Set<WindowAction> = []
+    /// Pauses the global shortcuts while a new one is recorded.
+    @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
 
     @ObservationIgnored private let control: any WindowControl
+    @ObservationIgnored private let drag: WindowDrag
     @ObservationIgnored private let frontApp: @MainActor () -> Target?
     @ObservationIgnored private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
+    @ObservationIgnored private var accessObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var isDemo = false
+    @ObservationIgnored private var isStarted = false
+    /// Goes up on every start and stop, so an old observation ends itself.
+    @ObservationIgnored private var run = 0
+    @ObservationIgnored private var askedGap = 0
+
+    /// Sent when the Accessibility list changes, a moment before the new answer is ready.
+    private static let accessChanged = Notification.Name("com.apple.accessibility.api")
+    private static let accessDelay = Duration.milliseconds(300)
 
     init(control: any WindowControl = AccessibilityWindows(), frontApp: @escaping @MainActor () -> Target? = WindowsModel.frontmost,
-         preferences: Preferences? = nil) {
+         preferences: Preferences? = nil, drag: WindowDrag? = nil) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.control = control
         self.frontApp = frontApp
+        self.drag = drag ?? WindowDrag()
     }
 
-    func start() {}
+    var options: WindowsOptions { preferences.values.windowsOptions }
+    /// Dragging and shortcuts need the component on a page or in the header.
+    var isInUse: Bool { preferences.values.inUse.contains(.windows) }
+
+    func start() {
+        guard !isDemo, !isStarted else { return }
+        isStarted = true
+        run += 1
+        trackOptions(run)
+    }
+
+    func stop() {
+        setVisible(false)
+        isStarted = false
+        run += 1
+        syncDragging()
+    }
 
     func setVisible(_ visible: Bool) {
         observers.forEach { $0.0.removeObserver($0.1) }
         observers = []
-        guard visible else { return }
+        guard visible, !isDemo else { return }
         failure = nil
         refresh()
         observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification)
-        // Sent when the Accessibility list changes, a moment before the new answer is ready.
-        observe(DistributedNotificationCenter.default(), .init("com.apple.accessibility.api"), after: .milliseconds(300))
+        observe(DistributedNotificationCenter.default(), Self.accessChanged, after: Self.accessDelay)
     }
 
     func loadDemo() {
@@ -54,13 +87,21 @@ final class WindowsModel: ActivityModel {
         displayCount = 2
     }
 
+    // MARK: Snapping
+
     /// Moves the front window. Returns false without access, so the caller can show the tile instead.
     @discardableResult
-    func perform(_ action: WindowAction) -> Bool {
+    func perform(_ action: WindowAction) -> Bool { move(action, cycles: false) }
+
+    /// For a global shortcut, where pressing it again can mean the next size.
+    @discardableResult
+    func performShortcut(_ action: WindowAction) -> Bool { move(action, cycles: options.cyclesSizes) }
+
+    private func move(_ action: WindowAction, cycles: Bool) -> Bool {
         guard !isDemo else { return true }
         hasAccess = control.hasAccess()
         guard hasAccess else { return false }
-        run { control, pid, displays in try await control.perform(action, pid: pid, displays: displays) }
+        ask { control, pid, area in try await control.perform(action, pid: pid, area: area, cycles: cycles) }
         return true
     }
 
@@ -82,13 +123,15 @@ final class WindowsModel: ActivityModel {
 
     private func refresh() {
         hasAccess = control.hasAccess()
-        if hasAccess { run { control, pid, displays in try await control.front(of: pid, displays: displays) } }
+        if hasAccess { ask { control, pid, area in try await control.front(of: pid, area: area) } }
+        syncDragging()
     }
 
-    private func run(_ body: @escaping @Sendable (any WindowControl, pid_t, [DisplayArea]) async throws -> FrontWindow) {
-        let displays = Self.displays()
-        displayCount = displays.count
-        if let frame = displays.first?.frame, frame.height > 0 { aspect = frame.width / frame.height }
+    private func ask(_ body: @escaping @Sendable (any WindowControl, pid_t, SnapArea) async throws -> FrontWindow) {
+        let area = snapArea
+        askedGap = options.gap
+        displayCount = area.displays.count
+        if let frame = area.displays.first?.frame, frame.height > 0 { aspect = frame.width / frame.height }
         let next = frontApp()
         if next != target { front = nil }
         target = next
@@ -97,7 +140,7 @@ final class WindowsModel: ActivityModel {
         work = Task { [weak self, control] in
             await previous?.value
             do {
-                let front = try await body(control, next.pid, displays)
+                let front = try await body(control, next.pid, area)
                 guard let self, target == next else { return }
                 self.front = front
                 failure = nil
@@ -108,6 +151,60 @@ final class WindowsModel: ActivityModel {
             }
         }
     }
+
+    // MARK: Dragging
+
+    private func trackOptions(_ run: Int) {
+        guard run == self.run else { return }
+        withObservationTracking { _ = preferences.values } onChange: { [weak self] in
+            Task { @MainActor in self?.trackOptions(run) }
+        }
+        // Whether a window counts as snapped depends on the gap.
+        if !observers.isEmpty, options.gap != askedGap { refresh() } else { syncDragging() }
+    }
+
+    /// The tap exists only while the component is in use, the option is on and access is granted.
+    private func syncDragging() {
+        guard isStarted, isInUse, options.dragsWindows else {
+            drag.stop()
+            if let accessObserver { DistributedNotificationCenter.default().removeObserver(accessObserver) }
+            accessObserver = nil
+            return dragStatus = .off
+        }
+        watchAccess()
+        hasAccess = control.hasAccess()
+        guard hasAccess else {
+            drag.stop()
+            return dragStatus = .needsAccess
+        }
+        let control = control
+        dragStatus = drag.start(modifier: options.dragModifier, actions: .init(
+            hasAccess: { control.hasAccess() },
+            toggleFill: { [weak self] point in
+                guard let area = await self?.snapArea else { return false }
+                return await control.toggleFill(at: point, area: area)
+            },
+            lostAccess: { [weak self] in Task { @MainActor in self?.syncDragging() } }
+        )) ? .on : .refused
+    }
+
+    /// Lets go of the pointer before asking what changed. A tap without access can hold up every click.
+    private func watchAccess() {
+        guard accessObserver == nil else { return }
+        accessObserver = DistributedNotificationCenter.default().addObserver(forName: Self.accessChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.accessMayHaveChanged() }
+        }
+    }
+
+    func accessMayHaveChanged() {
+        drag.stop()
+        Task {
+            try? await Task.sleep(for: Self.accessDelay)
+            syncDragging()
+        }
+    }
+
+    // MARK: Mac
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name, after delay: Duration? = nil) {
         let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -126,10 +223,10 @@ final class WindowsModel: ActivityModel {
         return Target(pid: app.processIdentifier, name: app.localizedName ?? "App", path: app.bundleURL?.path)
     }
 
-    private static func displays() -> [DisplayArea] {
+    private var snapArea: SnapArea {
         // The first screen holds the menu bar and the origin.
-        let screens = NSScreen.screens
-        guard let main = screens.first else { return [] }
-        return screens.map { DisplayArea(frame: $0.frame, visible: $0.visibleFrame, safeTop: $0.safeAreaInsets.top, mainHeight: main.frame.maxY) }
+        let screens = NSScreen.screens, height = screens.first?.frame.maxY ?? 0
+        return SnapArea(displays: screens.map { DisplayArea(frame: $0.frame, visible: $0.visibleFrame, safeTop: $0.safeAreaInsets.top, mainHeight: height) },
+                        gap: CGFloat(options.gap))
     }
 }
