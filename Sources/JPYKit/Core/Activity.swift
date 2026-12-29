@@ -2,7 +2,7 @@ import SwiftUI
 
 enum ActivityID: String, CaseIterable, Codable, Identifiable {
     case calendar, weather, timer, shelf, agents, system, mirror
-    case tasks, pulls, clipboard, notes, clocks, tools, windows, prompter, script
+    case tasks, pulls, clipboard, notes, clocks, tools, windows, prompter, script, devices, countdown
 
     var id: String { rawValue }
 
@@ -24,6 +24,8 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .windows: "Windows"
         case .prompter: "Teleprompter"
         case .script: "Script"
+        case .devices: "Devices"
+        case .countdown: "Countdowns"
         }
     }
 
@@ -45,6 +47,8 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .windows: "macwindow.on.rectangle"
         case .prompter: "text.alignleft"
         case .script: "curlybraces"
+        case .devices: "headphones"
+        case .countdown: "flag.checkered"
         }
     }
 
@@ -65,6 +69,8 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .tools: Theme.orange
         case .windows: Theme.blue
         case .script: Theme.brand
+        case .devices: Theme.green
+        case .countdown: Theme.yellow
         }
     }
 }
@@ -77,9 +83,9 @@ extension ActivityID {
 
     var category: Category {
         switch self {
-        case .calendar, .weather, .timer, .tasks, .clocks, .notes: .day
+        case .calendar, .weather, .timer, .tasks, .clocks, .notes, .countdown: .day
         case .agents, .pulls, .script, .prompter: .work
-        case .shelf, .system, .mirror, .clipboard, .tools, .windows: .mac
+        case .shelf, .system, .mirror, .clipboard, .tools, .windows, .devices: .mac
         }
     }
 
@@ -101,6 +107,8 @@ extension ActivityID {
         case .windows: "Snap the front window to a half, a quarter or the whole screen."
         case .prompter: "Your script right under the camera, at your pace."
         case .script: "The output of your own command."
+        case .devices: "Battery of your headphones, mouse and keyboard."
+        case .countdown: "Days until the dates you look forward to."
         }
     }
 
@@ -117,7 +125,15 @@ extension ActivityID {
 
 extension ActivityID {
     /// Components with something worth a glance beside the camera.
-    static let closedChoices: [ActivityID] = [.timer, .agents, .calendar, .clocks, .weather, .system, .tasks, .pulls, .tools, .script]
+    static let closedChoices: [ActivityID] = [.timer, .agents, .calendar, .clocks, .weather, .system, .tasks, .pulls, .tools, .script, .devices, .countdown]
+
+    /// Something is happening now, so it comes before readings that are always there.
+    var isLive: Bool {
+        switch self {
+        case .timer, .calendar, .tools: true
+        default: false
+        }
+    }
 }
 
 /// Half shares a page with another activity. Full has the page to itself.

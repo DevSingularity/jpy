@@ -31,11 +31,17 @@ import Testing
     @Test func threeComponentsShowWhileClosed() {
         var values = PreferenceValues()
         values.compactOrder = [.timer, .agents, .calendar]
+        #expect(values.replacedWhileClosed(by: .clocks) == .calendar)
         values.setShowsWhileClosed(.clocks, true)
-        #expect(!values.showsWhileClosed(.clocks))
-        values.setShowsWhileClosed(.agents, false)
-        values.setShowsWhileClosed(.clocks, true)
-        #expect(values.compactOrder == [.timer, .calendar, .clocks])
+        #expect(values.compactOrder == [.clocks, .timer, .agents])
+        #expect(values.replacedWhileClosed(by: .clocks) == nil)
+    }
+
+    @MainActor @Test func aRunningTimerComesBeforeTheClocks() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        services.preferences.values.compactOrder = [.clocks, .timer]
+        #expect(services.compactItems.map(\.activity) == [.timer, .clocks])
     }
 
     @Test func offPagesKeepsTheOtherPlaces() {

@@ -29,18 +29,13 @@ struct ComponentSettings: View {
                 if ActivityID.closedChoices.contains(activity) {
                     Toggle(isOn: services.showsWhileClosed(activity)) {
                         Text("While closed")
-                        if isClosedFull { Text("Three are chosen already. Remove one under Pages.") }
+                        if let replaced = preferences.values.replacedWhileClosed(by: activity) { Text("Takes the place of \(replaced.title).") }
                     }
-                    .disabled(isClosedFull)
                 }
             } header: { Text("Where it shows") } footer: { SectionNote("\(activity.summary)") }
             services.options(for: activity)
         }
         .formStyle(.grouped)
-    }
-
-    private var isClosedFull: Bool {
-        !preferences.values.showsWhileClosed(activity) && preferences.values.compactOrder.count >= PreferenceValues.closedLimit
     }
 
     private var isOnPage: Binding<Bool> {
@@ -104,6 +99,8 @@ extension Services {
         case .windows: WindowsSettings(model: windows, preferences: preferences)
         case .prompter: PrompterSettings(model: prompter, preferences: preferences)
         case .script: ScriptSettings(model: script, preferences: preferences)
+        case .countdown: CountdownSettings(model: countdown, preferences: preferences)
+        case .devices: DevicesSettings(model: devices, preferences: preferences)
         }
     }
 }

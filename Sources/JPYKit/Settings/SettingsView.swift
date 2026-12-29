@@ -204,7 +204,7 @@ private struct PagesSettings: View {
             .fixedSize()
             .disabled(preferences.values.compactOrder.count >= PreferenceValues.closedLimit)
         } header: { Text("While closed") } footer: {
-            SectionNote("Up to three. The first with something to say sits beside the camera, the next one in the bubble.")
+            SectionNote("Up to three. The first sits beside the camera and the next in the bubble. A running timer, a coming event or keep awake goes first while it lasts.")
         }
     }
 

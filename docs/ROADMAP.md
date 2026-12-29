@@ -23,6 +23,8 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Tools | Keep awake, pick a colour, mute the microphone | |
 | Teleprompter | Text right under the camera, so your eyes stay on it | |
 | Windows | Snap windows, the reason people buy window managers | Accessibility |
+| Devices | Headphones, mouse and keyboard battery before they run out | Bluetooth |
+| Countdowns | Days until a launch, a trip or a birthday | |
 | Script | Shows the output of your own command | |
 
 ## Make it yours

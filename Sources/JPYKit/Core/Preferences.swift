@@ -103,6 +103,8 @@ struct PreferenceValues: Codable, Equatable {
     var prompterOptions = PrompterOptions()
     var scriptOptions = ScriptOptions()
     var hudOptions = HUDOptions()
+    var devicesOptions = DevicesOptions()
+    var countdownOptions = CountdownOptions()
 }
 
 extension PreferenceValues {
@@ -118,11 +120,16 @@ extension PreferenceValues {
         pages.contains { $0.left == activity || $0.right == activity }
     }
 
+    /// What makes room when one more is shown while closed.
+    func replacedWhileClosed(by activity: ActivityID) -> ActivityID? {
+        showsWhileClosed(activity) || compactOrder.count < Self.closedLimit ? nil : compactOrder.last
+    }
+
     func showsWhileClosed(_ activity: ActivityID) -> Bool { compactOrder.contains(activity) }
 
     mutating func setShowsWhileClosed(_ activity: ActivityID, _ shows: Bool) {
         compactOrder.removeAll { $0 == activity }
-        if shows, compactOrder.count < Self.closedLimit { compactOrder.append(activity) }
+        if shows { compactOrder = [activity] + compactOrder.prefix(Self.closedLimit - 1) }
     }
 
     var hasRoom: Bool { pages.count < Self.pageLimit || pages.contains { $0.right == nil && $0.left != .agents } }

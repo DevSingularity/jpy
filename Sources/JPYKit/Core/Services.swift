@@ -24,6 +24,8 @@ final class Services {
     let quick: QuickModel
     let prompter: PrompterModel
     let script: ScriptModel
+    let countdown: CountdownModel
+    let devices: DevicesModel
     let connections: Connections
     let hardware: HardwareMonitor
     private var running: Set<ActivityID> = []
@@ -51,6 +53,8 @@ final class Services {
         notes = NotesModel(preferences: preferences)
         tools = ToolsModel(preferences: preferences)
         windows = WindowsModel(preferences: preferences)
+        devices = DevicesModel(preferences: preferences)
+        countdown = CountdownModel(preferences: preferences)
         script = ScriptModel(preferences: preferences)
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
     }
@@ -73,6 +77,8 @@ final class Services {
         case .windows: windows
         case .prompter: prompter
         case .script: script
+        case .countdown: countdown
+        case .devices: devices
         }
     }
 
@@ -95,6 +101,8 @@ final class Services {
         case .windows: WindowsView(model: windows, state: state, size: size)
         case .prompter: PrompterView(model: prompter, state: state, size: size)
         case .script: ScriptView(model: script, state: state, size: size)
+        case .countdown: CountdownView(model: countdown, state: state, size: size)
+        case .devices: DevicesView(model: devices, state: state, size: size)
         }
     }
 
@@ -123,7 +131,8 @@ final class Services {
     }
 
     var compactItems: [CompactItem] {
-        preferences.values.compactOrder.compactMap { model(for: $0).compact }
+        let order = preferences.values.compactOrder
+        return (order.filter(\.isLive) + order.filter { !$0.isLive }).compactMap { model(for: $0).compact }
     }
 
     func start() {
