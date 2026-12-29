@@ -46,7 +46,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         switch self {
         case .calendar: "Shows your events and adds the ones you type. Without it, Calendar stays empty."
         case .reminders: "Shows today's reminders and ticks them off. You can use Todoist or Linear instead."
-        case .camera: "Mirror shows your picture. The camera stays off until you start it."
+        case .camera: "Mirror shows your picture. The camera is on only while you look at it."
         case .accessibility:
             switch (values.inUse.contains(.windows), Self.pastes(values)) {
             case (true, true): "Moves windows, and pastes a copy where you are typing. Without it, jpy only copies."

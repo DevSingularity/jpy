@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The first run, in four steps. Needs a window whose content reaches the top edge, see `WelcomeWindow`.
 struct WelcomeView: View {
-    static let size = CGSize(width: 640, height: 480)
+    static let size = CGSize(width: 640, height: 540)
 
     @State private var model: WelcomeModel
     @AccessibilityFocusState private var titleFocused: Bool

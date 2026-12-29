@@ -1,4 +1,3 @@
-import ServiceManagement
 import SwiftUI
 
 enum SettingsSection: Hashable, Identifiable {
@@ -88,14 +87,11 @@ struct SettingsView: View {
 
 private struct GeneralSettings: View {
     @Bindable var preferences: Preferences
-    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
+    @State private var login = LoginItem()
 
     var body: some View {
         Section("Startup") {
-            Toggle("Open at login", isOn: $opensAtLogin)
-                .onChange(of: opensAtLogin) { _, enabled in setLoginItem(enabled) }
-            if let loginError { Text(loginError).font(.callout).foregroundStyle(.red) }
+            LoginToggle(item: login)
         }
         Section {
             Toggle("Open on hover", isOn: $preferences.values.opensOnHover)
@@ -128,17 +124,6 @@ private struct GeneralSettings: View {
             }
         } header: { Text("Height") } footer: {
             SectionNote("With a notch, this is added to the height of the camera housing.")
-        }
-    }
-
-    private func setLoginItem(_ enabled: Bool) {
-        guard enabled != (SMAppService.mainApp.status == .enabled) else { return }
-        do {
-            enabled ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister()
-            loginError = nil
-        } catch {
-            loginError = "Could not change the login item. \(error.localizedDescription)"
-            opensAtLogin = SMAppService.mainApp.status == .enabled
         }
     }
 }

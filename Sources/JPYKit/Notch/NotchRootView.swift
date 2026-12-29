@@ -65,11 +65,11 @@ struct NotchRootView: View {
         if let event = services.visibleHUD {
             HUDView(event: event, wing: layout.wing)
         } else if let item = items.first {
-            let call = services.call(in: items)
-            ClosedItemView(item: item, layout: layout, isCall: call != nil)
+            let offer = services.offer(in: items)
+            ClosedItemView(item: item, layout: layout)
                 .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
-                    if let meeting = call?.meeting {
-                        JoinButton { CalendarLinks.join(meeting) }
+                    if let offer {
+                        OfferButton(offer: offer)
                             .frame(width: NotchLayout.joinWidth, height: layout.size.height)
                             .offset(x: layout.isOneSided ? layout.wing - NotchLayout.joinWidth : 0)
                     }
@@ -82,14 +82,15 @@ struct NotchRootView: View {
 private struct ClosedItemView: View {
     let item: CompactItem
     let layout: NotchLayout
-    let isCall: Bool
+
+    private var isCall: Bool { layout.hasJoin && item.activity == .calendar }
 
     var body: some View {
         HStack(spacing: 0) {
             if layout.isOneSided {
                 HStack(spacing: 0) {
-                    if !isCall { glyph }
-                    value.padding(.leading, isCall ? 8 : 0)
+                    if !layout.hasJoin { glyph }
+                    value.padding(.leading, layout.hasJoin ? 8 : 0)
                 }
                 .frame(width: layout.wing, alignment: .leading)
                 Spacer(minLength: 0)
@@ -130,23 +131,23 @@ private struct ClosedItemView: View {
 }
 
 /// Answers over its whole frame, up to the edge of the screen.
-private struct JoinButton: View {
-    let action: () -> Void
+private struct OfferButton: View {
+    let offer: ClosedOffer
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            Text("Join")
+        Button(action: offer.action) {
+            Text(offer.title)
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundStyle(.black)
-                .frame(width: 42, height: 20)
-                .background(Theme.green.opacity(hovering ? 0.85 : 1), in: .capsule)
+                .frame(width: 48, height: 20)
+                .background(offer.tint.opacity(hovering ? 0.85 : 1), in: .capsule)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityLabel("Join the call")
+        .accessibilityLabel(offer.label)
     }
 }
 

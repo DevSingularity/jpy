@@ -19,10 +19,12 @@ struct WelcomeLayout: Equatable {
     /// What deserves the closed notch most. Only a few fit.
     static let closed: [ActivityID] = [.timer, .calendar, .clocks, .agents, .tasks, .system, .weather, .tools]
 
-    /// nil without a choice, which leaves everything as it was.
-    init?(choosing chosen: Set<ActivityID>, over values: PreferenceValues) {
+    /// Pages follow the order of the choices. nil without one, which leaves everything as it was.
+    init?(choosing chosen: [ActivityID], over values: PreferenceValues) {
         guard !chosen.isEmpty else { return nil }
-        let ordered = WelcomeNeed.allCases.flatMap(\.components).filter(chosen.contains)
+        let ordered = chosen.reduce(into: [ActivityID]()) { found, next in
+            if !found.contains(next) { found.append(next) }
+        }
         let steady = ordered.filter { !Self.quick.contains($0) }
         var new = values
         new.pages = []

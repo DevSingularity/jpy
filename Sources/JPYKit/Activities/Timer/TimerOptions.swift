@@ -31,7 +31,7 @@ struct TimerOptions: Codable, Equatable {
     /// Focus rounds before a long break. Zero means never.
     var longBreakEvery = 4
     var longBreakMinutes = 15
-    var startsBreaks = false
+    var startsBreaks = true
     var endSound = "Glass"
     var closedText = ClosedText.timeLeft
 }

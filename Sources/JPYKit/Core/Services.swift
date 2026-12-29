@@ -33,7 +33,7 @@ final class Services {
     private var visiting: Set<ActivityID> = []
     private var viewCounts: [ActivityID: Int] = [:]
 
-    init(preferences: Preferences, isDemo: Bool = false) {
+    init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil) {
         self.preferences = preferences
         self.isDemo = isDemo
         calendar = CalendarModel(preferences: preferences)
@@ -42,7 +42,7 @@ final class Services {
         shelf = ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
         system = SystemModel(preferences: preferences)
-        mirror = MirrorModel(preferences: preferences)
+        self.mirror = mirror ?? MirrorModel(preferences: preferences)
         connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
         tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
         pulls = PullsModel(connections: connections, preferences: preferences)
@@ -109,9 +109,13 @@ final class Services {
     /// A new view of an activity appears before the old one goes, so views are counted.
     func viewAppeared(_ activity: ActivityID) {
         viewCounts[activity, default: 0] += 1
-        guard viewCounts[activity] == 1, !isDemo else { return }
-        if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
-        model(for: activity).setVisible(true)
+        guard !isDemo else { return }
+        if viewCounts[activity] == 1 {
+            if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
+            model(for: activity).setVisible(true)
+        }
+        // Asked for by name. A page with its tile waits for Start.
+        if activity == .mirror, state.solo == .mirror { mirror.turnOn() }
     }
 
     func viewDisappeared(_ activity: ActivityID) {

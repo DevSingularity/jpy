@@ -41,6 +41,14 @@ final class IslandPlace {
     }
 }
 
+/// The one thing to do about what the closed island shows.
+struct ClosedOffer {
+    var title: String
+    var label: String
+    var tint: Color
+    var action: @MainActor () -> Void
+}
+
 /// Pure geometry for every state, shared by the view and the window.
 struct NotchLayout: Equatable {
     var size: CGSize
@@ -54,7 +62,7 @@ struct NotchLayout: Equatable {
 
     static let bubbleGap: CGFloat = 6
     /// The button and the room around it.
-    static let joinWidth: CGFloat = 54
+    static let joinWidth: CGFloat = 60
 
     static func headerHeight(_ metrics: NotchMetrics) -> CGFloat { max(metrics.height, 32) + 6 }
 
@@ -131,12 +139,24 @@ extension Services {
         let metrics = place?.metrics ?? state.metrics
         guard !isOpen(at: place) else { return .open(metrics, isTall: state.tall != nil) }
         let items = compactItems
-        return .closed(metrics, items: items, hud: visibleHUD, isOneSided: preferences.values.keepsRightSideFree, hasJoin: call(in: items) != nil)
+        return .closed(metrics, items: items, hud: visibleHUD, isOneSided: preferences.values.keepsRightSideFree, hasJoin: offer(in: items) != nil)
     }
 
-    /// The call to join, while it is what the closed island shows.
-    func call(in items: [CompactItem]) -> CalendarEvent? {
-        visibleHUD == nil && items.first?.activity == .calendar ? calendar.startingCall : nil
+    /// The button beside the camera, for what the closed island shows first.
+    func offer(in items: [CompactItem]) -> ClosedOffer? {
+        guard visibleHUD == nil else { return nil }
+        switch items.first?.activity {
+        case .calendar:
+            return calendar.startingCall.map { [calendar] call in
+                ClosedOffer(title: "Join", label: "Join the call", tint: Theme.green) { calendar.join(call) }
+            }
+        case .timer:
+            return timer.nextRound.map { [timer] next in
+                next.isFocus ? ClosedOffer(title: "Focus", label: "Start the next focus round", tint: Theme.orange, action: timer.startFocus)
+                    : ClosedOffer(title: "Break", label: "Start the break", tint: Theme.orange, action: timer.startBreak)
+            }
+        default: return nil
+        }
     }
 
     var currentPage: Page {

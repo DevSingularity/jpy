@@ -370,6 +370,22 @@ import Testing
         #expect(model.phase == .off && camera.starts.isEmpty)
     }
 
+    @Test func startsWhenMirrorItselfIsOpenedButNotOnAPage() {
+        let preferences = Preferences(defaults: nil)
+        (preferences.values.pages, preferences.values.pinned) = ([Page(left: .mirror, right: nil)], [])
+        let services = Services(preferences: preferences, mirror: model(preferences: preferences))
+        services.viewAppeared(.mirror)
+        #expect(camera.starts.isEmpty)
+        services.state.solo = .mirror
+        // The new view comes before the old one goes.
+        services.viewAppeared(.mirror)
+        services.viewDisappeared(.mirror)
+        #expect(camera.starts.count == 1 && camera.isRunning)
+        services.state.solo = nil
+        services.viewDisappeared(.mirror)
+        #expect(!camera.isRunning && services.mirror.phase == .off)
+    }
+
     @Test func aStopBeatsALateStart() {
         let model = model()
         model.setVisible(true)

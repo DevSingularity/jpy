@@ -271,9 +271,9 @@ private final class MemoryDefaults: UserDefaults {
         return model
     }
 
-    @MainActor @Test func breaksStartByThemselvesWhenAsked() async throws {
+    @MainActor @Test func breaksStartByThemselvesUnlessTurnedOff() async throws {
         let preferences = quiet()
-        preferences.values.timerOptions.startsBreaks = true
+        #expect(preferences.values.timerOptions.startsBreaks)
         let short = try focusEnding(after: 0, preferences)
         try await eventually("starts a break") { short.countdown.session == .rest(minutes: 5) }
         #expect(short.countdown.isRunning && short.roundsToday == 1 && short.compact?.text != "Done")
@@ -285,7 +285,9 @@ private final class MemoryDefaults: UserDefaults {
         preferences.values.timerOptions.startsBreaks = false
         let waits = try focusEnding(after: 3, preferences)
         try await eventually("ends") { waits.announcesEnd }
-        #expect(!waits.countdown.isRunning && waits.isLongBreakNext)
+        #expect(!waits.countdown.isRunning && waits.isLongBreakNext && waits.nextRound == .rest(minutes: 15))
+        waits.setVisible(true)
+        #expect(waits.nextRound == nil, "The tile has its own button")
         waits.stop()
     }
 
