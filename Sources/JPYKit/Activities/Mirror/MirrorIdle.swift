@@ -28,7 +28,7 @@ struct MirrorIdle: View {
                         Text("Mirror").font(.islandTitle)
                         Text("The camera stays off until you start it.").font(.islandCaption).foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button("Start", action: start).buttonStyle(IslandButtonStyle()).padding(.top, 2)
+                        Button("Start", action: start).buttonStyle(IslandButtonStyle(kind: .filled)).padding(.top, 2)
                     }
                     .frame(maxWidth: 170, alignment: .leading)
                 }

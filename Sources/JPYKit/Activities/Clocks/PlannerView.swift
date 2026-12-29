@@ -86,7 +86,7 @@ private struct PersonLabel: View {
             HStack(spacing: 3) {
                 Text(name).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
                 if isChoice {
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.secondary)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.secondary)
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) {

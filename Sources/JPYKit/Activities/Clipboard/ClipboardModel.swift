@@ -26,6 +26,7 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored private var isPasting = false
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private let playSound: () -> Void
+    @ObservationIgnored private var watch: ChoiceWatch<ClipboardOptions>?
 
     /// Nothing is opened or created before `start`.
     init(preferences: Preferences, folder: URL = ClipboardStore.standardFolder, pasteboard: NSPasteboard = .general,
@@ -35,7 +36,7 @@ final class ClipboardModel: ActivityModel {
         self.playSound = playSound
         store = ClipboardStore(folder: folder)
         store?.onFailure = { [weak self] in Task { @MainActor in self?.saveFailed = true } }
-        trackOptions()
+        watch = ChoiceWatch { preferences.values.clipboardOptions } onChange: { [weak self] _ in self?.optionsChanged() }
     }
 
     var options: ClipboardOptions { preferences.values.clipboardOptions }
@@ -84,15 +85,6 @@ final class ClipboardModel: ActivityModel {
         ClipboardWatcher(pasteboard: pasteboard) { [weak self] in self?.copied($0, from: $1) }
     }
 
-    private func trackOptions() {
-        withObservationTracking { _ = preferences.values.clipboardOptions } onChange: { [weak self] in
-            Task { @MainActor in
-                self?.optionsChanged()
-                self?.trackOptions()
-            }
-        }
-    }
-
     private func optionsChanged() {
         finder.update(items, groups: options.groups)
         // While loading, `start` turns the watcher on itself.
@@ -128,6 +120,7 @@ final class ClipboardModel: ActivityModel {
     // MARK: Keeping copies
 
     var isWatching: Bool { watcher != nil }
+    var isPolling: Bool { watcher?.isPolling == true }
     func checkNow() { watcher?.check() }
 
     private func copied(_ pasteboard: NSPasteboard, from frontApp: ClipboardSource) {
