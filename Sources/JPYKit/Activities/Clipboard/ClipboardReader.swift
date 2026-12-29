@@ -9,13 +9,15 @@ enum ClipboardReader {
         case image(Data, type: String)
         case files([String])
         case tooLarge
+        /// Nothing but white space, which is not worth keeping.
+        case blank
 
         /// Big enough to hold up the main thread while it is hashed and counted.
         var isHeavy: Bool {
             switch self {
             case .image: true
             case .string(let text, _): text.utf8.count > 200_000
-            case .files, .tooLarge: false
+            case .files, .tooLarge, .blank: false
             }
         }
     }
@@ -23,6 +25,9 @@ enum ClipboardReader {
     private static let maxText = 50_000_000
     /// A screenshot of a 6K display takes 80 MB before it is compressed.
     private static let maxImage = 250_000_000
+
+    /// Unpacking a larger picture to pack it again takes many seconds. It is kept as it came.
+    private static let maxConverted = 200_000_000
 
     private static let longestAddress = 20_000
 
@@ -65,7 +70,7 @@ enum ClipboardReader {
         if !files.isEmpty { return .files(files) }
 
         let text = items.compactMap { $0.string(forType: .string) }.joined(separator: "\n")
-        let hasText = text.contains { !$0.isWhitespace }
+        let hasText = !isBlank(text)
         // Spreadsheets add a picture of the text, browsers add the address of the picture.
         if !hasText || isAddress(text), let first = items.first,
            let type = imageTypes.first(where: { first.types.contains(.init($0)) }),
@@ -85,7 +90,13 @@ enum ClipboardReader {
             let parsed = ClipboardColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent, alpha: color.alphaComponent)
             return .string(parsed.hex, rich: [])
         }
-        return nil
+        return text.isEmpty ? nil : .blank
+    }
+
+    /// Passes over plain spaces and line breaks as bytes, because a very long text of them takes seconds otherwise.
+    private static func isBlank(_ text: String) -> Bool {
+        guard let start = text.utf8.firstIndex(where: { $0 != 32 && !(9...13).contains($0) }) else { return true }
+        return text[start...].allSatisfy(\.isWhitespace)
     }
 
     /// Hashing and converting takes a moment. Call this off the main thread when `isHeavy`.
@@ -110,15 +121,15 @@ enum ClipboardReader {
                   let size = CGImageSourceCopyPropertiesAtIndex(picture, 0, nil) as? [CFString: Any],
                   let width = size[kCGImagePropertyPixelWidth] as? Int, let height = size[kCGImagePropertyPixelHeight] as? Int
             else { return nil }
-            let isTIFF = type == UTType.tiff.identifier
-            guard let stored = isTIFF ? convert(picture, to: .png) : data else { return nil }
+            let converts = type == UTType.tiff.identifier && Double(width) * Double(height) <= Double(maxConverted)
+            guard let stored = converts ? convert(picture, to: .png) : data else { return nil }
             var item = ClipboardItem(id: id, kind: .image, text: "", source: source, date: date)
-            item.image = "Image-\(id.prefix(16)).\(isTIFF ? "png" : UTType(type)?.preferredFilenameExtension ?? "png")"
+            item.image = "Image-\(id.prefix(16)).\(converts ? "png" : UTType(type)?.preferredFilenameExtension ?? "png")"
             item.width = width
             item.height = height
             item.bytes = stored.count
             return ClipboardEntry(item: item, payload: ClipboardPayload(image: stored))
-        case .tooLarge:
+        case .tooLarge, .blank:
             return nil
         }
     }

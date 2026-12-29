@@ -105,7 +105,7 @@ final class CalendarModel: ActivityModel {
     func agenda() -> [DaySchedule]? {
         guard let first = schedule(for: selectedDay) else { return nil }
         guard options.daysAhead > 0 else { return [first] }
-        let later = (1...options.daysAhead)
+        let later = (1...min(options.daysAhead, 31))
             .compactMap { DayStrip.shift(selectedDay, by: $0, calendar: calendar).flatMap(schedule) }
             .filter { !$0.events.isEmpty }
         return [first] + later
