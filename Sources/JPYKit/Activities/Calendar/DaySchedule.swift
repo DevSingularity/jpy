@@ -1,0 +1,69 @@
+import Foundation
+
+enum DayStrip {
+    /// `count` days with `day` in the middle. Counts calendar days, which are not always 24 hours.
+    static func days(around day: Date, count: Int, calendar: Calendar) -> [Date] {
+        (0..<count).compactMap { shift(day, by: $0 - count / 2, calendar: calendar) }
+    }
+
+    static func shift(_ day: Date, by days: Int, calendar: Calendar) -> Date? {
+        calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: day)).map(calendar.startOfDay)
+    }
+}
+
+/// One day's events in reading order.
+struct DaySchedule: Equatable {
+    let interval: DateInterval
+    let events: [CalendarEvent]
+
+    init(day: Date, events: [CalendarEvent], calendar: Calendar) {
+        let interval = calendar.dateInterval(of: .day, for: day) ?? DateInterval(start: day, duration: 0)
+        self.interval = interval
+        self.events = events
+            .filter { Self.touches($0, interval) }
+            .sorted { a, b in
+                let (aFills, bFills) = (Self.fills(a, interval), Self.fills(b, interval))
+                if aFills != bFills { return aFills }
+                return (a.start, a.end, a.title) < (b.start, b.end, b.title)
+            }
+    }
+
+    /// Ending at midnight does not count as the next day, but an instant at midnight does.
+    private static func touches(_ event: CalendarEvent, _ day: DateInterval) -> Bool {
+        event.start < day.end && (event.end > day.start || event.start == day.start)
+    }
+
+    private static func fills(_ event: CalendarEvent, _ day: DateInterval) -> Bool {
+        event.isAllDay || (event.start <= day.start && event.end >= day.end)
+    }
+
+    /// Index of the first event below the line for now. nil when the day is not today.
+    func nowIndex(at now: Date) -> Int? {
+        guard now >= interval.start, now < interval.end else { return nil }
+        return events.firstIndex { !Self.fills($0, interval) && $0.start > now } ?? events.count
+    }
+
+    func isPast(_ event: CalendarEvent, at now: Date) -> Bool { event.end <= now || interval.end <= now }
+
+    func timeText(for event: CalendarEvent, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        if Self.fills(event, interval) { return "All day" }
+        let time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
+        if event.start < interval.start { return "Until \(event.end.formatted(time))" }
+        if event.end > interval.end { return "From \(event.start.formatted(time))" }
+        if event.end <= event.start { return event.start.formatted(time) }
+        return (event.start..<event.end).formatted(
+            Date.IntervalFormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone))
+    }
+}
+
+enum NextEvent {
+    static let notice: TimeInterval = 15 * 60
+    static let grace: TimeInterval = 5 * 60
+
+    /// "in 5m" before the start, "now" just after it, nil otherwise.
+    static func text(for events: [CalendarEvent], at now: Date) -> String? {
+        let waits = events.filter { !$0.isAllDay }.map { $0.start.timeIntervalSince(now) }
+        guard let wait = waits.filter({ $0 > -grace && $0 <= notice }).min() else { return nil }
+        return wait <= 0 ? "now" : "in \(Int((wait / 60).rounded(.up)))m"
+    }
+}
