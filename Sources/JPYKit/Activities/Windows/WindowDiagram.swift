@@ -17,6 +17,8 @@ struct WindowDiagram: View {
             .strokeBorder(outline, lineWidth: 1)
             .overlay(alignment: .topLeading) { content.padding(inset) }
             .frame(width: size.width, height: size.height)
+            // Left is left on a display, also where text runs from the right.
+            .environment(\.layoutDirection, .leftToRight)
             .accessibilityHidden(true)
     }
 

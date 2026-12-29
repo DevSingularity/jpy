@@ -29,9 +29,10 @@ struct QuickSearchField: NSViewRepresentable {
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-            .font: Self.font, .foregroundColor: NSColor.white.withAlphaComponent(0.5),
+            .font: Self.font, .foregroundColor: NSColor.white.withAlphaComponent(0.55),
         ])
-        field.setAccessibilityLabel("Search")
+        // VoiceOver reads the cell, not the field.
+        field.cell?.setAccessibilityLabel("Search")
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
@@ -40,6 +41,7 @@ struct QuickSearchField: NSViewRepresentable {
     func updateNSView(_ field: Field, context: Context) {
         context.coordinator.parent = self
         field.onKey = onKey
+        field.alignment = context.environment.layoutDirection == .rightToLeft ? .right : .left
         if field.stringValue != text { field.stringValue = text }
     }
 

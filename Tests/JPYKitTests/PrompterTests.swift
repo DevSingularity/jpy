@@ -105,6 +105,19 @@ import Testing
 
     private let script = Array(repeating: "word", count: 400).joined(separator: " ")
 
+    @MainActor @Test func escapeGoesOneStepBack() {
+        let model = model(script)
+        model.pane = .editing
+        #expect(!model.escape(), "Nothing on a hidden tile takes the key.")
+        model.setVisible(true)
+        defer { model.setVisible(false); model.stop() }
+        for pane in [PrompterModel.Pane.editing, .pace] {
+            model.pane = pane
+            #expect(model.escape() && model.pane == .reading)
+        }
+        #expect(!model.escape())
+    }
+
     @MainActor @Test func countsDownThenPlaysAndHoldsOnce() async throws {
         let model = model(script), state = NotchState()
         model.toggle(holding: state)

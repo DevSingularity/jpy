@@ -44,11 +44,13 @@ struct CountdownEditor: View {
                 .font(.islandTitle)
                 .focused($isFocused)
                 .onSubmit(model.commitDraft)
+                .accessibilityLabel(draft.original == nil ? "Name and date" : "Name")
+                .easyToClick { isFocused = true }
             if let original = draft.original {
                 IconButton(symbol: "trash", label: "Delete \(original.title)") { model.delete(original.id) }
             }
             IconButton(symbol: "xmark", label: "Cancel") { model.draft = nil }
-            IconButton(symbol: "checkmark", label: "Save", tint: result == nil ? Theme.tertiary : Theme.yellow, isSelected: result != nil, action: model.commitDraft)
+            IconButton(symbol: "checkmark", label: "Save", tint: result == nil ? Theme.tertiary : Theme.yellow, isProminent: result != nil, action: model.commitDraft)
                 .disabled(result == nil)
         }
         .padding(.leading, 8)
@@ -81,6 +83,7 @@ struct CountdownEditor: View {
             ForEach(CountdownIcon.choices, id: \.self) { icon in
                 Button { model.draft?.pickedIcon = icon } label: { CountdownGlyph(icon: icon, tint: Theme.primary, side: 20) }
                     .buttonStyle(CountdownChipStyle(isOn: result?.icon == icon, isSquare: true))
+                    .accessibilityAddTraits(result?.icon == icon ? .isSelected : [])
                     .accessibilityLabel(CountdownIcon.name(of: icon))
                     .help(CountdownIcon.name(of: icon))
             }
@@ -100,10 +103,11 @@ struct CountdownEditor: View {
                 Button { model.draft?.tint = tint } label: {
                     Circle().fill(tint.color).frame(width: 12, height: 12)
                         .overlay { if draft.tint == tint { Circle().strokeBorder(Theme.primary, lineWidth: 1.5).padding(-3) } }
-                        .frame(width: 21, height: 24)
+                        .frame(width: 24, height: 24)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .help(tint.rawValue.capitalized)
                 .accessibilityLabel(tint.rawValue.capitalized)
                 .accessibilityAddTraits(draft.tint == tint ? .isSelected : [])
             }
@@ -112,13 +116,17 @@ struct CountdownEditor: View {
 
     private func repeatsToggle(_ result: CountdownItem?) -> some View {
         let isOn = result?.repeats ?? draft.pickedRepeats ?? false
-        return Button("Every year") { model.draft?.pickedRepeats = !isOn }.buttonStyle(CountdownChipStyle(isOn: isOn))
+        return Button("Every year") { model.draft?.pickedRepeats = !isOn }
+            .buttonStyle(CountdownChipStyle(isOn: isOn))
+            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     @ViewBuilder
     private func countsUpToggle(_ result: CountdownItem?) -> some View {
         if let result, !result.repeats, result.day <= model.today {
-            Button("Count up") { model.draft?.pickedCountsUp = !result.countsUp }.buttonStyle(CountdownChipStyle(isOn: result.countsUp))
+            Button("Count up") { model.draft?.pickedCountsUp = !result.countsUp }
+                .buttonStyle(CountdownChipStyle(isOn: result.countsUp))
+                .accessibilityAddTraits(result.countsUp ? .isSelected : [])
         }
     }
 
@@ -158,10 +166,9 @@ struct CountdownChipStyle: ButtonStyle {
                 .frame(width: style.isSquare ? 26 : nil, height: 24)
                 .background(style.isOn || isHovering ? Theme.raisedHover : style.isSquare ? .clear : Theme.raised, in: .rect(cornerRadius: 8, style: .continuous))
                 .overlay { if style.isOn, !style.isSquare { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.yellow, lineWidth: 1) } }
-                .contentShape(.rect)
+                .contentShape([.interaction, .focusEffect], .rect(cornerRadius: 8, style: .continuous))
                 .opacity(configuration.isPressed ? 0.7 : 1)
                 .onHover { isHovering = $0 }
-                .accessibilityAddTraits(style.isOn ? .isSelected : [])
         }
     }
 }

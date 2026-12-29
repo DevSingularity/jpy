@@ -1,15 +1,19 @@
+import AppKit
 import SwiftUI
 
 /// The rules live in docs/DESIGN.md. Views use these tokens, never raw values.
 enum Theme {
     // Ink. The island is pure black so it disappears into the camera housing.
     static let ink = Color.black
-    static let raised = Color.white.opacity(0.09)
-    static let raisedHover = Color.white.opacity(0.16)
-    static let track = Color.white.opacity(0.16)
+    static let raised = white(0.09, increased: 0.2)
+    static let raisedHover = white(0.16, increased: 0.32)
+    static let track = white(0.16, increased: 0.36)
     static let primary = Color.white
-    static let secondary = Color.white.opacity(0.64)
-    static let tertiary = Color.white.opacity(0.5)
+    static let secondary = white(0.64, increased: 0.88)
+    /// Never on a hovered control on a tile, where it falls below 4.5 to 1.
+    static let tertiary = white(0.55, increased: 0.78)
+    /// Opacity of what cannot be used now. Still readable.
+    static let disabled = 0.55
 
     // Signals. One per activity, flat, used for state and data only.
     static let red = Color(hex: 0xFF6259)
@@ -25,12 +29,22 @@ enum Theme {
     /// Tile surface: barely brighter at the top edge.
     static let surface = LinearGradient(gradient: Gradient(colors: [.white.opacity(0.125), .white.opacity(0.075)]), startPoint: .top, endPoint: .bottom)
     /// The lit rim of a tile, gone by a third of the way down.
-    static let rim = LinearGradient(stops: [.init(color: .white.opacity(0.17), location: 0), .init(color: .white.opacity(0.03), location: 0.35)],
+    static let rim = LinearGradient(stops: [.init(color: white(0.17, increased: 0.5), location: 0), .init(color: white(0.03, increased: 0.5), location: 0.35)],
                                     startPoint: .top, endPoint: .bottom)
 
     /// For bars, rings and graph areas. Same hue, brighter where the light hits.
     static func lit(_ tint: Color) -> some ShapeStyle {
         .linearGradient(Gradient(colors: [tint, tint.opacity(0.62)]).colorSpace(.perceptual), startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Set only by tests.
+    @TaskLocal static var forcedContrast: Bool?
+
+    /// White at a strength, and at another one with Increase Contrast. Asked at drawing time, so a change shows without a restart.
+    private static func white(_ opacity: Double, increased: Double) -> Color {
+        Color(nsColor: NSColor(name: nil) { _ in
+            NSColor(white: 1, alpha: forcedContrast ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? increased : opacity)
+        })
     }
 
     /// A faint pool of an activity's colour behind its hero. At most one per tile.
@@ -57,7 +71,8 @@ enum Theme {
     /// For people who prefer no give at all.
     static let calm = Animation.easeOut(duration: 0.22)
     static let close = Animation.spring(response: 0.34, dampingFraction: 1)
-    static let content = Animation.easeOut(duration: 0.18)
+    /// Instant with Reduce Motion, so numbers swap instead of rolling.
+    static var content: Animation { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .linear(duration: 0.01) : .easeOut(duration: 0.18) }
     /// Long enough for `close` to settle before the window shrinks.
     static let settle: Double = 0.5
 }

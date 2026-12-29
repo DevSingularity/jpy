@@ -53,6 +53,8 @@ struct WallDay: Hashable, Comparable {
         var style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
         if year != today.year { style = .dateTime.month(.abbreviated).day().year() }
         style.timeZone = .gmt
+        // Dates are typed in this calendar, so they are shown in it too.
+        style.calendar = Self.utc
         return noon.formatted(style.locale(locale))
     }
 

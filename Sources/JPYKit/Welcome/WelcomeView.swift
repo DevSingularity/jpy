@@ -86,7 +86,7 @@ struct WelcomeView: View {
             Text("Step \(model.step.rawValue + 1) of \(WelcomeStep.allCases.count)").font(.callout).foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Button("Back") { move(to: model.step.previous) }
-                    .keyboardShortcut("[", modifiers: .command)
+                    .keyboardShortcut(.cancelAction)
                     .disabled(model.step.previous == nil)
                 Spacer()
                 Button("Skip setup", action: finish)
@@ -127,9 +127,8 @@ private struct WelcomeIsland: View {
             .frame(width: WelcomeView.size.width, height: isOpen ? open.height * scale : 56, alignment: .top)
             .animation(reduceMotion ? nil : isOpen ? Theme.open : Theme.close, value: isOpen)
             .allowsHitTesting(false)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isOpen ? "Preview of the open island" : "Preview of the closed island")
-            .accessibilityValue(isOpen ? shown : stage.compactItems.map(\.activity.title).formatted())
+            .spoken(isOpen ? "Preview of the open island" : "Preview of the closed island",
+                    value: isOpen ? shown : stage.compactItems.map(\.activity.title).formatted())
     }
 
     private var shown: String {

@@ -210,6 +210,8 @@ final class QuickModel {
     // MARK: Results
 
     var items: [QuickItem] { sections.flatMap(\.items) }
+    /// Said aloud when the choice changes: the result, or why there is none.
+    var spokenSelection: String { selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
     var selected: QuickItem? { items.first { $0.id == selectedID } }
 
     func select(_ id: String) {

@@ -13,6 +13,15 @@ private let german = Locale(identifier: "de_DE")
         return Calculator.format(value, locale: locale)
     }
 
+    @Test func readsTheDigitsPeopleType() {
+        let arabic = Locale(identifier: "ar_EG"), german = Locale(identifier: "de_DE")
+        #expect(Calculator.evaluate("٣+٤", locale: arabic) == .success(7))
+        #expect(Calculator.evaluate("१२*२", locale: Locale(identifier: "hi_IN")) == .success(24))
+        #expect(Calculator.evaluate("١٫٥+١", locale: arabic) == .success(2.5))
+        #expect(Calculator.evaluate("1,5+1", locale: german) == .success(2.5))
+        #expect(Calculator.evaluate("5²", locale: german) == .failure(.notASum), "Never 52.")
+    }
+
     @Test(arguments: [
         ("0.1+0.2", "0.3"), ("2+3*4", "14"), ("(2+3)*4", "20"), ("2^10", "1,024"), ("2^3^2", "512"), ("-2^2", "-4"), ("2^-2", "0.25"),
         ("9^0.5", "3"), ("2**3", "8"), ("10/4", "2.5"), ("1/3*3", "1"), ("7 x 6", "42"), ("8÷2", "4"), ("2(3+4)", "14"), ("--3", "3"),

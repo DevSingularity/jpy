@@ -21,7 +21,7 @@ enum Calculator {
     /// False for a plain number, which needs no answer.
     static func looksLikeASum(_ text: String) -> Bool {
         text.contains(where: \.isNumber) && text.contains { "+-−*×x/÷^%()".contains($0) }
-            && text.allSatisfy { $0.isNumber || $0.isWhitespace || "+-−*×xX/÷^%().,'’=".contains($0) || $0 == "o" || $0 == "f" }
+            && text.allSatisfy { $0.isNumber || $0.isWhitespace || "+-−*×xX/÷^%().,'’=٫".contains($0) || $0 == "o" || $0 == "f" }
     }
 
     static func format(_ value: Decimal, digits: Int = 10, grouping: Bool = true, locale: Locale = .current) -> String {
@@ -41,9 +41,18 @@ enum Calculator {
         var isUnfinished: Bool { [.plus, .minus, .times, .divide, .power, .open, .of].contains(self) }
     }
 
+    /// Reads digits of any script, such as ٣ and ३, and the Arabic decimal sign.
+    private static func latinDigits(_ text: String, locale: Locale) -> String {
+        String(text.map { character in
+            if character == "٫" { return locale.decimalSeparator == "," ? "," : "." }
+            guard character.unicodeScalars.first?.properties.numericType == .decimal, let value = character.wholeNumberValue else { return character }
+            return Character(String(value))
+        })
+    }
+
     private static func tokens(_ text: String, locale: Locale) -> [Token]? {
         var result: [Token] = []
-        let characters = Array(text.lowercased())
+        let characters = Array(latinDigits(text.lowercased(), locale: locale))
         var index = 0
         while index < characters.count {
             let character = characters[index]
