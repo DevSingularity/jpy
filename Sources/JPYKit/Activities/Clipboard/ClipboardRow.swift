@@ -27,7 +27,7 @@ struct ClipboardRow: View {
         }
         .padding(.horizontal, 10)
         .frame(height: isCompact ? 28 : 40)
-        .background(isSelected ? Theme.raisedHover : hovering ? Theme.raised : .clear, in: .rect(cornerRadius: 10, style: .continuous))
+        .background(fill, in: .rect(cornerRadius: 10, style: .continuous))
         .overlay {
             ClipboardPointer(item: item, model: model, press: { model.finder.showPreview(); model.finder.select(at: index) }) { clicks, _ in
                 if clicks == 2 { model.paste(item, with: paster) }
@@ -43,6 +43,7 @@ struct ClipboardRow: View {
         .accessibilityAction(named: "Actions") { model.finder.select(at: index); model.perform(.actions, with: paster) }
     }
 
+    private var fill: Color { isSelected ? Theme.raisedHover : hovering ? Theme.raised : .clear }
     private var detail: String { "\(item.source.name), \(item.shortTime)" }
 }
 

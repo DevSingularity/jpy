@@ -44,13 +44,18 @@ struct LinearSource: TaskSource {
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws {
         guard let assignee = place.assignee else { throw TaskFailure.unreadable }
         let query = """
-        mutation($title: String!, $team: String!, $assignee: String!, $due: TimelessDate) {
-          change: issueCreate(input: { title: $title, teamId: $team, assigneeId: $assignee, dueDate: $due }) { success }
+        mutation($id: String!, $title: String!, $team: String!, $assignee: String!, $due: TimelessDate) {
+          change: issueCreate(input: { id: $id, title: $title, teamId: $team, assigneeId: $assignee, dueDate: $due }) { success }
         }
         """
-        var variables = ["title": draft.title, "team": place.key, "assignee": assignee]
+        let id = (draft.id ?? UUID()).uuidString.lowercased()
+        var variables = ["id": id, "title": draft.title, "team": place.key, "assignee": assignee]
         if let due = draft.due { variables["due"] = Stamp.day(due.date, calendar) }
-        try await change(query, variables)
+        do { try await change(query, variables) } catch TaskFailure.unreadable {
+            // An earlier try can have arrived without its answer. Then this one is refused, as the id is taken.
+            let found = try? await run("query($id: String!) { issue(id: $id) { id } }", ["id": id], as: IssueData.self)
+            guard found?.issue.id == id else { throw TaskFailure.unreadable }
+        }
     }
 
     private func change(_ query: String, _ variables: [String: String]) async throws {
@@ -144,6 +149,11 @@ private struct Problems: Decodable {
 private struct ChangeData: Decodable {
     struct Change: Decodable { var success: Bool }
     var change: Change
+}
+
+private struct IssueData: Decodable {
+    struct Found: Decodable { var id: String }
+    var issue: Found
 }
 
 private struct ViewerData: Decodable {

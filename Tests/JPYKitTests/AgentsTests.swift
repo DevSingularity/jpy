@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct AgentsTests {
     @Test func claudeUsesLastReportForMessageAndRequestAcrossNestedLogs() async throws {
-        let fixture = try Fixture()
+        let fixture = try AgentFixture()
         defer { fixture.remove() }
         let project = try fixture.file(.claude, "sample/session.jsonl")
         let child = try fixture.file(.claude, "sample/session/subagents/child.jsonl")
@@ -23,7 +23,7 @@ import Testing
     }
 
     @Test func codexCountsCumulativeDeltasAndCollapsesReplay() async throws {
-        let fixture = try Fixture()
+        let fixture = try AgentFixture()
         defer { fixture.remove() }
         let original = try fixture.file(.codex, "2026/01/07/original.jsonl")
         let fork = try fixture.file(.codex, "2026/01/07/fork.jsonl")
@@ -52,7 +52,7 @@ import Testing
     }
 
     @Test func incrementalReadsWaitForCompleteLinesAndNoticeReplacement() async throws {
-        let fixture = try Fixture()
+        let fixture = try AgentFixture()
         defer { fixture.remove() }
         let file = try fixture.file(.claude, "sample/session.jsonl")
         let first = claude("2026-01-07T01:00:00Z", input: 5, output: 5)
@@ -80,13 +80,13 @@ import Testing
     @Test func localDaysCrossMidnightAndDaylightSaving() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
-        let now = stamp("2026-03-09T08:00:00Z")
+        let now = agentStamp("2026-03-09T08:00:00Z")
         let days = AgentDay.history([
-            AgentUsage(date: stamp("2026-03-08T07:59:59Z"), tokens: 7),
-            AgentUsage(date: stamp("2026-03-08T08:00:00Z"), tokens: 11),
-            AgentUsage(date: stamp("2026-03-09T07:00:00Z"), tokens: 5),
-            AgentUsage(date: stamp("2026-03-09T09:00:00Z"), tokens: 100),
-            AgentUsage(date: stamp("2026-02-20T12:00:00Z"), tokens: 100),
+            AgentUsage(date: agentStamp("2026-03-08T07:59:59Z"), tokens: 7),
+            AgentUsage(date: agentStamp("2026-03-08T08:00:00Z"), tokens: 11),
+            AgentUsage(date: agentStamp("2026-03-09T07:00:00Z"), tokens: 5),
+            AgentUsage(date: agentStamp("2026-03-09T09:00:00Z"), tokens: 100),
+            AgentUsage(date: agentStamp("2026-02-20T12:00:00Z"), tokens: 100),
         ], now: now, calendar: calendar)
         #expect(days.count == 14)
         #expect(Array(days.suffix(3)).map(\.tokens) == [7, 11, 5])
@@ -94,7 +94,7 @@ import Testing
     }
 
     @Test func newestCodexLimitsCanArriveWithoutUsage() async throws {
-        let fixture = try Fixture()
+        let fixture = try AgentFixture()
         defer { fixture.remove() }
         let early = try fixture.file(.codex, "2026/01/07/early.jsonl")
         let late = try fixture.file(.codex, "2026/01/07/late.jsonl")
@@ -125,7 +125,7 @@ import Testing
     }
 
     @Test func hiddenScanUsesOnlyRecentModificationTimes() async throws {
-        let fixture = try Fixture()
+        let fixture = try AgentFixture()
         defer { fixture.remove() }
         let stale = try fixture.file(.claude, "sample/stale.jsonl")
         let active = try fixture.file(.codex, "2026/01/07/active.jsonl")
@@ -175,7 +175,7 @@ import Testing
     }
 
     @Test func compactModesKeepToolAndLimitMatched() throws {
-        let now = stamp("2026-01-07T12:00:00Z")
+        let now = agentStamp("2026-01-07T12:00:00Z")
         let codex = try #require(AgentLimit(usedPercent: 90, resetEpoch: now.timeIntervalSince1970 + 20))
         let claude = try #require(AgentLimit(usedPercent: 80, resetEpoch: now.timeIntervalSince1970 + 100))
         var data = AgentCompactData(writes: [.codex: now.addingTimeInterval(-6)],
@@ -208,7 +208,7 @@ import Testing
     }
 
     @Test func forecastsUseOnlyTheCurrentWindow() throws {
-        let reset = stamp("2026-01-07T12:00:00Z")
+        let reset = agentStamp("2026-01-07T12:00:00Z")
         let fast = try #require(AgentLimit(usedPercent: 80, resetEpoch: reset.timeIntervalSince1970))
         let mid = reset.addingTimeInterval(-9_000)
         #expect(fast.evenPace(at: mid, for: .fiveHour) == 0.5)
@@ -239,7 +239,7 @@ import Testing
     }
 
     @Test @MainActor func closedSamplingStopsWhenThePreferenceTurnsOff() async throws {
-        let fixture = try Fixture()
+        let fixture = try AgentFixture()
         defer { fixture.remove() }
         let preferences = Preferences(defaults: nil)
         preferences.values.setShowsWhileClosed(.agents, false)
@@ -250,12 +250,12 @@ import Testing
         #expect(model.samplingMode == nil)
         preferences.values.setShowsWhileClosed(.agents, true)
         try await eventually("Starts a metadata scan when enabled") {
-            model.samplingMode == .closed([.codex, .claude], includesLimits: false)
+            model.samplingMode == .closed([.codex, .claude], includesLimits: false, includesRuns: false)
         }
         model.options.compact = .both
         model.options.setShown(.codex, false)
         try await eventually("Changes the hidden scan to one tool and its limits") {
-            model.samplingMode == .closed([.claude], includesLimits: true)
+            model.samplingMode == .closed([.claude], includesLimits: true, includesRuns: false)
         }
         model.setVisible(true)
         #expect(model.samplingMode == .visible([.claude]))
@@ -270,7 +270,7 @@ import Testing
     }
 
     @Test func coldCompactLimitReadsOnlyRequestedToolsAndCompleteTailRows() async throws {
-        let fixture = try Fixture()
+        let fixture = try AgentFixture()
         defer { fixture.remove() }
         let file = try fixture.file(.codex, "2026/01/07/session.jsonl")
         let row = #"{"timestamp":"2026-01-07T11:00:00Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":25,"window_minutes":300,"resets_at":1767805200}}}}"#
@@ -296,11 +296,11 @@ import Testing
     }
 }
 
-private struct Fixture {
+struct AgentFixture {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     let paths: AgentPaths
     let reader: AgentsReader
-    let now = stamp("2026-01-07T12:00:00Z")
+    let now = agentStamp("2026-01-07T12:00:00Z")
     let calendar: Calendar
 
     init() throws {
@@ -347,6 +347,6 @@ private struct Fixture {
     func remove() { try? FileManager.default.removeItem(at: root) }
 }
 
-private func stamp(_ value: String) -> Date {
+func agentStamp(_ value: String) -> Date {
     ISO8601DateFormatter().date(from: value) ?? .distantPast
 }

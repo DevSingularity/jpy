@@ -45,7 +45,7 @@ final class Services {
         system = SystemModel(preferences: preferences)
         mirror = MirrorModel(preferences: preferences)
         connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
-        tasks = TasksModel(connections: connections, preferences: preferences)
+        tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
         pulls = PullsModel(connections: connections, preferences: preferences)
         clipboard = ClipboardModel(preferences: preferences)
         clocks = ClocksModel(preferences: preferences)
@@ -148,13 +148,16 @@ final class Services {
     }
 
     /// Starts components the user added and stops the ones they removed.
-    private func syncRunning() {
+    func syncRunning() {
         let wanted = withObservationTracking { preferences.values.running } onChange: { [weak self] in
             Task { @MainActor in self?.syncRunning() }
         }
         wanted.subtracting(running).subtracting(visiting).forEach { model(for: $0).start() }
         visiting.subtract(wanted)
-        running.subtracting(wanted).forEach { model(for: $0).stop() }
+        // Removed while it is on screen, it runs until it leaves.
+        for activity in running.subtracting(wanted) {
+            if viewCounts[activity, default: 0] > 0 { visiting.insert(activity) } else { model(for: activity).stop() }
+        }
         running = wanted
     }
 

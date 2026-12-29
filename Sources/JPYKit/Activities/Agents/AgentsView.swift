@@ -1,52 +1,64 @@
 import SwiftUI
 
 struct AgentsView: View {
+    private enum Pane: Hashable {
+        case tool(AgentTool), recent
+    }
+
     let model: AgentsModel
     let size: ActivitySize
-    @State private var selected: AgentTool?
+    @State private var selected: Pane?
 
     var body: some View {
         let options = model.options
         let tools = options.orderedTools
-        let tool = selected.flatMap { tools.contains($0) ? $0 : nil } ?? tools[0]
-        let snapshot = model.snapshots[tool] ?? AgentSnapshot()
-        let selection = Binding(get: { tool }, set: { selected = $0 })
+        let pane = selected ?? (options.hero == .sessions ? .recent : .tool(tools[0]))
 
         Tile {
             VStack(spacing: 8) {
-                header(snapshot, tools: tools, selection: selection)
-                switch snapshot.availability {
-                case .loading:
-                    Notice(symbol: "terminal", title: "Reading local activity")
-                case .missing:
-                    Notice(symbol: "terminal", title: "\(tool.title) not detected", message: "Install the CLI and start a session.")
-                case .unreadable:
-                    Notice(symbol: "exclamationmark.circle", title: "Can’t read activity", message: "Check access to the local session folder.")
-                case .ready:
-                    HStack(alignment: .top, spacing: size == .full ? 26 : 16) {
-                        AgentLimitPanel(snapshot: snapshot, options: options, size: size)
-                            .frame(width: size == .full ? 214 : 116)
-                        AgentUsageChart(days: snapshot.days, tokensLead: options.hero == .tokens)
-                            .id(tool)
-                    }
-                    .frame(maxHeight: .infinity)
+                header(pane, tools: tools)
+                switch pane {
+                case .recent:
+                    let now = tools.compactMap { model.snapshots[$0]?.now }.max() ?? .distantPast
+                    let runs = AgentRun.ordered(tools.flatMap { model.snapshots[$0]?.runs ?? [] }, at: now)
+                    if now == .distantPast { reading } else { AgentRunList(runs: runs, now: now, showsProject: options.showsProject) }
+                case .tool(let tool):
+                    usage(model.snapshots[tool] ?? AgentSnapshot(), of: tool)
                 }
             }
         }
         .onChange(of: tools) { _, _ in selected = nil }
+        .onChange(of: options.hero) { _, _ in selected = nil }
     }
 
-    private func header(_ snapshot: AgentSnapshot, tools: [AgentTool], selection: Binding<AgentTool>) -> some View {
-        HStack(spacing: 8) {
-            if tools.count == 1 {
-                Text(selection.wrappedValue.title)
-                    .font(.islandTitle)
-                    .foregroundStyle(Theme.primary)
-                    .frame(height: 28)
-            } else {
-                Segments(options: tools.map { ($0, $0.title) }, selection: selection, tint: Theme.violet)
-                    .fixedSize()
+    private var reading: some View { Notice(symbol: "terminal", title: "Reading local activity") }
+
+    @ViewBuilder
+    private func usage(_ snapshot: AgentSnapshot, of tool: AgentTool) -> some View {
+        switch snapshot.availability {
+        case .loading:
+            reading
+        case .missing:
+            Notice(symbol: "terminal", title: "\(tool.title) not detected", message: "Install the CLI and start a session.")
+        case .unreadable:
+            Notice(symbol: "exclamationmark.circle", title: "Can’t read activity", message: "Check access to the local session folder.")
+        case .ready:
+            HStack(alignment: .top, spacing: size == .full ? 26 : 16) {
+                AgentLimitPanel(snapshot: snapshot, options: model.options, size: size)
+                    .frame(width: size == .full ? 214 : 116)
+                AgentUsageChart(days: snapshot.days, tokensLead: model.options.hero == .tokens)
+                    .id(tool)
             }
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func header(_ pane: Pane, tools: [AgentTool]) -> some View {
+        let snapshot = if case .tool(let tool) = pane { model.snapshots[tool] ?? AgentSnapshot() } else { AgentSnapshot() }
+        let panes: [(value: Pane, title: String)] = tools.map { (.tool($0), $0.title) } + [(.recent, "Recent")]
+        return HStack(spacing: 8) {
+            Segments(options: panes, selection: Binding { pane } set: { selected = $0 }, tint: Theme.violet)
+                .fixedSize()
             HStack(spacing: 6) {
                 if snapshot.incomplete, snapshot.availability == .ready {
                     Image(systemName: "exclamationmark.circle")
@@ -128,9 +140,7 @@ private struct AgentUsageChart: View {
                         else if hovered == day.date { hovered = nil }
                     }
                     .help("\(dateLabel(day.date)) · \(dayCount(day))")
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
-                    .accessibilityValue(dayCount(day))
+                    .spoken(day.date.formatted(date: .complete, time: .omitted), value: dayCount(day))
                 }
             }
             HStack {
