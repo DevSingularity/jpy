@@ -107,7 +107,7 @@ private struct AgentUsageChart: View {
     @State private var hovered: Date?
 
     var body: some View {
-        if days.contains(where: { $0.tokens != nil }) {
+        if days.contains(where: { $0.tokens != nil || !$0.isRead }) {
             chart
         } else {
             Notice(symbol: "chart.bar", title: "No usage in 14 days")
@@ -117,23 +117,17 @@ private struct AgentUsageChart: View {
     private var chart: some View {
         let peak = Double(max(1, days.compactMap(\.tokens).max() ?? 0))
         let current = days.first(where: { $0.date == hovered })
+        let isReading = days.contains { !$0.isRead }
         return VStack(alignment: .leading, spacing: 4) {
-            Text(current.map { "\(dateLabel($0.date)) · \($0.tokens?.shortAgentCount ?? "No data")" }
-                 ?? (tokensLead ? "Daily tokens" : "Tokens · 14 days"))
+            Text(current.map { "\(dateLabel($0.date)) · \($0.isRead ? $0.tokens?.shortAgentCount ?? "No data" : "Being read")" }
+                 ?? (isReading ? days.last?.isRead == true ? "Reading older days" : "Reading usage" : tokensLead ? "Daily tokens" : "Tokens · 14 days"))
                 .font(.islandCaption)
                 .foregroundStyle(current == nil ? Theme.secondary : Theme.primary)
                 .lineLimit(1)
                 .help("Input and output tokens, including cache writes and excluding cache reads.")
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(days) { day in
-                    GeometryReader { proxy in
-                        let height = Double(day.tokens ?? 0) / peak * proxy.size.height
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(height > 0 && day.date != hovered ? AnyShapeStyle(Theme.lit(Theme.violet))
-                                  : AnyShapeStyle(day.date == hovered ? Theme.primary : Theme.track))
-                            .frame(height: max(2, height))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    }
+                    column(day, peak: peak)
                     .contentShape(.rect)
                     .onHover { inside in
                         if inside { hovered = day.date }
@@ -154,8 +148,25 @@ private struct AgentUsageChart: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
+    @ViewBuilder
+    private func column(_ day: AgentDay, peak: Double) -> some View {
+        let isHovered = day.date == hovered
+        if day.isRead {
+            GeometryReader { proxy in
+                let height = Double(day.tokens ?? 0) / peak * proxy.size.height
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(height > 0 && !isHovered ? AnyShapeStyle(Theme.lit(Theme.violet)) : AnyShapeStyle(isHovered ? Theme.primary : Theme.track))
+                    .frame(height: max(2, height))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+        } else {
+            // An empty column cannot pass for a day without use.
+            RoundedRectangle(cornerRadius: 2).strokeBorder(isHovered ? Theme.primary : Theme.track, lineWidth: 1)
+        }
+    }
+
     private func dayCount(_ day: AgentDay) -> String {
-        day.tokens.map { "\($0.formatted()) tokens" } ?? "No usage recorded"
+        day.isRead ? day.tokens.map { "\($0.formatted()) tokens" } ?? "No usage recorded" : "Being read"
     }
 
     private func dateLabel(_ date: Date) -> String {

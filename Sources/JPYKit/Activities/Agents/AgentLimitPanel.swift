@@ -22,7 +22,7 @@ struct AgentLimitPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if options.hero == .tokens, let total = AgentDay.total(snapshot.days) {
-                Text("14-day tokens")
+                Text("Tokens · \(AgentDay.span(snapshot.days).lowercased())")
                     .font(.islandCaption)
                     .foregroundStyle(Theme.secondary)
                 Text(total.shortAgentCount)
@@ -31,7 +31,7 @@ struct AgentLimitPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.vertical, -4)
-                    .accessibilityLabel("\(total.formatted()) tokens in 14 days")
+                    .accessibilityLabel("\(total.formatted()) tokens, \(AgentDay.span(snapshot.days).lowercased())")
                 if let fiveHour {
                     tokenLeadLimit(fiveHour)
                 } else {
