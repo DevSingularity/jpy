@@ -12,6 +12,13 @@ import Testing
         #expect(!services.timer.countdown.isRunning)
     }
 
+    @Test func aTypedTaskLeavesAHalfTypedOneAlone() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.tasks.entryText = "Call Ma"
+        #expect(!services.perform(.task("buy milk")))
+        #expect(services.tasks.entryText == "Call Ma")
+    }
+
     @Test func notesWaitUntilTheyAreLoaded() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         #expect(!services.perform(.note("buy milk")))

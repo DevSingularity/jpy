@@ -16,7 +16,9 @@ final class CountdownModel: ActivityModel {
     /// Set when the file is there but cannot be read. Nothing is written over it.
     private(set) var loadError: String?
     private(set) var saveError: String?
-    private(set) var deleted: Deleted?
+    /// Oldest first, so undo goes back one at a time.
+    private var gone: [Deleted] = []
+    var deleted: Deleted? { gone.last }
     /// The form on the tile. nil shows the dates.
     var draft: CountdownDraft?
     /// Set from the tile for this visit only.
@@ -145,15 +147,14 @@ final class CountdownModel: ActivityModel {
 
     func delete(_ id: UUID) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        deleted = Deleted(item: items.remove(at: index), index: index, date: clock())
+        gone.append(Deleted(item: items.remove(at: index), index: index, date: clock()))
         if draft?.original?.id == id { draft = nil }
         save()
     }
 
     func undoDelete() {
-        guard let deleted else { return }
+        guard let deleted = gone.popLast() else { return }
         items.insert(deleted.item, at: min(deleted.index, items.count))
-        self.deleted = nil
         save()
     }
 
@@ -225,7 +226,8 @@ final class CountdownModel: ActivityModel {
         pageForNow = nil
         // A half typed name survives an accidental close.
         if draft?.text.trimmed == nil { draft = nil }
-        if let deleted, clock().timeIntervalSince(deleted.date) > 60 { self.deleted = nil }
+        let now = clock()
+        gone.removeAll { now.timeIntervalSince($0.date) > 60 }
     }
 
     private func followClosedChoice() {
@@ -290,7 +292,7 @@ final class CountdownModel: ActivityModel {
         // Wednesday 14 October 2026, 8:30 in San Francisco.
         now = Date(timeIntervalSince1970: 1_791_991_800)
         zone = TimeZone(identifier: "America/Los_Angeles") ?? .gmt
-        (loadError, saveError, deleted, draft) = (nil, nil, nil, nil)
+        (loadError, saveError, gone, draft) = (nil, nil, [], nil)
         let today = today
         items = [
             CountdownItem(title: "Lisbon", day: today.adding(12), added: today.adding(-28), icon: "airplane", tint: .cyan),

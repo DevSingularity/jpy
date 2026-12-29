@@ -231,6 +231,19 @@ private let today = day(2026, 10, 14)
         #expect(again.items == model.items)
     }
 
+    @Test func undoGoesBackThroughEveryDelete() {
+        let model = make()
+        model.start()
+        add("Lisbon in 3 weeks", "Oslo in 4 weeks", "Paris in 5 weeks", to: model)
+        let before = model.items
+        model.delete(before[1].id)
+        model.delete(before[0].id)
+        model.undoDelete()
+        #expect(model.items == [before[0], before[2]])
+        model.undoDelete()
+        #expect(model.items == before && model.deleted == nil)
+    }
+
     @Test func neverWritesOverAFileItCannotRead() throws {
         try FileManager.default.createDirectory(at: world.folder, withIntermediateDirectories: true)
         let url = CountdownStore(directory: world.folder).url, broken = Data(#"[{"title":"Lisbon"}]"#.utf8)

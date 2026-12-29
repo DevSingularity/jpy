@@ -42,21 +42,56 @@ struct TodoistSource: TaskSource {
     func complete(_ item: TaskItem) async throws { try await post("/api/v1/tasks/\(item.key)/close") }
     func undoComplete(_ item: TaskItem) async throws { try await post("/api/v1/tasks/\(item.key)/reopen") }
 
+    /// Through Sync, because only its commands have an id. Todoist runs one id once, however often it is sent.
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws {
-        var body = ["content": draft.title, "project_id": place.key]
-        switch draft.due {
-        case .day(let day): body["due_date"] = Stamp.day(day, calendar)
-        case .time(let time):
-            // A string gives a floating time, the kind Todoist itself creates.
-            body["due_string"] = "\(Stamp.day(time, calendar)) \(Stamp.minute(time, calendar))"
-            body["due_lang"] = "en"
-        case nil: break
+        // Without a time zone the time is floating, the kind Todoist itself creates.
+        let date = draft.due.map { due in
+            if case .time(let time) = due { "\(Stamp.day(time, calendar))T\(Stamp.minute(time, calendar)):00" } else { Stamp.day(due.date, calendar) }
         }
-        try await post("/api/v1/tasks", body: JSONEncoder().encode(body))
+        let command = AddCommand(uuid: (draft.id ?? UUID()).uuidString.lowercased(), temp_id: UUID().uuidString.lowercased(),
+                                 args: .init(content: draft.title, project_id: place.key, due: date.map { .init(date: $0) }))
+        let commands = String(decoding: try JSONEncoder().encode([command]), as: UTF8.self)
+        let form = "commands=" + (commands.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
+        let answer = try await client.send("/api/v1/sync", body: Data(form.utf8), method: "POST", type: "application/x-www-form-urlencoded")
+        guard let result = try JSONDecoder().decode(SyncAnswer.self, from: answer).sync_status[command.uuid] else { throw TaskFailure.unreadable }
+        if let failure = result.failure { throw failure }
     }
 
-    private func post(_ path: String, body: Data? = nil) async throws {
-        _ = try await client.send(path, body: body, method: "POST")
+    private struct AddCommand: Encodable {
+        struct Due: Encodable { var date: String }
+        struct Arguments: Encodable {
+            var content, project_id: String
+            var due: Due?
+        }
+        var type = "item_add"
+        var uuid, temp_id: String
+        var args: Arguments
+    }
+
+    /// "ok", or an object that says what went wrong.
+    private struct SyncAnswer: Decodable {
+        struct Result: Decodable {
+            private struct Problem: Decodable { var http_code: Int? }
+            var failure: TaskFailure?
+
+            init(from decoder: Decoder) throws {
+                let value = try decoder.singleValueContainer()
+                if (try? value.decode(String.self)) == "ok" { return }
+                failure = switch try value.decode(Problem.self).http_code {
+                case 401: .refused
+                case 403: .forbidden
+                case 404: .noList
+                case 429: .rateLimited(until: RetryAfter.date(nil, now: Date()))
+                case let code?: .server(status: code)
+                case nil: .unreadable
+                }
+            }
+        }
+        var sync_status: [String: Result]
+    }
+
+    private func post(_ path: String) async throws {
+        _ = try await client.send(path, method: "POST")
     }
 
     /// Finished tasks come as `items`, everything else as `results`.
