@@ -9,7 +9,7 @@ The notch is hardware. jpy should look like the hardware got bigger, not like a 
 3. **Concentric corners.** Panel radius 34, margin 14, tile radius 20. Anything nested deeper keeps subtracting.
 4. **One big fact.** Each half tile has a single hero value readable in under a second. Support it with at most two quieter groups.
 5. **Closed is still useful.** The closed island shows a number, not a logo. A second running activity becomes a detached bubble.
-6. **Elastic open, calm close.** Opening uses `Theme.open`, closing uses `Theme.close`. Content only fades. Reduce Motion replaces both with a fade.
+6. **Quick open, calm close.** Neither overshoots, and both can be interrupted. Opening uses `Theme.open`, closing uses `Theme.close`. Content only fades. Reduce Motion replaces both with a fade.
 
 ## Light and gradients
 

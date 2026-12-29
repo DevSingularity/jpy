@@ -80,37 +80,30 @@ extension ClipboardModel {
         return pictures.appIcon(item.source.bundleID) ?? NSWorkspace.shared.icon(for: .plainText)
     }
 
-    /// Shared by the browser and the tile. nil is a separator.
-    func menu(for item: ClipboardItem, paster: Paster) -> [ActionMenuItem?] {
-        var entries: [ActionMenuItem?] = []
-        if pastesDirectly { entries.append(ActionMenuItem(title: "Paste") { self.paste(item, with: paster) }) }
-        entries.append(ActionMenuItem(title: "Copy") { self.copy(item, dismiss: paster.dismiss) })
-        if item.kind == .image ? item.found?.isEmpty == false : true {
-            entries.append(ActionMenuItem(title: item.kind == .image ? "Copy text in image" : "Copy as plain text") {
-                self.copy(item, plain: true, dismiss: paster.dismiss)
-            })
-        }
-        if item.kind == .link, let url = URL(string: item.text) {
-            entries.append(ActionMenuItem(title: "Open link") { NSWorkspace.shared.open(url) })
-        }
-        if item.kind == .file {
-            entries.append(ActionMenuItem(title: "Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(item.files.map { URL(fileURLWithPath: $0) })
-            })
-        }
-        entries.append(nil)
-        if !options.groups.isEmpty {
-            let groups = ActionMenuItem(title: "Pin to") {}
-            groups.submenu = NSMenu()
-            for group in options.groups {
-                let entry = ActionMenuItem(title: group.title) { self.setPinned(true, group: group.id, for: item) }
-                entry.state = item.group == group.id ? .on : .off
-                groups.submenu?.addItem(entry)
+    /// Shared by the browser and the tile, which has no place to type or undo in. nil is a separator.
+    func menu(for item: ClipboardItem, paster: Paster, isInBrowser: Bool = false) -> [ActionMenuItem?] {
+        var groups = actions(for: item).map { group in
+            group.filter { isInBrowser || ![.edit, .name, .snippet].contains($0.command) }.map { action in
+                if action.command == .group { return groupMenu(for: item) }
+                return ActionMenuItem(title: action.title) { self.run(action.command, on: item, with: paster) }
             }
-            entries.append(groups)
         }
-        entries.append(ActionMenuItem(title: item.isPinned ? "Unpin" : "Pin") { self.togglePin(item) })
-        entries.append(ActionMenuItem(title: "Delete") { self.delete(item) })
-        return entries
+        if isInBrowser {
+            groups.append(recentDeletes.map { entry in
+                ActionMenuItem(title: "\(entry.action.title) (\(entry.count))") { self.perform(entry.action.command, with: paster) }
+            })
+        }
+        return Array(groups.filter { !$0.isEmpty }.map { $0.map(Optional.some) }.joined(separator: [nil]))
+    }
+
+    private func groupMenu(for item: ClipboardItem) -> ActionMenuItem {
+        let menu = ActionMenuItem(title: "Pin to") {}
+        menu.submenu = NSMenu()
+        for group in options.groups {
+            let entry = ActionMenuItem(title: group.title) { self.setPinned(true, group: group.id, for: item) }
+            entry.state = item.group == group.id ? .on : .off
+            menu.submenu?.addItem(entry)
+        }
+        return menu
     }
 }

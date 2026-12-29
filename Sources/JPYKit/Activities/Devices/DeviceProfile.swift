@@ -40,7 +40,7 @@ enum DeviceProfile {
         let words: [(String, Device.Kind)] = [
             ("headphone", .headphones), ("headset", .headphones), ("hands", .headphones), ("speaker", .speaker), ("audio", .speaker),
             ("mouse", .mouse), ("trackpad", .trackpad), ("keyboard", .keyboard), ("combo", .keyboard), ("gamepad", .controller), ("joystick", .controller),
-            ("phone", .phone), ("tablet", .tablet), ("watch", .watch),
+            ("microphone", .other), ("phone", .phone), ("tablet", .tablet), ("watch", .watch),
         ]
         let type = (minorType ?? "").lowercased()
         if let match = words.first(where: { type.contains($0.0) }) { return match.1 }

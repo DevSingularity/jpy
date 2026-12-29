@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         services.quick.pauseShortcuts = pause
         services.windows.pauseShortcuts = pause
+        services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         installStatusItem()
         installMainMenu()
@@ -139,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotKeys.set(services.preferences.values.quickShortcut, for: .quick)
         hotKeys.set(services.preferences.values.clipboardShortcut, for: .clipboard)
         let values = services.preferences.values
+        hotKeys.set(values.running.contains(.clipboard) ? values.clipboardOptions.pasteNextShortcut : nil, for: .pasteNext)
         for action in WindowAction.allCases {
             hotKeys.set(values.inUse.contains(.windows) ? values.windowsOptions.shortcuts[action] : nil, for: .window(action))
         }
@@ -150,6 +152,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch action {
         case .quick: notch?.toggle(.quick)
         case .clipboard: notch?.toggle(.clipboard)
+        case .pasteNext:
+            let paster = Paster(preferences: services.preferences) { [weak self] in self?.notch?.close() }
+            services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
         }
     }

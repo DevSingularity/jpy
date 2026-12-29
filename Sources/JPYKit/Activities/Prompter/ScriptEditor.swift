@@ -6,6 +6,7 @@ struct ScriptEditor: View {
     let state: NotchState
     let isFull: Bool
     @FocusState private var isFocused: Bool
+    @FocusState private var isNaming: Bool
 
     var body: some View {
         VStack(spacing: 6) {
@@ -13,7 +14,9 @@ struct ScriptEditor: View {
                 .textFieldStyle(.plain)
                 .font(.islandTitle)
                 .truncationMode(.tail)
+                .focused($isNaming)
                 .accessibilityLabel("Title")
+                .easyToClick { isNaming = true }
             TextEditor(text: $model.text)
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .lineSpacing(2)

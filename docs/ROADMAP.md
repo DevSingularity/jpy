@@ -49,4 +49,6 @@ Requests on other notch apps shaped the defaults: a calm motion option, hiding i
 
 Holding keys to drag a window from anywhere is parked on the `window-dragging` branch, with its open points in `docs/WINDOW_DRAGGING.md` there. That commit is already in this history and was taken out again, so bring it back by reverting 4f8eec4, not by merging.
 
+Capture (text, codes and pictures from anywhere on screen) waits on the `parked/capture` branch until it is tried on a real screen. Merge that branch to bring all of it back.
+
 Slack and Gmail need reviewed apps. Notifications have no public API. Music comes back as its own component.

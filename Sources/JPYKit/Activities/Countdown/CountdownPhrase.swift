@@ -52,6 +52,8 @@ struct DayReader {
         var day: WallDay
         var hasYear = false
         var isSince = false
+        /// A day of a month, which "every" can repeat each year. Every Friday is not that.
+        var isYearly = false
         var isEvery = false
     }
 
@@ -84,7 +86,7 @@ struct DayReader {
         guard words.count > 1 || words.count == count else { return nil }
         guard var found = day(words, isSince: isSince) else { return nil }
         found.isSince = found.isSince || isSince
-        found.isEvery = isEvery
+        found.isEvery = isEvery && found.isYearly
         return found
     }
 
@@ -154,8 +156,8 @@ struct DayReader {
 
     /// Without a year it is the coming one, or the last one after "since". 29 February waits for a leap year.
     private func resolve(year: Int?, month: Int, day: Int, isSince: Bool) -> Found? {
-        if let year { return year >= 1900 ? WallDay(year, month, day).map { Found(day: $0, hasYear: true) } : nil }
+        if let year { return year >= 1900 ? WallDay(year, month, day).map { Found(day: $0, hasYear: true, isYearly: true) } : nil }
         let years = (0...8).map { today.year + (isSince ? -$0 : $0) }
-        return years.lazy.compactMap { WallDay($0, month, day) }.first { isSince ? $0 <= today : $0 >= today }.map { Found(day: $0) }
+        return years.lazy.compactMap { WallDay($0, month, day) }.first { isSince ? $0 <= today : $0 >= today }.map { Found(day: $0, isYearly: true) }
     }
 }

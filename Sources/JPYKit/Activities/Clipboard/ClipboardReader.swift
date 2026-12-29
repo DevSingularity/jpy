@@ -5,13 +5,29 @@ import UniformTypeIdentifiers
 /// Decides what may be kept and turns the pasteboard into an entry.
 enum ClipboardReader {
     enum Content: Equatable {
-        case string(String, rich: ClipboardPayload.Rich?)
+        case string(String, rich: [ClipboardPayload.Rich])
         case image(Data, type: String)
         case files([String])
+        case tooLarge
+
+        /// Big enough to hold up the main thread while it is hashed and counted.
+        var isHeavy: Bool {
+            switch self {
+            case .image: true
+            case .string(let text, _): text.utf8.count > 200_000
+            case .files, .tooLarge: false
+            }
+        }
     }
 
-    private static let maxText = 5_000_000
-    private static let maxImage = 40_000_000
+    private static let maxText = 50_000_000
+    /// A screenshot of a 6K display takes 80 MB before it is compressed.
+    private static let maxImage = 250_000_000
+
+    private static let longestAddress = 20_000
+
+    /// Asks about the size first, because looking through a very long text takes seconds.
+    private static func isAddress(_ text: String) -> Bool { text.utf8.count <= longestAddress && ShelfPasteboard.webURL(text) != nil }
 
     /// Marks used by password managers and tools that do not want to be remembered. See nspasteboard.org.
     @MainActor private static let privateTypes: Set<String> = [
@@ -49,41 +65,42 @@ enum ClipboardReader {
         if !files.isEmpty { return .files(files) }
 
         let text = items.compactMap { $0.string(forType: .string) }.joined(separator: "\n")
-        let hasText = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasText = text.contains { !$0.isWhitespace }
         // Spreadsheets add a picture of the text, browsers add the address of the picture.
-        if !hasText || ShelfPasteboard.webURL(text) != nil, let first = items.first,
+        if !hasText || isAddress(text), let first = items.first,
            let type = imageTypes.first(where: { first.types.contains(.init($0)) }),
-           let data = first.data(forType: .init(type)), data.count <= maxImage {
-            return .image(data, type: type)
+           let data = first.data(forType: .init(type)) {
+            if data.count <= maxImage { return .image(data, type: type) }
+            if !hasText { return .tooLarge }
         }
         if hasText {
-            guard text.utf8.count <= maxText else { return nil }
-            let rich = items.count == 1 ? [NSPasteboard.PasteboardType.rtf, .html].lazy.compactMap { type in
+            guard text.utf8.count <= maxText else { return .tooLarge }
+            let rich = items.count > 1 ? [] : [NSPasteboard.PasteboardType.rtf, .html].compactMap { type in
                 items[0].data(forType: type).map { ClipboardPayload.Rich(type: type.rawValue, data: $0) }
-            }.first : nil
-            return .string(text, rich: rich.flatMap { $0.data.count <= maxText ? $0 : nil })
+            }
+            return .string(text, rich: rich.filter { $0.data.count <= maxText })
         }
-        if let url = items.first?.string(forType: .URL) { return .string(url, rich: nil) }
+        if let url = items.first?.string(forType: .URL) { return .string(url, rich: []) }
         if let color = NSColor(from: pasteboard)?.usingColorSpace(.sRGB) {
             let parsed = ClipboardColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent, alpha: color.alphaComponent)
-            return .string(parsed.hex, rich: nil)
+            return .string(parsed.hex, rich: [])
         }
         return nil
     }
 
-    /// Hashing and converting images takes a moment. Call this off the main thread for images.
+    /// Hashing and converting takes a moment. Call this off the main thread when `isHeavy`.
     static func entry(for content: Content, source: ClipboardSource, date: Date) -> ClipboardEntry? {
         switch content {
         case .string(let text, let rich):
-            let kind: ClipboardItem.Kind = ClipboardColor(text) != nil ? .color : ShelfPasteboard.webURL(text) != nil ? .link : .text
+            let kind: ClipboardItem.Kind = text.utf8.count <= longestAddress && ClipboardColor(text) != nil ? .color : isAddress(text) ? .link : .text
             let excerpt = String(text.prefix(ClipboardItem.excerptLength))
             var item = ClipboardItem(id: ClipboardItem.hash(kind, Data(text.utf8)), kind: kind,
                                      text: kind == .text ? excerpt : text.trimmingCharacters(in: .whitespacesAndNewlines), source: source, date: date)
             item.isTruncated = kind == .text && excerpt.utf8.count < text.utf8.count
             item.bytes = text.utf8.count
             item.words = wordCount(text)
-            item.isRich = kind == .text && rich != nil
-            return ClipboardEntry(item: item, payload: ClipboardPayload(text: text, rich: kind == .text ? rich : nil))
+            item.isRich = kind == .text && !rich.isEmpty
+            return ClipboardEntry(item: item, payload: ClipboardPayload(text: text, rich: kind == .text ? rich : []))
         case .files(let paths):
             let id = ClipboardItem.hash(.file, Data(paths.joined(separator: "\n").utf8))
             return ClipboardEntry(item: ClipboardItem(id: id, kind: .file, text: "", files: paths, source: source, date: date), payload: ClipboardPayload())
@@ -94,19 +111,21 @@ enum ClipboardReader {
                   let width = size[kCGImagePropertyPixelWidth] as? Int, let height = size[kCGImagePropertyPixelHeight] as? Int
             else { return nil }
             let isTIFF = type == UTType.tiff.identifier
-            guard let stored = isTIFF ? png(from: picture) : data else { return nil }
+            guard let stored = isTIFF ? convert(picture, to: .png) : data else { return nil }
             var item = ClipboardItem(id: id, kind: .image, text: "", source: source, date: date)
             item.image = "Image-\(id.prefix(16)).\(isTIFF ? "png" : UTType(type)?.preferredFilenameExtension ?? "png")"
             item.width = width
             item.height = height
             item.bytes = stored.count
             return ClipboardEntry(item: item, payload: ClipboardPayload(image: stored))
+        case .tooLarge:
+            return nil
         }
     }
 
-    private static func png(from source: CGImageSource) -> Data? {
+    static func convert(_ source: CGImageSource, to type: UTType) -> Data? {
         let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        guard let destination = CGImageDestinationCreateWithData(output, type.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImageFromSource(destination, source, 0, nil)
         return CGImageDestinationFinalize(destination) ? output as Data : nil
     }

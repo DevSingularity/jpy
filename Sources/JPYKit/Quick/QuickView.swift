@@ -27,6 +27,8 @@ struct QuickView: View {
         }
         .onAppear(perform: model.opened)
         .onDisappear(perform: model.closed)
+        // The keyboard stays in the field, so VoiceOver would not notice what the arrows chose.
+        .onChange(of: model.spokenSelection) { _, text in AccessibilityNotification.Announcement(text).post() }
     }
 
     private var field: some View {
@@ -93,7 +95,7 @@ struct QuickView: View {
                 }
             }
             Spacer(minLength: 0)
-            if model.items.count > 1 { KeyHint(keys: ["↑", "↓"], title: "Choose") }
+            if model.items.count > 1 { KeyHint(keys: ["↑", "↓"], title: "Choose").accessibilityHidden(true) }
             KeyHint(keys: ["esc"], title: model.query.isEmpty ? "Close" : "Clear") { if !model.escape() { paster.dismiss() } }
         }
         .padding(.horizontal, 5)
@@ -114,7 +116,7 @@ struct QuickView: View {
 }
 
 /// Key caps with what they do. Also a button when there is something to run.
-private struct KeyHint: View {
+struct KeyHint: View {
     let keys: [String]
     let title: String
     var action: (() -> Void)?

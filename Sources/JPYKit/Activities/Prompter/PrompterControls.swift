@@ -26,7 +26,7 @@ struct PrompterControls: View {
             play
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    IconButton(symbol: followsVoice ? "mic.fill" : "mic", label: followsVoice ? "Stop following my voice" : "Follow my voice",
+                    IconButton(symbol: followsVoice ? "mic.fill" : "mic", label: "Follow my voice",
                                tint: followsVoice ? Theme.primary : Theme.secondary, isSelected: followsVoice) {
                         model.setFollowsVoice(!followsVoice)
                     }
@@ -71,12 +71,15 @@ struct PrompterControls: View {
                 .disabled(model.speed <= Pace.speeds.lowerBound)
         }
         Button { model.pane = .pace } label: {
-            Text("\(Int(model.speed.rounded())) wpm")
-                .font(.islandBody)
-                .foregroundStyle(model.isTooFast ? Theme.orange : Theme.primary)
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .frame(width: isFull ? 66 : 56, height: 26)
+            HStack(spacing: 3) {
+                if model.isTooFast { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)) }
+                Text(model.isTooFast ? "\(Int(model.speed.rounded()))" : "\(Int(model.speed.rounded())) wpm")
+            }
+            .font(.islandBody)
+            .foregroundStyle(model.isTooFast ? Theme.orange : Theme.primary)
+            .contentTransition(.numericText())
+            .lineLimit(1)
+            .frame(width: isFull ? 66 : 56, height: 26)
         }
         .buttonStyle(ChipStyle(fill: .clear, radius: 13))
         .help(model.isTooFast ? "Too fast to say. Change the speed or length" : "Change the speed or length")

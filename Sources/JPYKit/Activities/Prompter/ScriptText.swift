@@ -50,7 +50,8 @@ enum ScriptText {
     /// The words to say, in order. Works for languages without spaces too.
     static func words(in text: String) -> [String] {
         text.split(whereSeparator: \.isNewline).flatMap { paragraph in
-            let paragraph = String(paragraph) as NSString
+            // Trimmed as in ScriptLayout, because the spaces around it can change how Chinese is split.
+            let paragraph = paragraph.trimmingCharacters(in: .whitespaces) as NSString
             return tokens(in: paragraph).filter { $0.kind == .word }.map { paragraph.substring(with: $0.range) }
         }
     }

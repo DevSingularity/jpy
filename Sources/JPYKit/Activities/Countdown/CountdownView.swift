@@ -109,6 +109,7 @@ private struct HeroTitle: View {
                 Text(item.title).font(.islandTitle).foregroundStyle(Theme.primary).lineLimit(1)
                 Image(systemName: "pencil").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary).opacity(isHovering ? 1 : 0)
             }
+            .frame(height: 24)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -143,8 +144,7 @@ private struct HeroCount: View {
             }
             if isWide { detail.padding(.top, 2) }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.title), \(count.text), \(model.detail(item))")
+        .spoken("\(item.title), \(count.text), \(model.detail(item))")
     }
 }
 
@@ -177,7 +177,7 @@ private struct CountdownList: View {
     let items: [CountdownItem]
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             ForEach(items) { CountdownRow(model: model, item: $0) }
         }
     }
@@ -196,7 +196,7 @@ private struct CountdownRow: View {
                 Spacer(minLength: 6)
                 Text(model.count(item).text).font(.islandBody).foregroundStyle(isHovering ? Theme.primary : Theme.secondary).fixedSize()
             }
-            .frame(height: 22)
+            .frame(height: 24)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

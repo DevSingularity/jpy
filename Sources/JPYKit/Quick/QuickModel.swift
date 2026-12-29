@@ -210,6 +210,8 @@ final class QuickModel {
     // MARK: Results
 
     var items: [QuickItem] { sections.flatMap(\.items) }
+    /// Said aloud when the choice changes: the result, or why there is none.
+    var spokenSelection: String { selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
     var selected: QuickItem? { items.first { $0.id == selectedID } }
 
     func select(_ id: String) {
@@ -244,6 +246,7 @@ final class QuickModel {
             switch failure {
             case .divisionByZero: return ("You cannot divide by zero", "Change the sum to see an answer.")
             case .tooLarge: return ("That number is too large", "Try a smaller power.")
+            case .tooSmall: return ("That number is too close to zero", "Try a smaller power.")
             case .notASum: break
             }
         }
@@ -325,6 +328,12 @@ final class QuickModel {
     func save(_ snippet: Snippet) {
         if let index = snippets.firstIndex(where: { $0.id == snippet.id }) { snippets[index] = snippet } else { snippets.append(snippet) }
         saveSnippets()
+    }
+
+    /// For text saved from elsewhere, such as the clipboard. The same text is not added twice. False when it could not be saved.
+    func addSnippet(name: String, text: String) -> Bool {
+        if !snippets.contains(where: { $0.text == text }) { save(Snippet(name: name, text: text)) }
+        return saveFailure == nil
     }
 
     func delete(_ snippet: Snippet) {

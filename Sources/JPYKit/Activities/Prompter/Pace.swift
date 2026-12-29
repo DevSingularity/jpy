@@ -22,7 +22,7 @@ enum Pace {
         if text.contains(":") {
             let parts = text.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
             guard (2...3).contains(parts.count), parts.allSatisfy({ $0 != nil }), parts.dropFirst().allSatisfy({ (0..<60).contains($0!) }) else { return nil }
-            seconds = Double(parts.reduce(0) { $0 * 60 + $1! })
+            seconds = parts.reduce(0) { $0 * 60 + Double($1!) }
         } else if text.hasSuffix("s") {
             seconds = Double(text.dropLast().trimmingCharacters(in: .whitespaces))
         } else {
