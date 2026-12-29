@@ -35,6 +35,7 @@ import Testing
             let pages = rows.keys.map { section in
                 let navigation = SettingsNavigation()
                 navigation.section = section
+                navigation.showsMore = true
                 let host = NSHostingView(rootView: SettingsPage(services: services, navigation: navigation))
                 return (section, host, offscreen(host, CGSize(width: 760, height: 560)))
             }

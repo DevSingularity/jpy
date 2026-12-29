@@ -14,7 +14,7 @@ struct DevicesSettings: View {
             }
             ForEach(model.paired) { row($0) }
         } header: { Text("Your devices") } footer: {
-            SectionNote("Click a name to change it. Half a page fits three, a whole page seven. The lowest battery is the big one.")
+            SectionNote("Click a name to change it. Half a page fits three, a whole one seven. The lowest battery is largest.")
         }
         Section {
             Picker("Low battery", selection: $preferences.values.devicesOptions.warnBelow) {

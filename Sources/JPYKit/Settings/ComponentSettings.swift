@@ -14,7 +14,6 @@ struct ComponentSettings: View {
             Section {
                 ComponentPreview(activity: activity, size: size, services: services)
                     .listRowInsets(EdgeInsets())
-                    .listRowBackground(Theme.ink)
             } footer: {
                 Picker("Preview size", selection: $size) {
                     Text("Half").tag(ActivitySize.half)
@@ -74,6 +73,8 @@ private struct ComponentPreview: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.margin)
+        // Forms keep a margin around rows, which would frame the picture twice.
+        .background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.ink).padding(-10) }
         .onAppear { services.viewAppeared(activity) }
         .onDisappear { services.viewDisappeared(activity) }
     }

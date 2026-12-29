@@ -19,7 +19,7 @@ struct ShelfSettings: View {
                 }
             }
         } footer: {
-            SectionNote("Your own files stay where they are. Only copies jpy made are deleted when they leave the shelf.")
+            SectionNote("Your files stay where they are. Only copies jpy made are deleted.")
         }
         MoreSettings {
             Section {

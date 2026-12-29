@@ -21,7 +21,7 @@ struct AgentsSettings: View {
             }
         }
         Section {
-            Picker("While closed", selection: $model.options.compact) {
+            Picker("Beside the camera", selection: $model.options.compact) {
                 ForEach(AgentsOptions.Compact.allCases, id: \.self) { mode in
                     Text(mode.title).tag(mode)
                 }
@@ -30,7 +30,7 @@ struct AgentsSettings: View {
                 LabeledContent("Now", value: [item.leading, item.text].compactMap { $0 }.joined(separator: " · "))
             }
         } footer: {
-            SectionNote("Limit left is the first 5-hour reading. Tool and limit follows the working tool. Working sessions are those whose log still grows.")
+            SectionNote("Limit left is the first 5-hour reading. Tool and limit follows the working tool. A session works while its log grows.")
         }
         Section {
             Toggle(isOn: $model.options.warnsAboutLimits) {
@@ -82,7 +82,7 @@ struct AgentsSettings: View {
                     }
                 }
             } footer: {
-                SectionNote("jpy only reads local logs: usage, limits and activity. Claude's script saves just limit percentages and reset times. Tokens are input, output and cache writes, not cache reads. A log can't tell a question from a long command, so jpy says how long a session has been quiet.")
+                SectionNote("jpy only reads local logs. Claude's script saves just limit percentages and reset times. Tokens leave out cache reads. A log can't tell a question from a long command, so jpy shows how long a session is quiet.")
             }
         }
     }

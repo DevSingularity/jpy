@@ -29,12 +29,12 @@ struct TasksSettings: View {
                     }
                 }
             }
-            Picker("While closed", selection: options.closed) {
+            Picker("Beside the camera", selection: options.closed) {
                 Text("How many are left").tag(TasksOptions.Closed.left)
                 Text("The next one due").tag(TasksOptions.Closed.next)
             }
         } footer: {
-            SectionNote("The next one due shows its name, also when you share your screen. If nothing left has a time, you see the number.")
+            SectionNote("The next task's name also shows when you share your screen. Without a time, you see the number.")
         }
         MoreSettings {
             Section {

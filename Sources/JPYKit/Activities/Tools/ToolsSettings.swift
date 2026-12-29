@@ -39,7 +39,10 @@ struct ToolsSettings: View {
         let isShown = options.tools.contains(tool)
         return HStack {
             Toggle(isOn: Binding { isShown } set: { preferences.values.toolsOptions.set(tool, shown: $0) }) {
-                Label(tool.title, systemImage: tool.symbol)
+                HStack(spacing: 6) {
+                    Image(systemName: tool.symbol).frame(width: 20).accessibilityHidden(true)
+                    Text(tool.title)
+                }
             }
             .toggleStyle(.checkbox)
             .disabled(options.tools == [tool])

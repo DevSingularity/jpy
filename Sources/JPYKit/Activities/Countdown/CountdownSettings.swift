@@ -31,7 +31,7 @@ struct CountdownSettings: View {
                 Text("Weeks and days").tag(CountdownOptions.Style.weeks)
                 Text("Weekdays only").tag(CountdownOptions.Style.weekdays)
             }
-            Picker("While closed", selection: options.closed) {
+            Picker("Beside the camera", selection: options.closed) {
                 Text("The next date").tag(ClosedCountdown.next)
                 ForEach(model.items) { Text($0.title).tag(ClosedCountdown.item($0.id)) }
                 Divider()

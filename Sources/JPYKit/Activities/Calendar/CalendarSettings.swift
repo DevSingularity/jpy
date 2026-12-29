@@ -31,7 +31,7 @@ struct CalendarSettings: View {
                 Section {
                     LabeledContent("Sync accounts") { Button("Refresh now", action: model.syncAccounts) }
                 } footer: {
-                    SectionNote("New events sync to the account of their calendar. Changes from Google can take a while, even after a refresh.")
+                    SectionNote("New events sync to their calendar's account. Google changes can arrive late, even after a refresh.")
                 }
             }
         }

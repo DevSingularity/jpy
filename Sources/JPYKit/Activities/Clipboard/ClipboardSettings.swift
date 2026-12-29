@@ -50,7 +50,7 @@ struct ClipboardSettings: View {
         MoreSettings {
             look
             Section {} footer: {
-                SectionNote("Your history stays on this Mac, in a folder only your account can open. It is not encrypted, not backed up and never sent.")
+                SectionNote("Never sent or backed up. Not encrypted, but only your account can open the folder.")
             }
         }
     }
@@ -89,7 +89,7 @@ struct ClipboardSettings: View {
                 }
                 Button("Add group") { preferences.values.clipboardOptions.groups.append(ClipboardGroup(name: "")) }
             } header: { Text("Pinned groups") } footer: {
-                SectionNote("For pinned copies: right-click one, or press Command G in the history. Removing a group keeps its copies pinned.")
+                SectionNote("Right-click a pinned copy, or press Command G in the history. Removing a group keeps its copies pinned.")
             }
         }
     }
@@ -108,7 +108,7 @@ struct ClipboardSettings: View {
                     if !canPaste { Button("Allow") { requestAccessibility() } }
                 } label: {
                     Label {
-                        Text(canPaste ? "Accessibility is allowed" : "Pasting needs Accessibility")
+                        Text(canPaste ? "Accessibility is allowed" : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "Pasting needs Accessibility")
                     } icon: {
                         Image(systemName: canPaste ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .foregroundStyle(canPaste ? .green : .orange)

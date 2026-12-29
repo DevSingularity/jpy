@@ -31,7 +31,7 @@ private struct ConnectorRow: View {
                     Text(connector.summary).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                action
+                action.accessibilityHint(connector.title)
             }
             if isEditing { editor }
             if let note { Text(note).font(.callout).foregroundStyle(.secondary) }

@@ -31,7 +31,7 @@ struct SetupsView: View {
                 if values.setups.isEmpty { Text("No setups yet").foregroundStyle(.secondary) }
                 Button("Import…") { isImporting = true }.disabled(isFull)
             } header: { Text("Your setups") } footer: {
-                SectionNote("What you added yourself, such as places and shortcuts, is the same in every setup. Exports leave it out, and tokens, notes, commands, copies and device names too.")
+                SectionNote("Your own things, such as places and shortcuts, are the same in every setup. Exports leave them out, like tokens, notes, commands, copies and device names.")
             }
         }
         .formStyle(.grouped)

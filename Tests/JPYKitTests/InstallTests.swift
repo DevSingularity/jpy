@@ -1,0 +1,185 @@
+import Foundation
+import Testing
+@testable import JPYKit
+
+/// Works in a temporary folder that stands in for Applications, the Trash and the person's Library.
+@MainActor @Suite final class InstallTests {
+    private let root = FileManager.default.temporaryDirectory.appending(path: "jpy-install-\(UUID())", directoryHint: .isDirectory)
+    private var applications: URL { root.appending(path: "Applications", directoryHint: .isDirectory) }
+    private var trash: URL { root.appending(path: "Trash", directoryHint: .isDirectory) }
+    private var installed: URL { applications.appending(path: "jpy.app") }
+
+    init() throws {
+        for folder in [applications, trash] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    }
+
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    @discardableResult
+    private func app(_ version: String, at folder: URL, id: String = "dev.devsingularity.jpy") throws -> URL {
+        let app = folder.appending(path: "jpy.app", directoryHint: .isDirectory)
+        let contents = app.appending(path: "Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        try PropertyListEncoder().encode(["CFBundleIdentifier": id, "CFBundleShortVersionString": version]).write(to: contents.appending(path: "Info.plist"))
+        return app
+    }
+
+    private func installer(_ version: String) throws -> AppInstaller {
+        let source = try app(version, at: root.appending(path: "Image"))
+        return AppInstaller(source: source, applications: applications) { [trash] old in
+            let place = trash.appending(path: old.lastPathComponent)
+            try FileManager.default.moveItem(at: old, to: place)
+            return place
+        }
+    }
+
+    private func version(of app: URL) throws -> String? {
+        let data = try Data(contentsOf: app.appending(path: "Contents/Info.plist"))
+        return try PropertyListDecoder().decode([String: String].self, from: data)["CFBundleShortVersionString"]
+    }
+
+    private func names(in folder: URL) throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path) }
+
+    // MARK: Moving
+
+    @Test func knowsATemporaryPlace() {
+        #expect(AppInstaller.isTemporary(URL(filePath: "/private/var/folders/x/T/AppTranslocation/1/d/jpy.app")))
+        #expect(!AppInstaller.isTemporary(root.appending(path: "jpy.app")))
+        #expect(!AppInstaller.isTemporary(URL(filePath: "/usr/bin")))
+    }
+
+    @Test func copiesTogetherWithTheDownloadMark() throws {
+        let installer = try installer("0.2")
+        let mark = "0081;0;Safari;", path = "Contents/Info.plist"
+        #expect(setxattr(installer.source.appending(path: path).path, "com.apple.quarantine", mark, mark.utf8.count, 0, 0) == 0)
+        #expect(installer.plan == .copy)
+        try installer.install(.copy)
+        #expect(try version(of: installed) == "0.2")
+        for app in [installer.source, installed] { #expect(self.mark(app.appending(path: path)) != nil) }
+        #expect(self.mark(installed.appending(path: path)) == self.mark(installer.source.appending(path: path)))
+        #expect(try names(in: applications) == ["jpy.app"])
+    }
+
+    private func mark(_ file: URL) -> Data? {
+        var data = Data(count: 256)
+        let count = data.withUnsafeMutableBytes { getxattr(file.path, "com.apple.quarantine", $0.baseAddress, 256, 0, 0) }
+        return count < 0 ? nil : data.prefix(count)
+    }
+
+    @Test func anOlderCopyGoesToTheTrash() throws {
+        try app("0.1", at: applications)
+        let installer = try installer("0.2")
+        let plan = installer.plan
+        #expect(plan == .replace(try #require(AppVersion("0.1"))))
+        try installer.install(plan)
+        #expect(try version(of: installed) == "0.2")
+        #expect(try version(of: trash.appending(path: "jpy.app")) == "0.1")
+    }
+
+    @Test(arguments: ["0.2", "0.3", "nightly"])
+    func neverReplacesANewerOrUnknownCopy(_ there: String) throws {
+        try app(there, at: applications)
+        let installer = try installer("0.2")
+        #expect(installer.plan == .openInstalled(AppVersion(there)))
+        #expect(throws: (any Error).self) { try installer.install(.replace(AppVersion("0.1")!)) }
+        #expect(throws: (any Error).self) { try installer.install(.copy) }
+        #expect(try version(of: installed) == there)
+        #expect(try names(in: trash).isEmpty)
+    }
+
+    @Test func leavesSomethingElseAlone() throws {
+        try app("0.1", at: applications, id: "com.example.other")
+        #expect(try installer("0.2").plan == .blocked)
+    }
+
+    @Test func aFailureLeavesTheOldCopy() throws {
+        try app("0.1", at: applications)
+        var installer = try installer("0.2")
+        installer.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
+        #expect(throws: (any Error).self) { try installer.install(installer.plan) }
+        #expect(try version(of: installed) == "0.1")
+        #expect(try names(in: applications) == ["jpy.app"])
+    }
+
+    @Test func asksOnceForEachVersion() {
+        #expect(InstallOffer.isDue(isTemporary: true, version: "0.2", asked: nil))
+        #expect(InstallOffer.isDue(isTemporary: true, version: "0.2", asked: "0.1"))
+        #expect(!InstallOffer.isDue(isTemporary: true, version: "0.2", asked: "0.2"))
+        #expect(!InstallOffer.isDue(isTemporary: false, version: "0.2", asked: nil))
+        #expect(InstallOffer.words(for: .blocked).yes == nil)
+    }
+
+    // MARK: Two copies
+
+    @Test func theFirstCopyStays() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let old = SingleInstance.Copy(pid: 900, started: start), new = SingleInstance.Copy(pid: 20, started: start + 5)
+        #expect(SingleInstance.first(new, among: [old, new]) == old)
+        #expect(SingleInstance.first(old, among: [old, new]) == nil)
+        #expect(SingleInstance.first(new, among: [old, new], takingOverFrom: 900) == nil)
+        let twin = SingleInstance.Copy(pid: 21, started: start + 5)
+        #expect(SingleInstance.first(new, among: [new, twin]) == nil)
+        #expect(SingleInstance.first(twin, among: [new, twin]) == new)
+        #expect(SingleInstance.replacedPid(["jpy", "--takes-over", "42"]) == 42)
+        #expect(SingleInstance.replacedPid(["jpy", "--takes-over"]) == nil)
+    }
+
+    // MARK: Lost access
+
+    @Test func tellsAForgottenAnswerFromANo() {
+        #expect(AccessMemory.remembered(nil, build: "a", isTrusted: true) == "a")
+        #expect(AccessMemory.remembered("a", build: "b", isTrusted: false) == "a")
+        #expect(AccessMemory.remembered("a", build: "a", isTrusted: false) == nil)
+        #expect(AccessMemory.remembered(nil, build: "b", isTrusted: false) == nil)
+
+        let name = "jpy-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let memory = AccessMemory()
+        memory.refresh(defaults: defaults, build: "a", isTrusted: true)
+        #expect(!memory.isForgotten)
+        memory.refresh(defaults: defaults, build: "b", isTrusted: false)
+        #expect(memory.isForgotten)
+        memory.refresh(defaults: defaults, build: "b", isTrusted: true)
+        #expect(!memory.isForgotten)
+    }
+
+    // MARK: Leaving
+
+    private func eraser(_ folders: [URL], secrets: any SecretStore, log: @escaping (String) -> Void, loginFails: Bool = false) -> AppEraser {
+        AppEraser(folders: folders, secrets: secrets) {
+            log("login")
+            if loginFails { throw CocoaError(.userCancelled) }
+        } clearDefaults: { log("defaults") }
+    }
+
+    @Test func erasesEverything() throws {
+        let data = root.appending(path: "Library/jpy")
+        try FileManager.default.createDirectory(at: data.appending(path: "clipboard"), withIntermediateDirectories: true)
+        // A link inside must not lead out of the folder.
+        let outside = root.appending(path: "keep.txt")
+        try Data("mine".utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: data.appending(path: "link"), withDestinationURL: outside)
+        let secrets = MemorySecretStore([.todoist: "a", .linear: "b"])
+        var log: [String] = []
+        let left = eraser([data, root.appending(path: "Library/never-made")], secrets: secrets) { log.append($0) }.erase()
+        #expect(left.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: data.path))
+        #expect(try Data(contentsOf: outside) == Data("mine".utf8))
+        #expect(ConnectorID.allCases.allSatisfy { secrets.secret(for: $0) == nil })
+        #expect(log == ["login", "defaults"])
+    }
+
+    @Test func namesWhatIsLeftAndCarriesOn() {
+        var log: [String] = []
+        let left = eraser([], secrets: LockedSecrets(), log: { log.append($0) }, loginFails: true).erase()
+        #expect(left.count == 2)
+        #expect(left.first?.contains("Todoist") == true)
+        #expect(log.last == "defaults")
+    }
+}
+
+private struct LockedSecrets: SecretStore {
+    func secret(for connector: ConnectorID) -> String? { nil }
+    func setSecret(_ secret: String?, for connector: ConnectorID) throws { throw KeychainError(status: -25308) }
+}

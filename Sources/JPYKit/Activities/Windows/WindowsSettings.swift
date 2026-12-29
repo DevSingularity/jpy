@@ -45,7 +45,11 @@ struct WindowsSettings: View {
                         .disabled(options.wrappedValue.layouts == WindowAction.standard)
                 }
             } label: {
-                LabeledContent("Layouts on the tile", value: "\(options.wrappedValue.layouts.count)")
+                HStack {
+                    Text("Layouts on the tile")
+                    Spacer()
+                    Text("\(options.wrappedValue.layouts.count)").foregroundStyle(.secondary)
+                }
             }
         } footer: {
             SectionNote("Up to \(WindowsOptions.layoutLimit), and fewer get larger buttons. Search finds every one.")
