@@ -92,7 +92,7 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 
 | Address | When | What is sent |
 |---|---|---|
-| `api.open-meteo.com` | You use Weather | The coordinates of the chosen city, San Francisco until you change it |
+| `api.open-meteo.com` | You use Weather | The coordinates of the chosen city. Until you choose, that is the city your time zone is named after |
 | `geocoding-api.open-meteo.com` | You search for a city | The text you typed |
 | `api.todoist.com` | You connected Todoist | Your token, filters, and the tasks you add or complete |
 | `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add or change |

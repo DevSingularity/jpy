@@ -41,7 +41,23 @@ enum Renderer {
         }
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
         for (index, step) in WelcomeStep.allCases.enumerated() {
-            write(WelcomePreview(step: step), size: CGSize(width: 640, height: 480), to: folder.appending(path: "welcome-\(index + 1).png"))
+            write(WelcomePreview(step: step), size: WelcomeView.size, to: folder.appending(path: "welcome-\(index + 1).png"))
+        }
+        write(WelcomePreview(step: .choose, choosing: [.focus, .zones], city: ClockPlace(zone: "Asia/Kolkata", city: "Bengaluru")),
+              size: WelcomeView.size, to: folder.appending(path: "welcome-city.png"))
+        write(WelcomeCityPicker(clocks: demoServices().clocks) { _ in }.background(Color(nsColor: .windowBackgroundColor)), size: CGSize(width: 300, height: 180), to: folder.appending(path: "welcome-city-picker.png"))
+        for isOneSided in [false, true] {
+            let side = isOneSided ? "-left" : ""
+            island("closed-join\(side)", height: 60) {
+                ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
+                $0.calendar.showDemoCall(minutesLate: 4)
+            }
+            for session in [FocusSession.focus(minutes: 25), .rest(minutes: 5)] {
+                island("closed-\(session.isFocus ? "break" : "focus")\(side)", height: 60) {
+                    ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.timer], isOneSided)
+                    $0.timer.showDemoEnd(of: session)
+                }
+            }
         }
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()

@@ -60,9 +60,12 @@ final class ClocksModel: ActivityModel {
     }
 
     var places: [ClockPlace] {
-        get { (options.places ?? preferences.values.clocks.map { ClockPlace(zone: $0) }).filter { TimeZone(identifier: $0.zone) != nil } }
+        get { (options.places ?? suggested).filter { TimeZone(identifier: $0.zone) != nil } }
         set { options.places = newValue }
     }
+
+    /// Until somebody picks. Their own time is always there, so it is not suggested as another city.
+    private var suggested: [ClockPlace] { preferences.values.clocks.filter { $0 != localTimeZone.identifier }.map { ClockPlace(zone: $0) } }
 
     var home: ClockPlace {
         let city = options.homeName.trimmed ?? (isDemo ? "San Francisco" : ClockZones.displayCity(for: localTimeZone.identifier))

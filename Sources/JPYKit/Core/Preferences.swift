@@ -60,7 +60,7 @@ struct PreferenceValues: Codable, Equatable {
     /// Handles the media keys itself so the system overlay stays hidden. Needs Accessibility.
     var replacesSystemHUD = false
     var showsChargingHUD = true
-    var places: [Place] = [Place(name: "San Francisco", region: "California", latitude: 37.7749, longitude: -122.4194)]
+    var places: [Place] = [.local]
     var placeIndex = 0
     var temperatureUnit: TemperatureUnit = Locale.current.measurementSystem == .us ? .fahrenheit : .celsius
     var hiddenCalendars: Set<String> = []
