@@ -33,7 +33,8 @@ enum ShelfZip {
         let output = slot.appending(path: name(for: files))
         let ditto = Process()
         ditto.executableURL = URL(filePath: "/usr/bin/ditto")
-        ditto.arguments = ["-c", "-k", "--sequesterRsrc", staging.path, output.path]
+        // Hidden attributes can name the address a file came from.
+        ditto.arguments = ["-c", "-k", "--norsrc", "--noextattr", "--noqtn", staging.path, output.path]
         try ditto.run()
         ditto.waitUntilExit()
         guard ditto.terminationStatus == 0 else { throw Failure() }

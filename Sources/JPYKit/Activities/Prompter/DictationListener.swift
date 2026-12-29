@@ -63,6 +63,8 @@ final class DictationListener: @unchecked Sendable {
     }
 
     private func renew() {
+        // Without it, a request may send audio to Apple even when told not to.
+        guard recognizer.supportsOnDeviceRecognition else { return finish(.languageMissing("This language")) }
         request?.endAudio()
         stretch += 1
         startedAt = Date()

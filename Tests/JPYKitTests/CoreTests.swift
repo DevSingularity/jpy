@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 @testable import JPYKit
 
@@ -121,12 +122,37 @@ import Testing
         let connections = Connections(store: store, defaults: nil)
         try connections.connect(.github, token: "t")
         #expect(connections.token(for: .github) == "t")
-        connections.disconnect(.github)
+        try connections.disconnect(.github)
         #expect(connections.token(for: .github) == nil && store.secret(for: .github) == nil)
+    }
+
+    @MainActor @Test func failedDisconnectStaysConnected() throws {
+        struct StuckStore: SecretStore {
+            func secret(for connector: ConnectorID) -> String? { "t" }
+            func setSecret(_ secret: String?, for connector: ConnectorID) throws { if secret == nil { throw KeychainError(status: errSecInteractionNotAllowed) } }
+        }
+        let connections = Connections(store: StuckStore(), defaults: nil)
+        try connections.connect(.github, token: "t")
+        #expect(throws: KeychainError.self) { try connections.disconnect(.github) }
+        #expect(connections.connected == [.github] && connections.token(for: .github) == "t")
+    }
+
+    @Test func dataFolderIsClosedToOtherAccounts() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "jpy-folder-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func mode(_ url: URL) throws -> Int? { try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int }
+        let new = root.appending(path: "new"), old = root.appending(path: "old")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        for folder in [new, old] {
+            AppFolder.makePrivate(folder)
+            #expect(try mode(folder) == 0o700)
+        }
     }
 
     @Test func calendarLinksOpenInCalendar() {
         #expect(CalendarLink.subscription(from: "https://a.com/x.ics")?.absoluteString == "webcal://a.com/x.ics")
+        #expect(CalendarLink.subscription(from: "webcal://a.com/x.ics?key=1")?.absoluteString == "webcal://a.com/x.ics?key=1")
+        #expect(CalendarLink.subscription(from: "http://a.com/x.ics") == nil)
         #expect(CalendarLink.subscription(from: "file:///etc/passwd") == nil)
     }
 
