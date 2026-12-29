@@ -80,6 +80,11 @@ extension Services {
         return pages[min(max(state.pageIndex, 0), pages.count - 1)]
     }
 
+    var hidesFromCapture: Bool {
+        guard state.phase == .open, state.tall == nil, preferences.values.prompterOptions.hidesFromScreenSharing else { return false }
+        return state.solo.map { $0 == .prompter } ?? (currentPage.left == .prompter || currentPage.right == .prompter)
+    }
+
     /// Moves relative to the page on screen, which can differ from `pageIndex` after pages are removed.
     func step(by offset: Int) {
         select(page: min(max(state.pageIndex, 0), preferences.values.pages.count - 1) + offset)

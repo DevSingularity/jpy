@@ -49,6 +49,7 @@ final class NotchController {
         panel.orderFrontRegardless()
         trackLayout()
         trackMetricPreferences()
+        trackPrivacy()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateMetrics() }
         }
@@ -232,6 +233,13 @@ final class NotchController {
                 self.trackLayout()
             }
         }
+    }
+
+    /// Recordings skip the panel while a script is on it, where the capture tool honours this.
+    private func trackPrivacy() {
+        panel.sharingType = withObservationTracking { services.hidesFromCapture } onChange: { [weak self] in
+            Task { @MainActor in self?.trackPrivacy() }
+        } ? .none : .readOnly
     }
 
     private func trackMetricPreferences() {

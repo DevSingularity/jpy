@@ -58,6 +58,19 @@ import Testing
         #expect(NotchLayout.closed(.sample, items: [item], hud: nil).wing > narrow)
     }
 
+    @MainActor @Test func onlyAnOpenScriptIsHiddenFromCapture() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.state.solo = .prompter
+        #expect(!services.hidesFromCapture)
+        services.state.phase = .open
+        #expect(services.hidesFromCapture)
+        services.state.solo = .notes
+        #expect(!services.hidesFromCapture)
+        services.state.solo = .prompter
+        services.preferences.values.prompterOptions.hidesFromScreenSharing = false
+        #expect(!services.hidesFromCapture)
+    }
+
     @Test func everyShortcutHasItsOwnNumber() {
         let actions = HotKeyCenter.Action.allCases
         #expect(Set(actions.map(\.id)).count == actions.count)
