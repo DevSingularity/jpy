@@ -13,6 +13,8 @@ struct PlainTextEditor: NSViewRepresentable {
     var onCursorChange: (Int) -> Void
     var onSizeStep: (Int) -> Void
     var onFocusChange: (Bool) -> Void
+    /// The view was made, or somebody clicked into it.
+    var onUse: (NoteTextView) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -50,6 +52,7 @@ struct PlainTextEditor: NSViewRepresentable {
         ]
         textView.setAccessibilityLabel("Note")
         scrollView.documentView = textView
+        onUse(textView)
         return scrollView
     }
 
@@ -58,7 +61,10 @@ struct PlainTextEditor: NSViewRepresentable {
         guard let textView = scrollView.documentView as? NoteTextView else { return }
         textView.placeholder = placeholder
         textView.onSizeStep = onSizeStep
-        textView.onFocusChange = onFocusChange
+        textView.onFocusChange = { [weak textView, onFocusChange, onUse] focused in
+            if focused, let textView { onUse(textView) }
+            onFocusChange(focused)
+        }
         if textView.isContinuousSpellCheckingEnabled != checksSpelling { textView.isContinuousSpellCheckingEnabled = checksSpelling }
         if textView.font?.pointSize != fontSize {
             textView.font = Self.roundedFont(size: fontSize)
