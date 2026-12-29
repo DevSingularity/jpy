@@ -4,6 +4,8 @@ struct AgentLimitPanel: View {
     let snapshot: AgentSnapshot
     let options: AgentsOptions
     let size: ActivitySize
+    /// Only for a tool whose limits need a step by the person.
+    var setUp: (() -> Void)?
 
     private var fiveHour: AgentLimit? {
         guard let limit = snapshot.limits.fiveHour, !limit.isExpired(at: snapshot.now) else { return nil }
@@ -22,7 +24,7 @@ struct AgentLimitPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if options.hero == .tokens, let total = AgentDay.total(snapshot.days) {
-                Text("14-day tokens")
+                Text("Tokens · \(AgentDay.span(snapshot.days).lowercased())")
                     .font(.islandCaption)
                     .foregroundStyle(Theme.secondary)
                 Text(total.shortAgentCount)
@@ -31,21 +33,27 @@ struct AgentLimitPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.vertical, -4)
-                    .accessibilityLabel("\(total.formatted()) tokens in 14 days")
+                    .accessibilityLabel("\(total.formatted()) tokens, \(AgentDay.span(snapshot.days).lowercased())")
                 if let fiveHour {
                     tokenLeadLimit(fiveHour)
                 } else {
-                    Text(limitState)
-                        .font(.islandCaption)
-                        .foregroundStyle(Theme.secondary)
-                        .help("See Agents in Settings for limit setup.")
+                    if let setUp, snapshot.limits == AgentLimits(), !snapshot.limitsUnreadable {
+                        Button("Set up limits", action: setUp).buttonStyle(IslandButtonStyle()).padding(.top, 4)
+                    } else {
+                        Text(limitState)
+                            .font(.islandCaption)
+                            .foregroundStyle(Theme.secondary)
+                            .help("See Agents in Settings for limit setup.")
+                    }
                 }
             } else if let fiveHour {
                 limitHero(fiveHour)
             } else {
                 let expired = limitState.contains("expired")
+                let needsSetup = snapshot.limits == AgentLimits() && !snapshot.limitsUnreadable
                 Notice(symbol: snapshot.limitsUnreadable ? "exclamationmark.circle" : "clock", title: limitState,
-                       message: expired ? "Awaiting update." : "See Agents settings.")
+                       message: expired ? "Awaiting update." : needsSetup && setUp != nil ? nil : "See Agents settings.",
+                       actionTitle: needsSetup && setUp != nil ? "Set up" : nil, action: setUp)
                     .help(expired ? "Waiting for a new limit reading." : "See Agents in Settings.")
             }
             if let week = snapshot.limits.weekly {
