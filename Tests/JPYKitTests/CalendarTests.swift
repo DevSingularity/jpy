@@ -82,13 +82,114 @@ import Testing
         #expect(day.events.map { day.isPast($0, at: at(10, 10)) } == [false, true, false, false])
     }
 
-    @Test func compactTextCountsDown() {
+    @Test func closedNotchFollowsTheNotice() {
         let events = [event("Call", at(10, 10), at(10, 11)), event("Holiday", at(10), at(10, 23, 59), allDay: true)]
-        #expect(NextEvent.text(for: events, at: at(10, 9, 44)) == nil)
-        #expect(NextEvent.text(for: events, at: at(10, 9, 45)) == "in 15m")
-        #expect(NextEvent.text(for: events, at: at(10, 9, 55) + 20) == "in 5m")
-        #expect(NextEvent.text(for: events, at: at(10, 10)) == "now")
-        #expect(NextEvent.text(for: events, at: at(10, 10, 5)) == nil)
+        func due(_ now: Date, _ notice: Int = 15) -> String? { NextEvent.due(in: events, at: now, notice: notice)?.title }
+        #expect(due(at(10, 9, 44)) == nil)
+        #expect(due(at(10, 9, 45)) == "Call")
+        #expect(due(at(10, 9, 45), 5) == nil && due(at(10, 9), 60) == "Call")
+        #expect(due(at(10, 10, 4)) == "Call" && due(at(10, 10, 5)) == nil)
+        #expect(NextEvent.wait(280) == "in 5m" && NextEvent.wait(0) == "now")
+    }
+
+    @Test func closedNotchSleepsUntilThereIsNews() {
+        let events = [event("Call", at(10, 10), at(10, 11))]
+        func next(_ now: Date) -> Date? { NextEvent.nextChange(in: events, after: now, notice: 15) }
+        #expect(next(at(10, 7)) == at(10, 9, 45))
+        #expect(next(at(10, 9, 50) + 12) == at(10, 9, 51))
+        #expect(next(at(10, 10, 6)) == nil)
+    }
+
+    @Test func longTitlesAreCutAtAWord() {
+        #expect(NextEvent.short("Team standup") == "Team standup")
+        #expect(NextEvent.short("Design review") == "Design…")
+        #expect(NextEvent.short("Quarterly planning with everyone") == "Quarterly…")
+        #expect(NextEvent.short("Q3 Donaudampfschifffahrt") == "Q3 Donaudam…")
+    }
+
+    // MARK: Options
+
+    @Test func savedOptionsFromBeforeStillLoad() {
+        let values = Preferences.decode(Data(#"{"newEventCalendar":"work","calendarOptions":{"notice":30,"closedText":"time"}}"#.utf8))
+        #expect(values.newEventCalendar == "work" && values.calendarOptions.notice == 30 && values.calendarOptions.closedText == .time)
+        #expect(values.calendarOptions.showsAllDay && values.calendarOptions.workEnd == 18)
+        #expect(Preferences.decode(Data(#"{"calendarOptions":{}}"#.utf8)).calendarOptions == CalendarOptions())
+    }
+
+    @Test func declinedEventsNeverSpeakUp() {
+        var declined = event("Demo", at(10, 10), at(10, 11))
+        declined.isDeclined = true
+        declined.meeting = call("https://zoom.us/j/123456789")
+        var options = CalendarOptions()
+        #expect(!options.shows(declined))
+        options.showsDeclined = true
+        #expect(options.shows(declined))
+        #expect(NextEvent.due(in: [declined], at: at(10, 9, 55), notice: 15) == nil)
+        #expect(!NextEvent.offersCall(declined, among: [declined], at: at(10, 10)))
+        #expect(NextEvent.startingCall(in: [declined], at: at(10, 10)) == nil)
+        #expect(schedule(10, [declined]).dots.isEmpty)
+    }
+
+    @Test func workingHoursLeaveOutEveningsAndWeekends() {
+        var options = CalendarOptions()
+        // Tuesday 10 and Saturday 14 March 2026.
+        let starts = [at(10, 8, 59), at(10, 9), at(10, 17, 59), at(10, 18), at(14, 10)]
+        func heard() -> [Bool] { starts.map { options.announces(event("x", $0, $0 + 60), calendar: calendar) } }
+        #expect(heard() == [true, true, true, true, true])
+        options.keepsWorkingHours = true
+        #expect(heard() == [false, true, true, false, false])
+    }
+
+    @Test func weekStripStartsWhereAsked() {
+        func first(_ strip: CalendarOptions.Strip, _ day: Int) -> Date? {
+            let days = DayStrip.days(for: strip, showing: at(day, 15), count: 5, calendar: calendar)
+            #expect(days.count == (strip == .centred ? 5 : 7) && days.contains(at(day)))
+            return days.first
+        }
+        // Wednesday 11 March, then Sunday 8 March, when the clocks change.
+        #expect([first(.centred, 11), first(.monday, 11), first(.sunday, 11), first(.saturday, 11)] == [at(9), at(9), at(8), at(7)])
+        #expect([first(.monday, 8), first(.sunday, 8)] == [at(2), at(8)])
+    }
+
+    @MainActor @Test func tileAndClosedNotchFollowOptionsAtOnce() {
+        let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
+        model.loadDemo()
+        #expect(model.compact?.leading == "Design…" && model.compact?.text == "in 5m")
+        preferences.values.calendarOptions.closedText = .title
+        #expect(model.compact?.leading == nil && model.compact?.text == "Design…")
+        preferences.values.calendarOptions.notice = 5
+        #expect(model.compact != nil)
+        #expect(model.agenda()?.count == 1)
+        preferences.values.calendarOptions.daysAhead = 2
+        #expect(model.agenda()?.count == 3)
+        let titles = { model.agenda()?.first?.events.map(\.title) ?? [] }
+        #expect(titles().contains("Leo's birthday") && !titles().contains("Vendor demo"))
+        preferences.values.calendarOptions.showsAllDay = false
+        preferences.values.calendarOptions.showsDeclined = true
+        #expect(!titles().contains("Leo's birthday") && titles().contains("Vendor demo"))
+    }
+
+    @MainActor @Test func callWidensTheClosedNotchAndNothingIsReadWhenOff() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.compactOrder = []
+        var soon = event("Weekly sync", Date() + 40, Date() + 1800)
+        soon.meeting = call("https://meet.google.com/abc-defg-hij")
+        let reader = CountingReader(events: [soon]), model = CalendarModel(preferences: preferences, reader: reader)
+        model.start()
+        model.refresh()
+        #expect(model.compact == nil && !model.isWorking)
+
+        preferences.values.compactOrder = [.calendar]
+        try await eventually("reads once shown") { model.compact != nil }
+        #expect(model.compact?.leading == "Weekly sync" && model.compact?.text == "Call in 1m")
+        preferences.values.calendarOptions.announcesCalls = false
+        #expect(model.compact?.leading == "Weekly sync" && model.compact?.text == "in 1m")
+
+        preferences.values.compactOrder = []
+        try await eventually("stops") { model.compact == nil && !model.isWorking }
+        model.refresh()
+        #expect(!model.isWorking)
+        model.stop()
     }
 
     @Test func eventLinksNameTheOccurrence() {
@@ -246,5 +347,18 @@ private struct SlowReader: EventReading {
         return []
     }
     func add(_ event: NewEvent, to calendarID: String?) async throws { throw EventReader.Failure.noCalendar }
+    func syncAccounts() async {}
+}
+
+private actor CountingReader: EventReading {
+    let found: [CalendarEvent]
+    init(events: [CalendarEvent]) { found = events }
+    nonisolated var access: CalendarAccess { .granted }
+    func requestAccess() async {}
+    func calendars() async -> CalendarList { CalendarList() }
+    func events(in interval: DateInterval) async -> [CalendarEvent] {
+        found
+    }
+    func add(_ event: NewEvent, to calendarID: String?) async throws {}
     func syncAccounts() async {}
 }

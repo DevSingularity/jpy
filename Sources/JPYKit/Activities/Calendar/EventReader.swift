@@ -50,12 +50,12 @@ actor EventReader: EventReading {
     func events(in interval: DateInterval) -> [CalendarEvent] {
         let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: nil)
         return store.events(matching: predicate).compactMap { event in
-            guard let calendar = event.calendar, let start = event.startDate, let end = event.endDate, event.status != .canceled,
-                  event.attendees?.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) != true
+            guard let calendar = event.calendar, let start = event.startDate, let end = event.endDate, event.status != .canceled
             else { return nil }
             let title = event.title ?? ""
             return CalendarEvent(item: event.calendarItemIdentifier, title: title.isEmpty ? "Untitled event" : title,
                                  start: start, end: end, isAllDay: event.isAllDay, isRepeating: event.hasRecurrenceRules,
+                                 isDeclined: event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } == true,
                                  calendarID: calendar.calendarIdentifier, color: Self.color(of: calendar),
                                  meeting: MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]))
         }

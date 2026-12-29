@@ -177,12 +177,12 @@ private final class MemoryDefaults: UserDefaults {
 
     @Test func roundsStartOverEachDay() {
         var log = FocusLog()
-        log.add(at: t0)
-        log.add(at: t0)
+        log.add(1500, at: t0)
+        log.add(1500, at: t0)
         #expect(log.rounds(on: t0) == 2)
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: t0)!
         #expect(log.rounds(on: tomorrow) == 0)
-        log.add(at: tomorrow)
+        log.add(1500, at: tomorrow)
         #expect(log.rounds(on: tomorrow) == 1)
     }
 
@@ -209,5 +209,116 @@ private final class MemoryDefaults: UserDefaults {
         #expect(focus.countdown.total == 300)
         focus.cancelTimer()
         #expect(focus.countdown == Countdown(duration: 60))
+    }
+    // MARK: Options
+
+    @Test func savedOptionsFromBeforeStillLoad() throws {
+        let values = Preferences.decode(Data(#"{"focusMinutes":40,"timerSound":false,"timerOptions":{"longBreakEvery":0}}"#.utf8))
+        #expect(values.focusMinutes == 40 && !values.timerSound && values.timerOptions.longBreakEvery == 0)
+        #expect(values.timerOptions.longBreakMinutes == 15 && values.timerOptions.presets.isEmpty)
+        var changed = PreferenceValues()
+        changed.timerOptions.addPreset()
+        #expect(Preferences.decode(Preferences.encode(changed)) == changed)
+
+        let old = try JSONDecoder().decode(FocusLog.self, from: Data(#"{"day":1000000,"rounds":3}"#.utf8))
+        #expect(old.rounds(on: t0) == 3 && old.seconds(on: t0) == 0)
+    }
+
+    @Test func focusTimeAddsUpWithinADay() {
+        var log = FocusLog()
+        log.add(1500, at: t0)
+        log.add(3000, at: t0)
+        #expect(log.seconds(on: t0) == 4500 && TimerFormat.total(4500) == "1h 15m")
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: t0)!
+        #expect(log.seconds(on: tomorrow) == 0)
+        log.add(600, at: tomorrow)
+        #expect(log.seconds(on: tomorrow) == 600)
+        #expect(TimerFormat.total(7200) == "2h" && TimerFormat.total(600) == "10m")
+    }
+
+    @Test func longBreakComesAfterEveryNthRound() {
+        var options = TimerOptions()
+        #expect((0...8).filter(options.isLongBreak) == [4, 8])
+        options.longBreakEvery = 0
+        #expect(!(0...8).contains(where: options.isLongBreak))
+    }
+
+    @Test func fourPresetsAtMostWithDifferentNames() {
+        var options = TimerOptions()
+        (0..<6).forEach { _ in options.addPreset() }
+        #expect(options.presets.count == 4 && Set(options.presets.map(\.name)).count == 4)
+        #expect(FocusPreset(name: "  ", focus: 50, rest: 10).title == "50/10")
+    }
+
+    @MainActor @Test func presetSetsBothLengths() {
+        let model = TimerModel(preferences: Preferences(defaults: nil), defaults: nil)
+        model.preferences.values.timerOptions.presets = [FocusPreset(name: "Deep", focus: 50, rest: 10)]
+        #expect(model.preset == nil)
+        model.use(model.options.presets[0])
+        #expect(model.focusMinutes == 50 && model.breakMinutes == 10 && model.preset?.name == "Deep")
+    }
+
+    /// A focus round that ends in a moment, with `rounds` already done today.
+    @MainActor private func focusEnding(after rounds: Int, _ preferences: Preferences) throws -> TimerModel {
+        let defaults = MemoryDefaults()
+        var log = FocusLog()
+        (0..<rounds).forEach { _ in log.add(1500, at: Date()) }
+        defaults.set(try JSONEncoder().encode(log), forKey: TimerModel.focusKey)
+        let saved = Countdown(duration: 60, phase: .running(end: Date() + 0.2), session: .focus(minutes: 25))
+        defaults.set(try JSONEncoder().encode(saved), forKey: TimerModel.storageKey)
+        let model = TimerModel(preferences: preferences, defaults: defaults)
+        model.start()
+        return model
+    }
+
+    @MainActor @Test func breaksStartByThemselvesWhenAsked() async throws {
+        let preferences = quiet()
+        preferences.values.timerOptions.startsBreaks = true
+        let short = try focusEnding(after: 0, preferences)
+        try await eventually("starts a break") { short.countdown.session == .rest(minutes: 5) }
+        #expect(short.countdown.isRunning && short.roundsToday == 1 && short.compact?.text != "Done")
+        let long = try focusEnding(after: 3, preferences)
+        try await eventually("starts a long break") { long.countdown.session == .rest(minutes: 15) }
+        short.stop()
+        long.stop()
+
+        preferences.values.timerOptions.startsBreaks = false
+        let waits = try focusEnding(after: 3, preferences)
+        try await eventually("ends") { waits.announcesEnd }
+        #expect(!waits.countdown.isRunning && waits.isLongBreakNext)
+        waits.stop()
+    }
+
+    @MainActor @Test func closedTextFollowsTheOption() {
+        let model = TimerModel(preferences: Preferences(defaults: nil), defaults: nil)
+        model.setDuration(600)
+        model.startTimer()
+        #expect(model.compact?.text == "10:00")
+        model.preferences.values.timerOptions.closedText = .endTime
+        guard case .running(let end) = model.countdown.phase else { return }
+        #expect(model.compact?.text == end.formatted(date: .omitted, time: .shortened))
+        model.pauseTimer()
+        #expect(model.compact?.text == "10:00")
+        model.cancelTimer()
+    }
+
+    @MainActor @Test func secondsTickOnlyWhileSomethingShowsThem() async throws {
+        let preferences = quiet()
+        preferences.values.compactOrder = []
+        let model = TimerModel(preferences: preferences, defaults: MemoryDefaults())
+        model.start()
+        #expect(!model.isTicking)
+        model.setDuration(600)
+        model.startTimer()
+        #expect(!model.isTicking)
+        preferences.values.compactOrder = [.timer]
+        try await eventually("ticks once shown") { model.isTicking }
+        preferences.values.compactOrder = []
+        try await eventually("rests") { !model.isTicking }
+        model.setVisible(true)
+        #expect(model.isTicking)
+        model.setVisible(false)
+        #expect(!model.isTicking && model.countdown.isRunning)
+        model.stop()
     }
 }

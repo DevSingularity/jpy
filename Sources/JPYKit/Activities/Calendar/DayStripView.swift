@@ -4,20 +4,24 @@ struct DayStripView: View {
     let model: CalendarModel
     let count: Int
 
+    private var isWeek: Bool { model.options.strip != .centred }
+    /// A whole week on half a page.
+    private var isTight: Bool { isWeek && count < 7 }
+
     var body: some View {
         HStack(spacing: 0) {
-            arrow("chevron.left", "Previous day", -1)
-            ForEach(DayStrip.days(around: model.selectedDay, count: count, calendar: model.calendar), id: \.self) { day in
+            arrow("chevron.left", isWeek ? "Previous week" : "Previous day", isWeek ? -7 : -1)
+            ForEach(DayStrip.days(for: model.options.strip, showing: model.selectedDay, count: count, calendar: model.calendar), id: \.self) { day in
                 cell(day).frame(maxWidth: .infinity)
             }
-            arrow("chevron.right", "Next day", 1)
+            arrow("chevron.right", isWeek ? "Next week" : "Next day", isWeek ? 7 : 1)
         }
         .frame(height: 40)
     }
 
     private func arrow(_ symbol: String, _ label: String, _ days: Int) -> some View {
         Button { model.move(by: days) } label: {
-            Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary).frame(width: 20, height: 40)
+            Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary).frame(width: isTight ? 14 : 20, height: 40)
         }
         .buttonStyle(ChipStyle(fill: .clear, radius: 8))
         .help(label)
@@ -36,7 +40,7 @@ struct DayStripView: View {
                 }
                 .frame(height: 4)
             }
-            .frame(width: 26, height: 40)
+            .frame(width: isTight ? 21 : 26, height: 40)
         }
         .buttonStyle(ChipStyle(fill: isSelected ? Theme.raisedHover : .clear, radius: 8))
         .accessibilityLabel(Text(day, format: .dateTime.weekday(.wide).month(.wide).day()))

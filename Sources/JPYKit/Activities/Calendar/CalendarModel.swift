@@ -39,7 +39,15 @@ final class CalendarModel: ActivityModel {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var isStale = false
-    @ObservationIgnored private var minute: Task<Void, Never>?
+    @ObservationIgnored private var tick: Task<Void, Never>?
+    @ObservationIgnored private var watch: ChoiceWatch<Choices>?
+
+    /// What decides whether and when the closed notch needs an update.
+    private struct Choices: Equatable {
+        var showsClosed: Bool
+        var options: CalendarOptions
+        var hidden: Set<String>
+    }
 
     init(preferences: Preferences, reader: any EventReading = EventReader()) {
         self.preferences = preferences
@@ -54,14 +62,46 @@ final class CalendarModel: ActivityModel {
     }
 
     var compact: CompactItem? {
-        guard access == .granted, let text = NextEvent.text(for: shown(soon), at: now) else { return nil }
-        return CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text)
+        let events = announced
+        let call = options.announcesCalls ? NextEvent.startingCall(in: events, at: now) : nil
+        guard access == .granted, let next = call ?? NextEvent.due(in: events, at: now, notice: options.notice) else { return nil }
+        let title = NextEvent.short(next.title), wait = NextEvent.wait(next.start.timeIntervalSince(now))
+        func item(_ text: String, leading: String? = nil) -> CompactItem {
+            CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text, leading: leading)
+        }
+        if call != nil {
+            return item(wait == "now" ? "Call now" : "Call \(wait)", leading: NextEvent.short(next.title, limit: 24))
+        }
+        return switch options.closedText {
+        case .time: item(wait)
+        case .title: item(title)
+        case .both: item(wait, leading: title)
+        }
     }
+
+    /// The tile glows while something is about to start, whatever the closed notch shows.
+    var isDueSoon: Bool {
+        schedule(for: today).map { NextEvent.due(in: $0.events, at: now, notice: options.notice) != nil } ?? false
+    }
+
+    var options: CalendarOptions { preferences.values.calendarOptions }
+
+    private var announced: [CalendarEvent] { shown(soon).filter { options.announces($0, calendar: calendar) } }
 
     /// nil while that day is still loading.
     func schedule(for day: Date) -> DaySchedule? {
         guard let nearby, nearby.interval.contains(day) else { return nil }
         return DaySchedule(day: day, events: shown(nearby.events), calendar: calendar)
+    }
+
+    /// The chosen day, then the days after it that have events.
+    func agenda() -> [DaySchedule]? {
+        guard let first = schedule(for: selectedDay) else { return nil }
+        guard options.daysAhead > 0 else { return [first] }
+        let later = (1...options.daysAhead)
+            .compactMap { DayStrip.shift(selectedDay, by: $0, calendar: calendar).flatMap(schedule) }
+            .filter { !$0.events.isEmpty }
+        return [first] + later
     }
 
     /// The first timed event after an empty day, as far as events are loaded.
@@ -72,7 +112,7 @@ final class CalendarModel: ActivityModel {
 
     private func shown(_ events: [CalendarEvent]) -> [CalendarEvent] {
         let hidden = preferences.values.hiddenCalendars
-        return hidden.isEmpty ? events : events.filter { !hidden.contains($0.calendarID) }
+        return events.filter { !hidden.contains($0.calendarID) && options.shows($0) }
     }
 
     func start() {
@@ -86,16 +126,20 @@ final class CalendarModel: ActivityModel {
                 MainActor.assumeIsolated { self?.refresh() }
             }
         }
-        refresh()
+        watch = ChoiceWatch { [preferences] in
+            let values = preferences.values
+            return Choices(showsClosed: values.showsWhileClosed(.calendar), options: values.calendarOptions, hidden: values.hiddenCalendars)
+        } onChange: { [weak self] _ in self?.refresh() }
     }
 
     func stop() {
         isRunning = false
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
-        minute?.cancel()
-        minute = nil
+        watch = nil
         setVisible(false)
+        tick?.cancel()
+        tick = nil
         soon = []
     }
 
@@ -110,14 +154,15 @@ final class CalendarModel: ActivityModel {
             refresh()
         } else {
             nearby = nil
+            planTick()
         }
     }
 
     func select(_ day: Date) {
         selectedDay = calendar.startOfDay(for: day)
         guard !isDemo, isVisible else { return }
-        let days = DayStrip.days(around: selectedDay, count: 7, calendar: calendar)
-        if let nearby, days.allSatisfy(nearby.interval.contains) { return }
+        if let nearby, let needed = span(from: selectedDay, before: 6, after: 6),
+           nearby.interval.contains(needed.start), nearby.interval.contains(needed.end) { return }
         load()
     }
 
@@ -179,20 +224,21 @@ final class CalendarModel: ActivityModel {
         if wasOnToday || calendar.startOfDay(for: selectedDay) != selectedDay { selectedDay = today }
         access = reader.access
         guard access == .granted else {
-            minute?.cancel()
-            minute = nil
+            tick?.cancel()
+            tick = nil
             (list, nearby, soon) = (nil, nil, [])
             return
         }
         requestFailed = false
+        if !showsClosed { soon = [] }
         load()
-        if isRunning, minute == nil { minute = Task { [weak self] in await self?.tickEveryMinute() } }
+        planTick()
     }
 
     /// A read in progress always finishes, then runs again if anything changed meanwhile.
     /// Cancelling it instead would never show events while changes keep arriving.
     private func load() {
-        guard access == .granted else { return }
+        guard access == .granted, isVisible || showsClosed else { return }
         isStale = true
         guard loading == nil else { return }
         loading = Task { [weak self] in
@@ -204,14 +250,15 @@ final class CalendarModel: ActivityModel {
     private func loadOnce() async {
         isStale = false
         let around = isVisible ? span(from: selectedDay, before: 14, after: 15) : nil
-        let next = isRunning ? span(from: today, before: 0, after: 2) : nil
+        let next = showsClosed ? span(from: today, before: 0, after: 2) : nil
         let list = await reader.calendars()
         let soon = if let next { await reader.events(in: next) } else { [CalendarEvent]() }
         let nearby = if let around { Window(interval: around, events: await reader.events(in: around)) } else { Window?.none }
         guard access == .granted else { return }
         self.list = list
-        self.soon = isRunning ? soon : []
+        self.soon = showsClosed ? soon : []
         self.nearby = isVisible ? nearby ?? self.nearby : nil
+        planTick()
     }
 
     private func span(from day: Date, before: Int, after: Int) -> DateInterval? {
@@ -220,13 +267,26 @@ final class CalendarModel: ActivityModel {
         return DateInterval(start: start, end: end)
     }
 
-    private func tickEveryMinute() async {
-        while !Task.isCancelled {
-            let past = Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)
-            try? await Task.sleep(for: .seconds(60 - past + 0.05), tolerance: .milliseconds(500))
-            guard !Task.isCancelled else { return }
+    private var showsClosed: Bool { isRunning && preferences.values.showsWhileClosed(.calendar) }
+
+    /// Reading events or waiting to update.
+    var isWorking: Bool { tick != nil || loading != nil }
+
+    /// One sleep until the next change. A new day arrives as a notification, so an empty calendar needs none.
+    private func planTick() {
+        tick?.cancel()
+        tick = nil
+        guard isRunning || isVisible, access == .granted,
+              let next = isVisible ? NextEvent.nextMinute(after: Date())
+                  : showsClosed ? NextEvent.nextChange(in: announced, after: Date(), notice: options.notice) : nil
+        else { return }
+        tick = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(next.timeIntervalSinceNow, 0) + 0.05), tolerance: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
             // Move to the new day before `now` does, or the selection stays on yesterday.
-            if calendar.isDateInToday(now) { now = Date() } else { refresh() }
+            guard calendar.isDateInToday(now) else { return refresh() }
+            now = Date()
+            planTick()
         }
     }
 }
@@ -242,8 +302,8 @@ extension CalendarModel {
             let date = DayStrip.shift(day, by: days, calendar: calendar) ?? day
             return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date) ?? date
         }
-        func event(_ title: String, _ start: Date, _ end: Date, _ source: CalendarSource, allDay: Bool = false, call: String? = nil) -> CalendarEvent {
-            CalendarEvent(item: title, title: title, start: start, end: end, isAllDay: allDay, calendarID: source.id, color: source.color,
+        func event(_ title: String, _ start: Date, _ end: Date, _ source: CalendarSource, allDay: Bool = false, declined: Bool = false, call: String? = nil) -> CalendarEvent {
+            CalendarEvent(item: title, title: title, start: start, end: end, isAllDay: allDay, isDeclined: declined, calendarID: source.id, color: source.color,
                           meeting: MeetingLink.find(in: [call]))
         }
         let google = CalendarAccount(id: "google", kind: .google, title: "Google (maya@gmail.com)")
@@ -258,6 +318,7 @@ extension CalendarModel {
             event("Team standup", at(9, 30), at(9, 45), work, call: "https://meet.google.com/abc-defg-hij"),
             event("Design review", at(10, 17), at(11), work, call: "https://meet.google.com/abc-defg-hij"),
             event("Lunch with Sam", at(12, 30), at(13, 30), home),
+            event("Vendor demo", at(14), at(14, 30), work, declined: true, call: "https://zoom.us/j/123456789"),
             event("Write release notes", at(15), at(16), work),
             event("Climbing", at(18, 30), at(20), home),
             event("Dentist", at(8, 30, plus: 1), at(9, 15, plus: 1), home),

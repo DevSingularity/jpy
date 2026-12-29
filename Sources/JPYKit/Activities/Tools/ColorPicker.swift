@@ -80,7 +80,8 @@ final class ColorPicker {
         }
     }
 
-    func nextFormat() { saved.format = saved.format.next }
+    func nextFormat() { setFormat(saved.format.next) }
+    func setFormat(_ format: ColorFormat) { saved.format = format }
 
     private func save() {
         guard !isDemo, let data = try? JSONEncoder().encode(saved) else { return }

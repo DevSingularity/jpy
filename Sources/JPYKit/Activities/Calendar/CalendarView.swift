@@ -5,7 +5,7 @@ struct CalendarView: View {
     let size: ActivitySize
 
     var body: some View {
-        Tile(glow: model.compact != nil && model.selectedDay == model.today ? Theme.red : nil) {
+        Tile(glow: model.isDueSoon && model.selectedDay == model.today ? Theme.red : nil) {
             switch model.access {
             case .granted where model.list?.sources.isEmpty == true:
                 Notice(symbol: "calendar", title: "No calendars", message: "Add an account or a calendar in Calendar.",
@@ -101,9 +101,9 @@ private struct CalendarDay: View {
     @ViewBuilder
     private var countdown: some View {
         if day == model.today, let events = model.schedule(for: day)?.events {
-            let soon = NextEvent.text(for: events, at: model.now)
-            let next = NextEvent.upcoming(in: events, after: model.now).map { NextEvent.wait($0.start.timeIntervalSince(model.now)) }
-            if let text = soon ?? next {
+            let soon = NextEvent.due(in: events, at: model.now, notice: model.options.notice)
+            if let next = soon ?? NextEvent.upcoming(in: events, after: model.now) {
+                let text = NextEvent.wait(next.start.timeIntervalSince(model.now))
                 Text(text == "now" ? "Now" : "Next \(text)")
                     .font(.islandCaption)
                     .foregroundStyle(soon == nil ? Theme.secondary : Theme.primary)
