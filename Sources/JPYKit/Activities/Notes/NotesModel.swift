@@ -18,6 +18,8 @@ final class NotesModel: ActivityModel {
     /// Where the cursor is in the open note, in UTF-16 units.
     @ObservationIgnored var cursor = 0
 
+    /// The text view in use, for buttons outside it.
+    @ObservationIgnored weak var editor: NoteTextView?
     @ObservationIgnored private let store: NoteStore
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private let notificationCenter: NotificationCenter
@@ -266,7 +268,7 @@ final class NotesModel: ActivityModel {
         saveError = nil
         undoable = nil
         notes = [
-            Note(id: 1, text: "Design review at 2:30\n- [x] Check dark contrast on tiles\n- [ ] Test daylight saving in Clocks\n- [ ] Send the new build to Maya", state: .loaded),
+            Note(id: 1, text: "Design review at 2:30\n- [x] Check dark contrast on tiles\n- [ ] Test daylight saving in Clocks\n- [ ] Send the new build to Maya\nTickets 3 * 48 + 12 =", state: .loaded),
             Note(id: 2, text: "Groceries\n- [ ] Oat milk\n- [ ] Lemons", state: .loaded),
             Note(id: 3, text: "Ideas for the talk in March", state: .loaded),
         ]

@@ -71,7 +71,7 @@ A planner that lays working hours side by side, so you can find a time that suit
 
 ![Notes](images/notes.jpg)
 
-Notes and checklists. Type `- [ ]` and a space for a checkbox. Each note is a plain text file.
+Notes and checklists. The checklist button turns lines into things to tick, and a list pasted into a checklist becomes items. End a line with `=`, such as "Tickets 3 * 48 + 12 =", to see the answer. Return or Tab keeps it. Each note is a plain text file.
 
 **Options:** text size, count words or characters, check spelling.
 
@@ -120,6 +120,8 @@ Your script right under the camera. It scrolls at a steady speed, or follows you
 ![Shelf](images/shelf.jpg)
 
 Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them.
+
+Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. New and pasted pictures are saved in a folder named jpy in Pictures, and stay there until you delete them.
 
 **Options:** clear after a day, a week, a month or never, keep things after you drag them out, open when you start dragging a file, and extra places to drop on: AirDrop, Copy path and Zip.
 

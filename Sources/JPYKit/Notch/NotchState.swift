@@ -170,6 +170,21 @@ extension Services {
         return state.solo.map { $0 == .prompter } ?? (currentPage.left == .prompter || currentPage.right == .prompter)
     }
 
+    /// What someone who reaches for the closed island wants to see. nil keeps the last page, as beside a reading that is always there.
+    func activityToOpen(onBubble: Bool = false) -> ActivityID? {
+        guard visibleHUD == nil else { return nil }
+        let items = compactItems
+        if onBubble { return items.dropFirst().first?.activity }
+        return items.first.flatMap { $0.needsAttention || $0.activity.isLive ? $0.activity : nil }
+    }
+
+    /// Goes to the page with this component, or shows it alone when it is on none.
+    func present(_ activity: ActivityID) {
+        guard currentPage.left != activity, currentPage.right != activity else { return state.solo = nil }
+        guard let index = preferences.values.pages.firstIndex(where: { $0.left == activity || $0.right == activity }) else { return state.solo = activity }
+        select(page: index)
+    }
+
     /// Moves relative to the page on screen, which can differ from `pageIndex` after pages are removed.
     func step(by offset: Int) {
         select(page: min(max(state.pageIndex, 0), preferences.values.pages.count - 1) + offset)

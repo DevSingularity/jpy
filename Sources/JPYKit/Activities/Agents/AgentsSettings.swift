@@ -1,9 +1,7 @@
-import AppKit
 import SwiftUI
 
 struct AgentsSettings: View {
     let model: AgentsModel
-    @State private var copied = false
 
     var body: some View {
         @Bindable var model = model
@@ -20,6 +18,7 @@ struct AgentsSettings: View {
                 }
             }
         }
+        ClaudeLimitSettings()
         Section("Tile") {
             Picker("Lead with", selection: $model.options.hero) {
                 ForEach(AgentsOptions.Hero.allCases, id: \.self) { hero in
@@ -60,29 +59,11 @@ struct AgentsSettings: View {
         } footer: {
             SectionNote("Limit left uses the first available 5-hour reading. Tool and limit follows the working tool when one is active. Working sessions counts those whose log is still growing.")
         }
-        Section("Claude Code limits") {
-            Text("Save the command as `~/.claude/jpy-limits.sh`. Add this to your Claude Code `statusLine` script.")
-            Text(verbatim: #"""
-            input=$(/bin/cat)
-            printf '%s' "$input" | /bin/sh "$HOME/.claude/jpy-limits.sh"
-            """#)
-                .font(.system(size: 11, design: .monospaced))
-                .textSelection(.enabled)
-            Text("Give your existing status line the same `$input`. If it already reads stdin, reuse its variable.")
-            Button(copied ? "Copied" : "Copy command") {
-                copied = Clipboard.write { $0.setString(Self.claudeCommand, forType: .string) }
-            }
-            DisclosureGroup("View command") {
-                Text(verbatim: Self.claudeCommand)
-                    .font(.system(size: 11, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-        }
         Section("Codex limits") {
             Text("Use Codex CLI to generate a local limit reading. Each window is shown until its reset time.")
         }
         Section("Privacy") {
-            Text("jpy reads local usage, limits, and activity metadata. Claude’s script saves only limit percentages and reset times.")
+            Text("jpy reads local usage, limits, and activity metadata. The Claude Code setup saves only limit percentages and reset times.")
             Text("Recent sessions come from the same local logs, which are only read. A log can’t tell a question from a long command, so jpy only says how long a session has been quiet.")
             Text("Usage counts input, output, and cache writes, excluding cache reads.")
         }
@@ -95,27 +76,4 @@ struct AgentsSettings: View {
     private var firstTool: Binding<AgentTool> {
         Binding(get: { model.options.orderedTools[0] }, set: { model.options.moveFirst($0) })
     }
-
-    static let claudeCommand = #"""
-    (
-      umask 077
-      dir="$HOME/Library/Application Support/jpy"
-      /bin/mkdir -p "$dir" || exit
-      tmp=$(/usr/bin/mktemp "$dir/.claude-limits.XXXXXX") || exit
-      trap '/bin/rm -f "$tmp"' EXIT
-      /usr/bin/perl -MJSON::PP -MScalar::Util=looks_like_number -0777 -e '
-        my $x = decode_json(<STDIN>)->{rate_limits};
-        exit 1 unless ref($x) eq "HASH";
-        my %out;
-        for my $k (qw(five_hour seven_day)) {
-          next unless ref($x->{$k}) eq "HASH";
-          my ($p, $r) = @{$x->{$k}}{qw(used_percentage resets_at)};
-          next unless looks_like_number($p) && $p >= 0 && $p <= 100;
-          next unless looks_like_number($r) && $r > 0 && $r < 253402300800;
-          $out{$k} = {used_percentage => 0+$p, resets_at => 0+$r};
-        }
-        print encode_json(\%out);
-      ' >"$tmp" && /bin/mv -f "$tmp" "$dir/claude-limits.json"
-    ) >/dev/null 2>&1 || :
-    """#
 }

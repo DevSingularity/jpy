@@ -2,7 +2,7 @@ import Foundation
 
 actor AgentsReader {
     private let paths: AgentPaths
-    private let parser = AgentLogParser()
+    private let lines = AgentLineReader()
     private struct LimitTail {
         let size: UInt64
         let modified: Date
@@ -12,6 +12,16 @@ actor AgentsReader {
     private var limitTails: [AgentLogInfo.Identity: LimitTail] = [:]
     private var tails: [AgentTool: [AgentLogInfo.Identity: AgentLogState]] = [:]
     private var cache: [AgentTool: [AgentLogInfo.Identity: AgentLogState]] = [:]
+
+    private var stored: AgentTokenStore.Files?
+    private var completed: Set<AgentTool> = []
+    private var hasNews = false
+    private var lastSave: ContinuousClock.Instant?
+
+    /// A laptop should stay cool, so more threads are not worth it.
+    private static let workers = 2
+    /// 14 days in any time zone.
+    private static let reach: TimeInterval = 15 * 86_400
 
     init(paths: AgentPaths) {
         self.paths = paths
@@ -23,7 +33,7 @@ actor AgentsReader {
             let reach = max(tool == .codex && includesLimits ? AgentLimitWindow.fiveHour.duration : 45, includesRuns ? AgentRun.recent : 0)
             let inventory = AgentLogInventory(root: paths[tool], since: now.addingTimeInterval(-reach))
             data.writes[tool] = inventory.files.lazy.map(\.modified).max()
-            if includesRuns { data.runs += recentRuns(inventory.files.filter { now.timeIntervalSince($0.modified) < AgentRun.recent }, tool: tool) }
+            if includesRuns { data.runs += recentRuns(recent(inventory.files, now: now), tool: tool) }
             if includesLimits {
                 switch tool {
                 case .codex: data.limits[tool] = compactCodexLimits(in: inventory.files) ?? AgentLimits()
@@ -38,15 +48,19 @@ actor AgentsReader {
     private func recentRuns(_ files: [AgentLogInfo], tool: AgentTool) -> [AgentRun] {
         var states: [AgentLogInfo.Identity: AgentLogState] = [:]
         for file in files where !Task.isCancelled {
-            let isRead = cache[tool]?[file.identity] != nil
-            guard var state = cache[tool]?[file.identity] ?? tails[tool]?[file.identity]
-                    ?? (try? AgentLogState(tailOf: file, tool: tool, parser: parser)),
-                  (try? state.read(file, tool: tool, parser: parser)) != nil else { continue }
-            if isRead { cache[tool]?[file.identity] = state } else { states[file.identity] = state }
+            if var state = cache[tool]?[file.identity] {
+                guard (try? state.read(file, tool: tool, lines: lines)) != nil, !Task.isCancelled else { continue }
+                cache[tool]?[file.identity] = state
+                if state.project == nil { states[file.identity] = tail(of: file, tool: tool) }
+            } else {
+                states[file.identity] = tail(of: file, tool: tool)
+            }
         }
         tails[tool] = states
-        return Self.runs(files, tool: tool) { states[$0] ?? cache[tool]?[$0] }
+        return Self.runs(files, tool: tool) { state(of: $0, tool: tool) }
     }
+
+    private static func threadID(_ hash: UInt64) -> String { String(hash, radix: 16) }
 
     /// Helpers have logs of their own. They count for the session that started them.
     private static func runs(_ files: [AgentLogInfo], tool: AgentTool, state: (AgentLogInfo.Identity) -> AgentLogState?) -> [AgentRun] {
@@ -55,10 +69,10 @@ actor AgentsReader {
         for file in files {
             let state = state(file.identity)
             let path = file.url.path
-            if let parent = tool == .codex ? state?.parent : path.range(of: "/subagents/").map({ String(path[..<$0.lowerBound]) }) {
+            if let parent = tool == .codex ? state?.parent.map(threadID) : path.range(of: "/subagents/").map({ String(path[..<$0.lowerBound]) }) {
                 helpers[parent] = max(helpers[parent] ?? .distantPast, file.modified)
             } else if let state, let turn = state.turn {
-                let id = tool == .codex ? state.thread ?? path : file.url.deletingPathExtension().path
+                let id = tool == .codex ? state.thread.map(threadID) ?? path : file.url.deletingPathExtension().path
                 let run = AgentRun(id: id, tool: tool, project: state.project, turn: turn, lastWrite: file.modified)
                 if runs[id].map({ $0.lastWrite < run.lastWrite }) ?? true { runs[id] = run }
             }
@@ -97,92 +111,161 @@ actor AgentsReader {
             let count = min(file.size, 128 * 1024)
             try handle.seek(toOffset: file.size - count)
             guard let data = try handle.read(upToCount: Int(count)) else { return nil }
-            let lines = data.split(separator: 0x0A, omittingEmptySubsequences: false)
-            let complete = lines.dropLast().dropFirst(file.size > count ? 1 : 0)
+            let all = data.split(separator: 0x0A, omittingEmptySubsequences: false)
+            let complete = all.dropLast().dropFirst(file.size > count ? 1 : 0)
             for line in complete.reversed() {
-                if let reading = parser.codexLimits(line) { return reading }
+                if let reading = lines.parser.codexLimits(line) { return reading }
             }
             return nil
         }
     }
 
-    func refresh(now: Date, calendar: Calendar, tools: [AgentTool] = AgentTool.allCases) -> [AgentTool: AgentSnapshot] {
-        let oldest = now.addingTimeInterval(-15 * 86_400)
-        var results: [AgentTool: AgentSnapshot] = [:]
+    /// Reads the newest logs first and hands out what is known so far, until a tool has been read once.
+    func refresh(now: Date, calendar: Calendar, tools: [AgentTool] = AgentTool.allCases,
+                 progress: (@Sendable ([AgentTool: AgentSnapshot]) async -> Void)? = nil) async -> [AgentTool: AgentSnapshot] {
+        var logs: [AgentTool: Logs] = [:]
+        for tool in tools where !Task.isCancelled { logs[tool] = findLogs(of: tool, now: now) }
+        guard !Task.isCancelled else { return [:] }
 
-        for tool in tools where !Task.isCancelled {
-            let inventory = AgentLogInventory(root: paths[tool], since: oldest)
-            guard !Task.isCancelled else { break }
-            let activeFiles = Set(inventory.files.map(\.identity))
-            var states = (cache.removeValue(forKey: tool) ?? [:]).filter { key, _ in
-                inventory.incomplete || activeFiles.contains(key)
-            }
-            let files = inventory.files.sorted { ($0.modified, $0.url.path) < ($1.modified, $1.url.path) }
-            let installed = inventory.exists || paths.executableDirectories.contains {
-                FileManager.default.isExecutableFile(atPath: $0.appending(path: tool.executable).path)
-            }
-            var snapshot = AgentSnapshot(availability: installed ? .ready : .missing, now: now)
-            snapshot.incomplete = inventory.incomplete
+        let first = progress == nil ? [] : tools.filter { !completed.contains($0) && !(logs[$0]?.unread.isEmpty ?? true) }
+        var shown = ContinuousClock.now
+        func show() async {
+            await progress?(first.reduce(into: [:]) { $0[$1] = snapshot($1, logs[$1]!, now: now, calendar: calendar) })
+            shown = .now
+        }
+        if !first.isEmpty { await show() }
 
-            for file in files where !Task.isCancelled {
-                do {
-                    try states[file.identity, default: AgentLogState()].read(file, tool: tool, parser: parser)
-                } catch {
-                    snapshot.incomplete = true
-                }
+        var queue = logs.values.flatMap(\.unread.values).sorted { $0.file.modified < $1.file.modified }
+        await withTaskGroup(of: Job.self) { group in
+            for lines in (0..<Self.workers).map({ _ in AgentLineReader() }) {
+                if let job = queue.popLast() { group.addTask(priority: .utility) { job.run(lines) } }
             }
-            cache[tool] = states
-            tails[tool] = nil
-            guard !Task.isCancelled else { break }
-
-            if let latest = files.last {
-                let state = states[latest.identity]
-                snapshot.session = AgentSession(modified: latest.modified, project: state?.project, verb: state?.verb ?? .thinking)
+            while let job = await group.next() {
+                guard !Task.isCancelled else { continue }
+                cache[job.tool, default: [:]][job.file.identity] = job.state
+                logs[job.tool]?.unread[job.file.identity] = nil
+                if job.hasFailed { logs[job.tool]?.incomplete = true }
+                hasNews = true
+                if let next = queue.popLast(), let lines = job.lines { group.addTask(priority: .utility) { next.run(lines) } }
+                if !first.isEmpty, .now - shown > .milliseconds(100) { await show() }
             }
-            snapshot.runs = Self.runs(files.filter { now.timeIntervalSince($0.modified) < AgentRun.recent }, tool: tool) { states[$0] }
-            let summaries = files.compactMap { states[$0.identity] }
-            if snapshot.incomplete, !summaries.contains(where: \.hasSummary) { snapshot.availability = .unreadable }
+        }
+        saveIfDue(since: now.addingTimeInterval(-Self.reach))
+        guard !Task.isCancelled else { return [:] }
+        completed.formUnion(tools)
+        for tool in tools { stored?[tool] = nil }
+        return logs.reduce(into: [:]) { $0[$1.key] = snapshot($1.key, $1.value, now: now, calendar: calendar) }
+    }
 
-            switch tool {
-            case .codex:
-                snapshot.days = AgentDay.history(codexUsage(summaries), now: now, calendar: calendar)
-                snapshot.limits = summaries.compactMap(\.codexLimits).max { $0.date < $1.date }?.limits ?? AgentLimits()
-            case .claude:
-                snapshot.days = AgentDay.history(claudeUsage(summaries), now: now, calendar: calendar)
-                do {
-                    if let limits = try readClaudeLimits() {
-                        snapshot.limits = limits
-                        if limits.fiveHour != nil || limits.weekly != nil, snapshot.availability == .missing {
-                            snapshot.availability = .ready
-                        }
+    private struct Job: Sendable {
+        let tool: AgentTool
+        let file: AgentLogInfo
+        var state: AgentLogState
+        var hasFailed = false
+        var lines: AgentLineReader?
+
+        func run(_ lines: AgentLineReader) -> Self {
+            var job = self
+            job.hasFailed = (try? job.state.read(file, tool: tool, lines: lines)) == nil
+            job.lines = lines
+            return job
+        }
+    }
+
+    private struct Logs {
+        /// Oldest first.
+        var files: [AgentLogInfo]
+        var unread: [AgentLogInfo.Identity: Job] = [:]
+        var isInstalled: Bool
+        var incomplete: Bool
+    }
+
+    private func findLogs(of tool: AgentTool, now: Date) -> Logs {
+        let inventory = AgentLogInventory(root: paths[tool], since: now.addingTimeInterval(-Self.reach))
+        let files = inventory.files.sorted { ($0.modified, $0.url.path) < ($1.modified, $1.url.path) }
+        var logs = Logs(files: files, isInstalled: inventory.exists || paths.executableDirectories.contains {
+            FileManager.default.isExecutableFile(atPath: $0.appending(path: tool.executable).path)
+        }, incomplete: inventory.incomplete)
+        // A cancelled inventory is only a part of the files.
+        guard !Task.isCancelled else { return logs }
+
+        let active = Set(files.map(\.identity))
+        cache[tool] = cache[tool]?.filter { inventory.incomplete || active.contains($0.key) }
+        if stored == nil { stored = paths.tokenStore.map(AgentTokenStore.load) ?? [:] }
+        for file in files {
+            let state = cache[tool]?[file.identity] ?? stored?[tool]?[file.identity.inode] ?? AgentLogState()
+            if state.isCurrent(file) {
+                cache[tool, default: [:]][file.identity] = state
+            } else {
+                logs.unread[file.identity] = Job(tool: tool, file: file, state: state)
+            }
+        }
+
+        // Names are not stored, and a first reading takes a while. The end of a log has both the name and the latest turn.
+        var ends: [AgentLogInfo.Identity: AgentLogState] = [:]
+        for file in files where now.timeIntervalSince(file.modified) < AgentRun.recent || file.identity == files.last?.identity {
+            guard cache[tool]?[file.identity].map({ $0.project == nil }) ?? !completed.contains(tool) else { continue }
+            ends[file.identity] = tail(of: file, tool: tool)
+        }
+        tails[tool] = ends
+        return logs
+    }
+
+    private func recent(_ files: [AgentLogInfo], now: Date) -> [AgentLogInfo] {
+        files.filter { now.timeIntervalSince($0.modified) < AgentRun.recent }
+    }
+
+    private func tail(of file: AgentLogInfo, tool: AgentTool) -> AgentLogState? {
+        if var known = tails[tool]?[file.identity], file.size < known.offset + 1 << 20,
+           (try? known.read(file, tool: tool, lines: lines)) != nil { return known }
+        return try? AgentLogState(tailOf: file, tool: tool, lines: lines)
+    }
+
+    private func state(of file: AgentLogInfo.Identity, tool: AgentTool) -> AgentLogState? {
+        let end = tails[tool]?[file]
+        guard var state = cache[tool]?[file] else { return end }
+        if state.project == nil, let end { (state.project, state.verb) = (end.project, end.verb) }
+        return state
+    }
+
+    private func snapshot(_ tool: AgentTool, _ logs: Logs, now: Date, calendar: Calendar) -> AgentSnapshot {
+        var snapshot = AgentSnapshot(availability: logs.isInstalled ? .ready : .missing, now: now)
+        snapshot.incomplete = logs.incomplete
+        if let latest = logs.files.last {
+            let state = state(of: latest.identity, tool: tool)
+            snapshot.session = AgentSession(modified: latest.modified, project: state?.project, verb: state?.verb ?? .thinking)
+        }
+        snapshot.runs = Self.runs(recent(logs.files, now: now), tool: tool) { state(of: $0, tool: tool) }
+
+        let summaries = logs.files.compactMap { logs.unread[$0.identity] == nil ? cache[tool]?[$0.identity] : nil }
+        let unread = logs.unread.values.map(\.file.modified).max()
+        if unread == nil, logs.incomplete, !summaries.contains(where: \.hasSummary) { snapshot.availability = .unreadable }
+        snapshot.days = AgentDay.history(tool == .codex ? AgentUsage.codex(summaries) : AgentUsage.claude(summaries),
+                                         now: now, calendar: calendar, unread: unread)
+        switch tool {
+        case .codex:
+            snapshot.limits = (unread == nil ? summaries.compactMap(\.codexLimits).max { $0.date < $1.date }?.limits
+                               : compactCodexLimits(in: logs.files)) ?? AgentLimits()
+        case .claude:
+            do {
+                if let limits = try readClaudeLimits() {
+                    snapshot.limits = limits
+                    if limits.fiveHour != nil || limits.weekly != nil, snapshot.availability == .missing {
+                        snapshot.availability = .ready
                     }
-                } catch {
-                    snapshot.limitsUnreadable = true
                 }
+            } catch {
+                snapshot.limitsUnreadable = true
             }
-            results[tool] = snapshot
         }
-        return results
+        return snapshot
     }
 
-    private func claudeUsage(_ summaries: [AgentLogState]) -> Dictionary<ClaudeUsageKey, AgentUsage>.Values {
-        var usage: [ClaudeUsageKey: AgentUsage] = [:]
-        for summary in summaries {
-            usage.merge(summary.claudeUsage) { $0.date > $1.date ? $0 : $1 }
-        }
-        return usage.values
-    }
-
-    private func codexUsage(_ summaries: [AgentLogState]) -> [AgentUsage] {
-        // Bucket cumulative changes by event day, falling back to last usage at a new or reset baseline. Match replayed rows by original timestamp and total, preferring observations with a known preceding total.
-        var unique: [CodexUsageKey: CodexUsageSample] = [:]
-        for summary in summaries {
-            unique.merge(summary.codexUsage, uniquingKeysWith: CodexUsageSample.preferred)
-        }
-        return unique.compactMap {
-            guard $0.value.origin != .repeated else { return nil }
-            return AgentUsage(date: $0.key.date, tokens: $0.value.tokens)
-        }
+    private func saveIfDue(since oldest: Date) {
+        guard hasNews, let url = paths.tokenStore, lastSave.map({ .now - $0 > .seconds(60) }) ?? true else { return }
+        let read = cache.mapValues { Dictionary($0.map { ($0.key.inode, $0.value) }) { first, _ in first } }
+        AgentTokenStore.save(read.merging(stored ?? [:]) { $0.merging($1) { read, _ in read } }, since: oldest, to: url)
+        (hasNews, lastSave) = (false, .now)
     }
 
     private func readClaudeLimits() throws -> AgentLimits? {
@@ -193,6 +276,6 @@ actor AgentsReader {
         guard let data = try handle.read(upToCount: 16_385), data.count <= 16_384 else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        return try parser.claudeLimits(data)
+        return try lines.parser.claudeLimits(data)
     }
 }

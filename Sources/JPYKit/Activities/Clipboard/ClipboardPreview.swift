@@ -55,7 +55,12 @@ struct ClipboardPreview: View {
             if let code = item.code, !code.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "qrcode").font(.islandBody).foregroundStyle(Theme.cyan).accessibilityLabel("QR code")
-                    Text(code).font(.islandBody).lineLimit(1).truncationMode(.middle)
+                    VStack(alignment: .leading, spacing: 1) {
+                        // Where it leads, because the start of an address can pretend to be another site.
+                        if let address = item.address { Text(ShelfLink(url: address).host).font(.islandBody).lineLimit(1).truncationMode(.head) }
+                        Text(code).font(item.address == nil ? .islandBody : .islandCaption).lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(item.address == nil ? Theme.primary : Theme.secondary)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }

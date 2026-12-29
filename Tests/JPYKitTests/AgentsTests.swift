@@ -103,7 +103,10 @@ import Testing
         ], to: early, modifiedBy: 2)
         try fixture.write([
             #"{"timestamp":"2026-01-07T02:00:00Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":25,"window_minutes":300,"resets_at":1767780000}}}}"#,
+            #"{"timestamp":"2026-01-07T02:00:01Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"premium","primary":null,"secondary":null}}}"#,
         ], to: late)
+        let closed = await fixture.reader.compactData(now: fixture.now, tools: [.codex], includesLimits: true)
+        #expect(closed.limits[.codex]?.fiveHour?.remaining == 0.75)
         let snapshot = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar)[.codex]
         #expect(snapshot?.limits.fiveHour?.remaining == 0.75)
         #expect(snapshot?.days.allSatisfy { $0.tokens == nil } == true)

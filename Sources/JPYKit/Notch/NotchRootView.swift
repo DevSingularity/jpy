@@ -4,6 +4,7 @@ struct NotchRootView: View {
     let services: Services
     var openSettings: (SettingsSection) -> Void = { _ in }
     var close: () -> Void = {}
+    var open: () -> Void = {}
     /// The display this island hangs on. nil in previews, which have only one.
     var place: IslandPlace?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -54,8 +55,8 @@ struct NotchRootView: View {
                     .background(Theme.ink, in: .circle)
                     .offset(x: layout.size.height + NotchLayout.bubbleGap)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.4, anchor: .leading).combined(with: .opacity))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(items[1].activity.title), \(items[1].text)")
+                    // Read out with the first one.
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -65,8 +66,9 @@ struct NotchRootView: View {
         if let event = services.visibleHUD {
             HUDView(event: event, wing: layout.wing)
         } else if let item = items.first {
-            let offer = services.offer(in: items)
+            let offer = services.offer(in: items), isCall = offer != nil && item.activity == .calendar
             ClosedItemView(item: item, layout: layout)
+                .modifier(ClosedButton(label: items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
                 .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
                     if let offer {
                         OfferButton(offer: offer)
@@ -74,7 +76,29 @@ struct NotchRootView: View {
                             .offset(x: layout.isOneSided ? layout.wing - NotchLayout.joinWidth : 0)
                     }
                 }
+        } else {
+            Color.clear.modifier(ClosedButton(label: "jpy", open: open))
         }
+    }
+}
+
+/// The closed island opens on a click anywhere, which VoiceOver has to be told.
+private struct ClosedButton: ViewModifier {
+    let label: String
+    let open: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open() }
+    }
+}
+
+private extension CompactItem {
+    func spoken(isCall: Bool) -> String {
+        [activity.title, isCall ? "call" : nil, leading, text].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -82,8 +106,6 @@ struct NotchRootView: View {
 private struct ClosedItemView: View {
     let item: CompactItem
     let layout: NotchLayout
-
-    private var isCall: Bool { layout.hasJoin && item.activity == .calendar }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -115,8 +137,6 @@ private struct ClosedItemView: View {
             }
         }
         .frame(height: layout.size.height)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.activity.title), \(isCall ? "call, " : "")\(item.leading.map { "\($0), " } ?? "")\(item.text)")
     }
 
     private var glyph: some View { CompactGlyph(item: item).frame(width: layout.size.height, height: layout.size.height) }
@@ -145,7 +165,7 @@ private struct OfferButton: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle())
         .onHover { hovering = $0 }
         .accessibilityLabel(offer.label)
     }
@@ -284,7 +304,8 @@ private struct PageTab: View {
         Button(action: action) {
             HStack(spacing: 3) {
                 if isCompact, !isSelected {
-                    Circle().fill(hovering ? Theme.primary : Theme.tertiary).frame(width: 6, height: 6)
+                    // Up to seven of them share the room left of the camera.
+                    Circle().fill(hovering ? Theme.primary : Theme.tertiary).frame(width: 6, height: 6).frame(minWidth: 16, maxWidth: 24)
                 } else {
                     ForEach(activities) { activity in
                         Image(systemName: activity.symbol)
@@ -295,12 +316,12 @@ private struct PageTab: View {
                     }
                 }
             }
-            .padding(.horizontal, isCompact && !isSelected ? 5 : 6)
+            .padding(.horizontal, isCompact && !isSelected ? 0 : 6)
             .frame(height: 26)
             .background(isSelected || (hovering && !isCompact) ? Theme.raisedHover : .clear, in: .capsule)
-            .contentShape(.capsule)
+            .contentShape([.interaction, .focusEffect], .capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle())
         .onHover { hovering = $0 }
         .animation(Theme.content, value: hovering)
         .help(label)
@@ -312,21 +333,29 @@ private struct PageTab: View {
 private struct BatteryRing: View {
     let battery: BatteryStatus
 
-    private var tint: Color {
-        if battery.isCharging { return Theme.green }
-        return battery.level <= 0.2 ? Theme.red : Theme.secondary
-    }
+    private var percent: Int { Int((battery.level * 100).rounded()) }
+    private var isLow: Bool { !battery.isCharging && percent <= 20 }
+    private var tint: Color { battery.isCharging ? Theme.green : isLow ? Theme.red : Theme.secondary }
 
     var body: some View {
         Ring(progress: battery.level, tint: tint, lineWidth: 2)
             .overlay {
-                Text("\(Int((battery.level * 100).rounded()))")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                Text("\(percent)")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .tracking(percent == 100 ? -0.8 : 0)
                     .foregroundStyle(tint)
             }
-            .frame(width: 26, height: 26)
+            .overlay(alignment: .bottomTrailing) {
+                if isLow {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.black, Theme.red)
+                        .background(Theme.ink, in: .circle)
+                        .offset(x: 4, y: 3)
+                }
+            }
+            .frame(width: 28, height: 28)
             .padding(.leading, 4)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Battery \(Int((battery.level * 100).rounded())) percent\(battery.isCharging ? ", charging" : "")")
+            .spoken("Battery", value: "\(percent) percent\(battery.isCharging ? ", charging" : isLow ? ", low" : "")")
     }
 }
