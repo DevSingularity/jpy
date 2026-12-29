@@ -3,113 +3,176 @@ import Observation
 
 @MainActor @Observable
 final class AgentsModel: ActivityModel {
+    enum Sampling: Equatable {
+        case visible([AgentTool])
+        case closed([AgentTool], includesLimits: Bool)
+    }
+
     let preferences: Preferences
     private(set) var snapshots: [AgentTool: AgentSnapshot] = [:]
-    private var compactTool: AgentTool?
+    private(set) var samplingMode: Sampling?
+    private var compactData = AgentCompactData()
+    private var now = Date.distantPast
 
     @ObservationIgnored private var reader: AgentsReader?
     @ObservationIgnored private var sampling: Task<Void, Never>?
     @ObservationIgnored private var compactExpiry: Task<Void, Never>?
+    @ObservationIgnored private var watchingPreferences = false
     @ObservationIgnored private var running = false
     @ObservationIgnored private var visible = false
     @ObservationIgnored private var demo = false
 
     init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
 
+    init(preferences: Preferences, reader: AgentsReader) {
+        self.preferences = preferences
+        self.reader = reader
+    }
+
+    var options: AgentsOptions {
+        get { preferences.values.agentsOptions }
+        set { preferences.values.agentsOptions = newValue }
+    }
+
     var compact: CompactItem? {
-        compactTool.map {
-            CompactItem(activity: .agents, symbol: "terminal.fill", tint: Theme.violet, text: $0.title)
+        guard demo || samplingMode != nil, preferences.values.showsWhileClosed(.agents) else { return nil }
+        return compactData.item(options: options, now: now)
+    }
+
+    var limitRunouts: [AgentTool: [AgentLimitWindow: Date]] {
+        guard demo || samplingMode != nil else { return [:] }
+        return options.orderedTools.reduce(into: [:]) { result, tool in
+            let limits = compactData.limits[tool]
+            let dates = AgentLimitWindow.allCases.reduce(into: [AgentLimitWindow: Date]()) { dates, window in
+                dates[window] = limits?[window]?.projectedRunout(at: now, in: window)
+            }
+            if !dates.isEmpty { result[tool] = dates }
+        }
+    }
+
+    var weeklyResetsWithUnusedLimit: [AgentTool: Date] {
+        guard demo || samplingMode != nil else { return [:] }
+        return options.orderedTools.reduce(into: [:]) { result, tool in
+            guard let week = compactData.limits[tool]?.weekly, week.resetsSoonWithMostUnused(at: now) else { return }
+            result[tool] = week.resetsAt
         }
     }
 
     func start() {
         guard !running, !demo else { return }
         running = true
-        reschedule()
+        observePreferences()
+        syncSampling()
+    }
+
+    func stop() {
+        running = false
+        visible = false
+        syncSampling()
     }
 
     func setVisible(_ visible: Bool) {
         guard !demo, self.visible != visible else { return }
         self.visible = visible
-        reschedule()
+        if visible { observePreferences() }
+        syncSampling()
     }
 
     func loadDemo() {
-        sampling?.cancel()
-        compactExpiry?.cancel()
         demo = true
-
-        let now = Date(timeIntervalSince1970: 1_788_279_600)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        let codex: [UInt64] = [82, 131, 107, 214, 172, 0, 66, 199, 252, 161, 84, 291, 225, 143]
-        let claude: [UInt64] = [65, 76, 135, 86, 141, 24, 0, 114, 174, 202, 108, 158, 239, 103]
-
-        func snapshot(project: String, verb: AgentVerb, recent: Bool, used: Double, weekUsed: Double, usage: [UInt64]) -> AgentSnapshot {
-            let limits = AgentLimits(
-                fiveHour: AgentLimit(usedPercent: used, resetEpoch: now.timeIntervalSince1970 + 5_640),
-                weekly: AgentLimit(usedPercent: weekUsed, resetEpoch: now.timeIntervalSince1970 + 316_800)
-            )
-            let session = AgentSession(modified: now.addingTimeInterval(recent ? -8 : -180), project: project, verb: verb)
-            let history = AgentDay.history([], now: now, calendar: calendar)
-            let days = zip(history, usage).map { AgentDay(date: $0.date, tokens: $1 * 1_000) }
-            return AgentSnapshot(availability: .ready, session: session, limits: limits, days: days, now: now)
-        }
-
-        snapshots = [
-            .codex: snapshot(project: "sample-project", verb: .reading, recent: true, used: 24, weekUsed: 38, usage: codex),
-            .claude: snapshot(project: "sample-site", verb: .editing, recent: false, used: 57, weekUsed: 29, usage: claude),
-        ]
-        compactTool = .codex
+        syncSampling()
+        snapshots = AgentDemo.snapshots()
+        now = snapshots[.codex]?.now ?? .distantPast
+        compactData = AgentCompactData(writes: snapshots.compactMapValues { $0.session?.modified },
+                                       limits: snapshots.mapValues(\.limits))
     }
 
-    private func reschedule() {
+    private func observePreferences() {
+        guard !watchingPreferences, !demo, running || visible else { return }
+        watchingPreferences = true
+        withObservationTracking {
+            _ = preferences.values
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.watchingPreferences = false
+                self.observePreferences()
+                self.syncSampling()
+                self.scheduleCompactExpiry()
+            }
+        }
+    }
+
+    private func syncSampling() {
+        let tools = options.orderedTools
+        let mode: Sampling? = if demo || tools.isEmpty { nil }
+        else if visible { .visible(tools) }
+        else if running, preferences.values.showsWhileClosed(.agents) {
+            .closed(tools, includesLimits: options.compact.needsLimits)
+        } else { nil }
+
+        guard mode != samplingMode else { return }
         sampling?.cancel()
-        guard running || visible else { return }
+        compactExpiry?.cancel()
+        samplingMode = mode
+        guard let mode else {
+            if !demo { compactData.writes = [:] }
+            return
+        }
+
         if reader == nil {
             let paths = AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser,
                                          environment: ProcessInfo.processInfo.environment)
             reader = AgentsReader(paths: paths)
         }
-
         guard let reader else { return }
-        let visible = self.visible
+
         sampling = Task(priority: .utility) { [weak self] in
             while !Task.isCancelled {
-                let now = Date()
-                if visible {
-                    let snapshots = await reader.refresh(now: now, calendar: .autoupdatingCurrent)
+                let measuredAt = Date()
+                switch mode {
+                case .visible(let tools):
+                    let snapshots = await reader.refresh(now: measuredAt, calendar: .autoupdatingCurrent, tools: tools)
                     guard !Task.isCancelled, let self else { return }
-                    self.snapshots = snapshots
-                    self.updateCompact(snapshots.compactMapValues { $0.session?.modified })
-                } else {
-                    let writes = await reader.latestWrites(now: now)
+                    self.snapshots.merge(snapshots) { _, current in current }
+                    self.receive(AgentCompactData(writes: snapshots.compactMapValues { $0.session?.modified },
+                                                  limits: snapshots.mapValues(\.limits)))
+                case .closed(let tools, let includesLimits):
+                    let data = await reader.compactData(now: measuredAt, tools: tools, includesLimits: includesLimits)
                     guard !Task.isCancelled, let self else { return }
-                    self.updateCompact(writes)
+                    self.receive(data)
                 }
-                try? await Task.sleep(for: .seconds(visible ? 5 : 30))
+                try? await Task.sleep(for: .seconds(mode.interval))
             }
         }
     }
 
-    private func updateCompact(_ writes: [AgentTool: Date]) {
+    private func receive(_ data: AgentCompactData) {
+        compactData.writes = data.writes
+        compactData.limits.merge(data.limits) { _, current in current }
+        now = Date()
+        scheduleCompactExpiry()
+    }
+
+    private func scheduleCompactExpiry() {
         compactExpiry?.cancel()
-        let now = Date()
-        let newest = AgentTool.allCases.compactMap { tool in
-            writes[tool].map { (tool, $0) }
-        }.max { $0.1 < $1.1 }
-
-        guard let (tool, modified) = newest, modified.timeIntervalSince(now) > -45 else {
-            compactTool = nil
-            return
-        }
-
-        compactTool = tool
-        let remaining = modified.addingTimeInterval(45).timeIntervalSince(now)
+        guard !demo, samplingMode != nil, preferences.values.showsWhileClosed(.agents) else { return }
+        now = Date()
+        guard let expiry = compactData.nextExpiry(options: options, now: now) else { return }
+        let interval = expiry.timeIntervalSince(now)
         compactExpiry = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(remaining))
+            try? await Task.sleep(for: .seconds(interval))
             guard !Task.isCancelled else { return }
-            self?.compactTool = nil
+            self?.scheduleCompactExpiry()
+        }
+    }
+}
+
+private extension AgentsModel.Sampling {
+    var interval: Int {
+        switch self {
+        case .visible: 5
+        case .closed: 30
         }
     }
 }

@@ -3,26 +3,79 @@ import Foundation
 actor AgentsReader {
     private let paths: AgentPaths
     private let parser = AgentLogParser()
+    private struct LimitTail {
+        let size: UInt64
+        let modified: Date
+        let reading: (date: Date, limits: AgentLimits)?
+    }
+
+    private var limitTails: [AgentLogInfo.Identity: LimitTail] = [:]
     private var cache: [AgentTool: [AgentLogInfo.Identity: AgentLogState]] = [:]
 
     init(paths: AgentPaths) {
         self.paths = paths
     }
 
-    func latestWrites(now: Date) -> [AgentTool: Date] {
-        var writes: [AgentTool: Date] = [:]
-        for tool in AgentTool.allCases {
-            let inventory = AgentLogInventory(root: paths[tool], since: now.addingTimeInterval(-45))
-            writes[tool] = inventory.files.lazy.map(\.modified).max()
+    func compactData(now: Date, tools: [AgentTool], includesLimits: Bool) -> AgentCompactData {
+        var data = AgentCompactData()
+        for tool in tools where !Task.isCancelled {
+            let since = now.addingTimeInterval(tool == .codex && includesLimits ? -AgentLimitWindow.fiveHour.duration : -45)
+            let inventory = AgentLogInventory(root: paths[tool], since: since)
+            data.writes[tool] = inventory.files.lazy.map(\.modified).max()
+            if includesLimits {
+                switch tool {
+                case .codex: data.limits[tool] = compactCodexLimits(in: inventory.files) ?? AgentLimits()
+                case .claude: data.limits[tool] = (try? readClaudeLimits()) ?? AgentLimits()
+                }
+            }
         }
-        return writes
+        return data
     }
 
-    func refresh(now: Date, calendar: Calendar) -> [AgentTool: AgentSnapshot] {
+    private func compactCodexLimits(in files: [AgentLogInfo]) -> AgentLimits? {
+        // A closed notch can start cold, but it should never stream a session to recover a reading.
+        let recent = files.sorted { $0.modified > $1.modified }.prefix(4)
+        var tails: [AgentLogInfo.Identity: LimitTail] = [:]
+        for file in recent where !Task.isCancelled {
+            if let tail = limitTails[file.identity], tail.size == file.size, tail.modified == file.modified {
+                tails[file.identity] = tail
+            } else {
+                do {
+                    let reading = try readLimitTail(file)
+                    tails[file.identity] = LimitTail(size: file.size, modified: file.modified, reading: reading)
+                } catch {
+                    continue
+                }
+            }
+        }
+        limitTails = tails
+        let visible = cache[.codex]?.values.compactMap(\.codexLimits).max { $0.date < $1.date }
+        let tail = tails.values.compactMap(\.reading).max { $0.date < $1.date }
+        if let visible, tail.map({ $0.date < visible.date }) ?? true { return visible.limits }
+        return tail?.limits
+    }
+
+    private func readLimitTail(_ file: AgentLogInfo) throws -> (date: Date, limits: AgentLimits)? {
+        try autoreleasepool {
+            let handle = try file.open()
+            defer { try? handle.close() }
+            let count = min(file.size, 128 * 1024)
+            try handle.seek(toOffset: file.size - count)
+            guard let data = try handle.read(upToCount: Int(count)) else { return nil }
+            let lines = data.split(separator: 0x0A, omittingEmptySubsequences: false)
+            let complete = lines.dropLast().dropFirst(file.size > count ? 1 : 0)
+            for line in complete.reversed() {
+                if let reading = parser.codexLimits(line) { return reading }
+            }
+            return nil
+        }
+    }
+
+    func refresh(now: Date, calendar: Calendar, tools: [AgentTool] = AgentTool.allCases) -> [AgentTool: AgentSnapshot] {
         let oldest = now.addingTimeInterval(-15 * 86_400)
         var results: [AgentTool: AgentSnapshot] = [:]
 
-        for tool in AgentTool.allCases where !Task.isCancelled {
+        for tool in tools where !Task.isCancelled {
             let inventory = AgentLogInventory(root: paths[tool], since: oldest)
             guard !Task.isCancelled else { break }
             let activeFiles = Set(inventory.files.map(\.identity))

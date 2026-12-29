@@ -1,6 +1,6 @@
 import Foundation
 
-enum AgentTool: String, CaseIterable, Sendable {
+enum AgentTool: String, CaseIterable, Codable, Sendable {
     case codex, claude
 
     var title: String { self == .codex ? "Codex" : "Claude" }
@@ -35,6 +35,12 @@ struct AgentSession: Sendable {
     var workingUntil: Date { modified.addingTimeInterval(45) }
 }
 
+enum AgentLimitWindow: Hashable, CaseIterable, Sendable {
+    case fiveHour, weekly
+
+    var duration: TimeInterval { self == .fiveHour ? 5 * 3_600 : 7 * 86_400 }
+}
+
 struct AgentLimit: Sendable, Equatable {
     let remaining: Double
     let resetsAt: Date
@@ -47,11 +53,30 @@ struct AgentLimit: Sendable, Equatable {
     }
 
     func isExpired(at now: Date) -> Bool { now >= resetsAt }
+
+    func evenPace(at now: Date, for window: AgentLimitWindow) -> Double? {
+        let timeLeft = resetsAt.timeIntervalSince(now)
+        guard timeLeft > 0, timeLeft <= window.duration else { return nil }
+        return timeLeft / window.duration
+    }
+
+    func projectedRunout(at now: Date, in window: AgentLimitWindow) -> Date? {
+        guard let pace = evenPace(at: now, for: window), pace < 1, remaining < pace else { return nil }
+        let start = resetsAt.addingTimeInterval(-window.duration)
+        return start.addingTimeInterval(now.timeIntervalSince(start) / (1 - remaining))
+    }
+
+    func resetsSoonWithMostUnused(at now: Date) -> Bool {
+        let timeLeft = resetsAt.timeIntervalSince(now)
+        return timeLeft > 0 && timeLeft <= 86_400 && remaining > 0.5
+    }
 }
 
 struct AgentLimits: Sendable {
     var fiveHour: AgentLimit?
     var weekly: AgentLimit?
+
+    subscript(window: AgentLimitWindow) -> AgentLimit? { window == .fiveHour ? fiveHour : weekly }
 }
 
 struct AgentUsage: Sendable {
@@ -64,6 +89,11 @@ struct AgentDay: Identifiable, Sendable {
     var tokens: UInt64?
 
     var id: Date { date }
+
+    static func total(_ days: [Self]) -> UInt64? {
+        let counts = days.compactMap(\.tokens)
+        return counts.isEmpty ? nil : counts.reduce(0) { $0.addingTokens($1) }
+    }
 
     static func history(_ usage: some Sequence<AgentUsage>, now: Date, calendar: Calendar) -> [Self] {
         let today = calendar.startOfDay(for: now)

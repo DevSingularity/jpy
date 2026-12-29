@@ -131,7 +131,7 @@ import Testing
         let active = try fixture.file(.codex, "2026/01/07/active.jsonl")
         try fixture.write("invalid JSON", to: stale, modifiedBy: -46)
         try fixture.write("invalid JSON", to: active, modifiedBy: -8)
-        let writes = await fixture.reader.latestWrites(now: fixture.now)
+        let writes = await fixture.reader.compactData(now: fixture.now, tools: AgentTool.allCases, includesLimits: false).writes
         #expect(writes[.claude] == nil)
         #expect(writes[.codex] == fixture.now.addingTimeInterval(-8))
     }
@@ -145,6 +145,143 @@ import Testing
         #expect(paths.codex.path == "/synthetic/codex-config/sessions")
         #expect(paths.claude.path == "/synthetic/claude-config/projects")
         #expect(paths.claudeLimits.path == "/synthetic/home/Library/Application Support/jpy/claude-limits.json")
+    }
+
+    @Test func missingAndPartialSavedOptionsKeepDefaults() throws {
+        let old = Preferences.decode(Data(#"{"agentsOptions":{},"hoverDelay":0.7}"#.utf8))
+        #expect(old.agentsOptions == AgentsOptions())
+        #expect(old.hoverDelay == 0.7)
+
+        let raw = Data(#"{"agentsOptions":{"tools":["claude","claude","codex"],"hero":"tokens","showsProject":false}}"#.utf8)
+        let values = Preferences.decode(raw)
+        #expect(values.agentsOptions.orderedTools == [.claude, .codex])
+        #expect(values.agentsOptions.hero == .tokens)
+        #expect(values.agentsOptions.compact == .limit)
+        #expect(values.agentsOptions.showsPace)
+        #expect(!values.agentsOptions.showsProject)
+        let encoded = try #require(Preferences.encode(values))
+        #expect(Preferences.decode(encoded).agentsOptions == values.agentsOptions)
+    }
+
+    @Test func toolVisibilityRetainsAnOrderAndOneTool() {
+        var options = AgentsOptions()
+        options.moveFirst(.claude)
+        #expect(options.orderedTools == [.claude, .codex])
+        options.setShown(.claude, false)
+        options.setShown(.codex, false)
+        #expect(options.orderedTools == [.codex])
+        options.setShown(.claude, true)
+        #expect(options.orderedTools == [.codex, .claude])
+    }
+
+    @Test func compactModesKeepToolAndLimitMatched() throws {
+        let now = stamp("2026-01-07T12:00:00Z")
+        let codex = try #require(AgentLimit(usedPercent: 90, resetEpoch: now.timeIntervalSince1970 + 20))
+        let claude = try #require(AgentLimit(usedPercent: 80, resetEpoch: now.timeIntervalSince1970 + 100))
+        var data = AgentCompactData(writes: [.codex: now.addingTimeInterval(-6)],
+                                    limits: [.codex: AgentLimits(fiveHour: codex), .claude: AgentLimits(fiveHour: claude)])
+        var options = AgentsOptions(tools: [.claude, .codex], compact: .working)
+        #expect(data.item(options: options, now: now)?.text == "Codex")
+        options.compact = .limit
+        #expect(data.item(options: options, now: now)?.text == 0.20.formatted(.percent))
+        options.compact = .both
+        let current = try #require(data.item(options: options, now: now))
+        #expect(current.leading == "Codex")
+        #expect(current.text == 0.10.formatted(.percent))
+        #expect(current.tint == Theme.orange)
+        #expect(data.nextExpiry(options: options, now: now) == codex.resetsAt)
+        options.lowLimitPercent = 0
+        #expect(data.item(options: options, now: now)?.tint == Theme.violet)
+        #expect(data.item(options: options, now: codex.resetsAt)?.text == "Codex")
+        #expect(data.item(options: options, now: now.addingTimeInterval(46))?.leading == "Claude")
+        options.setShown(.codex, false)
+        #expect(data.item(options: options, now: now)?.leading == "Claude")
+        data.limits = [:]
+        #expect(data.item(options: options, now: now) == nil)
+        options = AgentsOptions(compact: .limit)
+        #expect(data.item(options: options, now: now)?.text == "Codex")
+    }
+
+    @Test func largeHistoryCountsFitTheTokenHero() {
+        #expect(UInt64(12).shortAgentCount == UInt64(12).formatted())
+        #expect(UInt64.max.shortAgentCount.count <= 8)
+    }
+
+    @Test func forecastsUseOnlyTheCurrentWindow() throws {
+        let reset = stamp("2026-01-07T12:00:00Z")
+        let fast = try #require(AgentLimit(usedPercent: 80, resetEpoch: reset.timeIntervalSince1970))
+        let mid = reset.addingTimeInterval(-9_000)
+        #expect(fast.evenPace(at: mid, for: .fiveHour) == 0.5)
+        #expect(fast.projectedRunout(at: mid, in: .fiveHour) == reset.addingTimeInterval(-6_750))
+        #expect(fast.projectedRunout(at: reset, in: .fiveHour) == nil)
+        #expect(fast.projectedRunout(at: reset.addingTimeInterval(-18_000), in: .fiveHour) == nil)
+        let unused = try #require(AgentLimit(usedPercent: 49, resetEpoch: reset.timeIntervalSince1970))
+        #expect(unused.projectedRunout(at: mid, in: .fiveHour) == nil)
+        #expect(unused.resetsSoonWithMostUnused(at: reset.addingTimeInterval(-86_400)))
+        #expect(!unused.resetsSoonWithMostUnused(at: reset.addingTimeInterval(-86_401)))
+        #expect(!unused.resetsSoonWithMostUnused(at: reset))
+        #expect(!fast.resetsSoonWithMostUnused(at: mid))
+    }
+
+    @Test @MainActor func demoExposesForecastDatesAndHonorsVisibility() {
+        let preferences = Preferences(defaults: nil)
+        let model = AgentsModel(preferences: preferences)
+        model.loadDemo()
+        #expect(model.limitRunouts[.claude]?[.fiveHour] != nil)
+        #expect(model.weeklyResetsWithUnusedLimit[.claude] != nil)
+        #expect(model.limitRunouts[.codex] == nil)
+        model.options.setShown(.claude, false)
+        #expect(model.limitRunouts.isEmpty)
+        #expect(model.weeklyResetsWithUnusedLimit.isEmpty)
+        preferences.values.setShowsWhileClosed(.agents, false)
+        #expect(model.compact == nil)
+        #expect(model.samplingMode == nil)
+    }
+
+    @Test @MainActor func closedSamplingStopsWhenThePreferenceTurnsOff() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let preferences = Preferences(defaults: nil)
+        preferences.values.setShowsWhileClosed(.agents, false)
+        let model = AgentsModel(preferences: preferences, reader: fixture.reader)
+        defer { model.stop() }
+        model.options.compact = .working
+        model.start()
+        #expect(model.samplingMode == nil)
+        preferences.values.setShowsWhileClosed(.agents, true)
+        try await eventually("Starts a metadata scan when enabled") {
+            model.samplingMode == .closed([.codex, .claude], includesLimits: false)
+        }
+        model.options.compact = .both
+        model.options.setShown(.codex, false)
+        try await eventually("Changes the hidden scan to one tool and its limits") {
+            model.samplingMode == .closed([.claude], includesLimits: true)
+        }
+        model.setVisible(true)
+        #expect(model.samplingMode == .visible([.claude]))
+        preferences.values.setShowsWhileClosed(.agents, false)
+        #expect(model.samplingMode == .visible([.claude]))
+        model.setVisible(false)
+        #expect(model.samplingMode == nil)
+        preferences.values.setShowsWhileClosed(.agents, true)
+        try await eventually("Resumes while closed") { model.samplingMode != nil }
+        preferences.values.setShowsWhileClosed(.agents, false)
+        try await eventually("Cancels closed sampling without appearing") { model.samplingMode == nil }
+    }
+
+    @Test func coldCompactLimitReadsOnlyRequestedToolsAndCompleteTailRows() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let file = try fixture.file(.codex, "2026/01/07/session.jsonl")
+        let row = #"{"timestamp":"2026-01-07T11:00:00Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":25,"window_minutes":300,"resets_at":1767805200}}}}"#
+        try fixture.write(String(repeating: " ", count: 200_000) + "\n" + row + "\n" + #"{"type":"#, to: file)
+        let disabled = await fixture.reader.compactData(now: fixture.now, tools: [.claude], includesLimits: true)
+        #expect(disabled.limits[.codex] == nil)
+        let metadata = await fixture.reader.compactData(now: fixture.now, tools: [.codex], includesLimits: false)
+        #expect(metadata.limits.isEmpty)
+        let cold = await fixture.reader.compactData(now: fixture.now, tools: [.codex], includesLimits: true)
+        #expect(cold.limits[.codex]?.fiveHour?.remaining == 0.75)
+        #expect(cold.limits[.claude] == nil)
     }
 
     private func claude(_ date: String, request: String = "request-1", input: Int, output: Int) -> String {
