@@ -15,6 +15,8 @@ struct Countdown: Codable, Equatable {
     var phase = Phase.idle
     /// Set while this run is a focus round or its break.
     var session: FocusSession?
+    /// Focus from here on is not in the log yet. nil while the Mac sleeps, since nobody is there.
+    var uncounted: Date?
 
     /// Seconds this run lasts.
     var total: Int { session?.seconds ?? duration }
@@ -42,22 +44,34 @@ struct Countdown: Codable, Equatable {
     mutating func start(at now: Date) {
         guard total > 0 else { return }
         phase = .running(end: now.addingTimeInterval(TimeInterval(total)))
+        uncounted = now
     }
 
     mutating func pause(at now: Date) {
         guard isRunning else { return }
         phase = .paused(remaining: remaining(at: now))
+        uncounted = nil
     }
 
     mutating func resume(at now: Date) {
         guard case .paused(let remaining) = phase else { return }
         phase = .running(end: now.addingTimeInterval(remaining))
+        uncounted = now
+    }
+
+    /// The stretch of focus since the last count, which then starts again from `now`.
+    mutating func takeFocus(at now: Date) -> (start: Date, end: Date)? {
+        guard case .running(let end) = phase, session?.isFocus == true, let start = uncounted else { return nil }
+        uncounted = now
+        let stop = min(now, end)
+        return stop > start ? (start, stop) : nil
     }
 
     /// Returns true when this call moved a running timer to its finished state.
     mutating func finishIfDue(at now: Date) -> Bool {
         guard case .running(let end) = phase, end <= now else { return false }
         phase = .finished(at: end)
+        uncounted = nil
         return true
     }
 }
