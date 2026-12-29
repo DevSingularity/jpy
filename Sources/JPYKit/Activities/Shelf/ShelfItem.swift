@@ -1,0 +1,84 @@
+import AppKit
+
+struct ShelfFile: Codable, Equatable {
+    var bookmark: Data
+    /// Last known location, used for the name and when the bookmark cannot be resolved.
+    var path: String
+
+    var url: URL { URL(fileURLWithPath: path) }
+    var name: String { FileManager.default.displayName(atPath: path) }
+}
+
+struct ShelfLink: Codable, Equatable {
+    var url: URL
+    var title: String?
+
+    var host: String {
+        let host = url.host() ?? url.absoluteString
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+}
+
+struct ShelfItem: Codable, Equatable, Identifiable {
+    enum Content: Codable, Equatable {
+        case file(ShelfFile)
+        case link(ShelfLink)
+        case text(String)
+    }
+
+    var id = UUID()
+    var content: Content
+
+    var file: ShelfFile? {
+        if case .file(let file) = content { file } else { nil }
+    }
+
+    var name: String {
+        switch content {
+        case .file(let file): file.name
+        case .link(let link): link.host
+        case .text: "Text"
+        }
+    }
+
+    /// Two items with the same key are the same thing.
+    var key: String {
+        switch content {
+        case .file(let file): "file:" + file.url.resolvingSymlinksInPath().path
+        case .link(let link): "link:" + link.url.absoluteString
+        case .text(let text): "text:" + text
+        }
+    }
+
+    /// What other apps receive from a drag, a copy or a share.
+    var payload: any NSPasteboardWriting {
+        switch content {
+        case .file(let file): file.url as NSURL
+        case .link(let link): link.url as NSURL
+        case .text(let text): text as NSString
+        }
+    }
+
+    /// The address a double-click opens. Text has none.
+    var url: URL? {
+        switch content {
+        case .file(let file): file.url
+        case .link(let link): link.url
+        case .text: nil
+        }
+    }
+}
+
+extension [ShelfItem] {
+    /// Puts new items first. Something already on the shelf moves up and keeps its identity.
+    func adding(_ new: [ShelfItem]) -> [ShelfItem] {
+        let known = Dictionary(map { ($0.key, $0.id) }, uniquingKeysWith: { first, _ in first })
+        let front = new.map { ShelfItem(id: known[$0.key] ?? $0.id, content: $0.content) }
+        return (front + self).withoutDuplicates()
+    }
+
+    func withoutDuplicates() -> [ShelfItem] {
+        var seen = Set<String>()
+        return filter { seen.insert($0.key).inserted }
+    }
+}
