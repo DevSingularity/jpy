@@ -21,7 +21,7 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .calendar: "calendar"
         case .weather: "cloud.sun.fill"
-        case .timer: "timer"
+        case .timer: "stopwatch.fill"
         case .shelf: "tray.fill"
         case .agents: "terminal.fill"
         case .system: "waveform.path.ecg"
