@@ -10,7 +10,6 @@ struct WindowsSettings: View {
     private var options: Binding<WindowsOptions> { $preferences.values.windowsOptions }
 
     var body: some View {
-        dragging
         Section("Snapping") {
             LabeledContent("Space between windows") {
                 Stepper(options.wrappedValue.gap == 0 ? "None" : "\(options.wrappedValue.gap) pt", value: options.gap, in: WindowsOptions.gaps, step: 2)
@@ -18,42 +17,6 @@ struct WindowsSettings: View {
         }
         layouts
         shortcuts
-    }
-
-    // MARK: Dragging
-
-    private var dragging: some View {
-        Section {
-            Toggle("Drag windows from anywhere", isOn: options.dragsWindows)
-            if options.wrappedValue.dragsWindows {
-                Picker("While holding", selection: options.dragModifier) {
-                    ForEach(DragModifier.allCases) { Text($0.title).tag($0) }
-                }
-                status
-            } else if case .gaveUp(let reason) = model.dragStatus {
-                Text(reason == .escape ? "Turned off because you held Escape. Turn it on to drag again."
-                     : "Turned off because macOS interrupted it several times. Clicks work as usual. Turn it on to try again.")
-                    .font(.callout).foregroundStyle(.orange)
-            }
-        } header: { Text("Dragging") } footer: {
-            SectionNote("Hold the keys and drag to move a window, or right-drag to resize it from the nearest corner. Double-click to fill the display, and again to restore. A click without a drag still reaches the app. If the pointer ever misbehaves, hold Escape for two seconds to turn this off.")
-        }
-    }
-
-    @ViewBuilder
-    private var status: some View {
-        if !model.isInUse {
-            Text("Add Windows to a page or the header first.").font(.callout).foregroundStyle(.orange)
-        } else if model.dragStatus == .needsAccess {
-            LabeledContent {
-                Button("Allow access", action: model.requestAccess)
-            } label: {
-                Text("Needs Accessibility")
-                Text("macOS asks for this before an app can move windows.")
-            }
-        } else if model.dragStatus == .refused {
-            Text("macOS did not allow it. Turn jpy off and on again under Accessibility in Privacy & Security.").font(.callout).foregroundStyle(.orange)
-        }
     }
 
     // MARK: Layouts

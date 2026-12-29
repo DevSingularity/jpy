@@ -1,44 +1,13 @@
-import AppKit
 import ApplicationServices
 
 /// The few Accessibility calls windows need. Each waits for the other app, so never call them on the main thread.
 extension AXUIElement {
-    static let patience: Float = 1
-    /// A held click waits for these answers, so give up on a busy app quickly.
-    private static let hurry: Float = 0.25
-
-    /// Its timeout is also the default for every element without its own, so it is set once and the others set theirs.
-    private nonisolated(unsafe) static let everything = {
-        let element = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(element, hurry)
-        return element
-    }()
-
-    static func app(_ pid: pid_t, patience: Float = patience) -> AXUIElement {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, patience)
-        return app
-    }
-
-    /// Reads something from the Dock, which macOS refuses without access. The answer from AXIsProcessTrusted can lag behind.
-    static func canReadOtherApps() -> Bool {
-        guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return false }
-        return app(dock.processIdentifier, patience: hurry).value(kAXRoleAttribute) != nil
-    }
+    private static let patience: Float = 1
 
     static func frontWindow(of pid: pid_t) -> AXUIElement? {
-        let app = app(pid)
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, patience)
         return app.element(kAXFocusedWindowAttribute) ?? app.element(kAXMainWindowAttribute)
-    }
-
-    /// The movable window under a point. nil over the desktop, the Dock, the menu bar and jpy itself.
-    static func window(at point: CGPoint) -> AXUIElement? {
-        var found: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(everything, Float(point.x), Float(point.y), &found) == .success, let found, found.pid != getpid() else { return nil }
-        AXUIElementSetMessagingTimeout(found, hurry)
-        let window = found.isWindow ? found : found.element(kAXWindowAttribute) ?? found.element(kAXTopLevelUIElementAttribute)
-        guard let window, window.isWindow, !window.isFullScreen, window.canSet(kAXPositionAttribute) else { return nil }
-        return window
     }
 
     var pid: pid_t? {
@@ -47,7 +16,6 @@ extension AXUIElement {
     }
 
     var isFullScreen: Bool { value("AXFullScreen") as? Bool == true }
-    private var isWindow: Bool { value(kAXRoleAttribute) as? String == kAXWindowRole }
 
     func value(_ name: String) -> CFTypeRef? {
         var value: CFTypeRef?

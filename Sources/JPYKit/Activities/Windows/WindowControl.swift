@@ -31,14 +31,9 @@ struct SnapArea: Equatable, Sendable {
 /// Reads and moves other apps' windows. Replaced in tests.
 protocol WindowControl: Sendable {
     func hasAccess() -> Bool
-    /// Slower and never out of date. Not for the main thread.
-    func confirmsAccess() -> Bool
     func requestAccess()
     func front(of pid: pid_t, area: SnapArea) async throws -> FrontWindow
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) async throws -> FrontWindow
-    /// Fills the display with the window under the pointer, or puts it back. False when there is no such window.
-    /// `claim` is asked right before the window moves, which must stay on false.
-    func toggleFill(at point: CGPoint, area: SnapArea, claim: @Sendable () -> Bool) async -> Bool
 }
 
 /// An actor, because Accessibility calls wait for the other app and must stay off the main thread.
@@ -46,7 +41,6 @@ actor AccessibilityWindows: WindowControl {
     private var memory = RestoreMemory<AXUIElement>()
 
     nonisolated func hasAccess() -> Bool { AXIsProcessTrusted() }
-    nonisolated func confirmsAccess() -> Bool { AXIsProcessTrusted() && AXUIElement.canReadOtherApps() }
 
     nonisolated func requestAccess() {
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -60,15 +54,6 @@ actor AccessibilityWindows: WindowControl {
 
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) throws -> FrontWindow {
         try perform(action, on: window(of: pid), area: area, cycles: cycles)
-    }
-
-    func toggleFill(at point: CGPoint, area: SnapArea, claim: @Sendable () -> Bool) -> Bool {
-        guard AXIsProcessTrusted(), let window = AXUIElement.window(at: point), let frame = window.frame else { return false }
-        let isFull = describe(window, frame, area).layout == .fill
-        guard claim() else { return false }
-        // Full already with nowhere to go back to: the click is used, but nothing moves.
-        if isFull, memory.original(window) == nil { return true }
-        return (try? perform(isFull ? .restore : .fill, on: window, area: area, cycles: false)) != nil
     }
 
     private func perform(_ action: WindowAction, on window: AXUIElement, area: SnapArea, cycles: Bool) throws -> FrontWindow {
@@ -115,7 +100,7 @@ actor AccessibilityWindows: WindowControl {
 
     private func apply(_ target: CGRect, to window: AXUIElement, usable: CGRect?) {
         // Apps animate or ignore changes while this is on, which some assistive tools set.
-        let app = window.pid.map { AXUIElement.app($0) }, enhanced = "AXEnhancedUserInterface"
+        let app = window.pid.map(AXUIElementCreateApplication), enhanced = "AXEnhancedUserInterface"
         let wasEnhanced = app?.value(enhanced) as? Bool == true
         if wasEnhanced, let app { AXUIElementSetAttributeValue(app, enhanced as CFString, kCFBooleanFalse) }
         defer { if wasEnhanced, let app { AXUIElementSetAttributeValue(app, enhanced as CFString, kCFBooleanTrue) } }
