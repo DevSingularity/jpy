@@ -206,6 +206,9 @@ struct PanelView: View {
                         state.tall = nil
                     }
                 }
+                if let activity = fullActivity {
+                    IconButton(symbol: "macwindow", label: "Open \(activity.title) in a window") { openWindow(activity) }
+                }
                 IconButton(symbol: "gearshape.fill", label: "Settings") { openSettings(.general) }
                 if let battery = services.hardware.battery {
                     BatteryRing(battery: battery)
@@ -214,6 +217,17 @@ struct PanelView: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, Theme.margin)
+    }
+
+    /// The component that has the panel to itself.
+    private var fullActivity: ActivityID? {
+        guard state.tall == nil else { return nil }
+        return state.solo ?? (services.currentPage.right == nil ? services.currentPage.left : nil)
+    }
+
+    private func openWindow(_ activity: ActivityID) {
+        close()
+        services.standalone.show(activity)
     }
 
     @ViewBuilder
@@ -240,6 +254,7 @@ struct PanelView: View {
         services.view(for: activity, size: size)
             .frame(width: size == .full ? Theme.fullWidth : Theme.halfWidth, height: Theme.contentHeight)
             .contextMenu {
+                Button("Open in a window") { openWindow(activity) }
                 Button("Customize \(activity.title)…") { openSettings(.component(activity)) }
                 if ActivityID.closedChoices.contains(activity) {
                     Toggle("Show while closed", isOn: services.showsWhileClosed(activity))

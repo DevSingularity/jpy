@@ -39,6 +39,22 @@ enum Renderer {
         for activity in ActivityID.allCases {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
+        func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false) {
+            let window = StandaloneWindow(activity: activity, isPinned: isPinned), size = StandaloneView.size(isTall: isTall)
+            window.state.tall = isTall ? .clipboard : nil
+            write(StandaloneView(window: window, services: demoServices()).frame(width: size.width, height: size.height).padding(30).background(Color(hex: 0x7A8791)),
+                  size: CGSize(width: size.width + 60, height: size.height + 60), to: folder.appending(path: "window-\(name).png"))
+        }
+        for activity in ActivityID.allCases { window(activity.rawValue, activity, isPinned: activity.startsPinned) }
+        window("clipboard-history", .clipboard, isTall: true)
+        island("quick-component", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "clock" }
+        island("quick-private", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.options.showsRecent = false }
+        island("quick-snippet", height: 440) { services in
+            services.state.phase = .open
+            services.state.tall = .quick
+            services.quick.save(Snippet(name: "Long one", text: (1...40).map { "Line \($0) of a long text" }.joined(separator: "\n")))
+            services.quick.query = "long one"
+        }
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
         for (index, step) in WelcomeStep.allCases.enumerated() {
             write(WelcomePreview(step: step), size: WelcomeView.size, to: folder.appending(path: "welcome-\(index + 1).png"))
@@ -98,7 +114,11 @@ enum Renderer {
         return services
     }
 
+    /// `JPY_SCENES="window- quick"` draws only the scenes that start that way.
+    private static let wanted = ProcessInfo.processInfo.environment["JPY_SCENES"]?.split(separator: " ")
+
     private static func write(_ view: some View, size: CGSize, to url: URL) {
+        guard wanted?.contains(where: { url.lastPathComponent.hasPrefix($0) }) != false else { return }
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

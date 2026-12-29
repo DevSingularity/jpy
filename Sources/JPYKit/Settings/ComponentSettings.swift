@@ -35,6 +35,7 @@ struct ComponentSettings: View {
                 }
             } header: { Text("Where it shows") } footer: { SectionNote("\(activity.summary)") }
             services.options(for: activity)
+            StandaloneSettings(activity: activity, quick: services.quick, preferences: preferences)
             Section {
                 Button("Reset \(activity.title) to its defaults", action: reset).disabled(preferences.values.customized(activity).isEmpty)
             } footer: {

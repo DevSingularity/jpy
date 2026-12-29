@@ -29,7 +29,7 @@ enum SettingsIndex {
 
     private static let all: [(hit: SettingsHit, title: SearchText, words: [SearchText])] = {
         let sections = SettingsSection.main.map { SettingsHit(section: $0, row: nil, words: pages[$0] ?? []) }
-            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: [$0.summary, "Reset \($0.title)", "Undo"]) }
+            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: [$0.summary, "Reset \($0.title)", "Undo", "Open in a window"]) }
         let rows = options.flatMap { section, rows in rows.map { SettingsHit(section: section, row: $0.0, words: $0.1.isEmpty ? [] : $0.1.components(separatedBy: ", ")) } }
         return (sections + rows).map { ($0, SearchText($0.title), $0.words.map(SearchText.init)) }
     }()
