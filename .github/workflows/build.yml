@@ -8,7 +8,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A run already going is worth finishing: runners queue for a long time. Only the newest push waits behind it.
+  cancel-in-progress: false
 
 permissions:
   contents: read
