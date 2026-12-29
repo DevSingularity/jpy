@@ -48,17 +48,22 @@ import Testing
         #expect(!AppInstaller.isTemporary(URL(filePath: "/usr/bin")))
     }
 
-    @Test func copiesWithoutTheQuarantineMark() throws {
+    @Test func copiesTogetherWithTheDownloadMark() throws {
         let installer = try installer("0.2")
-        let mark = "0081;0;Safari;", file = installer.source.appending(path: "Contents/Info.plist")
-        for url in [installer.source, file] { #expect(setxattr(url.path, "com.apple.quarantine", mark, mark.utf8.count, 0, 0) == 0) }
+        let mark = "0081;0;Safari;", path = "Contents/Info.plist"
+        #expect(setxattr(installer.source.appending(path: path).path, "com.apple.quarantine", mark, mark.utf8.count, 0, 0) == 0)
         #expect(installer.plan == .copy)
         try installer.install(.copy)
         #expect(try version(of: installed) == "0.2")
-        for url in [installed, installed.appending(path: "Contents/Info.plist")] { #expect(getxattr(url.path, "com.apple.quarantine", nil, 0, 0, 0) == -1) }
-        // The one that was opened stays exactly as it was.
-        #expect(getxattr(file.path, "com.apple.quarantine", nil, 0, 0, 0) > 0)
+        for app in [installer.source, installed] { #expect(self.mark(app.appending(path: path)) != nil) }
+        #expect(self.mark(installed.appending(path: path)) == self.mark(installer.source.appending(path: path)))
         #expect(try names(in: applications) == ["jpy.app"])
+    }
+
+    private func mark(_ file: URL) -> Data? {
+        var data = Data(count: 256)
+        let count = data.withUnsafeMutableBytes { getxattr(file.path, "com.apple.quarantine", $0.baseAddress, 256, 0, 0) }
+        return count < 0 ? nil : data.prefix(count)
     }
 
     @Test func anOlderCopyGoesToTheTrash() throws {

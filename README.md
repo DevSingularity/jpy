@@ -39,7 +39,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 
 After that it opens like any other app. If you do not want to allow it, build it yourself: an app built on your own Mac does not get this warning.
 
-If you open jpy straight from the disk image or your downloads, it offers to copy itself to Applications. It never replaces a newer copy, and an older one goes to the Trash only if you agree. The new copy does not get the warning again, because jpy removes the download mark that macOS put on it.
+If you open jpy straight from the disk image or your downloads, it offers to copy itself to Applications. It never replaces a newer copy, and an older one goes to the Trash only if you agree. macOS may refuse once more when the copy opens for the first time. Allow it the same way.
 
 ## Update
 

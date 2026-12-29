@@ -18,11 +18,11 @@ struct InstallOffer {
         return switch plan {
         case .copy:
             Words(title: "Move jpy to Applications?",
-                  text: "\(reason) It can copy itself to Applications and reopen. Because you already allowed this jpy, macOS will not check the copy again.",
+                  text: "\(reason) It can copy itself to Applications and reopen. macOS may ask once more whether you want to open it.",
                   yes: "Move and reopen")
         case .replace(let old):
             Words(title: "Replace jpy \(old) in Applications?",
-                  text: "\(reason) It can take the place of the older one, which goes to the Trash. Because you already allowed this jpy, macOS will not check the copy again.",
+                  text: "\(reason) It can take the place of the older one, which goes to the Trash. macOS may ask once more whether you want to open it.",
                   yes: "Replace and reopen")
         case .openInstalled(let version):
             Words(title: "jpy is already in Applications",

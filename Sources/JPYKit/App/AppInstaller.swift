@@ -44,7 +44,6 @@ struct AppInstaller {
         let fresh = applications.appending(path: ".jpy-\(UUID().uuidString).app", directoryHint: .isDirectory)
         defer { try? files.removeItem(at: fresh) }
         try files.copyItem(at: source, to: fresh)
-        Self.clearQuarantine(fresh)
 
         guard case .replace = agreed else { return try files.moveItem(at: fresh, to: target) }
         let old = try moveToTrash(target)
@@ -54,12 +53,6 @@ struct AppInstaller {
             if let old { try? files.moveItem(at: old, to: target) }
             throw error
         }
-    }
-
-    /// This very app was already allowed to open. With the mark still on it, macOS would refuse the copy all over again.
-    private static func clearQuarantine(_ app: URL) {
-        let inside = FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
-        for file in [app] + inside { removexattr(file.path, "com.apple.quarantine", XATTR_NOFOLLOW) }
     }
 
     /// Read from disk each time, because `Bundle` remembers what it saw first.
