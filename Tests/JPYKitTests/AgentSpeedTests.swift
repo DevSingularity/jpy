@@ -168,7 +168,7 @@ private extension AgentFixture {
     }
 }
 
-struct Seeded: RandomNumberGenerator {
+private struct Seeded: RandomNumberGenerator {
     var state: UInt64
 
     mutating func next() -> UInt64 {
@@ -182,7 +182,7 @@ struct Seeded: RandomNumberGenerator {
 
 /// Invented logs with everything that makes counting hard. Each ends in a cut-off line.
 private struct SampleLogs {
-    var random: Seeded
+    private var random: Seeded
     private var rest: [URL: String] = [:]
 
     init(seed: UInt64) { random = Seeded(state: seed) }

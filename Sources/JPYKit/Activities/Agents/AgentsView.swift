@@ -44,7 +44,7 @@ struct AgentsView: View {
             Notice(symbol: "exclamationmark.circle", title: "Can’t read activity", message: "Check access to the local session folder.")
         case .ready:
             HStack(alignment: .top, spacing: size == .full ? 26 : 16) {
-                AgentLimitPanel(snapshot: snapshot, options: model.options, size: size)
+                AgentLimitPanel(snapshot: snapshot, options: model.options, size: size, setUp: tool == .claude ? model.openSettings : nil)
                     .frame(width: size == .full ? 214 : 116)
                 AgentUsageChart(days: snapshot.days, tokensLead: model.options.hero == .tokens)
                     .id(tool)

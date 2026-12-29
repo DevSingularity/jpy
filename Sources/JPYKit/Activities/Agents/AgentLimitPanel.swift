@@ -4,6 +4,8 @@ struct AgentLimitPanel: View {
     let snapshot: AgentSnapshot
     let options: AgentsOptions
     let size: ActivitySize
+    /// Only for a tool whose limits need a step by the person.
+    var setUp: (() -> Void)?
 
     private var fiveHour: AgentLimit? {
         guard let limit = snapshot.limits.fiveHour, !limit.isExpired(at: snapshot.now) else { return nil }
@@ -35,17 +37,23 @@ struct AgentLimitPanel: View {
                 if let fiveHour {
                     tokenLeadLimit(fiveHour)
                 } else {
-                    Text(limitState)
-                        .font(.islandCaption)
-                        .foregroundStyle(Theme.secondary)
-                        .help("See Agents in Settings for limit setup.")
+                    if let setUp, snapshot.limits == AgentLimits(), !snapshot.limitsUnreadable {
+                        Button("Set up limits", action: setUp).buttonStyle(IslandButtonStyle()).padding(.top, 4)
+                    } else {
+                        Text(limitState)
+                            .font(.islandCaption)
+                            .foregroundStyle(Theme.secondary)
+                            .help("See Agents in Settings for limit setup.")
+                    }
                 }
             } else if let fiveHour {
                 limitHero(fiveHour)
             } else {
                 let expired = limitState.contains("expired")
+                let needsSetup = snapshot.limits == AgentLimits() && !snapshot.limitsUnreadable
                 Notice(symbol: snapshot.limitsUnreadable ? "exclamationmark.circle" : "clock", title: limitState,
-                       message: expired ? "Awaiting update." : "See Agents settings.")
+                       message: expired ? "Awaiting update." : needsSetup && setUp != nil ? nil : "See Agents settings.",
+                       actionTitle: needsSetup && setUp != nil ? "Set up" : nil, action: setUp)
                     .help(expired ? "Waiting for a new limit reading." : "See Agents in Settings.")
             }
             if let week = snapshot.limits.weekly {

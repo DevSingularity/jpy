@@ -23,6 +23,7 @@ final class AgentsModel: ActivityModel {
     @ObservationIgnored private var demo = false
     @ObservationIgnored private var alerts = LimitAlerts()
     @ObservationIgnored private var doneNotices = AgentDoneNotices()
+    @ObservationIgnored var openSettings: (() -> Void)?
     @ObservationIgnored var warn: (AgentAlert) -> Void = { _ in }
 
     init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
