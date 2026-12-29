@@ -15,20 +15,21 @@ struct PrompterSettings: View {
                 Stepper("\(Int(preferences.values.prompterSpeed)) words a minute",
                         value: Binding { preferences.values.prompterSpeed } set: { model.setSpeed($0) }, in: Pace.speeds, step: Pace.step)
             }
-            Picker("Count down", selection: $preferences.values.prompterOptions.countdown) {
-                ForEach(PrompterOptions.countdowns, id: \.self) { Text($0 == 0 ? "Off" : "\($0) seconds").tag($0) }
-            }
-            Toggle(isOn: $preferences.values.prompterOptions.pausesOnHover) {
-                Text("Pause when I point at the text")
-                Text("It carries on when the pointer leaves.")
-            }
-        } header: { Text("Reading") } footer: { note }
-        Section("Text") {
             Picker("Size", selection: $preferences.values.prompterOptions.textSize) {
                 Text("Small").tag(PrompterOptions.TextSize.small)
                 Text("Medium").tag(PrompterOptions.TextSize.medium)
                 Text("Large").tag(PrompterOptions.TextSize.large)
             }
+        } footer: { note }
+        MoreSettings { more }
+    }
+
+    private var more: some View {
+        Section {
+            Picker("Count down", selection: $preferences.values.prompterOptions.countdown) {
+                ForEach(PrompterOptions.countdowns, id: \.self) { Text($0 == 0 ? "Off" : "\($0) seconds").tag($0) }
+            }
+            Toggle("Pause while I point at the text", isOn: $preferences.values.prompterOptions.pausesOnHover)
             Picker("Column", selection: $preferences.values.prompterOptions.columnWidth) {
                 Text("Narrow").tag(PrompterOptions.ColumnWidth.narrow)
                 Text("Medium").tag(PrompterOptions.ColumnWidth.medium)
@@ -45,7 +46,7 @@ struct PrompterSettings: View {
             }
             Toggle(isOn: $preferences.values.prompterOptions.isMirrored) {
                 Text("Mirror the text")
-                Text("For teleprompter glass in front of a camera.")
+                Text("For teleprompter glass.")
             }
         }
     }
@@ -55,7 +56,7 @@ struct PrompterSettings: View {
         if let problem = model.voiceProblem {
             SectionNote("\(problem.title). \(problem.message)")
         } else if preferences.values.prompterOptions.followsVoice {
-            SectionNote("The microphone is on from when you press play until you pause or close the script. Your voice is recognized on this Mac and never sent anywhere.")
+            SectionNote("The microphone is on only while playing. Your voice never leaves this Mac.")
         } else {
             SectionNote("Following your voice needs the microphone and speech recognition.")
         }

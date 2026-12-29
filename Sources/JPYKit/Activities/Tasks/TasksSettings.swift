@@ -18,8 +18,6 @@ struct TasksSettings: View {
                 Text("Due time").tag(TasksOptions.Order.due)
                 Text("Priority").tag(TasksOptions.Order.priority)
             }
-            Toggle("Overdue first", isOn: options.overdueFirst)
-            Toggle("Show what you finished today", isOn: options.showsDone)
         }
         Section {
             Picker("Add to", selection: options.destination) {
@@ -31,21 +29,25 @@ struct TasksSettings: View {
                     }
                 }
             }
-            Picker("Due, unless you type a date", selection: options.defaultDue) {
-                Text("Today").tag(TasksOptions.DefaultDue.today)
-                Text("Tomorrow").tag(TasksOptions.DefaultDue.tomorrow)
-                Text("No date").tag(TasksOptions.DefaultDue.none)
-            }
-        } header: { Text("New tasks") } footer: {
-            SectionNote("Tasks due later, or with no date, do not show in today's list.")
-        }
-        Section {
             Picker("While closed", selection: options.closed) {
                 Text("How many are left").tag(TasksOptions.Closed.left)
                 Text("The next one due").tag(TasksOptions.Closed.next)
             }
         } footer: {
-            SectionNote("The next one due shows its name, so others can read it when you share your screen. With nothing left at a set time, the number shows instead.")
+            SectionNote("The next one due shows its name, also when you share your screen. If nothing left has a time, you see the number.")
+        }
+        MoreSettings {
+            Section {
+                Picker("Due, unless you type a date", selection: options.defaultDue) {
+                    Text("Today").tag(TasksOptions.DefaultDue.today)
+                    Text("Tomorrow").tag(TasksOptions.DefaultDue.tomorrow)
+                    Text("No date").tag(TasksOptions.DefaultDue.none)
+                }
+                Toggle("Overdue first", isOn: options.overdueFirst)
+                Toggle("Show what you finished today", isOn: options.showsDone)
+            } footer: {
+                SectionNote("Today's list leaves out tasks due later or without a date.")
+            }
         }
     }
 

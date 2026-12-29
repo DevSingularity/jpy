@@ -14,18 +14,18 @@ struct PagesView: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        part("While closed", note: "Beside the camera, in the bubble, and next in line for when one of them has nothing to say. A running timer, a coming event or keep awake goes first while it lasts.") {
+                        part("While closed", note: "Beside the camera, in the bubble, and next in line. A running timer, a coming event or keep awake goes first.") {
                             closed
                         }
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Leave room for menu bar icons")
-                                Text("Shows only the first one, left of the camera.").font(.callout).foregroundStyle(.secondary)
+                                Text("Only the first one shows, left of the camera.").font(.callout).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Toggle("Leave room for menu bar icons", isOn: $preferences.values.keepsRightSideFree).labelsHidden().toggleStyle(.switch).controlSize(.small)
                         }
-                        part("While open", note: "Swipe sideways with two fingers to change pages. You can have up to \(PreferenceValues.pageLimit) pages and \(PreferenceValues.headerLimit) header shortcuts.") {
+                        part("While open", note: "Swipe sideways to change pages. Up to \(PreferenceValues.pageLimit) pages and \(PreferenceValues.headerLimit) header shortcuts.") {
                             open
                         }
                     }

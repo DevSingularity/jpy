@@ -18,16 +18,16 @@ struct NotesSettings: View {
                 Text("Nothing").tag(NotesOptions.Counter.nothing)
             }
             Toggle("Check spelling", isOn: $preferences.values.notesOptions.checksSpelling)
-        } header: { Text("Writing") } footer: {
-            SectionNote("Command plus and minus change the text size while you write. Type - [ ] and a space for a checklist.")
+        } footer: {
+            SectionNote("Command plus and minus change the size while you write. Type - [ ] and a space for a checklist.")
         }
         Section {
             LabeledContent {
                 Button("Show in Finder", action: model.showInFinder)
             } label: {
                 Text("\(model.notes.count) \(model.notes.count == 1 ? "note" : "notes")")
-                Text("Plain text files. jpy never uploads them.")
+                Text("Plain text files, never uploaded.")
             }
-        } header: { Text("Files") }
+        }
     }
 }

@@ -11,24 +11,26 @@ struct ToolsSettings: View {
         Section {
             ForEach(options.tools) { tool in row(tool) }
             ForEach(ToolsOptions.Tool.allCases.filter { !options.tools.contains($0) }) { tool in row(tool) }
-        } header: { Text("Tools") } footer: {
-            SectionNote("Half a page shows the first three. A whole page shows them all.")
+        } footer: {
+            SectionNote("Half a page shows the first three.")
         }
         Section("Keep awake") {
             Picker("Usual length", selection: $preferences.values.toolsOptions.awakeSpan) {
                 ForEach(KeepAwake.Span.allCases, id: \.self) { Text($0.spoken).tag($0) }
             }
             Toggle("Keep the display on too", isOn: Binding { model.awake.keepsDisplayOn } set: { model.awake.setKeepsDisplayOn($0) })
-            Picker(selection: $preferences.values.toolsOptions.batteryFloor) {
-                ForEach(ToolsOptions.batteryFloors, id: \.self) { Text($0 == 0 ? "Never" : "Below \($0)%").tag($0) }
-            } label: {
-                Text("Stop on low battery")
-                Text("Only while the Mac is not plugged in.")
-            }
         }
-        Section("Colours") {
-            Picker("Copy as", selection: Binding { model.colors.saved.format } set: { model.colors.setFormat($0) }) {
-                ForEach(ColorFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        MoreSettings {
+            Section {
+                Picker(selection: $preferences.values.toolsOptions.batteryFloor) {
+                    ForEach(ToolsOptions.batteryFloors, id: \.self) { Text($0 == 0 ? "Never" : "Below \($0)%").tag($0) }
+                } label: {
+                    Text("Stop on low battery")
+                    Text("Only when not plugged in.")
+                }
+                Picker("Copy colours as", selection: Binding { model.colors.saved.format } set: { model.colors.setFormat($0) }) {
+                    ForEach(ColorFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
             }
         }
     }

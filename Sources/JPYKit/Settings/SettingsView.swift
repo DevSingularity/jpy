@@ -21,9 +21,14 @@ struct SettingsView: View {
 /// What the sidebar opens.
 struct SettingsPage: View {
     let services: Services
-    let navigation: SettingsNavigation
+    @Bindable var navigation: SettingsNavigation
 
     var body: some View {
+        page.environment(\.showsMoreSettings, $navigation.showsMore)
+    }
+
+    @ViewBuilder
+    private var page: some View {
         let preferences = services.preferences
         switch navigation.section {
         case .general: Form { GeneralSettings(preferences: preferences) }.formStyle(.grouped)

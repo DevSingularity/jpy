@@ -23,15 +23,15 @@ struct SetupsView: View {
                     Button("Save", action: save).disabled(isFull || name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } header: { Text("Save what you have now") } footer: {
-                SectionNote(isFull ? "You have \(Setup.limit) setups, which is the most jpy keeps. Delete one to save another."
-                    : "A setup is your pages, header, closed notch and options under one name. What you change while using it is saved with it.")
+                SectionNote(isFull ? "\(Setup.limit) setups is the most jpy keeps. Delete one first."
+                    : "Keeps your pages, header, closed notch and options, and follows what you change while in use.")
             }
             Section {
                 ForEach(values.setups, content: row)
                 if values.setups.isEmpty { Text("No setups yet").foregroundStyle(.secondary) }
                 Button("Import…") { isImporting = true }.disabled(isFull)
             } header: { Text("Your setups") } footer: {
-                SectionNote("Places, presets, shortcuts and other things you added yourself are the same in every setup. Exported files leave them out, along with tokens, notes, script commands, clipboard contents and device names.")
+                SectionNote("What you added yourself, such as places and shortcuts, is the same in every setup. Exports leave it out, and tokens, notes, commands, copies and device names too.")
             }
         }
         .formStyle(.grouped)
@@ -73,7 +73,7 @@ struct SetupsView: View {
                 Button("Export…") { exported = SetupDocument(file: SetupFile(Setup(name: setup.name, fields: values.previewing(setup).fields))) }
                 Divider()
                 Button("Delete", role: .destructive) {
-                    navigation.perform("\(setup.name) is deleted. Your pages and options stay as they are.", on: preferences, touching: ["setups", "activeSetup"].contains) { $0.removeSetup(setup.id) }
+                    navigation.perform("\(setup.name) is deleted. Your pages and options stay.", on: preferences, touching: ["setups", "activeSetup"].contains) { $0.removeSetup(setup.id) }
                 }
             }
             .labelStyle(.iconOnly)

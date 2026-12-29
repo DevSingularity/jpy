@@ -10,7 +10,7 @@ struct WindowsSettings: View {
     private var options: Binding<WindowsOptions> { $preferences.values.windowsOptions }
 
     var body: some View {
-        Section("Snapping") {
+        Section {
             LabeledContent("Space between windows") {
                 Stepper(options.wrappedValue.gap == 0 ? "None" : "\(options.wrappedValue.gap) pt", value: options.gap, in: WindowsOptions.gaps, step: 2)
             }
@@ -47,8 +47,8 @@ struct WindowsSettings: View {
             } label: {
                 LabeledContent("Layouts on the tile", value: "\(options.wrappedValue.layouts.count)")
             }
-        } header: { Text("Tile") } footer: {
-            SectionNote("Fewer layouts get larger buttons. The tile has room for \(WindowsOptions.layoutLimit). Search always finds every one.")
+        } footer: {
+            SectionNote("Up to \(WindowsOptions.layoutLimit), and fewer get larger buttons. Search finds every one.")
         }
     }
 

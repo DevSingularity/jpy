@@ -14,7 +14,7 @@ struct DevicesSettings: View {
             }
             ForEach(model.paired) { row($0) }
         } header: { Text("Your devices") } footer: {
-            SectionNote("Click a name to change it. Half a page shows three devices, a whole page seven. The lowest battery is always the big one.")
+            SectionNote("Click a name to change it. Half a page fits three, a whole page seven. The lowest battery is the big one.")
         }
         Section {
             Picker("Low battery", selection: $preferences.values.devicesOptions.warnBelow) {
@@ -22,19 +22,18 @@ struct DevicesSettings: View {
             }
             Toggle(isOn: $preferences.values.devicesOptions.announcesHeadphones) {
                 Text("Headphones connecting")
-                Text("Shows their name and battery for a moment.")
+                Text("Name and battery, for a moment.")
             }
         } header: { Text("Tell me about") } footer: {
-            SectionNote("Shown devices only. jpy checks for a low battery every 15 minutes.")
+            SectionNote("Only devices with a tick. Batteries are checked every 15 minutes.")
         }
         Section {
             Picker("Beside the camera", selection: $preferences.values.devicesOptions.closedDevice) {
                 Text("Lowest battery").tag(String?.none)
                 ForEach(closedChoices, id: \.id) { Text($0.name).tag(Optional($0.id)) }
             }
-        } header: { Text("While closed") } footer: {
-            if !preferences.values.showsWhileClosed(.devices) { SectionNote("Turn on While closed above to use this.") }
-        }
+        } header: { Text("While closed") }
+        .disabled(!preferences.values.showsWhileClosed(.devices))
     }
 
     /// Keeps the chosen device in the list after it was unpaired, so the choice stays readable.
