@@ -88,6 +88,7 @@ struct PreferenceValues: Codable, Equatable {
     var scriptCommand = ""
     var scriptMinutes = 5
     var pullsRepositories: [String] = []
+    var checksForUpdates = false
 
     var calendarOptions = CalendarOptions()
     var weatherOptions = WeatherOptions()

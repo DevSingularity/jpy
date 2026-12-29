@@ -30,6 +30,7 @@ final class Services {
     let hardware: HardwareMonitor
     /// Components in windows of their own.
     private(set) lazy var standalone = StandaloneWindows(services: self, defaults: isDemo ? nil : .standard)
+    let updates: UpdateModel
     private var running: Set<ActivityID> = []
     /// Shown without being on a page, from search or in a window. They run only for the visit.
     private var visiting: Set<ActivityID> = []
@@ -59,6 +60,7 @@ final class Services {
         countdown = CountdownModel(preferences: preferences)
         script = ScriptModel(preferences: preferences)
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
+        updates = UpdateModel(defaults: isDemo ? nil : .standard)
     }
 
     func model(for activity: ActivityID) -> any ActivityModel {
