@@ -6,6 +6,50 @@ struct AgentsSettings: View {
     @State private var copied = false
 
     var body: some View {
+        @Bindable var model = model
+        Section("Tools") {
+            ForEach(AgentTool.allCases, id: \.self) { tool in
+                Toggle(tool == .claude ? "Claude Code" : tool.title, isOn: shown(tool))
+                    .disabled(model.options.orderedTools == [tool])
+            }
+            if model.options.orderedTools.count > 1 {
+                Picker("First tool", selection: firstTool) {
+                    ForEach(model.options.orderedTools, id: \.self) { tool in
+                        Text(tool.title).tag(tool)
+                    }
+                }
+            }
+        }
+        Section("Tile") {
+            Picker("Lead with", selection: $model.options.hero) {
+                ForEach(AgentsOptions.Hero.allCases, id: \.self) { hero in
+                    Text(hero.title).tag(hero)
+                }
+            }
+            Toggle("Show even pace mark", isOn: $model.options.showsPace)
+            Toggle("Show project names", isOn: $model.options.showsProject)
+            Picker("Turn limits orange at", selection: $model.options.lowLimitPercent) {
+                ForEach([0, 5, 10, 15, 20, 25, 30], id: \.self) { percent in
+                    Text(percent == 0 ? "Never" : "\(percent)% left").tag(percent)
+                }
+            }
+        }
+        Section {
+            Picker("Show", selection: $model.options.compact) {
+                ForEach(AgentsOptions.Compact.allCases, id: \.self) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            if let item = model.compact {
+                LabeledContent("Current display") {
+                    Text([item.leading, item.text].compactMap { $0 }.joined(separator: " · "))
+                }
+            }
+        } header: {
+            Text("Closed display")
+        } footer: {
+            Text("Limit left uses the first available 5-hour reading. Tool and limit follows the working tool when one is active.")
+        }
         Section("Claude Code limits") {
             Text("Save the command as `~/.claude/jpy-limits.sh`. Add this to your Claude Code `statusLine` script.")
             Text(verbatim: #"""
@@ -32,6 +76,14 @@ struct AgentsSettings: View {
             Text("jpy reads local usage, limits, and activity metadata. Claude’s script saves only limit percentages and reset times.")
             Text("Usage counts input, output, and cache writes, excluding cache reads.")
         }
+    }
+
+    private func shown(_ tool: AgentTool) -> Binding<Bool> {
+        Binding(get: { model.options.orderedTools.contains(tool) }, set: { model.options.setShown(tool, $0) })
+    }
+
+    private var firstTool: Binding<AgentTool> {
+        Binding(get: { model.options.orderedTools[0] }, set: { model.options.moveFirst($0) })
     }
 
     static let claudeCommand = #"""

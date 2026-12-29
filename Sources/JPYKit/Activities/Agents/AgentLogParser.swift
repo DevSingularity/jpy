@@ -35,6 +35,7 @@ final class AgentLogParser {
     private let decoder = JSONDecoder()
     private let fractionalDate = ISO8601DateFormatter()
     private let wholeDate = ISO8601DateFormatter()
+    private static let limitMarker = Data(#""rate_limits""#.utf8)
     private static let claudeMarkers = [Data(#""assistant""#.utf8)]
     private static let codexMarkers = [
         "token_count", "session_meta", "turn_context", "function_call",
@@ -75,6 +76,14 @@ final class AgentLogParser {
                 return nil
             }
         }
+    }
+
+    func codexLimits(_ line: Data) -> (date: Date, limits: AgentLimits)? {
+        guard line.range(of: Self.limitMarker) != nil,
+              let entry = try? decoder.decode(CodexLimitEntry.self, from: line),
+              entry.type == "event_msg", entry.payload.type == "token_count",
+              let date = date(entry.timestamp), let limits = entry.payload.rateLimits?.limits else { return nil }
+        return (date, limits)
     }
 
     func claudeLimits(_ data: Data) throws -> AgentLimits {
@@ -200,6 +209,19 @@ private struct CodexEntry: Decodable {
             case total = "total_token_usage"
             case last = "last_token_usage"
         }
+    }
+}
+
+private struct CodexLimitEntry: Decodable {
+    let type: String
+    let timestamp: String
+    let payload: Payload
+
+    struct Payload: Decodable {
+        let type: String
+        let rateLimits: CodexLimits?
+
+        enum CodingKeys: String, CodingKey { case type; case rateLimits = "rate_limits" }
     }
 }
 
