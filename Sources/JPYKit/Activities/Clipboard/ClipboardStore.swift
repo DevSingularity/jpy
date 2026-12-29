@@ -1,0 +1,173 @@
+import Foundation
+
+/// The history on disk: one SQLite file, with images beside it. Calls run in order on one queue.
+final class ClipboardStore: @unchecked Sendable {
+    static let standardFolder = URL.applicationSupportDirectory.appending(path: "jpy/clipboard")
+
+    private let folder: URL
+    private let queue = DispatchQueue(label: "jpy.clipboard.store", qos: .userInitiated)
+    private var opened: SQLiteDatabase?
+    /// Called on the store's queue when something could not be written.
+    var onFailure: (@Sendable () -> Void)?
+
+    init(folder: URL) { self.folder = folder }
+
+    private var file: URL { folder.appending(path: "history.sqlite") }
+    private var images: URL { folder.appending(path: "images") }
+    func imageURL(_ name: String) -> URL { images.appending(path: name) }
+
+    // MARK: Reading
+
+    func load() async throws -> [ClipboardItem] {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async { continuation.resume(with: Result { try self.readItems() }) }
+        }
+    }
+
+    func payload(for item: ClipboardItem) async -> ClipboardPayload {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: self.readPayload(item)) }
+        }
+    }
+
+    /// For drags, which need their content before the pointer moves on.
+    func payloadNow(for item: ClipboardItem) -> ClipboardPayload { queue.sync { readPayload(item) } }
+
+    // MARK: Writing
+
+    func save(_ entries: [ClipboardEntry]) {
+        write { database in
+            try database.transaction {
+                for entry in entries { try self.insert(entry, into: database) }
+            }
+        }
+    }
+
+    func setPinned(_ isPinned: Bool, id: String) {
+        write { try $0.run("UPDATE items SET pinned = ? WHERE id = ?", [.int(isPinned ? 1 : 0), .text(id)]) }
+    }
+
+    func setFound(_ text: String, id: String) {
+        write { try $0.run("UPDATE items SET found = ? WHERE id = ?", [.text(text), .text(id)]) }
+    }
+
+    func delete(_ items: [ClipboardItem]) {
+        write { database in
+            try database.transaction {
+                for item in items { try database.run("DELETE FROM items WHERE id = ?", [.text(item.id)]) }
+            }
+            for name in items.compactMap(\.image) { try? FileManager.default.removeItem(at: self.imageURL(name)) }
+        }
+    }
+
+    func clear(keepsPinned: Bool) {
+        write { database in
+            try database.run("DELETE FROM items" + (keepsPinned ? " WHERE pinned = 0" : ""))
+            let kept = Set(try database.query("SELECT image FROM items WHERE image IS NOT NULL") { $0.text(0) ?? "" })
+            let files = FileManager.default
+            for url in (try? files.contentsOfDirectory(at: self.images, includingPropertiesForKeys: nil)) ?? [] where !kept.contains(url.lastPathComponent) {
+                try? files.removeItem(at: url)
+            }
+            for url in (try? files.contentsOfDirectory(at: self.folder, includingPropertiesForKeys: nil)) ?? []
+            where url.lastPathComponent.hasPrefix("unreadable-") {
+                try? files.removeItem(at: url)
+            }
+            try database.run("VACUUM")
+        }
+    }
+
+    private func write(_ work: @escaping (SQLiteDatabase) throws -> Void) {
+        queue.async {
+            do { try work(self.database()) } catch { self.onFailure?() }
+        }
+    }
+
+    // MARK: On the queue
+
+    private func database() throws -> SQLiteDatabase {
+        if let opened { return opened }
+        try prepareFolder()
+        do {
+            opened = try open()
+        } catch let error as SQLiteError where error.isUnreadable {
+            // Set aside rather than overwritten. Clearing the history removes it.
+            try FileManager.default.moveItem(at: file, to: folder.appending(path: "unreadable-\(UUID().uuidString).sqlite"))
+            opened = try open()
+        }
+        return opened!
+    }
+
+    private func prepareFolder() throws {
+        let owner: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+        try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true, attributes: owner)
+        for url in [folder, images] { try FileManager.default.setAttributes(owner, ofItemAtPath: url.path) }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var folder = folder
+        try folder.setResourceValues(values)
+    }
+
+    private func open() throws -> SQLiteDatabase {
+        let database = try SQLiteDatabase(path: file.path)
+        // Overwrites deleted copies instead of leaving them in free pages.
+        try database.run("PRAGMA secure_delete = ON")
+        try database.run("""
+            CREATE TABLE IF NOT EXISTS items (
+                id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, files TEXT, image TEXT,
+                width INTEGER, height INTEGER, bytes INTEGER, words INTEGER, found TEXT,
+                rich BLOB, richType TEXT, bundleID TEXT, sourceName TEXT NOT NULL, date REAL NOT NULL, pinned INTEGER NOT NULL
+            )
+            """)
+        try database.run("CREATE INDEX IF NOT EXISTS byDate ON items (date DESC)")
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        return database
+    }
+
+    private func readItems() throws -> [ClipboardItem] {
+        let limit = ClipboardItem.excerptLength
+        return try database().query("""
+            SELECT id, kind, substr(text, 1, \(limit)), length(text) > \(limit), files, image, width, height, bytes, words, found,
+                   richType IS NOT NULL, bundleID, sourceName, date, pinned
+            FROM items ORDER BY date DESC
+            """) { row -> ClipboardItem? in
+            guard let id = row.text(0), let kind = row.text(1).flatMap(ClipboardItem.Kind.init) else { return nil }
+            let files = row.blob(4).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+            var item = ClipboardItem(id: id, kind: kind, text: row.text(2) ?? "", files: files, found: row.text(10),
+                                     source: ClipboardSource(bundleID: row.text(12), name: row.text(13) ?? ""),
+                                     date: Date(timeIntervalSinceReferenceDate: row.real(14)))
+            item.isTruncated = row.int(3) == 1
+            item.image = row.text(5)
+            (item.width, item.height, item.bytes, item.words) = (row.int(6), row.int(7), row.int(8), row.int(9))
+            item.isRich = row.int(11) == 1
+            item.isPinned = row.int(15) == 1
+            return item
+        }.compactMap { $0 }
+    }
+
+    private func readPayload(_ item: ClipboardItem) -> ClipboardPayload {
+        if let image = item.image { return ClipboardPayload(image: try? Data(contentsOf: imageURL(image))) }
+        let stored = try? database().query("SELECT text, richType, rich FROM items WHERE id = ?", [.text(item.id)]) { row in
+            ClipboardPayload(text: row.text(0) ?? "", rich: row.text(1).map { .init(type: $0, data: row.blob(2) ?? Data()) })
+        }.first
+        return stored ?? ClipboardPayload(text: item.text)
+    }
+
+    private func insert(_ entry: ClipboardEntry, into database: SQLiteDatabase) throws {
+        let item = entry.item
+        if let name = item.image, let data = entry.payload.image, !FileManager.default.fileExists(atPath: imageURL(name).path) {
+            guard FileManager.default.createFile(atPath: imageURL(name).path, contents: data, attributes: [.posixPermissions: 0o600])
+            else { throw CocoaError(.fileWriteUnknown) }
+        }
+        let files = item.files.isEmpty ? nil : String(decoding: try JSONEncoder().encode(item.files), as: UTF8.self)
+        let text = item.kind == .link ? item.text : entry.payload.text
+        try database.run("""
+            INSERT INTO items (id, kind, text, files, image, width, height, bytes, words, found, rich, richType, bundleID, sourceName, date, pinned)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET rich = excluded.rich, richType = excluded.richType, bundleID = excluded.bundleID,
+                sourceName = excluded.sourceName, date = excluded.date
+            """, [.text(item.id), .text(item.kind.rawValue), .text(text), .text(files), .text(item.image),
+                  .int(item.width), .int(item.height), .int(item.bytes), .int(item.words), .text(item.found),
+                  .blob(entry.payload.rich?.data), .text(entry.payload.rich?.type), .text(item.source.bundleID), .text(item.source.name),
+                  .real(item.date.timeIntervalSinceReferenceDate), .int(item.isPinned ? 1 : 0)])
+    }
+}

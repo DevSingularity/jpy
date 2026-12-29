@@ -8,6 +8,8 @@ final class ShelfModel: ActivityModel {
     private(set) var selection: Set<UUID> = []
     private(set) var thumbnails: [UUID: ShelfThumbnail] = [:]
     private(set) var saveFailed = false
+    /// The shelf as it was before the last removal, until something is added or the view goes away.
+    private(set) var undoable: [ShelfItem]?
     /// The file Quick Look is showing.
     var preview: URL?
 
@@ -36,6 +38,7 @@ final class ShelfModel: ActivityModel {
         } else if visibleViews == 0 {
             lookup?.cancel()
             selection = []
+            undoable = nil
             actions.viewDisappeared()
         }
     }
@@ -59,6 +62,7 @@ final class ShelfModel: ActivityModel {
 
     private func add(_ new: [ShelfItem]) -> Bool {
         guard !new.isEmpty else { return false }
+        undoable = nil
         items = items.adding(new)
         let added = Set(new.map(\.key))
         missing.subtract(items.filter { added.contains($0.key) }.map(\.id))
@@ -68,12 +72,22 @@ final class ShelfModel: ActivityModel {
 
     /// Takes items off the shelf. The files themselves are never touched.
     func remove(_ ids: Set<UUID>) {
+        guard items.contains(where: { ids.contains($0.id) }) else { return }
+        undoable = items
         items.removeAll { ids.contains($0.id) }
         forgetRemoved()
         save()
     }
 
     func clear() { remove(Set(items.map(\.id))) }
+
+    func undoRemove() {
+        guard let undoable else { return }
+        items = undoable
+        self.undoable = nil
+        save()
+        lookup = Task { await locateFiles() }
+    }
 
     private func forgetRemoved() {
         let kept = Set(items.map(\.id))
