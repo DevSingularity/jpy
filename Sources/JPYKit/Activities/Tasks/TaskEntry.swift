@@ -12,7 +12,7 @@ struct TaskEntry: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
-                Text(model.draftDate).contentTransition(.identity)
+                Text(model.draftDate).lineLimit(1).fixedSize()
                 Spacer(minLength: 4)
                 destinationMenu
             }
@@ -56,16 +56,21 @@ struct TaskEntry: View {
 
     private var destinationMenu: some View {
         Menu {
-            ForEach(model.destinations) { destination in
-                Toggle(destination.title, isOn: .init(get: { destination == model.destination }, set: { _ in model.destinationID = destination.id }))
+            let all = model.destinations
+            ForEach(model.connected) { source in
+                Section(source.title) {
+                    ForEach(all.filter { $0.source == source }) { place in
+                        Toggle(place.title, isOn: .init(get: { place == model.destination }, set: { _ in model.preferences.values.tasksOptions.destination = place.id }))
+                    }
+                }
             }
-            if model.access == .notAsked, !model.requestFailed {
+            if model.canAskForReminders {
                 Divider()
                 Button("Use Reminders…", action: askForAccess)
             }
         } label: {
             HStack(spacing: 4) {
-                Text(model.destination.map { $0.team?.name ?? $0.source.title } ?? "No list").lineLimit(1)
+                Text(model.destination?.title ?? "No list").lineLimit(1).truncationMode(.tail)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
             }
             .contentShape(.rect)
@@ -73,7 +78,6 @@ struct TaskEntry: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .fixedSize()
         .help("Where new tasks go")
         .accessibilityLabel("Add to \(model.destination?.title ?? "no list")")
     }

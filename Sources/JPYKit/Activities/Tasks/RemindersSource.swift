@@ -30,16 +30,28 @@ actor RemindersSource: RemindersProvider {
         store.reset()
     }
 
-    func today(now: Date, calendar: Calendar) async throws -> TaskList {
-        let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: end, calendars: nil)
-        let items: [TaskItem]? = await withCheckedContinuation { done in
+    func today(_ query: TaskQuery) async throws -> TaskList {
+        let day = query.day
+        let open = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: day.end, calendars: nil)
+        let items = try await fetch(open, query.calendar).filter { $0.due.map { $0.date < day.end } ?? false }
+        let normal = store.defaultCalendarForNewReminders()?.calendarIdentifier
+        let places = store.calendars(for: .reminder).map {
+            TaskPlace(source: id, key: $0.calendarIdentifier, title: $0.title, acceptsTasks: $0.allowsContentModifications, isDefault: $0.calendarIdentifier == normal)
+        }
+        guard query.includesDone else { return TaskList(items: items, places: places) }
+        let done = store.predicateForCompletedReminders(withCompletionDateStarting: day.start, ending: day.end, calendars: nil)
+        return try await TaskList(items: items, places: places, done: fetch(done, query.calendar))
+    }
+
+    private func fetch(_ predicate: NSPredicate, _ calendar: Calendar) async throws -> [TaskItem] {
+        let items: [TaskItem]? = await withCheckedContinuation { finished in
             store.fetchReminders(matching: predicate) { reminders in
-                done.resume(returning: reminders?.compactMap { Self.item($0, before: end, calendar: calendar) })
+                finished.resume(returning: reminders?.sorted { ($0.completionDate ?? .distantPast) > ($1.completionDate ?? .distantPast) }
+                    .map { Self.item($0, calendar: calendar) })
             }
         }
         guard let items else { throw TaskFailure.unreadable }
-        return TaskList(items: items, destinations: [TaskDestination(source: id)])
+        return items
     }
 
     func complete(_ item: TaskItem) throws { try set(item, isCompleted: true) }
@@ -51,8 +63,8 @@ actor RemindersSource: RemindersProvider {
         try store.save(reminder, commit: true)
     }
 
-    func add(_ draft: TaskDraft, to destination: TaskDestination, calendar: Calendar) throws {
-        guard let list = store.defaultCalendarForNewReminders() else { throw TaskFailure.noList }
+    func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) throws {
+        guard let list = store.calendar(withIdentifier: place.key) else { throw TaskFailure.noList }
         let reminder = EKReminder(eventStore: store)
         reminder.calendar = list
         reminder.title = draft.title
@@ -64,13 +76,12 @@ actor RemindersSource: RemindersProvider {
         try store.save(reminder, commit: true)
     }
 
-    private static func item(_ reminder: EKReminder, before end: Date, calendar: Calendar) -> TaskItem? {
-        guard let parts = reminder.dueDateComponents, let due = due(parts, calendar: calendar), due.date < end else { return nil }
+    private static func item(_ reminder: EKReminder, calendar: Calendar) -> TaskItem {
         let title = reminder.title ?? ""
         let link = reminder.calendarItemExternalIdentifier.flatMap { URL(string: "x-apple-reminderkit://REMCDReminder/\($0)") }
         return TaskItem(source: .reminders, key: reminder.calendarItemIdentifier, title: title.isEmpty ? "Untitled reminder" : title,
-                        due: due, priority: priority(reminder.priority), isRepeating: reminder.hasRecurrenceRules,
-                        links: [link].compactMap { $0 })
+                        due: reminder.dueDateComponents.flatMap { due($0, calendar: calendar) }, priority: priority(reminder.priority), isRepeating: reminder.hasRecurrenceRules,
+                        links: [link].compactMap { $0 }, place: reminder.calendar.map { TaskPlace.id(.reminders, $0.calendarIdentifier) })
     }
 
     static func due(_ parts: DateComponents, calendar: Calendar) -> TaskDue? {

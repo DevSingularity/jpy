@@ -43,49 +43,65 @@ private final class FakeTransport: TaskTransport, @unchecked Sendable {
     }
 }
 
-private actor FakeReminders: RemindersProvider {
-    nonisolated let id = ConnectorID.reminders
-    nonisolated let access: RemindersAccess
+private final class FakeReminders: RemindersProvider, @unchecked Sendable {
+    let id = ConnectorID.reminders
+    let access: RemindersAccess
+    private let lock = NSLock()
     private var open: [TaskItem]
-    private(set) var log: [String] = []
-    private var completeFails: Bool
+    private var done: [TaskItem]
+    private var log: [String] = []
+    private let completeFails: Bool
 
-    init(_ open: [TaskItem] = [], access: RemindersAccess = .granted, completeFails: Bool = false) {
+    init(_ open: [TaskItem] = [], done: [TaskItem] = [], access: RemindersAccess = .granted, completeFails: Bool = false) {
         self.open = open
+        self.done = done
         self.access = access
         self.completeFails = completeFails
     }
 
-    func requestAccess() { log.append("ask") }
-    func today(now: Date, calendar: Calendar) -> TaskList {
-        log.append("today")
-        return TaskList(items: open, destinations: [.init(source: .reminders)])
+    var all: [String] { lock.withLock { log } }
+    var writes: [String] { all.filter { !$0.hasPrefix("today") } }
+    private func note(_ text: String, _ change: () -> Void = {}) { lock.withLock { log.append(text); change() } }
+
+    func requestAccess() async { note("ask") }
+    func today(_ query: TaskQuery) async -> TaskList {
+        note(query.includesDone ? "today with done" : "today")
+        return lock.withLock { TaskList(items: open, places: [home, errands], done: query.includesDone ? done : []) }
     }
-    func complete(_ item: TaskItem) throws {
-        log.append("complete \(item.key)")
+    func complete(_ item: TaskItem) async throws {
+        note("complete \(item.key)")
         if completeFails { throw TaskFailure.notFound }
-        open.removeAll { $0.id == item.id }
+        lock.withLock { open.removeAll { $0.id == item.id } }
     }
-    func undoComplete(_ item: TaskItem) {
-        log.append("undo \(item.key)")
-        open.append(item)
+    func undoComplete(_ item: TaskItem) async {
+        note("undo \(item.key)") {
+            open.append(item)
+            done.removeAll { $0.id == item.id }
+        }
     }
-    func add(_ draft: TaskDraft, to destination: TaskDestination, calendar: Calendar) { log.append("add \(draft.title)") }
-    var writes: [String] { log.filter { $0 != "today" } }
+    func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async { note("add \(draft.title) to \(place.title)") }
 }
+
+private let home = TaskPlace(source: .reminders, key: "home", title: "Home", isDefault: true)
+private let errands = TaskPlace(source: .reminders, key: "errands", title: "Errands")
+private let inbox = TaskPlace(source: .todoist, key: "in", title: "Inbox", isDefault: true)
 
 /// Holds every wait until the test lets it end.
-private actor Gate {
+private final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
     private var waiting: [CheckedContinuation<Void, Never>] = []
-    func wait() async { await withCheckedContinuation { waiting.append($0) } }
+    func wait() async { await withCheckedContinuation { next in lock.withLock { waiting.append(next) } } }
     func release() {
-        waiting.forEach { $0.resume() }
-        waiting = []
+        let ready = lock.withLock {
+            defer { waiting = [] }
+            return waiting
+        }
+        ready.forEach { $0.resume() }
     }
 }
 
-private func reminder(_ key: String, _ due: TaskDue? = .day(at(11)), repeating: Bool = false) -> TaskItem {
-    TaskItem(source: .reminders, key: key, title: key, due: due, isRepeating: repeating)
+private func reminder(_ key: String, _ due: TaskDue? = .day(at(11)), _ priority: TaskPriority = .none, repeating: Bool = false, in place: TaskPlace = home) -> TaskItem {
+    TaskItem(source: .reminders, key: key, title: key, due: due, priority: priority, isRepeating: repeating, place: place.id)
 }
 
 private func todoistPage(_ tasks: [String], next: String? = nil) -> String {
@@ -94,25 +110,54 @@ private func todoistPage(_ tasks: [String], next: String? = nil) -> String {
 
 private func todoistTask(_ id: String, _ content: String = "Task", date: String? = "2026-03-11", priority: Int = 1, recurring: Bool = false) -> String {
     let due = date.map { #"{"date":"\#($0)","timezone":null,"string":"x","lang":"en","is_recurring":\#(recurring)}"# } ?? "null"
-    return #"{"id":"\#(id)","content":"\#(content)","priority":\#(priority),"due":\#(due),"checked":false}"#
+    return #"{"id":"\#(id)","content":"\#(content)","project_id":"in","priority":\#(priority),"due":\#(due),"checked":false}"#
+}
+
+private let projects = #"{"results":[{"id":"in","name":"Inbox","inbox_project":true},{"id":"old","name":"Old","is_frozen":true}],"next_cursor":null}"#
+
+/// Answers for Todoist: the list by default, and its projects.
+private func todoist(_ tasks: String...) -> (URLRequest) -> FakeTransport.Reply {
+    { .init(body: $0.url!.path().hasSuffix("/projects") ? projects : todoistPage(tasks)) }
 }
 
 private let linearPage = """
 {"data":{"viewer":{"id":"me","teams":{"nodes":[{"id":"t1","name":"Engineering"},{"id":"t2","name":"Design"}]},
 "assignedIssues":{"nodes":[{"id":"i1","identifier":"ENG-1","title":"Fix it","url":"https://linear.app/acme/issue/ENG-1/fix-it","dueDate":"2026-03-10",
-"priority":1,"state":{"id":"doing"},"team":{"states":{"nodes":[{"id":"shipped","position":9},{"id":"done","position":2}]}}},
-{"id":"i2","identifier":"ENG-2","title":"Odd link","url":"https://example.com/x","dueDate":null,"priority":0,"state":{"id":"doing"},"team":{"states":{"nodes":[]}}}],
-"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}
+"priority":1,"state":{"id":"doing"},"team":{"id":"t1","states":{"nodes":[{"id":"shipped","position":9},{"id":"done","position":2}]}}},
+{"id":"i2","identifier":"ENG-2","title":"Odd link","url":"https://example.com/x","dueDate":null,"priority":0,"state":{"id":"doing"},"team":{"id":"t1","states":{"nodes":[]}}}],
+"pageInfo":{"hasNextPage":false,"endCursor":null}},
+"done":{"nodes":[{"id":"i9","identifier":"ENG-9","title":"Shipped","url":"https://linear.app/acme/issue/ENG-9/x","dueDate":null,
+"priority":0,"state":{"id":"done"},"team":{"id":"t1","states":{"nodes":[{"id":"done","position":2}]}}}]}}}}
 """
 
+private let query = TaskQuery(now: noon, calendar: newYork)
+
 @Suite struct TaskClientTests {
+    @Test func todoistReadsWhatWasFinishedToday() async throws {
+        let transport = FakeTransport { request in
+            request.url!.path().contains("/completed/")
+                ? .init(body: #"{"items":[\#(todoistTask("x", "Done one"))],"next_cursor":null}"#) : todoist()(request)
+        }
+        var query = query
+        #expect(try await TodoistSource(token: "t", transport: transport).today(query).done.isEmpty)
+        #expect(!transport.requests.contains { $0.url!.path().contains("/completed/") })
+        query.includesDone = true
+        #expect(try await TodoistSource(token: "t", transport: transport).today(query).done.map(\.title) == ["Done one"])
+        let request = try #require(transport.requests.first { $0.url!.path().contains("/completed/") })
+        let values = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!.reduce(into: [:]) { $0[$1.name] = $1.value }
+        #expect(values["since"] == "2026-03-11T04:00:00Z")
+        #expect(values["until"] == "2026-03-12T04:00:00Z")
+    }
+
     @Test func todoistReadsEveryPage() async throws {
         let transport = FakeTransport { request in
-            request.url!.query()!.contains("cursor=next.1")
+            if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
+            return request.url!.query()!.contains("cursor=next.1")
                 ? .init(body: todoistPage([todoistTask("b"), todoistTask("c", "Read [the plan](https://x.y) **now**", date: "2026-03-11T14:30:00.000000", priority: 4)]))
                 : .init(body: todoistPage([todoistTask("a", date: "2026-03-11T18:00:00Z", recurring: true), todoistTask("b")], next: "next.1"))
         }
-        let items = try await TodoistSource(token: "secret", transport: transport).today(now: noon, calendar: newYork).items
+        let list = try await TodoistSource(token: "secret", transport: transport).today(query)
+        let items = list.items
         #expect(items.map(\.key) == ["a", "b", "c"])
         #expect(items[0].due == .time(at(11, 14)))
         #expect(items[0].isRepeating)
@@ -121,17 +166,21 @@ private let linearPage = """
         #expect(items[2].title == "Read the plan now")
         #expect(items[2].due == .time(at(11, 14, 30)))
         #expect(items[2].priority == .urgent)
-        let first = transport.requests[0]
+        #expect(items[0].place == inbox.id)
+        #expect(list.places.map(\.title) == ["Inbox", "Old"])
+        #expect(list.places.map(\.acceptsTasks) == [true, false])
+        #expect(list.places[0].isDefault)
+        let first = try #require(transport.requests.first { $0.url!.path().hasSuffix("/filter") })
         #expect(first.url?.host() == "api.todoist.com")
         #expect(URLComponents(url: first.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "(today | overdue) & !assigned to: others")
     }
 
     @Test func tokensStayInTheHeaderOfTheirOwnHost() async throws {
-        let transport = FakeTransport { .init(body: $0.url!.host() == "api.linear.app" ? linearPage : todoistPage([])) }
-        _ = try await TodoistSource(token: "secret", transport: transport).today(now: noon, calendar: newYork)
-        _ = try await LinearSource(token: "secret", transport: transport).today(now: noon, calendar: newYork)
+        let transport = FakeTransport { $0.url!.host() == "api.linear.app" ? .init(body: linearPage) : todoist()($0) }
+        _ = try await TodoistSource(token: "secret", transport: transport).today(query)
+        _ = try await LinearSource(token: "secret", transport: transport).today(query)
         let requests = transport.requests
-        #expect(requests.map { $0.value(forHTTPHeaderField: "Authorization") } == ["Bearer secret", "secret"])
+        #expect(requests.map { $0.value(forHTTPHeaderField: "Authorization") } == ["Bearer secret", "Bearer secret", "secret"])
         for request in requests {
             #expect(request.url?.scheme == "https")
             #expect(request.url?.absoluteString.contains("secret") == false)
@@ -140,8 +189,10 @@ private let linearPage = """
     }
 
     @Test func linearDecodesIssuesAndTeams() async throws {
-        let list = try await LinearSource(token: "k", transport: FakeTransport { _ in .init(body: linearPage) }).today(now: noon, calendar: newYork)
-        #expect(list.destinations.map(\.title) == ["Linear, Engineering", "Linear, Design"])
+        let list = try await LinearSource(token: "k", transport: FakeTransport { _ in .init(body: linearPage) }).today(query)
+        #expect(list.places.map(\.title) == ["Engineering", "Design"])
+        #expect(list.items[0].place == "linear/t1")
+        #expect(list.done.map(\.canReopen) == [false])
         #expect(list.items[0].due == .day(at(10)))
         #expect(list.items[0].priority == .urgent)
         #expect(list.items[0].workflow == .init(open: "doing", done: "done"))
@@ -153,7 +204,7 @@ private let linearPage = """
     @Test func linearReportsProblemsInsideAGoodAnswer() async {
         func failure(_ code: String) async -> TaskFailure? {
             let transport = FakeTransport { _ in .init(body: #"{"errors":[{"message":"token k is bad","extensions":{"code":"\#(code)"}}]}"#) }
-            do { _ = try await LinearSource(token: "k", transport: transport).today(now: noon, calendar: newYork) } catch { return TaskFailure(error) }
+            do { _ = try await LinearSource(token: "k", transport: transport).today(query) } catch { return TaskFailure(error) }
             return nil
         }
         #expect(await failure("AUTHENTICATION_ERROR") == .refused)
@@ -177,16 +228,16 @@ private let linearPage = """
     @Test func todoistAddsDatesAndTimes() async throws {
         let transport = FakeTransport { _ in .init() }
         let source = TodoistSource(token: "t", transport: transport)
-        try await source.add(.init(title: "A", due: .day(at(12))), to: .init(source: .todoist), calendar: newYork)
-        try await source.add(.init(title: "B", due: .time(at(12, 17))), to: .init(source: .todoist), calendar: newYork)
+        try await source.add(.init(title: "A", due: .day(at(12))), to: inbox, calendar: newYork)
+        try await source.add(.init(title: "B", due: .time(at(12, 17))), to: inbox, calendar: newYork)
         let bodies = try transport.requests.map { try JSONDecoder().decode([String: String].self, from: $0.httpBody!) }
-        #expect(bodies == [["content": "A", "due_date": "2026-03-12"], ["content": "B", "due_string": "2026-03-12 17:00", "due_lang": "en"]])
+        #expect(bodies == [["content": "A", "project_id": "in", "due_date": "2026-03-12"], ["content": "B", "project_id": "in", "due_string": "2026-03-12 17:00", "due_lang": "en"]])
     }
 
     @Test(arguments: [(401, TaskFailure.refused), (403, .forbidden), (404, .notFound), (302, .server(status: 302)), (503, .server(status: 503))])
     func statusCodes(status: Int, expected: TaskFailure) async {
         let source = TodoistSource(token: "t", transport: FakeTransport { _ in .init(status: status, body: "t") })
-        await #expect(throws: expected) { try await source.today(now: noon, calendar: newYork) }
+        await #expect(throws: expected) { try await source.today(query) }
     }
 
     @Test func retryAfterTakesSecondsOrADate() {
@@ -217,6 +268,47 @@ private let linearPage = """
             reminder("yesterday", .day(at(10))),
         ]
         #expect(items.inReadingOrder(at: noon, calendar: newYork).map(\.key) == ["yesterday", "morning", "afternoon", "evening", "high", "low", "none"])
+    }
+
+    @Test func priorityOrder() {
+        let items = [reminder("late low", .day(at(9)), .low), reminder("soon", .time(at(11, 13))), reminder("urgent", .day(at(11)), .urgent)]
+        func keys(_ order: TasksOptions.Order, _ overdueFirst: Bool) -> [String] {
+            items.inReadingOrder(at: noon, calendar: newYork, order: order, overdueFirst: overdueFirst).map(\.key)
+        }
+        #expect(keys(.due, true) == ["late low", "soon", "urgent"])
+        #expect(keys(.due, false) == ["soon", "urgent", "late low"])
+        #expect(keys(.priority, true) == ["late low", "urgent", "soon"])
+        #expect(keys(.priority, false) == ["urgent", "late low", "soon"])
+    }
+
+    @Test func groupsFollowTheServices() {
+        var loose = reminder("loose")
+        loose.place = "gone"
+        let groups = [reminder("b", in: errands), loose, reminder("a")].grouped(by: [home, errands, inbox])
+        #expect(groups.map(\.title) == ["Home", "Errands", "Other"])
+        #expect(groups.map { $0.items.map(\.key) } == [["a"], ["b"], ["loose"]])
+    }
+
+    @Test func glance() {
+        let items = [reminder("late", .time(at(11, 9))), reminder("dinner", .time(at(11, 19))), reminder("call", .time(at(11, 12, 5))), reminder("day")]
+        #expect(TaskGlance.next(in: items, at: noon, calendar: newYork)?.key == "call")
+        #expect(TaskGlance.nextWake(after: noon, items: items, calendar: newYork) == at(11, 12, 5) + 1)
+        #expect(TaskGlance.nextWake(after: noon, items: [], calendar: newYork) == at(11, 12, 15))
+        #expect(TaskGlance.nextWake(after: at(11, 23, 58), items: [], calendar: newYork) == at(12))
+        #expect(TaskGlance.short("Pick up milk") == "Pick up milk")
+        #expect(TaskGlance.short("Send invoice to Northwind") == "Send invoice")
+        #expect(TaskGlance.short("Pick up the parcel") == "Pick up the")
+        #expect(TaskGlance.short("Donaudampfschiff") == "Donaudampfs…")
+    }
+
+    @Test func oldOptionsStillLoad() {
+        func options(_ json: String) -> TasksOptions { Preferences.decode(Data(json.utf8)).tasksOptions }
+        #expect(options("{}") == TasksOptions())
+        #expect(options(#"{"tasksOptions":{}}"#) == TasksOptions())
+        #expect(options(#"{"tasksOptions":{"order":"priority","gone":1}}"#) == TasksOptions(order: .priority))
+        var values = PreferenceValues()
+        values.tasksOptions = TasksOptions(hiddenPlaces: ["a"], grouping: .list, showsDone: true, destination: "b", defaultDue: .none, closed: .next)
+        #expect(Preferences.decode(Preferences.encode(values)) == values)
     }
 
     @Test func labels() {
@@ -282,171 +374,159 @@ private let linearPage = """
     }
 
     private func model(_ connections: Connections, _ reminders: FakeReminders = FakeReminders(access: .notAsked),
-                       _ transport: FakeTransport = FakeTransport { _ in .init(body: todoistPage([])) }) -> TasksModel {
+                       _ transport: FakeTransport = FakeTransport(todoist()), _ preferences: Preferences? = nil) -> TasksModel {
         TasksModel(connections: connections, reminders: reminders, transport: transport, calendar: newYork,
-                   clock: { [clock] in clock.now }, pause: { [gate] _ in await gate.wait() })
+                   clock: { [clock] in clock.now }, pause: { [gate] _ in await gate.wait() }, preferences: preferences)
     }
 
-    private func until(_ what: Comment, _ condition: () async -> Bool) async {
-        for _ in 0..<2000 {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(1))
-        }
-        Issue.record(what)
-    }
-
-    @Test func nothingHappensUntilShown() async {
-        let transport = FakeTransport { _ in .init(body: todoistPage([])) }
+    @Test func nothingHappensUntilShown() async throws {
+        let transport = FakeTransport(todoist())
         let connections = connections(.todoist)
         let model = model(connections, FakeReminders(access: .notAsked), transport)
         model.start()
         try? connections.connect(.linear, token: "other")
-        try? await Task.sleep(for: .milliseconds(20))
-        #expect(transport.requests.isEmpty)
+        #expect(model.loading.isEmpty)
         #expect(model.compact == nil)
         model.setVisible(true)
-        await until("loads when shown") { transport.requests.count == 2 }
+        try await eventually("loads when shown") { Set(transport.requests.compactMap { $0.url?.host() }).count == 2 }
         model.setVisible(false)
     }
 
-    @Test func reloadsOnlyWhenOld() async {
-        let transport = FakeTransport { _ in .init(body: todoistPage([todoistTask("a")])) }
+    @Test func reloadsOnlyWhenOld() async throws {
+        let transport = FakeTransport(todoist(todoistTask("a")))
         let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
         model.setVisible(true)
-        await until("loaded") { model.items.count == 1 }
+        try await eventually("loaded") { model.items.count == 1 }
         clock.now += 299
         model.setVisible(false)
         model.setVisible(true)
-        try? await Task.sleep(for: .milliseconds(20))
-        #expect(transport.requests.count == 1)
+        #expect(model.loading.isEmpty)
         clock.now += 1
         model.setVisible(false)
         model.setVisible(true)
-        await until("loaded again") { transport.requests.count == 2 }
+        try await eventually("loaded again") { model.loading.isEmpty && transport.requests.count == 4 }
         model.setVisible(false)
     }
 
-    @Test func connectionChangesReloadAndDisconnectClears() async {
+    @Test func connectionChangesReloadAndDisconnectClears() async throws {
         let connections = connections()
-        let model = model(connections, FakeReminders(access: .notAsked), FakeTransport { _ in .init(body: todoistPage([todoistTask("a")])) })
+        let model = model(connections, FakeReminders(access: .notAsked), FakeTransport(todoist(todoistTask("a"))))
         model.start()
         model.setVisible(true)
         #expect(model.phase == .unconnected)
         try? connections.connect(.todoist, token: "secret")
-        await until("loaded") { model.items.count == 1 }
+        try await eventually("loaded") { model.items.count == 1 }
         connections.disconnect(.todoist)
-        await until("cleared") { model.phase == .unconnected && model.items.isEmpty }
+        try await eventually("cleared") { model.phase == .unconnected && model.items.isEmpty }
         model.stop()
     }
 
-    @Test func oneFailureLeavesTheOthers() async {
+    @Test func oneFailureLeavesTheOthers() async throws {
         let transport = FakeTransport { _ in .init(status: 401) }
         let model = model(connections(.todoist), FakeReminders([reminder("a")]), transport)
         model.setVisible(true)
-        await until("settled") { model.items.count == 1 && model.problems.count == 1 }
+        try await eventually("settled") { model.items.count == 1 && model.problems.count == 1 }
         #expect(model.phase == .ready)
         #expect(model.problems[0].text == "Todoist refused the token. Replace it in Connections.")
-        transport.respond { _ in .init(body: todoistPage([todoistTask("b")])) }
+        #expect(model.problems[0].needsToken)
+        transport.respond(todoist(todoistTask("b")))
         model.retry(.todoist)
-        await until("recovered") { model.items.count == 2 && model.problems.isEmpty }
+        try await eventually("recovered") { model.items.count == 2 && model.problems.isEmpty }
         model.setVisible(false)
     }
 
-    @Test func everythingFailing() async {
+    @Test func everythingFailing() async throws {
         let model = model(connections(.todoist), FakeReminders(access: .denied), FakeTransport { _ in .init(error: URLError(.notConnectedToInternet)) })
         model.setVisible(true)
-        await until("failed") { model.phase == .failed }
+        try await eventually("failed") { model.phase == .failed }
         #expect(model.problems.map(\.text) == ["Could not reach Todoist."])
         model.setVisible(false)
     }
 
-    @Test func rateLimitStopsRequestsUntilItEnds() async {
+    @Test func rateLimitStopsRequestsUntilItEnds() async throws {
         clock.now = Date()
         let transport = FakeTransport { _ in .init(status: 429, headers: ["Retry-After": "120"]) }
         let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
         model.setVisible(true)
-        await until("limited") { model.problems.count == 1 }
+        try await eventually("limited") { model.problems.count == 1 }
         #expect(model.problems[0].canRetry == false)
         model.retry(.todoist)
-        try? await Task.sleep(for: .milliseconds(20))
-        #expect(transport.requests.count == 1)
+        #expect(model.loading.isEmpty)
         clock.now += 125
-        transport.respond { _ in .init(body: todoistPage([])) }
+        transport.respond(todoist())
         model.retry(.todoist)
-        await until("recovered") { model.problems.isEmpty }
+        try await eventually("recovered") { model.problems.isEmpty }
         model.setVisible(false)
     }
 
-    @Test func tickedRowsLeaveAfterAMoment() async {
+    @Test func tickedRowsLeaveAfterAMoment() async throws {
         let reminders = FakeReminders([reminder("a"), reminder("b")])
         let model = model(connections(), reminders)
         model.setVisible(true)
-        await until("loaded") { model.items.count == 2 }
+        try await eventually("loaded") { model.items.count == 2 }
         model.toggle(model.items[0])
         #expect(model.items.count == 2)
         #expect(model.openItems.map(\.key) == ["b"])
-        await until("sent at once") { await reminders.writes == ["complete a"] }
-        await until("left") { await gate.release(); return model.items.map(\.key) == ["b"] }
-        await until("undo over") { await gate.release(); return !model.canUndo }
+        try await eventually("sent at once") { reminders.writes == ["complete a"] }
+        try await eventually("left") { gate.release(); return model.items.map(\.key) == ["b"] }
+        try await eventually("undo over") { gate.release(); return !model.canUndo }
         #expect(model.openItems.map(\.key) == ["b"])
         model.setVisible(false)
     }
 
-    @Test func undoReopensTheTask() async {
+    @Test func undoReopensTheTask() async throws {
         let reminders = FakeReminders([reminder("a")])
         let model = model(connections(), reminders)
         model.setVisible(true)
-        await until("loaded") { model.items.count == 1 }
+        try await eventually("loaded") { model.items.count == 1 }
         model.toggle(model.items[0])
-        await until("left") { await gate.release(); return model.items.isEmpty }
+        try await eventually("left") { gate.release(); return model.items.isEmpty }
         #expect(model.canUndo)
         model.undoLast()
         #expect(model.openItems.map(\.key) == ["a"])
         #expect(!model.canUndo)
-        await until("reopened") { await reminders.writes == ["complete a", "undo a"] }
+        try await eventually("reopened") { reminders.writes == ["complete a", "undo a"] }
         model.setVisible(false)
     }
 
-    @Test func repeatingTasksWaitForUndo() async {
+    @Test func repeatingTasksWaitForUndo() async throws {
         let reminders = FakeReminders([reminder("daily", repeating: true)])
         let model = model(connections(), reminders)
         model.setVisible(true)
-        await until("loaded") { model.items.count == 1 }
+        try await eventually("loaded") { model.items.count == 1 }
         model.toggle(model.items[0])
         model.toggle(model.items[0])
-        try? await Task.sleep(for: .milliseconds(20))
-        #expect(await reminders.writes.isEmpty)
         #expect(model.openItems.count == 1)
         model.toggle(model.items[0])
         model.setVisible(false)
-        await until("sent on closing") { await reminders.writes == ["complete daily"] }
+        try await eventually("sent on closing") { reminders.writes == ["complete daily"] }
     }
 
-    @Test func failedTickComesBack() async {
+    @Test func failedTickComesBack() async throws {
         let model = model(connections(), FakeReminders([reminder("a")], completeFails: true))
         model.setVisible(true)
-        await until("loaded") { model.items.count == 1 }
+        try await eventually("loaded") { model.items.count == 1 }
         model.toggle(model.items[0])
-        await until("returned") { model.openItems.count == 1 && model.note != nil }
+        try await eventually("returned") { model.openItems.count == 1 && model.note != nil }
         #expect(model.note == .init(text: "Reminders no longer has this task.", isFailure: true))
         model.setVisible(false)
     }
 
-    @Test func addingKeepsTheTextWhenItFails() async {
-        let transport = FakeTransport { _ in .init(body: todoistPage([])) }
+    @Test func addingKeepsTheTextWhenItFails() async throws {
+        let transport = FakeTransport(todoist())
         let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
         model.setVisible(true)
-        await until("loaded") { model.phase == .ready }
-        transport.respond { $0.httpMethod == "POST" ? .init(status: 500) : .init(body: todoistPage([])) }
+        try await eventually("loaded") { model.phase == .ready }
+        transport.respond { $0.httpMethod == "POST" ? .init(status: 500) : todoist()($0) }
         model.entryText = "Call Maya tomorrow"
         #expect(model.draft == TaskDraft(title: "Call Maya", due: .day(at(12))))
         model.add()
         #expect(model.entryText.isEmpty)
-        await until("text is back") { model.entryText == "Call Maya tomorrow" }
+        try await eventually("text is back") { model.entryText == "Call Maya tomorrow" }
         #expect(model.note?.isFailure == true)
-        transport.respond { _ in .init(body: todoistPage([])) }
+        transport.respond(todoist())
         model.add()
-        await until("added") { model.note == .init(text: "Added for tomorrow", isFailure: false) }
+        try await eventually("added") { model.note == .init(text: "Added for tomorrow", isFailure: false) }
         model.setVisible(false)
     }
 
@@ -458,10 +538,72 @@ private let linearPage = """
         model.toggle(model.items[0])
         model.entryText = "Hello"
         model.add()
-        try? await Task.sleep(for: .milliseconds(20))
+        #expect(model.loading.isEmpty)
+        #expect(model.entryText == "Hello")
         #expect(transport.requests.isEmpty)
         #expect(model.items.map(\.key).first == "Renew passport")
         model.undoLast()
         #expect(model.openItems.count == 7)
+    }
+
+    @Test func closedNotchWorksOnlyWhenAsked() async throws {
+        let preferences = Preferences(defaults: nil)
+        let reminders = FakeReminders([reminder("Send invoice to Northwind", .time(at(11, 14))), reminder("b")])
+        let model = model(connections(), reminders, FakeTransport(todoist()), preferences)
+        model.start()
+        #expect(model.loading.isEmpty)
+        preferences.values.compactOrder = [.tasks]
+        try await eventually("loads while closed") { model.compact?.text == "2" }
+        #expect(model.compact?.leading == nil)
+        preferences.values.tasksOptions.closed = .next
+        #expect(model.compact?.leading == "Send invoice")
+        #expect(model.compact?.text.contains("00") == true)
+        preferences.values.tasksOptions.hiddenPlaces = [home.id]
+        #expect(model.compact == nil)
+        model.stop()
+        #expect(model.loading.isEmpty)
+    }
+
+    @Test func optionsChangeWhatShows() async throws {
+        let preferences = Preferences(defaults: nil)
+        let reminders = FakeReminders([reminder("a"), reminder("b", in: errands)], done: [reminder("old")])
+        let model = model(connections(), reminders, FakeTransport(todoist()), preferences)
+        model.start()
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 2 }
+        #expect(model.groups.map(\.title) == [nil])
+        preferences.values.tasksOptions.grouping = .list
+        #expect(model.groups.map(\.title) == ["Home", "Errands"])
+        preferences.values.tasksOptions.hiddenPlaces = [errands.id]
+        #expect(model.openItems.map(\.key) == ["a"])
+        #expect(model.destinations == [home])
+        preferences.values.tasksOptions.showsDone = true
+        try await eventually("reads finished tasks") { model.doneItems.map(\.key) == ["old"] }
+        #expect(model.groups.last?.title == "Done today")
+        model.toggle(model.doneItems[0])
+        #expect(model.openItems.map(\.key) == ["a", "old"])
+        try await eventually("reopened") { reminders.writes == ["undo old"] }
+        model.stop()
+    }
+
+    @Test func newTasksGoWhereChosen() async throws {
+        let preferences = Preferences(defaults: nil)
+        let reminders = FakeReminders()
+        let model = model(connections(.todoist), reminders, FakeTransport(todoist()), preferences)
+        model.setVisible(true)
+        try await eventually("loaded") { model.places.count == 4 }
+        #expect(model.destinations.map(\.title) == ["Home", "Errands", "Inbox"])
+        #expect(model.destination == home)
+        preferences.values.tasksOptions.destination = errands.id
+        preferences.values.tasksOptions.defaultDue = .none
+        model.entryText = "Buy stamps"
+        #expect(model.draft == TaskDraft(title: "Buy stamps", due: nil))
+        preferences.values.tasksOptions.defaultDue = .tomorrow
+        #expect(model.draft.due == .day(at(12)))
+        model.add()
+        try await eventually("added") { reminders.writes == ["add Buy stamps to Errands"] }
+        preferences.values.tasksOptions.hiddenPlaces = [errands.id]
+        #expect(model.destination == home)
+        model.setVisible(false)
     }
 }

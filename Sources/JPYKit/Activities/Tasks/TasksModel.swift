@@ -16,12 +16,20 @@ final class TasksModel: ActivityModel {
         var id: ConnectorID
         var text: String
         var canRetry: Bool
+        var needsToken: Bool
     }
 
     private struct Completion {
         var item: TaskItem
         var order: Int
         var hasLeft = false
+    }
+
+    /// Outside changes that need more than a redraw.
+    private struct Tracked: Equatable {
+        var revision: Int
+        var showsDone: Bool
+        var showsWhileClosed: Bool
     }
 
     /// How long a ticked row stays, how long it can then be undone, and how long a message shows.
@@ -41,11 +49,13 @@ final class TasksModel: ActivityModel {
     private(set) var note: Note?
     /// Kept here so closing the panel does not lose what was typed.
     var entryText = ""
-    var destinationID: String?
+    /// Opens the Connections page in Settings. The app sets it.
+    var openConnections: (() -> Void)?
 
     private var lists: [ConnectorID: TaskList] = [:]
     private var failures: [ConnectorID: TaskFailure] = [:]
     private var completions: [TaskItem.ID: Completion] = [:]
+    private(set) var loading: Set<ConnectorID> = []
     private var demoSources: [ConnectorID]?
 
     let calendar: Calendar
@@ -57,14 +67,14 @@ final class TasksModel: ActivityModel {
 
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var isRunning = false
-    @ObservationIgnored private var isTracking = false
+    @ObservationIgnored private var tracked: Tracked?
     @ObservationIgnored private var loadedAt: [ConnectorID: Date] = [:]
     @ObservationIgnored private var loads: [ConnectorID: Task<Void, Never>] = [:]
     /// Writes to one task run in order, so an undo never overtakes the tick it reverses.
     @ObservationIgnored private var writes: [TaskItem.ID: Task<Bool, Never>] = [:]
     @ObservationIgnored private var timers: [TaskItem.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var noteTimer: Task<Void, Never>?
-    @ObservationIgnored private var minute: Task<Void, Never>?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var storeObserver: NSObjectProtocol?
     @ObservationIgnored private var completionCount = 0
 
@@ -83,7 +93,18 @@ final class TasksModel: ActivityModel {
         now = clock()
     }
 
-    var compact: CompactItem? { nil }
+    var options: TasksOptions { preferences.values.tasksOptions }
+
+    var compact: CompactItem? {
+        let open = openItems
+        guard !open.isEmpty else { return nil }
+        var item = CompactItem(activity: .tasks, symbol: ActivityID.tasks.symbol, tint: ActivityID.tasks.tint, text: "\(open.count)")
+        if options.closed == .next, let next = TaskGlance.next(in: open, at: now, calendar: calendar), let due = next.due {
+            item.leading = TaskGlance.short(next.title)
+            item.text = due.label(at: now, calendar: calendar)
+        }
+        return item
+    }
 
     // MARK: What the view shows
 
@@ -102,84 +123,127 @@ final class TasksModel: ActivityModel {
     /// Open tasks, plus the ones just ticked that have not left yet.
     var items: [TaskItem] {
         let open = connected.flatMap { lists[$0]?.items ?? [] }.filter { completions[$0.id] == nil }
-        return (open + completions.values.filter { !$0.hasLeft && connected.contains($0.item.source) }.map(\.item)).inReadingOrder(at: now, calendar: calendar)
+        let ticked = completions.values.filter { !$0.hasLeft && connected.contains($0.item.source) }.map(\.item)
+        return (open + ticked).filter(isShown)
+            .inReadingOrder(at: now, calendar: calendar, order: options.order, overdueFirst: options.overdueFirst)
     }
 
-    var openItems: [TaskItem] { items.filter { !isDone($0) } }
+    /// Finished today. Empty unless asked for.
+    var doneItems: [TaskItem] {
+        guard options.showsDone else { return [] }
+        let left = completions.values.filter(\.hasLeft).sorted { $0.order > $1.order }.map(\.item)
+        // A repeating task can be done for today and open again.
+        var seen = Set(items.map(\.id))
+        return (left + connected.flatMap { lists[$0]?.done ?? [] }).filter { isShown($0) && seen.insert($0.id).inserted }
+    }
+
+    var groups: [TaskGroup] {
+        let (items, done) = (items, doneItems)
+        let byList = options.grouping == .list
+        let open = byList ? items.grouped(by: places) : [TaskGroup(id: "open", items: items)].filter { !$0.items.isEmpty }
+        return open + (done.isEmpty ? [] : [TaskGroup(id: "done", title: byList ? "Done today" : nil, isDone: true, items: done)])
+    }
+
+    var openItems: [TaskItem] { items.filter { completions[$0.id] == nil } }
+
+    var places: [TaskPlace] { connected.flatMap { lists[$0]?.places ?? [] } }
+
+    private func isShown(_ item: TaskItem) -> Bool { item.place.map { !options.hiddenPlaces.contains($0) } ?? true }
 
     var problems: [Problem] {
         connected.compactMap { id in
-            failures[id].map { Problem(id: id, text: $0.text(for: id, calendar: calendar), canRetry: !isPaused(id)) }
+            failures[id].map { Problem(id: id, text: loading.contains(id) ? "Trying \(id.title) again" : $0.text(for: id, calendar: calendar),
+                                         canRetry: !isPaused(id) && !loading.contains(id), needsToken: $0 == .refused || $0 == .missingToken) }
         }
     }
 
     var canUndo: Bool { !completions.isEmpty }
 
-    func isDone(_ item: TaskItem) -> Bool { completions[item.id] != nil }
+    func isTicked(_ item: TaskItem) -> Bool { completions[item.id] != nil }
     func isOverdue(_ item: TaskItem) -> Bool { item.due?.isOverdue(at: now, calendar: calendar) ?? false }
 
     // MARK: Lifecycle
 
+    private var showsWhileClosed: Bool { isRunning && preferences.values.showsWhileClosed(.tasks) }
+    private var isActive: Bool { isVisible || showsWhileClosed }
+
     func start() {
         isRunning = true
-        if !isTracking { trackConnections() }
+        if tracked == nil { track() }
+        updateWork()
     }
 
     func stop() {
         isRunning = false
-        setVisible(false)
+        isVisible ? setVisible(false) : updateWork()
     }
 
     func setVisible(_ visible: Bool) {
         guard demoSources == nil, visible != isVisible else { return }
         isVisible = visible
         if visible {
-            now = clock()
-            access = reminders.access
-            if access == .granted { requestFailed = false }
             if let note { show(note) }
-            watchReminders()
-            minute = Task { [weak self] in await self?.tickEveryMinute() }
-            loadStale()
         } else {
-            minute?.cancel()
-            loads.values.forEach { $0.cancel() }
-            loads = [:]
-            if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
-            storeObserver = nil
             note = nil
             completions.keys.forEach(finish)
         }
+        updateWork()
+    }
+
+    /// Starts or ends everything that runs on its own.
+    private func updateWork() {
+        guard demoSources == nil else { return }
+        ticker?.cancel()
+        guard isActive else {
+            loads.values.forEach { $0.cancel() }
+            (ticker, loads, loading) = (nil, [:], [])
+            if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
+            storeObserver = nil
+            return
+        }
+        now = clock()
+        readAccess()
+        if storeObserver == nil { watchReminders() }
+        loadStale()
+        startTicker()
     }
 
     func requestAccess() async {
         guard demoSources == nil else { return }
         let before = access
         await reminders.requestAccess()
-        access = reminders.access
+        readAccess()
         requestFailed = access == before && access != .granted
         load(.reminders)
     }
 
-    private func trackConnections() {
-        isTracking = true
-        withObservationTracking { _ = connections.revision } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.isTracking = false
-                self.connectionsChanged()
-                if self.isRunning { self.trackConnections() }
-            }
+    var canAskForReminders: Bool { access == .notAsked && !requestFailed }
+
+    private func readAccess() {
+        access = reminders.access
+        if access == .granted { requestFailed = false }
+    }
+
+    private func track() {
+        let new = withObservationTracking {
+            Tracked(revision: connections.revision, showsDone: options.showsDone, showsWhileClosed: preferences.values.showsWhileClosed(.tasks))
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.track() }
         }
+        guard let old = tracked, old != new else { return tracked = new }
+        tracked = new
+        if old.revision != new.revision { connectionsChanged() }
+        if new.showsDone, !old.showsDone { loadedAt = [:] }
+        updateWork()
     }
 
     private func connectionsChanged() {
         for id in [ConnectorID.todoist, .linear] {
             loads.removeValue(forKey: id)?.cancel()
+            loading.remove(id)
             (failures[id], loadedAt[id]) = (nil, nil)
             if !connections.connected.contains(id) { lists[id] = nil }
         }
-        loadStale()
     }
 
     private func watchReminders() {
@@ -188,12 +252,23 @@ final class TasksModel: ActivityModel {
         }
     }
 
-    private func tickEveryMinute() async {
-        while !Task.isCancelled {
-            let past = clock().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)
-            guard (try? await Task.sleep(for: .seconds(60 - past + 0.05), tolerance: .milliseconds(500))) != nil else { return }
-            now = clock()
+    /// Visible, it follows the minute. Closed, it sleeps until what the notch says can be wrong.
+    private func startTicker() {
+        ticker?.cancel()
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let wait = self?.nextWait() else { return }
+                guard (try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(wait > 60 ? 30 : 0.5))) != nil, let self else { return }
+                self.now = self.clock()
+                if !self.isVisible { self.loadStale() }
+            }
         }
+    }
+
+    private func nextWait() -> TimeInterval {
+        let time = clock()
+        if isVisible { return 60.05 - time.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60) }
+        return TaskGlance.nextWake(after: time, items: openItems, calendar: calendar).timeIntervalSince(time)
     }
 
     // MARK: Loading
@@ -209,7 +284,7 @@ final class TasksModel: ActivityModel {
 
     private func isStale(_ id: ConnectorID) -> Bool {
         guard let loaded = loadedAt[id] else { return true }
-        return clock().timeIntervalSince(loaded) >= Self.freshness || !calendar.isDate(loaded, inSameDayAs: clock())
+        return clock().timeIntervalSince(loaded) >= (isVisible ? Self.freshness : TaskGlance.freshness) || !calendar.isDate(loaded, inSameDayAs: clock())
     }
 
     private func isPaused(_ id: ConnectorID) -> Bool {
@@ -218,19 +293,22 @@ final class TasksModel: ActivityModel {
     }
 
     private func load(_ id: ConnectorID) {
-        guard isVisible, connected.contains(id), !isPaused(id) else { return }
+        guard isActive, connected.contains(id), !isPaused(id) else { return }
         loads[id]?.cancel()
-        loads[id] = Task { [weak self, calendar, clock] in
-            do {
-                guard let source = try self?.source(id) else { return }
-                let list = try await source.today(now: clock(), calendar: calendar)
-                guard !Task.isCancelled, let self else { return }
-                self.lists[id] = list
-                self.failures[id] = nil
-                self.loadedAt[id] = clock()
-            } catch {
-                guard !Task.isCancelled, let failure = TaskFailure(error) else { return }
-                self?.failures[id] = failure
+        loading.insert(id)
+        let query = TaskQuery(now: clock(), calendar: calendar, includesDone: options.showsDone)
+        loads[id] = Task { [weak self, clock] in
+            var failure: TaskFailure?
+            var list: TaskList?
+            do { list = try await self?.source(id).today(query) } catch { failure = TaskFailure(error) }
+            guard !Task.isCancelled, let self else { return }
+            loading.remove(id)
+            if let list {
+                (lists[id], failures[id], loadedAt[id]) = (list, nil, clock())
+                // The next due time may have changed.
+                if !isVisible { startTicker() }
+            } else if let failure {
+                failures[id] = failure
             }
         }
     }
@@ -250,7 +328,8 @@ final class TasksModel: ActivityModel {
     // MARK: Ticking off
 
     func toggle(_ item: TaskItem) {
-        isDone(item) ? undo(item.id) : complete(item)
+        if isTicked(item) { return undo(item.id) }
+        lists[item.source]?.done.contains { $0.id == item.id } == true && !items.contains { $0.id == item.id } ? reopen(item) : complete(item)
     }
 
     func undoLast() {
@@ -276,6 +355,7 @@ final class TasksModel: ActivityModel {
         timers.removeValue(forKey: id)?.cancel()
         guard let item = completions.removeValue(forKey: id)?.item else { return }
         lists[item.source]?.items.removeAll { $0.id == id }
+        lists[item.source]?.done.insert(item, at: 0)
         if item.isRepeating { sendComplete(item) }
         let write = writes.removeValue(forKey: id)
         Task {
@@ -288,10 +368,20 @@ final class TasksModel: ActivityModel {
         guard let item = completions.removeValue(forKey: id)?.item else { return }
         restore(item)
         guard demoSources == nil, !item.isRepeating else { return }
-        let tick = writes[id]
-        writes[id] = Task {
+        sendUndo(item, after: writes[id])
+    }
+
+    /// Brings back a task that was finished earlier today.
+    private func reopen(_ item: TaskItem) {
+        guard item.canReopen else { return }
+        restore(item)
+        if demoSources == nil { sendUndo(item, after: nil) }
+    }
+
+    private func sendUndo(_ item: TaskItem, after tick: Task<Bool, Never>?) {
+        writes[item.id] = Task {
             // Nothing to take back when the tick itself failed.
-            guard await tick?.value == true else { return false }
+            if let tick, await tick.value == false { return false }
             let failure = await perform(item.source) { try await $0.undoComplete(item) }
             if let failure { show(Note(text: "Could not undo. \(failure.text(for: item.source, calendar: calendar))", isFailure: true)) }
             reload(item.source)
@@ -315,6 +405,7 @@ final class TasksModel: ActivityModel {
     }
 
     private func restore(_ item: TaskItem) {
+        lists[item.source]?.done.removeAll { $0.id == item.id }
         guard lists[item.source]?.items.contains(where: { $0.id == item.id }) == false else { return }
         lists[item.source]?.items.append(item)
     }
@@ -345,24 +436,37 @@ final class TasksModel: ActivityModel {
 
     // MARK: Adding
 
-    var destinations: [TaskDestination] { connected.flatMap { lists[$0]?.destinations ?? [] } }
-    var destination: TaskDestination? { destinations.first { $0.id == destinationID } ?? destinations.first }
+    /// Hidden lists are left out, as a task added there would vanish.
+    var destinations: [TaskPlace] { places.filter { $0.acceptsTasks && !options.hiddenPlaces.contains($0.id) } }
 
-    /// What pressing return would add. No typed date means today, as this is today's list.
+    var destination: TaskPlace? {
+        let all = destinations
+        if let chosen = all.first(where: { $0.id == options.destination }) { return chosen }
+        let first = all.first?.source
+        return all.first { $0.source == first && $0.isDefault } ?? all.first
+    }
+
+    /// What pressing return would add.
     var draft: TaskDraft {
         var draft = QuickEntry(now: now, calendar: calendar).parse(entryText)
-        let due = draft.due ?? .day(calendar.startOfDay(for: now))
-        draft.due = destination?.keepsTime == false ? due.droppingTime(calendar) : due
+        let days: Int? = switch options.defaultDue {
+        case .today: 0
+        case .tomorrow: 1
+        case .none: nil
+        }
+        let due = draft.due ?? days.flatMap { DayStrip.shift(now, by: $0, calendar: calendar) }.map(TaskDue.day)
+        draft.due = destination?.keepsTime == false ? due?.droppingTime(calendar) : due
         return draft
     }
 
-    var draftDate: String { draft.due?.label(at: now, calendar: calendar) ?? "" }
+    var draftDate: String { draft.due?.label(at: now, calendar: calendar) ?? "No date" }
     var canAdd: Bool { destination != nil && !draft.title.isEmpty }
 
     func add() {
         guard demoSources == nil, canAdd, let destination else { return }
         let (draft, text) = (draft, entryText)
         let date = draftDate.replacingOccurrences(of: "Tod", with: "tod").replacingOccurrences(of: "Tom", with: "tom")
+        let message = draft.due == nil ? "Added with no date" : "Added for \(date)"
         entryText = ""
         Task {
             let failure = await perform(destination.source) { try await $0.add(draft, to: destination, calendar: calendar) }
@@ -370,7 +474,7 @@ final class TasksModel: ActivityModel {
                 if entryText.isEmpty { entryText = text }
                 show(Note(text: failure.text(for: destination.source, calendar: calendar), isFailure: true))
             } else {
-                show(Note(text: "Added for \(date)", isFailure: false))
+                show(Note(text: message, isFailure: false))
                 reload(destination.source)
             }
         }
@@ -384,22 +488,7 @@ extension TasksModel {
         demoSources = [.reminders, .todoist, .linear]
         access = .granted
         let day = calendar.date(from: DateComponents(year: 2026, month: 3, day: 11)) ?? now
-        func on(_ days: Int) -> Date { DayStrip.shift(day, by: days, calendar: calendar) ?? day }
-        func at(_ hour: Int, _ minute: Int = 0) -> TaskDue {
-            .time(calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day)
-        }
-        func task(_ source: ConnectorID, _ title: String, _ due: TaskDue?, _ priority: TaskPriority = .none, code: String? = nil) -> TaskItem {
-            TaskItem(source: source, key: title, title: title, due: due, priority: priority, code: code)
-        }
         now = calendar.date(bySettingHour: 10, minute: 12, second: 0, of: day) ?? day
-        lists = [
-            .reminders: TaskList(items: [task(.reminders, "Renew passport", .day(on(-2)), .high), task(.reminders, "Pick up parcel", at(17, 30)),
-                                         task(.reminders, "Water the plants", .day(day))], destinations: [.init(source: .reminders)]),
-            .todoist: TaskList(items: [task(.todoist, "Send invoice to Northwind", at(14), .high), task(.todoist, "Book train to Lyon", .day(day))],
-                               destinations: [.init(source: .todoist)]),
-            .linear: TaskList(items: [task(.linear, "Fix sync after wake", .day(on(-1)), .urgent, code: "ENG-214"),
-                                      task(.linear, "Write migration notes", .day(day), .medium, code: "ENG-198")],
-                              destinations: [.init(source: .linear, team: .init(id: "team", name: "Engineering", assignee: "me"))]),
-        ]
+        lists = TasksDemo.lists(on: day, calendar: calendar)
     }
 }
