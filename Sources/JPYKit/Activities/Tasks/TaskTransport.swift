@@ -1,0 +1,83 @@
+import Foundation
+
+/// The network, replaceable in tests.
+protocol TaskTransport: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+
+struct WebTransport: TaskTransport {
+    /// Nothing is cached or written to disk.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 30
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }()
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await Self.session.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw TaskFailure.unreadable }
+        return (data, response)
+    }
+}
+
+/// A redirect could carry the token to another host.
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
+}
+
+/// Talks to a single host over https, which is the only place its authorization is sent.
+struct TaskClient: Sendable {
+    let host: String
+    let authorization: String
+    let transport: any TaskTransport
+
+    func send(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, method: String = "GET") async throws -> Data {
+        var parts = URLComponents()
+        parts.scheme = "https"
+        parts.host = host
+        parts.path = path
+        if !query.isEmpty {
+            parts.queryItems = query
+            // URLComponents leaves a plus alone, and servers read that as a space.
+            parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
+        guard let url = parts.url, url.host() == host else { throw TaskFailure.unreadable }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue(authorization, forHTTPHeaderField: "Authorization")
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+
+        try Task.checkCancellation()
+        let (data, response) = try await transport.send(request)
+        switch response.statusCode {
+        case 200..<300: return data
+        case 401: throw TaskFailure.refused
+        case 403: throw TaskFailure.forbidden
+        case 404: throw TaskFailure.notFound
+        case 429: throw TaskFailure.rateLimited(until: RetryAfter.date(response.value(forHTTPHeaderField: "Retry-After"), now: Date()))
+        default: throw TaskFailure.server(status: response.statusCode)
+        }
+    }
+}
+
+enum RetryAfter {
+    static let fallback: TimeInterval = 60
+    static let longest: TimeInterval = 3600
+
+    /// The header is either a number of seconds or an HTTP date.
+    static func date(_ header: String?, now: Date) -> Date {
+        let text = header?.trimmingCharacters(in: .whitespaces) ?? ""
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .gmt
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        let wait = TimeInterval(text) ?? formatter.date(from: text)?.timeIntervalSince(now) ?? fallback
+        return now.addingTimeInterval(wait.isFinite ? min(max(wait, 1), longest) : fallback)
+    }
+}
