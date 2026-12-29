@@ -4,8 +4,178 @@ struct TasksView: View {
     let model: TasksModel
     let state: NotchState
     let size: ActivitySize
+    @State private var isHolding = false
 
     var body: some View {
-        Tile { Notice(symbol: ActivityID.tasks.symbol, title: ActivityID.tasks.title) }
+        Tile {
+            switch model.phase {
+            case .unconnected: TasksConnectNotice(model: model, askForAccess: askForAccess)
+            case .loading: Notice(symbol: ActivityID.tasks.symbol, title: "Loading tasks")
+            case .failed: TasksFailedNotice(model: model)
+            case .ready where size == .full: FullTasks(model: model, askForAccess: askForAccess)
+            case .ready: HalfTasks(model: model, askForAccess: askForAccess)
+            }
+        }
+        // A menu hangs outside the panel, which would close as the pointer follows it.
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in hold(true) }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in hold(false) }
+        .onDisappear { hold(false) }
+    }
+
+    private func hold(_ on: Bool) {
+        guard on != isHolding else { return }
+        isHolding = on
+        state.holds += on ? 1 : -1
+    }
+
+    /// The system prompt sits outside the panel too.
+    private func askForAccess() {
+        let state = state
+        state.holds += 1
+        Task {
+            await model.requestAccess()
+            state.holds -= 1
+        }
+    }
+}
+
+private struct TasksConnectNotice: View {
+    let model: TasksModel
+    let askForAccess: () -> Void
+
+    var body: some View {
+        if model.access == .notAsked, !model.requestFailed {
+            Notice(symbol: ActivityID.tasks.symbol, title: "See today's tasks here",
+                   message: "Start with Reminders. Todoist and Linear\nare in Settings, Connections.",
+                   actionTitle: "Use Reminders", action: askForAccess)
+        } else if model.access == .restricted {
+            Notice(symbol: ActivityID.tasks.symbol, title: "Reminders is restricted on this Mac",
+                   message: "Connect Todoist or Linear in Settings,\nConnections.")
+        } else {
+            Notice(symbol: ActivityID.tasks.symbol, title: "Reminders access is off",
+                   message: "Turn it on for jpy, or connect Todoist or\nLinear in Settings, Connections.",
+                   actionTitle: "Open settings", action: TaskLinks.openPrivacySettings)
+        }
+    }
+}
+
+private struct TasksFailedNotice: View {
+    let model: TasksModel
+
+    var body: some View {
+        let problems = model.problems
+        Notice(symbol: "exclamationmark.triangle.fill", title: "Could not load your tasks",
+               message: reasons(problems),
+               actionTitle: problems.contains(where: \.canRetry) ? "Try again" : nil,
+               action: { problems.filter(\.canRetry).forEach { model.retry($0.id) } })
+    }
+
+    /// One full reason and the other names, so it fits a half tile.
+    private func reasons(_ problems: [TasksModel.Problem]) -> String {
+        let others = problems.dropFirst().map(\.id.title)
+        return (problems.prefix(1).map(\.text) + (others.isEmpty ? [] : ["\(others.formatted(.list(type: .and))) failed too."])).joined(separator: "\n")
+    }
+}
+
+// MARK: Layouts
+
+private struct FullTasks: View {
+    let model: TasksModel
+    let askForAccess: () -> Void
+
+    var body: some View {
+        HStack(spacing: 20) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 10) {
+                    TaskCount(count: model.openItems.count)
+                    TaskSummary(model: model).padding(.top, 5)
+                }
+                Spacer(minLength: 0)
+                TaskEntry(model: model, askForAccess: askForAccess)
+            }
+            .frame(width: 212, alignment: .leading)
+            TaskListPane(model: model, isWide: true)
+        }
+    }
+}
+
+private struct HalfTasks: View {
+    let model: TasksModel
+    let askForAccess: () -> Void
+    @State private var isAdding = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                TaskCount(count: model.openItems.count)
+                TaskSummary(model: model)
+                Spacer(minLength: 0)
+                AddButton(isOpen: isAdding) { isAdding.toggle() }
+            }
+            .frame(width: 66, alignment: .leading)
+            if isAdding {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("New task").font(.islandTitle)
+                    if let note = model.note {
+                        MessageLine(text: note.text, isFailure: note.isFailure).padding(.leading, -6)
+                    } else {
+                        Text("Type a date too, such as\ntomorrow at 5pm.").font(.islandCaption).foregroundStyle(Theme.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    TaskEntry(model: model, takesFocus: true, askForAccess: askForAccess)
+                }
+            } else {
+                TaskListPane(model: model, isWide: false)
+            }
+        }
+        .onAppear { isAdding = !model.entryText.isEmpty }
+    }
+}
+
+private struct AddButton: View {
+    let isOpen: Bool
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: isOpen ? "xmark" : "plus")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isHovering ? Theme.primary : Theme.secondary)
+                .frame(width: 30, height: 30)
+                .contentShape(.circle)
+        }
+        .buttonStyle(TaskPressStyle(fill: isHovering ? Theme.raisedHover : Theme.raised, shape: .circle))
+        .onHover { isHovering = $0 }
+        .help(isOpen ? "Back to the list" : "Add a task")
+        .accessibilityLabel(isOpen ? "Back to the list" : "Add a task")
+    }
+}
+
+private struct TaskCount: View {
+    let count: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Text("\(count)")
+            .font(.islandHero)
+            .contentTransition(.numericText(countsDown: true))
+            .animation(reduceMotion ? nil : Theme.content, value: count)
+            .frame(height: 40)
+            .accessibilityLabel(count == 1 ? "1 task left today" : "\(count) tasks left today")
+    }
+}
+
+private struct TaskSummary: View {
+    let model: TasksModel
+
+    var body: some View {
+        let overdue = model.openItems.filter(model.isOverdue).count
+        VStack(alignment: .leading, spacing: 1) {
+            Text("left today").font(.islandTitle).foregroundStyle(ActivityID.tasks.tint).accessibilityHidden(true)
+            if overdue > 0 { Text("\(overdue) overdue").font(.islandBody).foregroundStyle(Theme.red) }
+        }
+        .lineLimit(1)
+        .fixedSize()
     }
 }
