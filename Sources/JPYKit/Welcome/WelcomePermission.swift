@@ -1,0 +1,113 @@
+import AppKit
+import EventKit
+
+/// Something macOS asks about before a component can work.
+enum WelcomePermission: String, CaseIterable, Identifiable {
+    case calendar, reminders, accessibility, camera
+
+    enum Status: Equatable { case notAsked, granted, denied }
+
+    var id: String { rawValue }
+
+    static func needed(by values: PreferenceValues) -> [WelcomePermission] {
+        let used = values.inUse
+        return allCases.filter {
+            switch $0 {
+            case .calendar: used.contains(.calendar)
+            case .reminders: used.contains(.tasks)
+            case .accessibility: used.contains(.windows) || pastes(values)
+            case .camera: used.contains(.mirror)
+            }
+        }
+    }
+
+    private static func pastes(_ values: PreferenceValues) -> Bool { values.inUse.contains(.clipboard) && values.pastesDirectly }
+
+    var title: String {
+        switch self {
+        case .calendar: "Calendar"
+        case .reminders: "Reminders"
+        case .accessibility: "Accessibility"
+        case .camera: "Camera"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .calendar: "calendar"
+        case .reminders: "checklist"
+        case .accessibility: "accessibility"
+        case .camera: "web.camera.fill"
+        }
+    }
+
+    /// What it is for, then what happens without it.
+    func reason(for values: PreferenceValues) -> String {
+        switch self {
+        case .calendar: "Shows your events and adds the ones you type. Without it, Calendar stays empty."
+        case .reminders: "Shows today's reminders and ticks them off. You can use Todoist or Linear instead."
+        case .camera: "Mirror shows your picture. The camera stays off until you start it."
+        case .accessibility:
+            switch (values.inUse.contains(.windows), Self.pastes(values)) {
+            case (true, true): "Moves windows, and pastes a copy where you are typing. Without it, jpy only copies."
+            case (true, false): "Moves and resizes the window in front. Windows cannot work without it."
+            default: "Pastes a copy right where you are typing. Without it, jpy copies and you paste."
+            }
+        }
+    }
+
+    var settingsPage: URL {
+        let page = switch self {
+        case .calendar: "Privacy_Calendars"
+        case .reminders: "Privacy_Reminders"
+        case .accessibility: "Privacy_Accessibility"
+        case .camera: "Privacy_Camera"
+        }
+        return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)")!
+    }
+}
+
+/// Reads and asks. Asking happens only from a button.
+@MainActor
+struct WelcomeAccess {
+    var status: (WelcomePermission) -> WelcomePermission.Status
+    var request: (WelcomePermission) async -> Void
+
+    /// Goes through the models, so a tile fills as soon as its permission is there.
+    static func live(_ services: Services) -> WelcomeAccess {
+        WelcomeAccess { permission in
+            switch permission {
+            case .calendar: status(EKEventStore.authorizationStatus(for: .event))
+            case .reminders: status(EKEventStore.authorizationStatus(for: .reminder))
+            case .accessibility: Paster.canPaste ? .granted : .notAsked
+            case .camera:
+                switch CameraAccess.system.status() {
+                case .authorized: .granted
+                case .notDetermined: .notAsked
+                default: .denied
+                }
+            }
+        } request: { permission in
+            switch permission {
+            case .calendar: services.calendar.requestAccess()
+            case .reminders: await services.tasks.requestAccess()
+            case .accessibility: services.windows.requestAccess()
+            case .camera: _ = await CameraAccess.system.request()
+            }
+        }
+    }
+
+    /// Answers without macOS.
+    static func sample(_ answers: [WelcomePermission: WelcomePermission.Status] = [:]) -> WelcomeAccess {
+        WelcomeAccess { answers[$0] ?? .notAsked } request: { _ in }
+    }
+
+    /// Add-only calendar access can still be raised with the same question.
+    private static func status(_ status: EKAuthorizationStatus) -> WelcomePermission.Status {
+        switch status {
+        case .fullAccess: .granted
+        case .notDetermined, .writeOnly: .notAsked
+        default: .denied
+        }
+    }
+}

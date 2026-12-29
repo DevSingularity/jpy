@@ -1,0 +1,188 @@
+import AppKit
+import Testing
+@testable import JPYKit
+
+@Suite struct WelcomeTests {
+    @Test func onlyNewPeopleSeeIt() {
+        #expect(Welcome.isDue(hasSeen: false, savedPreferences: nil))
+        #expect(!Welcome.isDue(hasSeen: true, savedPreferences: nil))
+        #expect(!Welcome.isDue(hasSeen: false, savedPreferences: Preferences.encode(PreferenceValues())))
+        // Even unreadable preferences belong to someone who was here before.
+        #expect(!Welcome.isDue(hasSeen: false, savedPreferences: Data()))
+    }
+
+    @Test func everyComponentServesOneNeed() {
+        let all = WelcomeNeed.allCases.flatMap(\.components)
+        #expect(Set(all).count == all.count)
+    }
+
+    // MARK: Layout
+
+    private func layout(_ chosen: Set<ActivityID>, over values: PreferenceValues = .init()) throws -> WelcomeLayout {
+        try #require(WelcomeLayout(choosing: chosen, over: values))
+    }
+
+    private func sides(_ layout: WelcomeLayout) -> [[ActivityID?]] { layout.pages.map { [$0.left, $0.right] } }
+
+    @Test func aNeedFillsPagesHeaderAndClosedNotch() throws {
+        let day = try layout(Set(WelcomeNeed.day.components))
+        #expect(sides(day) == [[.calendar, .tasks], [.weather, .timer]])
+        #expect(day.pinned == [])
+        #expect(day.compactOrder == [.timer, .calendar, .tasks])
+
+        let clipboard = try layout(Set(WelcomeNeed.clipboard.components))
+        #expect(sides(clipboard) == [[.shelf, .notes]])
+        #expect(clipboard.pinned == [.clipboard])
+        #expect(clipboard.compactOrder == [])
+    }
+
+    @Test func aLoneQuickComponentGetsThePage() throws {
+        let only = try layout([.clipboard])
+        #expect(sides(only) == [[.clipboard, nil]])
+        #expect(only.pinned == [])
+    }
+
+    @Test func nothingChosenChangesNothing() { #expect(WelcomeLayout(choosing: [], over: .init()) == nil) }
+
+    @Test func everySetOfNeedsFits() throws {
+        for mask in 1..<(1 << WelcomeNeed.allCases.count) {
+            let needs = WelcomeNeed.allCases.enumerated().filter { mask & (1 << $0.offset) != 0 }.map(\.element)
+            let chosen = Set(needs.flatMap(\.components))
+            var values = PreferenceValues()
+            try layout(chosen).apply(to: &values)
+            #expect(values.inUse == chosen)
+            #expect((1...PreferenceValues.pageLimit).contains(values.pages.count))
+            #expect(values.pinned.count <= 4)
+            #expect(values.compactOrder.count <= PreferenceValues.closedLimit)
+            #expect(values.compactOrder.allSatisfy(ActivityID.closedChoices.contains))
+        }
+    }
+
+    @Test func unchangedPagesKeepTheirIdentity() throws {
+        var values = PreferenceValues()
+        try layout([.calendar, .tasks]).apply(to: &values)
+        let more = try layout([.calendar, .tasks, .weather], over: values)
+        #expect(more.pages.first?.id == values.pages.first?.id)
+        #expect(more.pages.count == 2)
+    }
+
+    // MARK: Permissions
+
+    private func values(_ chosen: Set<ActivityID>) throws -> PreferenceValues {
+        var values = PreferenceValues()
+        try layout(chosen).apply(to: &values)
+        return values
+    }
+
+    @Test func asksOnlyForWhatWasChosen() throws {
+        #expect(try WelcomePermission.needed(by: values([.agents, .weather])) == [])
+        #expect(try WelcomePermission.needed(by: values([.calendar, .tasks])) == [.calendar, .reminders])
+        #expect(try WelcomePermission.needed(by: values([.prompter, .mirror])) == [.camera])
+        #expect(try WelcomePermission.needed(by: values([.windows])) == [.accessibility])
+
+        var clipboard = try values([.clipboard])
+        #expect(WelcomePermission.needed(by: clipboard) == [.accessibility])
+        clipboard.pastesDirectly = false
+        #expect(WelcomePermission.needed(by: clipboard) == [])
+    }
+
+    // MARK: Trying it
+
+    @Test func readsGesturesFromTheIsland() {
+        typealias Shot = WelcomeGesture.Snapshot
+        let closed = Shot(isOpen: false), open = Shot(isOpen: true)
+        #expect(WelcomeGesture.performed(from: closed, to: open) == .open)
+        #expect(WelcomeGesture.performed(from: open, to: closed) == nil)
+        #expect(WelcomeGesture.performed(from: open, to: Shot(isOpen: true, page: 1)) == .pages)
+        #expect(WelcomeGesture.performed(from: closed, to: Shot(isOpen: true, tall: .quick)) == .search)
+        #expect(WelcomeGesture.performed(from: open, to: Shot(isOpen: true, tall: .clipboard)) == .clipboard)
+        #expect(WelcomeGesture.performed(from: Shot(isOpen: true, tall: .quick), to: closed) == nil)
+    }
+
+    @Test func leavesOutGesturesThatCannotWork() {
+        var values = PreferenceValues()
+        #expect(WelcomeGesture.available(in: values) == WelcomeGesture.allCases)
+        values.pages = [Page(left: .timer, right: nil)]
+        values.quickShortcut = nil
+        #expect(WelcomeGesture.available(in: values) == [.open, .customize, .clipboard])
+    }
+}
+
+@MainActor @Suite struct WelcomeModelTests {
+    private func makeModel(_ access: WelcomeAccess? = nil) -> WelcomeModel {
+        WelcomeModel(services: Services(preferences: Preferences(defaults: nil), isDemo: true), access: access)
+    }
+
+    @Test func choosingChangesTheRealPreferencesAndTheIsland() {
+        let model = makeModel()
+        model.set(.clocks, true)
+        let values = model.services.preferences.values
+        #expect(values.inUse == [.clocks])
+        #expect(values.showsWhileClosed(.clocks))
+        #expect(WelcomeLayout(model.stage.preferences.values) == WelcomeLayout(values))
+        #expect(model.stage.currentPage.left == .clocks)
+    }
+
+    @Test func theIslandTurnsToWhatWasJustPicked() {
+        let model = makeModel()
+        [ActivityID.calendar, .tasks, .weather].forEach { model.set($0, true) }
+        #expect(model.stage.state.pageIndex == 1)
+        model.set(.clipboard, true)
+        #expect(model.stage.state.solo == .clipboard)
+        model.set(.clipboard, false)
+        #expect(model.stage.state.solo == nil)
+        #expect(model.stage.currentPage.left == .weather)
+    }
+
+    @Test func takingBackEveryChoiceRestoresTheDefaults() {
+        let model = makeModel()
+        let before = model.services.preferences.values
+        model.set(.agents, true)
+        #expect(model.services.preferences.values != before)
+        model.set(.agents, false)
+        #expect(model.services.preferences.values == before)
+    }
+
+    @Test func choicesKeepOtherPreferences() {
+        let model = makeModel()
+        model.set(.timer, true)
+        model.services.preferences.values.focusMinutes = 50
+        model.set(.timer, false)
+        #expect(model.services.preferences.values.focusMinutes == 50)
+    }
+
+    @Test func asksOnlyWhenTold() async {
+        var asked: [WelcomePermission] = []
+        let model = makeModel(WelcomeAccess { asked.contains($0) ? .granted : .notAsked } request: { asked.append($0) })
+        model.set(.calendar, true)
+        WelcomeStep.allCases.forEach(model.go)
+        #expect(asked.isEmpty)
+        #expect(model.statuses == [.calendar: .notAsked])
+        await model.ask(for: .calendar)
+        #expect(asked == [.calendar])
+        #expect(model.statuses == [.calendar: .granted])
+        #expect(model.asking == nil)
+    }
+
+    @Test func gesturesCountOnlyOnTheLastStep() {
+        let model = makeModel()
+        model.islandChanged(from: .init(isOpen: false), to: .init(isOpen: true))
+        #expect(model.done.isEmpty)
+        model.go(to: .open)
+        model.menuOpened()
+        #expect(model.done.isEmpty)
+        model.services.state.phase = .open
+        model.menuOpened()
+        model.islandChanged(from: .init(isOpen: false), to: .init(isOpen: true))
+        #expect(model.done == [.customize, .open])
+    }
+
+    @Test func theIslandOpensOnlyWhereItIsShown() {
+        let model = makeModel()
+        #expect(model.stage.state.phase == .open)
+        model.go(to: .permissions)
+        #expect(model.stage.state.phase == .closed)
+        model.go(to: .choose)
+        #expect(model.stage.state.phase == .open)
+    }
+}
