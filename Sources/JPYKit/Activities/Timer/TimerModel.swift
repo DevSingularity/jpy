@@ -86,6 +86,7 @@ final class TimerModel: ActivityModel {
         watch = nil
         setVisible(false)
         [ending, refresh, hush].forEach { $0?.cancel() }
+        refresh = nil
         announcesEnd = false
         sound?.stop()
         clockObserver.map(NotificationCenter.default.removeObserver)

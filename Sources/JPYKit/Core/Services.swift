@@ -145,7 +145,8 @@ final class Services {
         devices.warn = { [hud] in hud.show($0.event, for: 4) }
         syncRunning()
         quick.start()
-        hardware.start()
+        // Slow to set up, so the island is drawn first.
+        Task { hardware.start() }
     }
 
     /// Starts components the user added and stops the ones they removed.

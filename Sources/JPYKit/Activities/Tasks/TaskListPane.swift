@@ -8,12 +8,11 @@ struct TaskListPane: View {
 
     var body: some View {
         let groups = model.groups
-        let count = groups.reduce(0) { $0 + $1.items.count + ($1.title == nil ? 0 : 1) }
         VStack(spacing: 4) {
             if groups.isEmpty {
                 AllDone(hasProblems: !model.problems.isEmpty)
             } else {
-                ScrollView(.vertical) {
+                FadingScroll {
                     VStack(spacing: isWide ? 0 : 2) {
                         ForEach(groups) { group in
                             if let title = group.title { GroupHeader(title: title, source: group.source).padding(.top, group.id == groups.first?.id ? 0 : 4) }
@@ -23,27 +22,11 @@ struct TaskListPane: View {
                             }
                         }
                     }
-                    .padding(.bottom, isCut(groups, count) ? 12 : 0)
                 }
-                .scrollIndicators(.never)
-                .mask { fade(isOn: isCut(groups, count)) }
             }
             TaskMessages(model: model, isWide: isWide)
         }
         .animation(reduceMotion ? nil : Theme.content, value: groups)
-    }
-
-    /// Five plain rows fit a full tile exactly, so only headings push one over the edge there.
-    private func isCut(_ groups: [TaskGroup], _ count: Int) -> Bool {
-        isWide ? groups.contains { $0.title != nil } && count > 5 : count > 3
-    }
-
-    /// Rows are cut at the edge here, so the last one trails off instead.
-    private func fade(isOn: Bool) -> some View {
-        VStack(spacing: 0) {
-            Color.black
-            LinearGradient(colors: [.black, .black.opacity(isOn ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 18)
-        }
     }
 }
 

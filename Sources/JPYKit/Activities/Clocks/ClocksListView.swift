@@ -37,12 +37,11 @@ struct ClocksListView: View {
                 }
             }
         } else {
-            ScrollView(.vertical) {
+            FadingScroll {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 2) {
                     ForEach(entries) { entry in ClockCell(entry: entry) { model.remove(entry.id) } }
                 }
             }
-            .scrollIndicators(.hidden)
         }
     }
 }
