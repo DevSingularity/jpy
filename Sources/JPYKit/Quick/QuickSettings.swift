@@ -42,7 +42,7 @@ struct QuickSettings: View {
             ForEach(model.snippets) { snippet in
                 EditableRow(name: snippet.name, detail: snippet.text.split(whereSeparator: \.isNewline).joined(separator: " "), keyword: snippet.keyword) { draft = Draft(snippet: snippet, isNew: false) }
             }
-            if let failure = model.saveFailure { Text(failure).font(.callout).foregroundStyle(.red) }
+            if let failure = model.saveFailure { Caution(failure, isError: true) }
             Button("Add snippet") { draft = Draft(snippet: Snippet(), isNew: true) }
         } header: { Text("Snippets") } footer: {
             SectionNote("Type a snippet's name or keyword in Search, then press Return to paste it.")

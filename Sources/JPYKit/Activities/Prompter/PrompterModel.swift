@@ -378,6 +378,22 @@ final class PrompterModel: ActivityModel {
 
     // MARK: Scripts
 
+    /// One step back from a form or a message. False on the script itself.
+    func escape() -> Bool {
+        guard isVisible else { return false }
+        if importFailure != nil || voiceProblem != nil {
+            importFailure = nil
+            voiceProblem = nil
+            return true
+        }
+        switch pane {
+        case .reading: return false
+        case .rewriting: discardRewrite()
+        case .editing, .pace: pane = .reading
+        }
+        return true
+    }
+
     func select(_ id: UUID) {
         guard id != script.id else { return }
         switchScript { $0.select(id) }

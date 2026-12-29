@@ -30,8 +30,7 @@ struct TimePassedView: View {
             LevelBar(level: unit.fraction, tint: Theme.yellow)
             Text(unit.left).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(unit.title), \(unit.percent) passed, \(unit.left)")
+        .spoken("\(unit.title), \(unit.percent) passed, \(unit.left)")
     }
 
     private func row(_ unit: TimePassed) -> some View {
@@ -42,7 +41,6 @@ struct TimePassedView: View {
         }
         .frame(height: 20)
         .help(unit.left)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(unit.title), \(unit.percent) passed, \(unit.left)")
+        .spoken("\(unit.title), \(unit.percent) passed, \(unit.left)")
     }
 }

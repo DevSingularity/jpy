@@ -212,6 +212,22 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         if case .rateLimited = await failure("RATELIMITED") {} else { Issue.record("Expected a rate limit") }
     }
 
+    @Test func linearSendsItsRateLimitAsABadRequest() async {
+        func failure(_ body: String) async -> TaskFailure? {
+            do { _ = try await LinearSource(token: "k", transport: FakeTransport { _ in .init(status: 400, body: body) }).today(query) } catch { return TaskFailure(error) }
+            return nil
+        }
+        if case .rateLimited = await failure(#"{"errors":[{"message":"slow down","extensions":{"code":"RATELIMITED"}}]}"#) {} else { Issue.record("Expected a rate limit") }
+        #expect(await failure("Bad request") == .unreadable)
+    }
+
+    @Test func linearSurvivesAnAbsurdPriority() async throws {
+        let page = linearPage.replacing(#/"priority":\s*1\b/#, with: #""priority":1e300"#)
+        #expect(page != linearPage)
+        let list = try await LinearSource(token: "k", transport: FakeTransport { _ in .init(body: page) }).today(query)
+        #expect(list.items[0].priority == .none)
+    }
+
     @Test func linearMovesIssuesBothWays() async throws {
         let transport = FakeTransport { _ in .init(body: #"{"data":{"change":{"success":true}}}"#) }
         let source = LinearSource(token: "k", transport: transport)
@@ -527,6 +543,54 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         transport.respond(todoist())
         model.add()
         try await eventually("added") { model.note == .init(text: "Added for tomorrow", isFailure: false) }
+        model.setVisible(false)
+    }
+
+    @Test func aFailedTaskIsKeptWhileAnotherIsTyped() async throws {
+        let transport = FakeTransport(todoist())
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        try await eventually("loaded") { model.phase == .ready }
+        transport.respond { $0.httpMethod == "POST" ? .init(status: 500) : todoist()($0) }
+        model.entryText = "Call Maya"
+        model.add()
+        model.entryText = "Pay rent"
+        try await eventually("failed") { model.note?.isFailure == true }
+        #expect(model.entryText == "Pay rent")
+        transport.respond(todoist())
+        model.add()
+        #expect(model.entryText == "Call Maya")
+        model.add()
+        #expect(model.entryText.isEmpty)
+        model.setVisible(false)
+    }
+
+    @Test func addingWhileHiddenUsesTheDayItIsNow() async throws {
+        let transport = FakeTransport(todoist())
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        try await eventually("loaded") { model.phase == .ready }
+        model.setVisible(false)
+        clock.now = at(13, 9)
+        model.entryText = "Call Maya tomorrow"
+        model.add()
+        func sent() -> String { transport.requests.filter { $0.httpMethod == "POST" }.compactMap { $0.httpBody.flatMap { String(data: $0, encoding: .utf8) } }.joined() }
+        try await eventually("sent") { !sent().isEmpty }
+        #expect(sent().contains("2026-03-14"))
+    }
+
+    @Test func listsAreReadAgainAfterMidnight() async throws {
+        let transport = FakeTransport(todoist())
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        try await eventually("loaded") { model.loading.isEmpty && model.phase == .ready }
+        let before = transport.requests.count
+        model.tick()
+        #expect(model.loading.isEmpty)
+        clock.now = at(12, 0)
+        model.tick()
+        #expect(model.loading == [.todoist])
+        try await eventually("read again") { transport.requests.count > before }
         model.setVisible(false)
     }
 

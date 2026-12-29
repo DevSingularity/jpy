@@ -5,9 +5,10 @@ struct JSONFile<Value: Codable> {
     let url: URL
 
     func load() -> Value? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        if let value = try? JSONDecoder().decode(Value.self, from: data) { return value }
-        let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970)).json")
+        do {
+            return try JSONDecoder().decode(Value.self, from: Data(contentsOf: url))
+        } catch CocoaError.fileReadNoSuchFile { return nil } catch {}
+        let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(UUID().uuidString).json")
         try? FileManager.default.moveItem(at: url, to: aside)
         return nil
     }

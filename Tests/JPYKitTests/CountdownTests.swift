@@ -216,6 +216,26 @@ private let today = day(2026, 10, 14)
         }
     }
 
+    @Test func escapeGoesOneStepBack() {
+        let model = make()
+        model.start()
+        model.newDraft()
+        #expect(!model.escape(), "Nothing on a hidden tile takes the key.")
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        model.pageForNow = .passed
+        #expect(model.escape() && model.draft == nil && model.pageForNow == .passed)
+        #expect(model.escape() && model.pageForNow == nil)
+        #expect(!model.escape())
+    }
+
+    /// Dates are typed in the Gregorian calendar, so they are never shown in another one.
+    @Test(arguments: ["th_TH", "fa_IR", "ar_SA", "ja_JP@calendar=japanese"]) func datesKeepTheirCalendar(locale: String) throws {
+        let text = try #require(WallDay(2027, 3, 14)).text(today: #require(WallDay(2026, 10, 14)), locale: Locale(identifier: locale))
+        let digits = String(text.map { character in character.wholeNumberValue.map { Character("\($0)") } ?? character })
+        #expect(digits.contains("2027") && digits.contains("14"), "\(text)")
+    }
+
     @Test func savesEveryChangeAndLoadsItAgain() {
         let model = make()
         model.start()

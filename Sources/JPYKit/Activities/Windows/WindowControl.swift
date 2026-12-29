@@ -79,9 +79,10 @@ actor AccessibilityWindows: WindowControl {
             usable = displays[index].usable
         }
 
-        apply(target, to: window, usable: action == .restore ? nil : usable.insetBy(dx: gap, dy: gap))
+        let inside = action == .restore ? nil : usable.insetBy(dx: gap, dy: gap)
+        apply(target, to: window, usable: inside)
         let after = window.frame ?? target
-        guard !WindowGeometry.isClose(after, before, tolerance: 1) || WindowGeometry.isClose(target, before, tolerance: 1) else { throw WindowFailure.fixed }
+        if WindowGeometry.isRefused(target, before: before, after: after, usable: inside) { throw WindowFailure.fixed }
         if action == .restore { memory.forget(window) } else { memory.snapped(window, from: before, to: after) }
         return describe(window, after, area)
     }

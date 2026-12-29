@@ -39,8 +39,11 @@ struct ScriptReader: View {
             .onChange(of: isFocused) { if !isFocused { usesPointer = false } }
             .onKeyPress(keys: [.space, .upArrow, .downArrow, .leftArrow, .rightArrow], phases: [.down, .repeat], action: press)
             .onChange(of: [width, fontSize], initial: true) { model.use(width: width, fontSize: fontSize) }
+            // The lines run past the tile. What VoiceOver outlines should not.
+            .contentShape(.accessibility, .rect)
             .accessibilityElement()
             .accessibilityLabel("Script")
+            .accessibilityHint("Plays or pauses. Adjust it to move by a line.")
             .accessibilityValue(currentLine)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.toggle(holding: state) }

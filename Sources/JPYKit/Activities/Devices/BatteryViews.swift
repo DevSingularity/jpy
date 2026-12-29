@@ -28,6 +28,13 @@ struct BatteryBar: View {
     }
 }
 
+/// Low without having to tell red from green.
+private struct LowMark: View {
+    var body: some View {
+        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.red).help("Low battery")
+    }
+}
+
 /// The device that runs out first, with each of its parts.
 struct DeviceHero: View {
     let device: Device
@@ -42,12 +49,15 @@ struct DeviceHero: View {
                 Text(name).font(.islandTitle).lineLimit(1)
             }
             .frame(height: 18)
-            Text("\(level)%")
-                .font(.islandHero)
-                .contentTransition(.numericText())
-                .animation(Theme.content, value: level)
-                .frame(height: 44)
-                .padding(.top, 2)
+            HStack(spacing: 6) {
+                Text("\(level)%")
+                    .font(.islandHero)
+                    .contentTransition(.numericText())
+                    .animation(Theme.content, value: level)
+                if level < warnBelow { LowMark() }
+            }
+            .frame(height: 44)
+            .padding(.top, 2)
             Spacer(minLength: 0)
             if device.battery.parts.isEmpty {
                 BatteryBar(level: level, warnBelow: warnBelow).padding(.bottom, 4)
@@ -57,9 +67,7 @@ struct DeviceHero: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(name)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(device.battery.spoken)
+        .spoken(name, value: device.battery.spoken(warnBelow: warnBelow))
     }
 
     private var parts: some View {
@@ -97,16 +105,17 @@ struct DeviceRow: View {
                 }
             VStack(alignment: .leading, spacing: 0) {
                 Text(name).font(.islandTitle)
-                detail.font(.islandCaption).foregroundStyle(Theme.secondary)
+                HStack(spacing: 4) {
+                    detail.font(.islandCaption).foregroundStyle(Theme.secondary)
+                    if let level = device.battery.lowest, level < warnBelow { LowMark() }
+                }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
         }
         .frame(height: 36)
         .help(name)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(device.battery.spoken)
+        .spoken(name, value: device.battery.spoken(warnBelow: warnBelow))
     }
 
     @ViewBuilder
@@ -128,8 +137,13 @@ private extension BatteryLevels.Part {
 }
 
 private extension BatteryLevels {
-    var spoken: String {
+    func spoken(warnBelow: Int) -> String {
+        guard let lowest else { return "No battery level" }
+        return levels + (lowest < warnBelow ? ", low" : "")
+    }
+
+    private var levels: String {
         if !parts.isEmpty { return parts.map { "\($0.title) \($0.level) percent" }.joined(separator: ", ") }
-        return lowest.map { "\($0) percent" } ?? "No battery level"
+        return lowest.map { "\($0) percent" } ?? ""
     }
 }

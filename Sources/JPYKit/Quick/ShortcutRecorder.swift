@@ -32,7 +32,7 @@ struct ShortcutRecorder: View {
             }
         } label: {
             Text(title)
-            if let message { Text(message).foregroundStyle(.orange) }
+            if let message { Caution(message) }
         }
         .onDisappear(perform: stop)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }

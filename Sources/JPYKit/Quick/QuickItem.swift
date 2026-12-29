@@ -105,6 +105,9 @@ struct QuickItem: Identifiable, Equatable {
         case action(QuickAction), file(FileEntry), link(QuickLink, query: String), emoji(Emoji)
     }
 
+    /// What VoiceOver says for a result.
+    var spoken: String { [title, detail].compactMap { $0 }.joined(separator: ", ") }
+
     static let filePrefix = "file:"
     static let emojiPrefix = "emoji:"
 

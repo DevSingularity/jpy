@@ -41,8 +41,8 @@ struct IslandButtonStyle: ButtonStyle {
                 .padding(.horizontal, 12)
                 .frame(minWidth: 32, minHeight: 32)
                 .background(background, in: .capsule)
-                .contentShape(.capsule)
-                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+                .contentShape([.interaction, .focusEffect], .capsule)
+                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : Theme.disabled)
                 .onHover { hovering = $0 }
                 .animation(Theme.content, value: hovering)
         }
@@ -56,26 +56,41 @@ struct IslandButtonStyle: ButtonStyle {
     }
 }
 
+/// For labels that draw themselves. Adds only the pressed and disabled looks.
+struct BareButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : Theme.disabled)
+    }
+}
+
 /// Round 28pt icon button.
 struct IconButton: View {
     let symbol: String
     let label: String
     var tint: Color = Theme.secondary
     var isSelected = false
+    /// Filled like a selected one, for the main action. VoiceOver does not call it selected.
+    var isProminent = false
     let action: () -> Void
     @State private var hovering = false
+
+    private var isFilled: Bool { isSelected || isProminent }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .symbolRenderingMode(.monochrome)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.black : (hovering ? Theme.primary : tint))
+                .foregroundStyle(isFilled ? Color.black : (hovering ? Theme.primary : tint))
                 .frame(width: 28, height: 28)
-                .background(isSelected ? tint : (hovering ? Theme.raisedHover : .clear), in: .circle)
-                .contentShape(.circle)
+                .background(isFilled ? tint : (hovering ? Theme.raisedHover : .clear), in: .circle)
+                .contentShape([.interaction, .focusEffect], .circle)
+                // A checkmark would otherwise be read as "selected".
+                .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle())
         .onHover { hovering = $0 }
         .animation(Theme.content, value: hovering)
         .help(label)
@@ -102,9 +117,9 @@ struct Segments<Value: Hashable>: View {
                         .padding(.horizontal, 10)
                         .frame(height: 24)
                         .background(selected ? tint : .clear, in: .capsule)
-                        .contentShape(.capsule)
+                        .contentShape([.interaction, .focusEffect], .capsule)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BareButtonStyle())
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
@@ -113,6 +128,7 @@ struct Segments<Value: Hashable>: View {
     }
 }
 
+/// Always beside its number, so VoiceOver skips it.
 struct LevelBar: View {
     let level: Double
     var tint: Color = Theme.primary
@@ -128,8 +144,7 @@ struct LevelBar: View {
                 .clipShape(.capsule)
         }
         .frame(height: height)
-        .accessibilityElement()
-        .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
+        .accessibilityHidden(true)
     }
 }
 
@@ -161,11 +176,14 @@ struct Notice: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.secondary)
-            Text(title).font(.islandTitle).foregroundStyle(Theme.primary)
-            if let message {
-                Text(message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+            VStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                Text(title).font(.islandTitle).foregroundStyle(Theme.primary)
+                if let message {
+                    Text(message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+                }
             }
+            .accessibilityElement(children: .combine)
             if let actionTitle, let action {
                 HStack(spacing: 6) {
                     if let other { Button(other.title, action: other.action).buttonStyle(IslandButtonStyle()) }
