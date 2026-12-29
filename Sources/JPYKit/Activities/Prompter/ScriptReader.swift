@@ -1,18 +1,31 @@
 import SwiftUI
 
+/// Where the line being read sits. Pure geometry, in points from the top of the text.
+struct ReadingPlace {
+    static let height = Theme.contentHeight - 42
+    static let top: CGFloat = 6
+    let lineHeight: CGFloat
+
+    /// The next line matters more than the last one, so the last one shows only when three whole lines fit.
+    private var showsLast: Bool { lineHeight * 3 + 4 <= Self.height }
+    var focusY: CGFloat { showsLast ? lineHeight * 1.5 + 4 : lineHeight * 0.5 + Self.top }
+    /// The text starts at the top edge and stays there until the reader reaches the focus line.
+    var firstScroll: CGFloat { (focusY - Self.top) / lineHeight }
+}
+
 /// The moving text. The line being read sits near the top, as close to the camera as it can be.
 struct ScriptReader: View {
     let model: PrompterModel
     let state: NotchState
     let width: CGFloat
     let fontSize: CGFloat
+    let spacing: CGFloat
     @State private var usesPointer = false
     @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var lineHeight: CGFloat { (fontSize * 1.3).rounded() }
-    /// Leaves room for most of one line above.
-    private var focusY: CGFloat { lineHeight * 1.15 }
+    private var lineHeight: CGFloat { (fontSize * spacing).rounded() }
+    private var place: ReadingPlace { ReadingPlace(lineHeight: lineHeight) }
 
     var body: some View {
         script
@@ -39,9 +52,9 @@ struct ScriptReader: View {
             lines(at: shown(model.position(at: model.phase == .playing ? context.date : Date())))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .scaleEffect(x: model.options.isMirrored ? -1 : 1)
         .mask { LinearGradient(stops: Self.fade, startPoint: .top, endPoint: .bottom) }
         .opacity(isCounting ? 0.5 : 1)
-        .overlay(alignment: .top) { count }
     }
 
     private static let fade: [Gradient.Stop] = [
@@ -65,8 +78,8 @@ struct ScriptReader: View {
         switch key.key {
         case .upArrow: model.move(by: -1)
         case .downArrow: model.move(by: 1)
-        case .leftArrow: model.changeSpeed(by: -PrompterModel.speedStep)
-        case .rightArrow: model.changeSpeed(by: PrompterModel.speedStep)
+        case .leftArrow: model.changeSpeed(by: -Pace.step)
+        case .rightArrow: model.changeSpeed(by: Pace.step)
         default: if key.phase == .down { model.toggle(holding: state) }
         }
         return .handled
@@ -90,18 +103,37 @@ struct ScriptReader: View {
     private func lines(at position: Double) -> some View {
         let lines = model.layout.lines
         let current = model.layout.index(at: position)
+        let word = model.options.highlight == .word ? model.currentWord(at: position) : nil
+        let scroll = max(position, place.firstScroll)
         let visible = max(0, current - 2)..<min(lines.count, current + 6)
         return ZStack(alignment: .top) {
             Color.clear
             ForEach(visible, id: \.self) { index in
                 let distance = lines[index].top + 0.5 - position
-                Text(lines[index].text)
+                Text(Self.styled(lines[index], word: index == current ? word : nil))
                     .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                     .fixedSize()
                     .frame(height: lineHeight)
                     .opacity(Self.brightness(distance))
-                    .offset(y: focusY - lineHeight / 2 + distance * lineHeight)
+                    .offset(y: place.focusY + (lines[index].top - scroll) * lineHeight)
             }
+        }
+    }
+
+    /// Cues are quieter than words. With a word to point out, the rest of its line steps back.
+    static func styled(_ line: ScriptLayout.Line, word: Int?) -> AttributedString {
+        var next = line.firstWord
+        return line.pieces.reduce(into: AttributedString()) { result, piece in
+            var text = AttributedString(piece.text)
+            text.foregroundColor = Theme.primary
+            switch piece.kind {
+            case .cue: text.foregroundColor = Theme.tertiary
+            case .plain: break
+            case .word:
+                if let word, next != word { text.foregroundColor = Theme.primary.opacity(next < word ? 0.42 : 0.78) }
+                next += 1
+            }
+            result += text
         }
     }
 
@@ -109,57 +141,5 @@ struct ScriptReader: View {
     static func brightness(_ distance: Double) -> Double {
         let away = max(0, abs(distance) - 0.5)
         return away < 0.5 ? 1 - away * 1.1 : max(0.12, 0.45 - (away - 0.5) * 0.2)
-    }
-
-    @ViewBuilder
-    private var count: some View {
-        if case .counting(let left) = model.phase {
-            Text("\(left)")
-                .font(.islandValue)
-                .contentTransition(.numericText(countsDown: true))
-                .animation(reduceMotion ? nil : Theme.content, value: left)
-                // Sits in the gap above the first line.
-                .frame(height: focusY)
-                .accessibilityLabel("Starting in \(left)")
-        }
-    }
-}
-
-/// Vertical scroll and drag move the script, a click plays or pauses it.
-private struct ScriptPointer: NSViewRepresentable {
-    /// Points the text should follow, down is positive.
-    let onMove: (CGFloat) -> Void
-    let onClick: () -> Void
-
-    func makeNSView(context: Context) -> Catcher { Catcher() }
-
-    func updateNSView(_ view: Catcher, context: Context) {
-        view.onMove = onMove
-        view.onClick = onClick
-    }
-
-    final class Catcher: NSView {
-        var onMove: (CGFloat) -> Void = { _ in }
-        var onClick: () -> Void = {}
-        private var travelled: CGFloat = 0
-
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func isAccessibilityElement() -> Bool { false }
-
-        override func scrollWheel(with event: NSEvent) {
-            guard abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) else { return }
-            onMove(event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 12))
-        }
-
-        override func mouseDown(with event: NSEvent) { travelled = 0 }
-
-        override func mouseDragged(with event: NSEvent) {
-            travelled += abs(event.deltaY) + abs(event.deltaX)
-            onMove(event.deltaY)
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            if travelled < 3 { onClick() }
-        }
     }
 }

@@ -1,0 +1,69 @@
+import AppKit
+import UniformTypeIdentifiers
+
+/// Turns a text, Markdown or RTF file into a script.
+enum ScriptImport {
+    enum Failure: LocalizedError, Equatable {
+        case tooLarge, notText, empty
+        var errorDescription: String? {
+            switch self {
+            case .tooLarge: "That file is too large for a script."
+            case .notText: "That file has no text jpy can read."
+            case .empty: "That file is empty."
+            }
+        }
+    }
+
+    static let sizeLimit = 5_000_000
+    static let types: [UTType] = [.plainText, .rtf] + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
+
+    static func script(from url: URL) throws -> PrompterScript {
+        // The size comes first, so a wrong pick is never read into memory.
+        if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > sizeLimit { throw Failure.tooLarge }
+        let text = try text(from: Data(contentsOf: url), type: url.pathExtension.lowercased())
+        guard text.contains(where: { !$0.isWhitespace }) else { throw Failure.empty }
+        return PrompterScript(title: url.deletingPathExtension().lastPathComponent, text: text)
+    }
+
+    static func text(from data: Data, type: String) throws -> String {
+        switch type {
+        case "rtf":
+            guard let text = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil) else { throw Failure.notText }
+            return tidy(text.string)
+        case "md", "markdown": return markdown(try plain(data))
+        default: return tidy(try plain(data))
+        }
+    }
+
+    private static func plain(_ data: Data) throws -> String {
+        let hasMark = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        if hasMark, let text = String(data: data, encoding: .utf16) { return text }
+        if let text = String(data: data, encoding: .utf8) { return text }
+        // Old Windows text. A zero byte means it was never text.
+        guard !data.contains(0), let text = String(data: data, encoding: .windowsCP1252) else { throw Failure.notText }
+        return text
+    }
+
+    private static func tidy(_ text: String) -> String {
+        text.replacing("\u{FEFF}", with: "").replacing("\r\n", with: "\n").replacing("\r", with: "\n").replacing("\u{2028}", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Keeps the words and drops the marks, so nobody reads out a hash sign.
+    static func markdown(_ text: String) -> String {
+        var lines = tidy(text).components(separatedBy: "\n")
+        if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") { lines.removeSubrange(0...end) }
+        let result = lines.compactMap { line -> String? in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") || trimmed.wholeMatch(of: #/(-\s*){3,}|(\*\s*){3,}|(_\s*){3,}|=+/#) != nil { return nil }
+            let bare = trimmed.replacing(#/^(>\s*)+/#, with: "").replacing(#/^#{1,6}\s+/#, with: "").replacing(#/^[-*+]\s+(\[[ xX]\]\s+)?/#, with: "")
+            return inline(bare)
+        }
+        return result.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func inline(_ line: String) -> String {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: line, options: options)).map { String($0.characters) } ?? line
+    }
+}
