@@ -1,0 +1,87 @@
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+
+/// Click, then press the new shortcut. Escape keeps the old one.
+struct ShortcutRecorder: View {
+    let title: String
+    @Binding var key: HotKey?
+    let others: [(name: String, key: HotKey)]
+    let isUnavailable: Bool
+    let pause: (Bool) -> Void
+    @State private var isRecording = false
+    @State private var held: NSEvent.ModifierFlags = []
+    @State private var problem: ShortcutProblem?
+    @State private var monitor: Any?
+    @State private var hovering = false
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 6) {
+                Button { isRecording ? stop() : record() } label: { face }
+                    .buttonStyle(.plain)
+                    .onHover { hovering = $0 }
+                    .accessibilityLabel(isRecording ? "Press the new shortcut" : "\(title) shortcut, \(key?.label ?? "none")")
+                    .accessibilityHint("Records a new shortcut")
+                Button("Clear \(title) shortcut", systemImage: "xmark.circle.fill") { stop(); problem = nil; key = nil }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .opacity(key == nil && !isRecording ? 0 : 1)
+                    .disabled(key == nil && !isRecording)
+            }
+        } label: {
+            Text(title)
+            if let message { Text(message).foregroundStyle(.orange) }
+        }
+        .onDisappear(perform: stop)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
+    }
+
+    private var message: String? { problem?.message ?? (isUnavailable && key != nil ? ShortcutProblem.usedByAnotherApp.message : nil) }
+
+    private var face: some View {
+        Text(isRecording ? (held.isEmpty ? "Press keys" : held.symbols) : key?.label ?? "Record")
+            .font(.system(size: 13, weight: .medium, design: .rounded))
+            .foregroundStyle(isRecording || key == nil ? .secondary : .primary)
+            .frame(minWidth: 96, minHeight: 24)
+            .background(.primary.opacity(hovering ? 0.12 : 0.07), in: .rect(cornerRadius: 6, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(isRecording ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(0.12)), lineWidth: isRecording ? 2 : 1)
+            }
+            .contentShape(.rect)
+    }
+
+    private func record() {
+        problem = nil
+        isRecording = true
+        pause(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
+            MainActor.assumeIsolated { take(event) }
+            return nil
+        }
+    }
+
+    private func stop() {
+        guard isRecording else { return }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        held = []
+        isRecording = false
+        pause(false)
+    }
+
+    private func take(_ event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard event.type == .keyDown else { return held = modifiers }
+        guard !event.isARepeat else { return }
+        if modifiers.isEmpty, event.keyCode == kVK_Escape { return stop() }
+        if modifiers.isEmpty, event.keyCode == kVK_Delete { key = nil; return stop() }
+        let new = HotKey(keyCode: event.keyCode, modifiers: modifiers)
+        problem = new == key ? nil : ShortcutRules.problem(new, others: others, system: ShortcutRules.systemShortcuts(), isTaken: ShortcutRules.isTaken)
+        guard problem == nil else { return }
+        key = new
+        stop()
+    }
+}

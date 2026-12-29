@@ -1,0 +1,305 @@
+import AppKit
+import Carbon.HIToolbox
+import Foundation
+import Testing
+@testable import JPYKit
+
+private let us = Locale(identifier: "en_US")
+private let german = Locale(identifier: "de_DE")
+
+@Suite struct CalculatorTests {
+    private func value(_ text: String, _ locale: Locale = us) -> String? {
+        guard case .success(let value) = Calculator.evaluate(text, locale: locale) else { return nil }
+        return Calculator.format(value, locale: locale)
+    }
+
+    @Test(arguments: [
+        ("0.1+0.2", "0.3"), ("2+3*4", "14"), ("(2+3)*4", "20"), ("2^10", "1,024"), ("2^3^2", "512"), ("-2^2", "-4"), ("2^-2", "0.25"),
+        ("9^0.5", "3"), ("2**3", "8"), ("10/4", "2.5"), ("1/3*3", "1"), ("7 x 6", "42"), ("8÷2", "4"), ("2(3+4)", "14"), ("--3", "3"),
+        ("200+10%", "220"), ("200-10%", "180"), ("20% of 80", "16"), ("50%", "0.5"), ("200*10%", "20"), ("1,234.5+1", "1,235.5"), ("=1+1", "2"),
+    ])
+    func works(_ sum: String, _ expected: String) { #expect(value(sum) == expected) }
+
+    @Test func forgivesUnfinishedSums() {
+        #expect(value("12*") == "12")
+        #expect(value("12*(3+4") == "84")
+        #expect(value("12*(3+") == "36")
+    }
+
+    @Test func explainsWhatItCannotDo() {
+        #expect(Calculator.evaluate("5/0", locale: us) == .failure(.divisionByZero))
+        #expect(Calculator.evaluate("0^-1", locale: us) == .failure(.divisionByZero))
+        #expect(Calculator.evaluate("9^9^9", locale: us) == .failure(.tooLarge))
+        for text in ["", "()", "2)", "1.2.3+1", "1,23+1", "3 4", "abc", String(repeating: "(", count: 300)] {
+            #expect(Calculator.evaluate(text, locale: us) == .failure(.notASum), "\(text)")
+        }
+    }
+
+    @Test func readsLocalNumbers() {
+        #expect(value("1.234,5+1", german) == "1.235,5")
+        #expect(value("1.5+1", german) == "2,5")
+    }
+
+    @Test func survivesNoise() {
+        var random = SystemRandomNumberGenerator()
+        for _ in 0..<5000 {
+            let text = String((0..<Int.random(in: 1...14, using: &random)).map { _ in "0123456789+-*/^%().,x=".randomElement(using: &random)! })
+            if case .success(let value) = Calculator.evaluate(text, locale: us) { _ = Calculator.format(value, locale: us) }
+        }
+    }
+}
+
+@Suite struct AnswerTests {
+    private let time = TimeAnswer(now: ISO8601DateFormatter().date(from: "2026-03-11T09:30:00Z")!, zone: TimeZone(identifier: "Europe/London")!, locale: Locale(identifier: "en_GB"))
+
+    @Test(arguments: [
+        ("5 km in miles", "3.1069 mi"), ("5km to mi", "3.1069 mi"), ("72f in c", "22.2222 °C"), ("10 cm in in", "3.937 in"), ("5 in in cm", "12.7 cm"),
+        ("2*3 kg to lb", "13.2277 lb"), ("90 min in hours", "1.5 hr"), ("100 km/h in mph", "62.1372 mph"), ("10 m2 in ft2", "107.64 ft²"), ("2 weeks in days", "14 days"),
+    ])
+    func converts(_ text: String, _ expected: String) { #expect(UnitConversion.answer(text, locale: us)?.result == expected) }
+
+    @Test func ignoresUnitsThatDoNotMatch() {
+        for text in ["5 km in kg", "km in miles", "in", "5 in", "sign in to mail", ""] { #expect(UnitConversion.answer(text, locale: us) == nil, "\(text)") }
+    }
+
+    @Test(arguments: [
+        ("time in tokyo", "18:30"), ("tokyo time", "18:30"), ("3pm tokyo", "6:00"), ("3 pm london in new york", "11:00"),
+        ("9:30 in san francisco", "2:30"), ("days until 25 december", "289 days"), ("days until 10 march", "364 days"),
+        ("in 3 weeks", "1 April 2026"), ("30 days ago", "9 February 2026"),
+    ])
+    func tellsTime(_ text: String, _ expected: String) { #expect(time.answer(text)?.result == expected) }
+
+    @Test func ignoresOrdinaryWords() {
+        for text in ["time", "25pm tokyo", "days until 31 february 2026", "mail in", "3 tokyo", "time in nowhere"] { #expect(time.answer(text) == nil, "\(text)") }
+    }
+}
+
+@Suite struct MatchTests {
+    private func score(_ query: String, _ name: String) -> Double { SearchText(name).score(SearchText(query)) ?? 0 }
+
+    @Test func ranksCloserMatchesFirst() {
+        let ranked = [score("cal", "Cal"), score("cal", "Calendar"), score("cal", "Google Calendar"), score("cal", "Critical")]
+        #expect(ranked == ranked.sorted(by: >))
+        #expect(ranked.allSatisfy { $0 > 0 })
+    }
+
+    @Test func matchesInitialsHumpsAndAccents() {
+        #expect(score("vsc", "Visual Studio Code") > 0.8)
+        #expect(score("dp", "DiskPilot") > 0.8)
+        #expect(score("vis cod", "Visual Studio Code") > 0.7)
+        #expect(score("resume", "Résumé") == 1)
+        #expect(score("safri", "Safari") > 0.2)
+    }
+
+    @Test func dropsLooseMatches() {
+        #expect(score("zz", "Pizza") > 0)
+        #expect(score("sts", "System Settings Extra Tools") == 0)
+        #expect(score("", "Mail") == 0)
+        #expect(score("mail", "Maps") == 0)
+    }
+
+    @Test func habitFadesAndStaysBounded() {
+        var usage = QuickUsage()
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        for _ in 0..<50 { usage.record("a", query: "", at: now) }
+        #expect(usage.boost("a", query: "s", at: now) <= 0.2)
+        #expect(usage.boost("a", query: "s", at: now.addingTimeInterval(QuickUsage.halfLife * 10)) < 0.01)
+        for index in 0..<400 { usage.record("\(index)", query: "\(index)", at: now.addingTimeInterval(Double(index))) }
+        #expect(usage.entries.count == QuickUsage.limit && usage.picks.count == QuickUsage.limit)
+        #expect(usage.recent(2) == ["399", "398"])
+    }
+}
+
+@Suite struct ShortcutTests {
+    private func problem(_ code: Int, _ modifiers: NSEvent.ModifierFlags, taken: Bool = false) -> ShortcutProblem? {
+        ShortcutRules.problem(HotKey(keyCode: UInt16(code), modifiers: modifiers),
+                              others: [("Clipboard history", HotKey(keyCode: 9, modifiers: [.command, .shift]))],
+                              system: [HotKey(keyCode: 49, modifiers: .command)]) { _ in taken }
+    }
+
+    @Test func refusesShortcutsThatWouldGetInTheWay() {
+        #expect(problem(kVK_ANSI_J, []) == .bareKey)
+        #expect(problem(kVK_ANSI_J, .shift) == .bareKey)
+        #expect(problem(kVK_ANSI_V, .command) == .commonCommand)
+        #expect(problem(kVK_ANSI_V, [.command, .shift]) == .usedByJPY("Clipboard history"))
+        #expect(problem(kVK_Space, .command) == .usedByMacOS)
+        #expect(problem(kVK_ANSI_J, [.command, .option], taken: true) == .usedByAnotherApp)
+        #expect(problem(kVK_Space, .option) == nil)
+    }
+
+    @Test func namesKeysInMenuOrder() {
+        #expect(HotKey(keyCode: 49, modifiers: [.command, .option, .shift, .control]).label == "⌃⌥⇧⌘Space")
+        #expect(HotKey(keyCode: 122, modifiers: .option).label == "⌥F1")
+    }
+}
+
+@MainActor @Suite final class QuickTests {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-quick-\(UUID().uuidString)")
+    private var opened: [String] = [], shown: [String] = [], copied: [String] = [], commands: [QuickCommand] = []
+    private var dismissals = 0, locks = 0
+    private var installed = true
+    private let preferences = Preferences(defaults: nil)
+    private lazy var paster = Paster(preferences: preferences) { [unowned self] in dismissals += 1 }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    private func makeModel(apps: [String] = ["Safari", "Slack", "Calendar", "System Settings"]) -> QuickModel {
+        let effects = QuickEffects(exists: { [unowned self] _ in installed }, openApp: { [unowned self] in opened.append($0) },
+                                   showInFinder: { [unowned self] in shown.append($0) }, lockScreen: { [unowned self] in locks += 1; return installed }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
+        let model = QuickModel(preferences: preferences, folder: folder, effects: effects)
+        model.setApps(apps.map { AppEntry(name: $0, path: "/Apps/\($0).app", version: nil) })
+        model.perform = { [unowned self] in commands.append($0) }
+        return model
+    }
+
+    @Test func opensRevealsAndLearns() throws {
+        let model = makeModel()
+        model.query = "s"
+        #expect(model.selected?.title == "Slack")
+        let safari = try #require(model.items.first { $0.title == "Safari" })
+        model.run(safari, paster: paster)
+        model.run(safari, secondary: true, paster: paster)
+        #expect(opened == ["/Apps/Safari.app"] && shown == opened && dismissals == 2)
+        model.query = ""
+        #expect(model.selected?.title == "Safari")
+        model.query = "s"
+        #expect(model.selected?.title == "Safari")
+        let saved = JSONFile<QuickUsage>(url: folder.appending(path: "search-usage.json")).load()
+        #expect(saved?.picks["s"] == safari.id)
+    }
+
+    @Test func saysWhenAnAppIsGone() {
+        let model = makeModel()
+        installed = false
+        model.query = "slack"
+        model.run(model.selected!, paster: paster)
+        #expect(opened.isEmpty && dismissals == 0)
+        #expect(model.failure == "Slack is no longer there.")
+    }
+
+    @Test func answersComeFirstAndCopyPlainNumbers() {
+        let model = makeModel()
+        model.query = "1200*3"
+        #expect(model.sections.first?.title == "Answer")
+        model.run(model.selected!, paster: paster)
+        #expect(copied == ["3600"])
+        model.query = "5/0"
+        #expect(model.items.isEmpty && model.emptyReason.title == "You cannot divide by zero")
+    }
+
+    @Test func runsCommands() {
+        let model = makeModel()
+        model.query = "left half"
+        model.run(model.selected!, paster: paster)
+        model.run(model.selected!, secondary: true, paster: paster)
+        #expect(commands == [.window(.leftHalf)])
+        model.query = "saf"
+        #expect(model.items.map(\.title) == ["Safari"])
+        model.query = "calendar"
+        #expect(model.items.prefix(2).map(\.title) == ["Calendar", "Open Calendar"])
+        model.perform = nil
+        #expect(model.items.map(\.title) == ["Calendar"])
+    }
+
+    @Test func locksOrSaysWhyNot() {
+        #expect(ScreenLock.isAvailable)
+        let model = makeModel()
+        model.query = "lock"
+        model.run(model.selected!, paster: paster)
+        #expect(locks == 1 && dismissals == 1 && commands.isEmpty)
+        installed = false
+        model.run(model.selected!, paster: paster)
+        #expect(dismissals == 1 && model.failure != nil)
+    }
+
+    @Test func selectionWrapsAndEscapeClearsFirst() {
+        let model = makeModel()
+        model.query = "s"
+        let first = model.selectedID
+        model.move(by: -1)
+        #expect(model.selectedID == model.items.last?.id)
+        model.move(by: 1)
+        #expect(model.selectedID == first)
+        #expect(model.escape())
+        #expect(model.query.isEmpty && !model.items.isEmpty)
+        #expect(!model.escape())
+    }
+
+    @Test func snippetsSurviveARelaunch() {
+        let model = makeModel()
+        var snippet = Snippet(name: "Greeting", keyword: ";hi", text: "Hello {clipboard}")
+        model.save(snippet)
+        snippet.text = "Hi {clipboard}"
+        model.save(snippet)
+        let file = JSONFile<[Snippet]>(url: folder.appending(path: "snippets.json"))
+        #expect(file.load() == [snippet])
+        model.query = ";hi"
+        #expect(model.selected?.title == "Greeting")
+        model.run(model.selected!, secondary: true, paster: paster)
+        #expect(copied == ["Hi copied"])
+        model.delete(snippet)
+        #expect(file.load() == [])
+    }
+
+    @Test func setsAnUnreadableFileAside() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "snippets.json")
+        try Data("nope".utf8).write(to: url)
+        #expect(JSONFile<[Snippet]>(url: url).load() == nil)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(names.count == 1 && names[0].hasPrefix("snippets.unreadable-"))
+    }
+
+    @Test func placeholdersFillOnceAndOnlyReadTheClipboardWhenUsed() {
+        let date = Date(timeIntervalSince1970: 0), zone = TimeZone(identifier: "UTC")!
+        func expand(_ text: String, _ clipboard: () -> String?) -> String {
+            Snippet(name: "", text: text).expanded(at: date, locale: Locale(identifier: "en_GB"), zone: zone, clipboard: clipboard)
+        }
+        #expect(expand("{clipboard} {x} {", { "{date}" }) == "{date} {x} {")
+        #expect(expand("{date} at {time}", { Issue.record("read"); return nil }) == "1 January 1970 at 0:00")
+    }
+
+    @Test func demoTouchesNothing() {
+        let model = makeModel()
+        model.loadDemo()
+        model.save(Snippet(name: "x", text: "y"))
+        model.items.forEach { model.run($0, paster: paster) }
+        #expect(opened.isEmpty && copied.isEmpty && commands.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func typingStaysFast() {
+        let model = makeModel(apps: (0..<600).map { "Some Vendor Application \($0) Pro" })
+        let queries = ["s", "sv", "app", "vendor pro", "smvnd", "left", "5 km in mi", "12*3"]
+        let elapsed = ContinuousClock().measure { queries.forEach { model.query = $0 } }
+        // A debug build of a heavy case, far under one frame each in release.
+        #expect(elapsed / queries.count < .milliseconds(60))
+    }
+
+    @Test func findsAppsInFoldersOnce() throws {
+        let nested = folder.appending(path: "Vendor/Tool.app/Contents/Inner.app")
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let apps = AppIndex.scan(folders: [folder.path, folder.path, "/missing"], extras: [])
+        #expect(apps.map(\.name) == ["Tool"] && apps[0].folder == "Vendor")
+    }
+
+    @Test func fieldKeysReachSearch() throws {
+        var keys: [QuickKey] = [], text = ""
+        let coordinator = QuickSearchField(text: .init { text } set: { text = $0 }, placeholder: "") { keys.append($0) }.makeCoordinator()
+        let field = NSTextField(), editor = NSTextView()
+        for selector in [#selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)), #selector(NSResponder.insertNewline(_:))] {
+            #expect(coordinator.control(field, textView: editor, doCommandBy: selector))
+        }
+        #expect(!coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:))))
+        #expect(keys == [.up, .down, .run])
+
+        func press(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) throws -> QuickKey? {
+            QuickSearchField.Field.key(for: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                                                                          characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
+        }
+        #expect(try press(36, "\r", .command) == .second)
+        #expect(try press(20, "3", .command) == .number(3))
+        #expect(try press(20, "3", [.command, .shift]) == nil)
+        #expect(try press(9, "v", .command) == nil)
+    }
+}
