@@ -4,6 +4,7 @@ import SwiftUI
 struct ComponentSettings: View {
     let activity: ActivityID
     let services: Services
+    let navigation: SettingsNavigation
     @State private var size = ActivitySize.half
 
     private var preferences: Preferences { services.preferences }
@@ -32,10 +33,21 @@ struct ComponentSettings: View {
                         if let replaced = preferences.values.replacedWhileClosed(by: activity) { Text("Takes the place of \(replaced.title).") }
                     }
                 }
+                TypedExamples(activity: activity, shortcut: preferences.values.quickShortcut)
             } header: { Text("Where it shows") } footer: { SectionNote("\(activity.summary)") }
             services.options(for: activity)
+            StandaloneSettings(activity: activity, quick: services.quick, preferences: preferences)
+            Section {
+                Button("Reset \(activity.title) to its defaults", action: reset).disabled(preferences.values.customized(activity).isEmpty)
+            } footer: {
+                SectionNote("Keeps where it shows and everything you added yourself, such as names, places and presets. You can undo it.")
+            }
         }
         .formStyle(.grouped)
+    }
+
+    private func reset() {
+        navigation.perform("\(activity.title) is back to its defaults.", on: preferences, touching: activity.owns) { $0.reset(activity) }
     }
 
     private var isOnPage: Binding<Bool> {
@@ -61,7 +73,7 @@ private struct ComponentPreview: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.margin)
-        .background(Theme.ink)
+        .background(Theme.ink, in: .rect(cornerRadius: 10, style: .continuous))
         .onAppear { services.viewAppeared(activity) }
         .onDisappear { services.viewDisappeared(activity) }
     }

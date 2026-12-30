@@ -58,13 +58,53 @@ struct ShelfPointer: NSViewRepresentable {
     }
 }
 
+/// Lies over the title. Dragging it takes everything along, a click selects everything.
+struct ShelfHandle: NSViewRepresentable {
+    let model: ShelfModel
+
+    func makeNSView(context: Context) -> HandleView { HandleView(model: model) }
+    func updateNSView(_ view: HandleView, context: Context) {}
+
+    final class HandleView: NSView {
+        private let model: ShelfModel
+        private var pressed: NSEvent?
+
+        init(model: ShelfModel) {
+            self.model = model
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            model.actions.focus()
+            pressed = event
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let start = pressed, hypot(event.locationInWindow.x - start.locationInWindow.x, event.locationInWindow.y - start.locationInWindow.y) > 3 else { return }
+            pressed = nil
+            model.actions.beginDragOfAll(from: self, event: start)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            if pressed != nil { model.toggleAll() }
+            pressed = nil
+        }
+    }
+}
+
 /// Holds keyboard focus for the whole shelf, so it survives a card being removed.
 struct ShelfKeyboard: NSViewRepresentable {
     let model: ShelfModel
+    let state: NotchState
 
     func makeNSView(context: Context) -> KeyView {
-        let view = KeyView(model: model)
-        model.actions.keyboard = view
+        let view = KeyView(model: model, state: state)
+        model.actions.keyboards.add(view)
         return view
     }
 
@@ -72,9 +112,11 @@ struct ShelfKeyboard: NSViewRepresentable {
 
     final class KeyView: NSView {
         private let model: ShelfModel
+        private(set) weak var state: NotchState?
 
-        init(model: ShelfModel) {
+        init(model: ShelfModel, state: NotchState) {
             self.model = model
+            self.state = state
             super.init(frame: .zero)
         }
 
@@ -96,6 +138,7 @@ struct ShelfKeyboard: NSViewRepresentable {
         }
 
         @objc func copy(_ sender: Any?) { model.actions.copySelection() }
+        @objc func paste(_ sender: Any?) { model.paste(from: Clipboard.general) }
         override func selectAll(_ sender: Any?) { model.selectAll() }
     }
 }
@@ -105,7 +148,7 @@ struct ShareAnchor: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        actions.shareAnchor = view
+        actions.shareAnchors.add(view)
         return view
     }
 

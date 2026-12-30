@@ -28,13 +28,15 @@ final class Services {
     let devices: DevicesModel
     let connections: Connections
     let hardware: HardwareMonitor
+    /// Components in windows of their own.
+    private(set) lazy var standalone = StandaloneWindows(services: self, defaults: isDemo ? nil : .standard)
     let updates: UpdateModel
     private var running: Set<ActivityID> = []
-    /// Shown from search without being on a page. They run only for the visit.
+    /// Shown without being on a page, from search or in a window. They run only for the visit.
     private var visiting: Set<ActivityID> = []
     private var viewCounts: [ActivityID: Int] = [:]
 
-    init(preferences: Preferences, isDemo: Bool = false) {
+    init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil) {
         self.preferences = preferences
         self.isDemo = isDemo
         calendar = CalendarModel(preferences: preferences)
@@ -43,7 +45,7 @@ final class Services {
         shelf = ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
         system = SystemModel(preferences: preferences)
-        mirror = MirrorModel(preferences: preferences)
+        self.mirror = mirror ?? MirrorModel(preferences: preferences)
         connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
         tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
         pulls = PullsModel(connections: connections, preferences: preferences)
@@ -84,8 +86,10 @@ final class Services {
         }
     }
 
+    /// A window passes its own state, so nothing it does reaches the notch.
     @ViewBuilder
-    func view(for activity: ActivityID, size: ActivitySize) -> some View {
+    func view(for activity: ActivityID, size: ActivitySize, state: NotchState? = nil) -> some View {
+        let state = state ?? self.state
         switch activity {
         case .calendar: CalendarView(model: calendar, size: size)
         case .weather: WeatherView(model: weather, size: size)
@@ -111,16 +115,29 @@ final class Services {
     /// A new view of an activity appears before the old one goes, so views are counted.
     func viewAppeared(_ activity: ActivityID) {
         viewCounts[activity, default: 0] += 1
-        guard viewCounts[activity] == 1, !isDemo else { return }
-        if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
-        model(for: activity).setVisible(true)
+        guard !isDemo else { return }
+        if viewCounts[activity] == 1 {
+            if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
+            model(for: activity).setVisible(true)
+        }
+        // Asked for by name. A page with its tile waits for Start.
+        if activity == .mirror, state.solo == .mirror { mirror.turnOn() }
     }
 
     func viewDisappeared(_ activity: ActivityID) {
         viewCounts[activity, default: 1] -= 1
         guard viewCounts[activity] == 0, !isDemo else { return }
         model(for: activity).setVisible(false)
-        if visiting.remove(activity) != nil { model(for: activity).stop() }
+        if !hasUnfinishedWork(activity), visiting.remove(activity) != nil { model(for: activity).stop() }
+    }
+
+    /// A timer still has to ring and the Mac has to stay awake after the window they were started in is closed.
+    private func hasUnfinishedWork(_ activity: ActivityID) -> Bool {
+        switch activity {
+        case .timer: timer.countdown.isRunning
+        case .tools: tools.awake.session != nil
+        default: false
+        }
     }
 
     func showsWhileClosed(_ activity: ActivityID) -> Binding<Bool> {
@@ -154,7 +171,7 @@ final class Services {
         }
         wanted.subtracting(running).subtracting(visiting).forEach { model(for: $0).start() }
         visiting.subtract(wanted)
-        // Removed while it is on screen, it runs until it leaves.
+        // Taken out of the notch while still on screen, it runs until it leaves.
         for activity in running.subtracting(wanted) {
             if viewCounts[activity, default: 0] > 0 { visiting.insert(activity) } else { model(for: activity).stop() }
         }

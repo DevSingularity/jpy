@@ -19,7 +19,7 @@ struct NotesSettings: View {
             }
             Toggle("Check spelling", isOn: $preferences.values.notesOptions.checksSpelling)
         } header: { Text("Writing") } footer: {
-            SectionNote("Command plus and minus change the text size while you write. Type - [ ] and a space for a checklist.")
+            SectionNote("Command plus and minus change the text size while you write. End a line with = to see the answer to a sum, and press Return or Tab to keep it.")
         }
         Section {
             LabeledContent {

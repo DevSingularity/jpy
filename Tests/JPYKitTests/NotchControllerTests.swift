@@ -138,6 +138,44 @@ import Testing
         #expect(laptop.panel.frame.minX + host.frame.midX == Self.laptop.axis)
     }
 
+    @Test func theIslandOpensOnWhatItShows() throws {
+        services.loadDemo()
+        let laptop = try island(1)
+        func opened(_ order: [ActivityID], onBubble: Bool = false, from page: Int = 2) -> (page: Int, solo: ActivityID?) {
+            services.preferences.values.compactOrder = order
+            services.state.pageIndex = page
+            let frame = services.layout(at: laptop.place).windowFrame(on: Self.laptop)
+            controller.openShown(on: laptop, at: CGPoint(x: onBubble ? frame.maxX - 5 : Self.laptop.axis, y: 945))
+            defer { controller.close() }
+            return (services.state.pageIndex, services.state.solo)
+        }
+        #expect(opened([.timer, .calendar]) == (1, nil))
+        #expect(opened([.timer, .calendar], onBubble: true) == (0, nil))
+        #expect(opened([.clocks]) == (2, nil), "Clocks are always there")
+        #expect(opened([.timer, .clocks], onBubble: true) == (2, .clocks), "On no page")
+        services.preferences.values.pages.removeAll { $0.left == .timer }
+        #expect(opened([.timer]) == (2, .timer))
+        services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60)
+        #expect(services.activityToOpen() == nil)
+    }
+
+    @Test func onlyTheClosedIslandItselfTakesClicksWhileThePanelCloses() throws {
+        let laptop = try island(1), content = try #require(laptop.panel.contentView)
+        controller.show(on: laptop)
+        controller.close()
+        #expect(laptop.panel.frame.height > 100)
+        func hit(_ x: CGFloat, _ y: CGFloat) -> NSView? { content.hitTest(laptop.panel.convertPoint(fromScreen: CGPoint(x: x, y: y))) }
+        #expect(hit(Self.laptop.axis, 945) === content && hit(Self.laptop.axis + 60, 800) == nil)
+    }
+
+    @Test func aWaitingAgentOpensItsPage() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.present(.agents)
+        #expect(services.state.pageIndex == 2 && services.state.solo == nil)
+        services.present(.notes)
+        #expect(services.state.solo == .notes && services.state.pageIndex == 2)
+    }
+
     @Test func thePanelLeavesTheKeyboardAlone() throws {
         let panel = try island(1).panel
         #expect(panel.becomesKeyOnlyIfNeeded && !panel.isKeyWindow && !panel.isTyping && panel.styleMask.contains(.nonactivatingPanel))

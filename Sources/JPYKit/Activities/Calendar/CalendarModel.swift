@@ -25,6 +25,8 @@ final class CalendarModel: ActivityModel {
     private var nearby: Window?
     /// Today and tomorrow, for the closed notch.
     private var soon: [CalendarEvent] = []
+    /// When the last joined call starts. Nothing up to then is worth announcing any more.
+    private var joined = Date.distantPast
 
     private struct Window {
         var interval: DateInterval
@@ -33,6 +35,7 @@ final class CalendarModel: ActivityModel {
 
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let reader: any EventReading
+    @ObservationIgnored private let openCall: @MainActor (MeetingLink) -> Void
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var isVisible = false
@@ -49,9 +52,11 @@ final class CalendarModel: ActivityModel {
         var hidden: Set<String>
     }
 
-    init(preferences: Preferences, reader: any EventReading = EventReader()) {
+    init(preferences: Preferences, reader: any EventReading = EventReader(),
+         openCall: @escaping @MainActor (MeetingLink) -> Void = { CalendarLinks.join($0) }) {
         self.preferences = preferences
         self.reader = reader
+        self.openCall = openCall
     }
 
     var calendar: Calendar { .autoupdatingCurrent }
@@ -70,7 +75,9 @@ final class CalendarModel: ActivityModel {
             CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text, leading: leading)
         }
         if call != nil {
-            var call = item(wait, leading: NextEvent.short(next.title, limit: 24))
+            // Only the moment of the start is worth the extra width.
+            let isStarting = now.timeIntervalSince(next.start) <= NextEvent.headsUp
+            var call = item(wait, leading: isStarting ? NextEvent.short(next.title, limit: 24) : title)
             call.needsAttention = true
             return call
         }
@@ -81,9 +88,15 @@ final class CalendarModel: ActivityModel {
         }
     }
 
-    /// The call to offer beside the camera, from a minute before it starts.
+    /// The call to offer beside the camera, until it is joined.
     var startingCall: CalendarEvent? {
         options.announcesCalls && access == .granted ? NextEvent.startingCall(in: announced, at: now) : nil
+    }
+
+    func join(_ event: CalendarEvent) {
+        guard let meeting = event.meeting else { return }
+        joined = event.start
+        openCall(meeting)
     }
 
     /// The tile glows while something is about to start, whatever the closed notch shows.
@@ -93,7 +106,7 @@ final class CalendarModel: ActivityModel {
 
     var options: CalendarOptions { preferences.values.calendarOptions }
 
-    private var announced: [CalendarEvent] { shown(soon).filter { options.announces($0, calendar: calendar) } }
+    private var announced: [CalendarEvent] { shown(soon).filter { $0.start > joined && options.announces($0, calendar: calendar) } }
 
     /// nil while that day is still loading.
     func schedule(for day: Date) -> DaySchedule? {
@@ -105,7 +118,7 @@ final class CalendarModel: ActivityModel {
     func agenda() -> [DaySchedule]? {
         guard let first = schedule(for: selectedDay) else { return nil }
         guard options.daysAhead > 0 else { return [first] }
-        let later = (1...options.daysAhead)
+        let later = (1...min(options.daysAhead, 31))
             .compactMap { DayStrip.shift(selectedDay, by: $0, calendar: calendar).flatMap(schedule) }
             .filter { !$0.events.isEmpty }
         return [first] + later
@@ -340,4 +353,7 @@ extension CalendarModel {
         soon = events
         nearby = span(from: day, before: 14, after: 15).map { Window(interval: $0, events: events) }
     }
+
+    /// The day of the sample events, some minutes into the call at 10:17.
+    func showDemoCall(minutesLate: Int) { now += TimeInterval((5 + minutesLate) * 60) }
 }
