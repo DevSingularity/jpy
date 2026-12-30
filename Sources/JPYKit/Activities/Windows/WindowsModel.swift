@@ -33,6 +33,8 @@ final class WindowsModel: ActivityModel {
 
     @ObservationIgnored private let control: any WindowControl
     @ObservationIgnored private let frontApp: @MainActor () -> Target?
+    /// Where macOS says that another app came to the front, and that the Accessibility list changed.
+    @ObservationIgnored private let news: (apps: NotificationCenter, access: NotificationCenter)
     @ObservationIgnored private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var isDemo = false
@@ -46,10 +48,12 @@ final class WindowsModel: ActivityModel {
     private static let accessDelay = Duration.milliseconds(300)
 
     init(control: any WindowControl = AccessibilityWindows(), frontApp: @escaping @MainActor () -> Target? = WindowsModel.frontmost,
-         preferences: Preferences? = nil) {
+         preferences: Preferences? = nil,
+         news: (apps: NotificationCenter, access: NotificationCenter) = (NSWorkspace.shared.notificationCenter, DistributedNotificationCenter.default())) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.control = control
         self.frontApp = frontApp
+        self.news = news
     }
 
     var options: WindowsOptions { preferences.values.windowsOptions }
@@ -75,8 +79,8 @@ final class WindowsModel: ActivityModel {
         guard visible, !isDemo else { return }
         failure = nil
         refresh()
-        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification)
-        observe(DistributedNotificationCenter.default(), Self.accessChanged, after: Self.accessDelay)
+        observe(news.apps, NSWorkspace.didActivateApplicationNotification)
+        observe(news.access, Self.accessChanged, after: Self.accessDelay)
     }
 
     func loadDemo() {

@@ -347,10 +347,11 @@ private func plan(_ home: ClockPlace, _ them: ClockPlace, _ date: String) -> Day
 
     @Test func movesOnWhenTheMinuteEnds() async throws {
         let preferences = Preferences(defaults: nil)
-        let began = Date(), base = utc("2026-10-14T15:30:59Z").addingTimeInterval(0.8)
-        let model = ClocksModel(preferences: preferences, now: { base.addingTimeInterval(Date().timeIntervalSince(began)) }, localTimeZone: losAngeles, use24Hour: false)
+        let time = TestClock(utc("2026-10-14T15:30:59Z").addingTimeInterval(0.8))
+        let model = ClocksModel(preferences: preferences, now: { time.now }, localTimeZone: losAngeles, use24Hour: false)
         model.setVisible(true)
         #expect(model.localEntry.timeText == "8:30")
+        time.now += 1
         try await eventually("the next minute") { model.localEntry.timeText == "8:31" }
         model.setVisible(false)
     }

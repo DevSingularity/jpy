@@ -1,5 +1,4 @@
-import CoreGraphics
-import Foundation
+import AppKit
 import Testing
 @testable import JPYKit
 
@@ -217,9 +216,12 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
     private let control = FakeWindows()
 
     private let preferences = Preferences(defaults: nil)
+    private let news = NotificationCenter()
 
     private func makeModel(front: WindowsModel.Target? = .init(pid: 42, name: "Editor", path: nil)) -> WindowsModel {
-        WindowsModel(control: control, frontApp: { front }, preferences: preferences)
+        WindowsModel(control: control, frontApp: { front }, preferences: preferences,
+                     // Its own, because apps come to the front on this Mac while the tests run.
+                     news: (news, news))
     }
 
     @Test func onlyShortcutsCycleAndTheGapIsUsed() async {
@@ -234,6 +236,19 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
         await model.settle()
         model.setVisible(false)
         #expect(control.cycled == [false, true, false] && control.gaps == [12])
+    }
+
+    @Test func looksAgainWhenAnotherAppComesToTheFront() async throws {
+        let model = makeModel()
+        model.setVisible(true)
+        await model.settle()
+        #expect(control.gaps.count == 1)
+        news.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        try await eventually("looks again") { control.gaps.count == 2 }
+        model.setVisible(false)
+        news.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        await model.settle()
+        #expect(control.gaps.count == 2)
     }
 
     @Test func movesAndReportsTheLayout() async {

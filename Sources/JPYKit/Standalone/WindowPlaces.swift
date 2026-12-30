@@ -44,6 +44,16 @@ enum WindowPlacement {
         return fit(CGRect(x: top.x, y: top.y - size.height, width: size.width, height: size.height), in: main)
     }
 
+    /// Next to a drag, never under it, so letting go still lands where the pointer was. The first side with room wins.
+    static func frame(size: CGSize, beside pointer: CGPoint, areas: [CGRect], main: CGRect) -> CGRect {
+        let area = areas.first { $0.insetBy(dx: -1, dy: -1).contains(pointer) } ?? main
+        let gap: CGFloat = 32, across = pointer.y - size.height / 2, along = pointer.x - size.width / 2
+        let sides = [CGPoint(x: pointer.x + gap, y: across), CGPoint(x: pointer.x - gap - size.width, y: across),
+                     CGPoint(x: along, y: pointer.y - gap - size.height), CGPoint(x: along, y: pointer.y + gap)]
+            .map { fit(CGRect(origin: CGPoint(x: $0.x.rounded(), y: $0.y.rounded()), size: size), in: area) }
+        return sides.first { !$0.insetBy(dx: 1 - gap, dy: 1 - gap).contains(pointer) } ?? sides[0]
+    }
+
     private static func overlap(_ area: CGRect, _ frame: CGRect) -> CGFloat {
         let shared = area.intersection(frame)
         return shared.isNull ? 0 : shared.width * shared.height

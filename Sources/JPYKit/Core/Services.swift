@@ -39,14 +39,14 @@ final class Services {
     var onAppear: [ActivityID: () -> Void] = [:]
     private var timerWatch: ChoiceWatch<[Bool]>?
 
-    init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil,
+    init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil, shelf: ShelfModel? = nil,
          tools: ToolsModel? = nil, prompter: PrompterModel? = nil) {
         self.preferences = preferences
         self.isDemo = isDemo
         self.calendar = calendar ?? CalendarModel(preferences: preferences)
         weather = WeatherModel(preferences: preferences)
         self.timer = timer ?? TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard)
-        shelf = ShelfModel(preferences: preferences)
+        self.shelf = shelf ?? ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
         system = SystemModel(preferences: preferences)
         self.mirror = mirror ?? MirrorModel(preferences: preferences)

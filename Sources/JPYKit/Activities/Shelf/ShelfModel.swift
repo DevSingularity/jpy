@@ -46,8 +46,10 @@ final class ShelfModel: ActivityModel {
     private(set) var dropZone: ShelfDropZone?
     /// The file Quick Look is showing.
     var preview: URL?
-    /// Set by the notch. true when a drag starts in any app, false when it ends.
-    var onDrag: ((Bool) -> Void)? { didSet { syncDragWatcher() } }
+    /// Counts what was dropped, so a window that opened for a drag knows whether to stay.
+    private(set) var drops = 0
+    /// Set by the notch. Drags in other apps that ask for the shelf.
+    var onDrag: ((ShelfDrag) -> Void)? { didSet { syncDragWatcher() } }
 
     @ObservationIgnored private(set) lazy var actions = ShelfActions(model: self)
     /// nil keeps everything in memory.
@@ -61,6 +63,7 @@ final class ShelfModel: ActivityModel {
     @ObservationIgnored private var lookup: Task<Void, Never>?
     @ObservationIgnored private var noticeTimer: Task<Void, Never>?
     @ObservationIgnored private var dragWatcher: ShelfDragWatcher?
+    @ObservationIgnored private var arrivals: ShelfArrivals?
     @ObservationIgnored private var watch: ChoiceWatch<ShelfOptions>?
     /// Folders still being written, or read by the app something was dragged to.
     @ObservationIgnored private var busySlots: Set<String> = []
@@ -134,13 +137,14 @@ final class ShelfModel: ActivityModel {
     }
 
     private func syncDragWatcher() {
-        guard isStarted, !isDemo, options.opensOnDrag, let onDrag else {
+        guard isStarted, !isDemo, options.opensOnDrag != .never, let onDrag else {
             dragWatcher?.stop()
             dragWatcher = nil
             return
         }
-        guard dragWatcher == nil else { return }
-        dragWatcher = ShelfDragWatcher(onDrag: onDrag)
+        guard dragWatcher?.opening != options.opensOnDrag else { return }
+        dragWatcher?.stop()
+        dragWatcher = ShelfDragWatcher(opening: options.opensOnDrag, onDrag: onDrag)
         dragWatcher?.start()
     }
 
@@ -155,11 +159,13 @@ final class ShelfModel: ActivityModel {
             let promises = PasteboardPromise.all(on: pasteboard)
             if !promises.isEmpty {
                 receive(promises, then: zone)
+                drops += 1
                 return true
             }
         }
         guard !found.isEmpty else { return false }
         perform(zone, on: found)
+        drops += 1
         return true
     }
 
@@ -221,9 +227,18 @@ final class ShelfModel: ActivityModel {
         if !expired.isEmpty, !isDemo { remove(expired) }
     }
 
-    /// Another app may still be reading what was dropped on it, so jpy's own copies wait before they go.
-    func draggedOut(_ ids: Set<UUID>) {
+    /// Finder can still ask about a file with the same name, and Stop keeps the item here. The rest was taken.
+    func draggedOut(_ ids: Set<UUID>, asksFirst: Bool, since start: FSEventStreamEventId = ShelfArrivals.now, in folder: String = "/") {
         guard !options.keepsAfterDragOut else { return }
+        let files = asksFirst ? items.filter { ids.contains($0.id) && $0.file != nil } : []
+        taken(ids.subtracting(files.map(\.id)))
+        guard !files.isEmpty else { return }
+        arrivals?.stop()
+        arrivals = ShelfArrivals(of: files, in: folder, since: start) { [weak self] in self?.taken([$0]) }
+    }
+
+    /// Another app may still be reading what was dropped on it, so jpy's own copies wait before they go.
+    private func taken(_ ids: Set<UUID>) {
         let lent = Set(items.filter { ids.contains($0.id) }.compactMap(slot))
         busySlots.formUnion(lent)
         remove(ids)
