@@ -90,7 +90,8 @@ struct QuickEntry {
         let calendar = Calendar.gregorian(in: self.calendar.timeZone)
         let year = calendar.component(.year, from: now)
         let today = calendar.startOfDay(for: now)
-        return (year...year + 1).lazy.compactMap { year -> Date? in
+        // 29 February can be eight years away.
+        return (year...year + 8).lazy.compactMap { year -> Date? in
             let parts = DateComponents(calendar: calendar, year: year, month: month + 1, day: day)
             return parts.isValidDate ? calendar.date(from: parts) : nil
         }.first { $0 >= today }

@@ -186,6 +186,14 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(values["until"] == "2026-03-12T04:00:00Z")
     }
 
+    @Test func aDayThatComesEveryFourYearsIsFound() throws {
+        var calendar = Calendar.gregorian(in: .gmt)
+        calendar.locale = Locale(identifier: "en_US")
+        let now = try #require(ISO8601DateFormatter().date(from: "2025-03-01T10:00:00Z")), leap = try #require(ISO8601DateFormatter().date(from: "2028-02-29T00:00:00Z"))
+        #expect(QuickEntry(now: now, calendar: calendar).parse("Book trip 29 February").due == .day(leap))
+        #expect(QuickEntry(now: now, calendar: calendar).parse("Book trip 30 February").due == nil)
+    }
+
     @Test func todoistReadsEveryPage() async throws {
         let transport = FakeTransport { request in
             if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
