@@ -82,7 +82,7 @@ private struct PersonLabel: View {
     var isChoice = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: -3) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 3) {
                 Text(name).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
                 if isChoice {
@@ -90,7 +90,7 @@ private struct PersonLabel: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                ClockTime(entry: entry, font: .islandValue)
+                ClockTime(entry: entry)
                 if let day = entry.otherDay {
                     Text(day).font(.islandCaption).foregroundStyle(Theme.violet).fixedSize()
                 }

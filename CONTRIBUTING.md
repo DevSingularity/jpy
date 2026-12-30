@@ -15,6 +15,7 @@ scripts/package.sh                    # dist/jpy.app
 scripts/screenshots.sh                # the pictures in docs/images
 scripts/livecheck.sh                  # drives the real notch off screen, about 100 seconds
 scripts/measure.sh                    # launch time and memory, best of ten
+scripts/release-check.sh 0.1.0        # what a release would contain, from clean clones, about 15 minutes
 ```
 
 After a macOS update, or a change in `Notch`, `Standalone` or `Quick`, run `scripts/livecheck.sh`. It drives the real windows far outside your displays.

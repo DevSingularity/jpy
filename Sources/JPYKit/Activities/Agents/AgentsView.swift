@@ -79,18 +79,13 @@ struct AgentsView: View {
         let verb = working ? session.verb.rawValue : "Idle"
         let project = model.options.showsProject ? session.project : nil
         let description = [verb, project].compactMap { $0 }.joined(separator: " · ")
-        return VStack(alignment: .trailing, spacing: 0) {
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(working ? Theme.violet : Theme.tertiary)
-                    .frame(width: 5, height: 5)
-                Text(size == .half ? verb : description)
-                    .truncationMode(.middle)
-                    .foregroundStyle(working ? Theme.primary : Theme.secondary)
-            }
-            if size == .half, let project {
-                Text(project).truncationMode(.middle).foregroundStyle(Theme.secondary)
-            }
+        return HStack(spacing: 5) {
+            Circle()
+                .fill(working ? Theme.violet : Theme.tertiary)
+                .frame(width: 5, height: 5)
+            Text(size == .half ? verb : description)
+                .truncationMode(.middle)
+                .foregroundStyle(working ? Theme.primary : Theme.secondary)
         }
         .font(.islandCaption)
         .lineLimit(1)

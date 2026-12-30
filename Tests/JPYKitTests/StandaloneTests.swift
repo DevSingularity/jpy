@@ -21,6 +21,7 @@ import Testing
 
     /// Real models, which do nothing before they start. Only Clocks, System, Timer, Mirror and Capture are opened, and none of them reads the user's files.
     init() {
+        TestWindows.refusesOtherProcesses
         services = Services(preferences: Preferences(defaults: nil))
         defaults = UserDefaults(suiteName: suite)!
         windows = Self.make(services, defaults, desk)

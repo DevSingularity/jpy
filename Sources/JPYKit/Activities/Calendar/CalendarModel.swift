@@ -413,7 +413,7 @@ extension CalendarModel {
             CalendarEvent(item: title, title: title, start: start, end: end, isAllDay: allDay, isDeclined: declined, calendarID: source.id, color: source.color,
                           meeting: MeetingLink.find(in: [call]), place: place, notes: notes, guests: guests)
         }
-        let google = CalendarAccount(id: "google", kind: .google, title: "Google (maya@gmail.com)")
+        let google = CalendarAccount(id: "google", kind: .google, title: "Google (maya@example.com)")
         let iCloud = CalendarAccount(id: "icloud", kind: .iCloud, title: "iCloud")
         let work = CalendarSource(id: "work", title: "Work", account: google, color: Theme.blue)
         let home = CalendarSource(id: "home", title: "Home", account: iCloud, color: Theme.green)
