@@ -343,6 +343,7 @@ extension Check {
             ("while closed", { $0.compactOrder = [.clocks] }), ("one side", { $0.keepsRightSideFree = true }), ("header", { $0.pinned = [.notes, .timer, .weather] }),
             ("a page more", { $0.pages.append(Page(left: .notes, right: .clocks)) }), ("the page on screen gone", { $0.pages.removeFirst() }),
             ("one page left", { $0.pages = [$0.pages[0]] }), ("main display", { $0.display = .main }), ("notch display", { $0.display = .notch }), ("every display", { $0.display = .every }),
+            ("other letters", { $0.appearanceOptions.letters = .standard }), ("floating", { $0.appearanceOptions.outline = .floating }),
             ("everything back", { $0 = PreferenceValues(); $0.display = .every }),
         ]
         await open { $0.pageIndex = 3 }
@@ -352,6 +353,7 @@ extension Check {
             await wait(1)
             expect("still open after: \(name)", isOpen)
             expectInPlace("in place after: \(name)")
+            if controller.islands[2] != nil { expectInPlace("and on the other display", 2) }
         }
         picture("after-settings")
         window.close()

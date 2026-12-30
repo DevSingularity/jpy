@@ -39,10 +39,13 @@ final class NotchController {
         var hidesInFullscreen: Bool
         var notchHeightAdjustment: Double
         var flatHeight: Double
+        var letters: AppearanceOptions.Letters
+        var outline: AppearanceOptions.Outline
 
         init(_ values: PreferenceValues) {
             (display, hidesInFullscreen) = (values.display, values.hidesInFullscreen)
             (notchHeightAdjustment, flatHeight) = (values.notchHeightAdjustment, values.flatHeight)
+            (letters, outline) = (values.appearanceOptions.letters, values.appearanceOptions.outline)
         }
     }
 
@@ -78,7 +81,7 @@ final class NotchController {
             try? await Task.sleep(for: .seconds(2))
             guard let self, state.phase == .closed, closedAt == -.infinity, let primary else { return }
             let panel = PanelView(services: services, metrics: primary.place.metrics, openSettings: { _ in }, close: {}, isRehearsal: true)
-            let renderer = ImageRenderer(content: panel.environment(\.colorScheme, .dark))
+            let renderer = ImageRenderer(content: panel.appearance(services.preferences.values.appearanceOptions, hasCamera: primary.place.metrics.hasNotch).environment(\.colorScheme, .dark))
             // Symbols and letters are prepared for one sharpness only.
             renderer.scale = primary.panel.backingScaleFactor
             _ = renderer.cgImage

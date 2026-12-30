@@ -73,7 +73,8 @@ final class Check {
 
     func expectInPlace(_ name: String, _ id: CGDirectDisplayID = 1) {
         let island = island(id), wanted = services.layout(at: island.place).windowFrame(on: island.display)
-        expect(name, island.panel.frame == wanted && island.panel.isVisible, "is \(island.panel.frame), wanted \(wanted), visible \(island.panel.isVisible)")
+        let isCurrent = island.place.metrics == island.display.metrics(services.preferences.values)
+        expect(name, island.panel.frame == wanted && island.panel.isVisible && isCurrent, "follows the choices \(isCurrent), is \(island.panel.frame), wanted \(wanted), visible \(island.panel.isVisible)")
     }
 
     /// The long waits let things settle, so a slow machine gets more. The short ones hit a moment on purpose.
