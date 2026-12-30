@@ -9,6 +9,8 @@ public enum JPYApp {
     /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
         ClipboardImageReader.answer(arguments)
+        // Info.plist sets it for the memory of jpy, which has read it by now. The commands of a Script component run without it.
+        unsetenv("MallocSpaceEfficient")
         Task.detached(priority: .userInitiated, operation: wakeSystemServices)
         MainActor.assumeIsolated {
             let app = NSApplication.shared

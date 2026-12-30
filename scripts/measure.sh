@@ -24,7 +24,7 @@ measure() {
     home="$(mktemp -d)"
     mkdir -p "$home/Library/Preferences"
     defaults delete "$own" 2>/dev/null || true
-    CFFIXED_USER_HOME="$home" HOME="$home" "$copy/$own" --measure "$home" "$@" >"$results/$run"
+    MallocSpaceEfficient=1 CFFIXED_USER_HOME="$home" HOME="$home" "$copy/$own" --measure "$home" "$@" >"$results/$run"
     rm -rf "$home"
   done
   echo "$name"

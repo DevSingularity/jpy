@@ -23,7 +23,8 @@ fi
 objects=("$build/JPYKit.o"); [[ -f "${objects[0]}" ]] || objects=("$build"/JPYKit.build/*.o)
 swiftc -suppress-warnings -swift-version 5 -target "$(uname -m)-apple-macos14.0" -I "$build" -I "$build/Modules" scripts/livecheck/*.swift "${objects[@]}" -o "$out/livecheck"
 # In a home of its own, so nothing real can be read or written.
-run() { mkdir -p "$out/$1/home"; HOME="$out/$1/home" CFFIXED_USER_HOME="$out/$1/home" "$out/livecheck" "$out/$1" "$1"; }
+# With the same way to handle memory as the app, see LSEnvironment in Support/Info.plist.
+run() { mkdir -p "$out/$1/home"; MallocSpaceEfficient=1 HOME="$out/$1/home" CFFIXED_USER_HOME="$out/$1/home" "$out/livecheck" "$out/$1" "$1"; }
 pids=(); status=0
 # Every state in a process of its own, a few at a time so they do not fill the Mac.
 if [[ "${1:-}" == --energy ]]; then
