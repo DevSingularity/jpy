@@ -317,7 +317,7 @@ private actor StubFiles: FileFinder {
         model.run(model.selected!, secondary: true, paster: paster)
         #expect(commands == [.window(.leftHalf)])
         model.query = "saf"
-        #expect(model.items.map(\.title) == ["Safari"])
+        #expect(model.items.first?.title == "Safari", "Before a command with these initials")
         model.query = "calendar"
         #expect(model.items.prefix(2).map(\.title) == ["Calendar", "Open Calendar"])
         model.perform = nil
