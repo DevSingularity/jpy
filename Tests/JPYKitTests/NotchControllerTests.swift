@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import JPYKit
 
@@ -184,6 +185,89 @@ import Testing
         #expect(services.state.pageIndex == 2 && services.state.solo == nil)
         services.present(.notes)
         #expect(services.state.solo == .notes && services.state.pageIndex == 2)
+    }
+
+    @Test func escapeIsTakenOnlyWhileAPanelOpenedOnPurposeIsOpen() throws {
+        let laptop = try island(1), monitor = try island(2)
+        #expect(!controller.takesEscape)
+        controller.openShown(on: laptop, onPurpose: false)
+        #expect(!controller.takesEscape, "Opened by hover, it stays with the app in front")
+        controller.openShown(on: laptop)
+        #expect(controller.takesEscape, "Then clicked")
+        controller.close()
+        #expect(!controller.takesEscape)
+        // Every way in, and every way out.
+        let ways: [(() -> Void)] = [{ self.controller.open() }, { self.controller.toggle(.quick) }, { self.controller.openShown(on: monitor) }]
+        for open in ways {
+            let ends: [() -> Void] = [controller.close, controller.escape, { self.controller.fill([1, 2]); self.controller.fill([]) },
+                                      { self.desk.displays = []; self.controller.placeIslands(); self.desk.displays = [Self.laptop, Self.monitor]; self.controller.placeIslands() }]
+            for end in ends {
+                open()
+                #expect(controller.takesEscape)
+                end()
+                #expect(!controller.takesEscape && services.state.phase == .closed)
+            }
+        }
+        controller.dragEntered()
+        #expect(!controller.takesEscape, "Dropping something is not reading")
+        controller.close()
+    }
+
+    @Test func escapeLeavesAnOpenFormBeforeThePanel() throws {
+        controller.openShown(on: try island(1))
+        services.state.solo = .calendar
+        services.calendar.setVisible(true)
+        services.calendar.draft = .init(text: "tea")
+        controller.escape()
+        #expect(services.state.phase == .open && controller.takesEscape)
+        controller.escape()
+        #expect(services.state.phase == .closed)
+        services.calendar.setVisible(false)
+    }
+
+    /// SwiftUI draws what leaves a stack at its bottom. Behind the black, the panel was gone before it had shrunk.
+    @Test func thePanelIsStillThereWhenItStartsToClose() async throws {
+        services.loadDemo()
+        services.state.phase = .open
+        let size = CGSize(width: 700, height: 240), host = NSHostingView(rootView: NotchRootView(services: services))
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        func lit() throws -> Int {
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            var count = 0
+            for x in stride(from: 40, to: bitmap.pixelsWide - 40, by: 6) {
+                for y in stride(from: bitmap.pixelsHigh / 4, to: bitmap.pixelsHigh * 3 / 4, by: 6) {
+                    if let color = bitmap.colorAt(x: x, y: y), color.alphaComponent > 0.5, color.brightnessComponent > 0.3 { count += 1 }
+                }
+            }
+            return count
+        }
+        _ = try lit()
+        try await Task.sleep(for: .milliseconds(50))
+        let open = try lit()
+        services.state.phase = .closed
+        let closing = try lit()
+        #expect(open > 50 && closing > open / 2, "\(closing) of \(open) lit points left")
+    }
+
+    @Test func everyPageIsNamedAndFitsBesideTheCamera() throws {
+        for activity in ActivityID.allCases { services.preferences.values.add(activity) }
+        let pages = services.preferences.values.pages
+        #expect(pages.count == PreferenceValues.pageLimit)
+        services.state.phase = .open
+        for index in pages.indices {
+            services.state.pageIndex = index
+            let items = AccessibilityTree.read(NotchRootView(services: services), size: CGSize(width: 700, height: 240))
+            let tabs = pages.compactMap { page in items.first { $0.label == [page.left, page.right].compactMap { $0?.title }.joined(separator: " and ") } }
+            #expect(tabs.count == pages.count && tabs.filter(\.isSelected).count == 1)
+            let plus = try #require(items.first { $0.label == "Add from the library" }), panel = (700 - Theme.panelWidth) / 2 - 4000
+            #expect(plus.frame.maxX <= panel + (Theme.panelWidth - 180) / 2, "Under the camera at page \(index + 1), \(plus.frame)")
+            #expect(zip(tabs, tabs.dropFirst()).allSatisfy { $0.frame.maxX <= $1.frame.minX + 0.5 } && tabs.allSatisfy { $0.frame.width >= 16 })
+        }
     }
 
     @Test func thePanelLeavesTheKeyboardAlone() throws {

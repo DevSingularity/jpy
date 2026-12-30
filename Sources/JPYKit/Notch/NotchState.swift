@@ -38,6 +38,8 @@ final class NotchState {
 final class IslandPlace {
     let display: CGDirectDisplayID
     var metrics: NotchMetrics
+    /// Behind a full screen app, or in front of it for a call or a timer.
+    var showsOnlyAlerts = false
     @ObservationIgnored var onLayout: (NotchLayout) -> Void = { _ in }
 
     init(display: CGDirectDisplayID, metrics: NotchMetrics) {
@@ -50,6 +52,7 @@ struct ClosedOffer {
     var title: String
     var label: String
     var tint: Color
+    var width: CGFloat = 48
     var action: @MainActor () -> Void
 }
 
@@ -63,6 +66,8 @@ struct NotchLayout: Equatable {
     /// Everything sits left of the camera, so menu bar icons on the right stay free.
     var isOneSided = false
     var hasJoin = false
+    /// The button and the room around it.
+    var joinWidth: CGFloat = 60
     /// Room between the edge of the screen and a floating island. It belongs to the island, so throwing the pointer at the edge still hits.
     var lift: CGFloat = 0
 
@@ -70,8 +75,6 @@ struct NotchLayout: Equatable {
 
     static let floatingLift: CGFloat = 6
     static let bubbleGap: CGFloat = 6
-    /// The button and the room around it.
-    static let joinWidth: CGFloat = 60
 
     static func headerHeight(_ metrics: NotchMetrics) -> CGFloat { max(metrics.height, 32) + 6 }
 
@@ -83,7 +86,7 @@ struct NotchLayout: Equatable {
             flare: flare, radius: Theme.panelRadius, wing: 0, hasBubble: false, lift: metrics.isFloating ? floatingLift : 0)
     }
 
-    static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?, isOneSided: Bool = false, hasJoin: Bool = false) -> NotchLayout {
+    static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?, isOneSided: Bool = false, hasJoin: Bool = false, joinWidth: CGFloat = 60) -> NotchLayout {
         let radius = metrics.height * (metrics.isFloating ? 0.5 : 0.42)
         func textWidth(_ text: String) -> CGFloat { Self.textWidth(text, metrics.letters) }
         if let hud, let leading = hud.leading { return withWings(max(textWidth(leading) + 26, textWidth(hud.text) + 8), metrics, radius) }
@@ -94,17 +97,17 @@ struct NotchLayout: Equatable {
         }
         let join = hasJoin ? joinWidth : 0
         if isOneSided {
-            return withWings(textWidth(first.text) + (hasJoin ? joinWidth - 8 : metrics.height), metrics, radius, isOneSided: true, hasJoin: hasJoin)
+            return withWings(textWidth(first.text) + (hasJoin ? joinWidth - 8 : metrics.height), metrics, radius, isOneSided: true, hasJoin: hasJoin, joinWidth: joinWidth)
         }
         let wing = max(metrics.height + 4, textWidth(first.text) + join, first.leading.map { textWidth($0) } ?? 0)
-        return withWings(wing, metrics, radius, hasBubble: items.count > 1, hasJoin: hasJoin)
+        return withWings(wing, metrics, radius, hasBubble: items.count > 1, hasJoin: hasJoin, joinWidth: joinWidth)
     }
 
     private static func withWings(_ wing: CGFloat, _ metrics: NotchMetrics, _ radius: CGFloat,
-                                  hasBubble: Bool = false, isOneSided: Bool = false, hasJoin: Bool = false) -> NotchLayout {
+                                  hasBubble: Bool = false, isOneSided: Bool = false, hasJoin: Bool = false, joinWidth: CGFloat = 60) -> NotchLayout {
         let flare: CGFloat = 6
         return NotchLayout(size: CGSize(width: metrics.notchWidth + wing * (isOneSided ? 1 : 2) + flare * 2, height: metrics.height),
-                           flare: flare, radius: radius, wing: wing, hasBubble: hasBubble, isOneSided: isOneSided, hasJoin: hasJoin,
+                           flare: flare, radius: radius, wing: wing, hasBubble: hasBubble, isOneSided: isOneSided, hasJoin: hasJoin, joinWidth: joinWidth,
                            lift: metrics.isFloating ? floatingLift : 0)
     }
 
@@ -137,7 +140,7 @@ struct NotchLayout: Equatable {
     func joinFrame(on display: NotchDisplay) -> CGRect? {
         guard hasJoin else { return nil }
         let island = islandFrame(on: display), end = isOneSided ? island.minX + flare + wing : island.maxX - flare
-        return CGRect(x: end - Self.joinWidth, y: island.minY, width: Self.joinWidth, height: island.height)
+        return CGRect(x: end - joinWidth, y: island.minY, width: joinWidth, height: island.height)
     }
 }
 
@@ -150,8 +153,9 @@ extension Services {
     func layout(at place: IslandPlace? = nil) -> NotchLayout {
         let metrics = place?.metrics ?? state.metrics
         guard !isOpen(at: place) else { return .open(metrics, isTall: state.tall != nil) }
-        let items = compactItems
-        return .closed(metrics, items: items, hud: visibleHUD, isOneSided: preferences.values.keepsRightSideFree, hasJoin: offer(in: items) != nil)
+        let closed = whileClosed(at: place)
+        return .closed(metrics, items: closed.items, hud: closed.hud, isOneSided: preferences.values.keepsRightSideFree,
+                       hasJoin: closed.offer != nil, joinWidth: (closed.offer?.width ?? 48) + 12)
     }
 
     /// The button beside the camera, for what the closed island shows first.
@@ -182,9 +186,9 @@ extension Services {
     }
 
     /// What someone who reaches for the closed island wants to see. nil keeps the last page, as beside a reading that is always there.
-    func activityToOpen(onBubble: Bool = false) -> ActivityID? {
-        guard visibleHUD == nil else { return nil }
-        let items = compactItems
+    func activityToOpen(onBubble: Bool = false, at place: IslandPlace? = nil) -> ActivityID? {
+        let closed = whileClosed(at: place), items = closed.items
+        guard closed.hud == nil else { return nil }
         if onBubble { return items.dropFirst().first?.activity }
         return items.first.flatMap { $0.needsAttention || $0.activity.isLive ? $0.activity : nil }
     }

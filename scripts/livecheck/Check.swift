@@ -61,8 +61,10 @@ final class Check {
     var failures = 0
     var pictures = 0
     let wasAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+    /// Taken for real only where nobody types.
+    let escapeKey = EscapeKey(isAllowed: nobodyTypes)
     lazy var controller = NotchController(services: services, connected: { [unowned self] in displays },
-                                          pointer: Pointer(location: { [unowned self] in pointer }, isPressed: { [unowned self] in isPressed }, hasJustDropped: { false }),
+                                          pointer: Pointer(location: { [unowned self] in pointer }, isPressed: { [unowned self] in isPressed }, hasJustDropped: { false }), escapeKey: escapeKey,
                                           openSettings: { [unowned self] in asked.append($0) })
 
     var state: NotchState { services.state }

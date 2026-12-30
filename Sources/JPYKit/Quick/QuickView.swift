@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 
 /// Fills the tall panel. `paster.dismiss` closes it.
@@ -19,6 +20,7 @@ struct QuickView: View {
         .filled()
         .onAppear(perform: model.opened)
         .onDisappear(perform: model.closed)
+        .quickLookPreview($model.preview)
         // The keyboard stays in the field, so VoiceOver would not notice what the arrows chose.
         .onChange(of: model.spokenSelection) { _, text in AccessibilityNotification.Announcement(text).post() }
     }
@@ -136,6 +138,10 @@ struct QuickView: View {
                 if let second = model.secondaryTitle(item, pastes: pastes) {
                     KeyHint(keys: ["⌘↩"], title: second) { model.run(item, secondary: true, paster: paster) }
                 }
+                if let file = item.file {
+                    KeyHint(keys: ["⌘Y"], title: "Quick Look") { model.look(at: file) }
+                    KeyHint(keys: ["⌥⌘C"], title: "Copy path") { model.copyPath(file, paster: paster) }
+                }
             }
             Spacer(minLength: 0)
             if model.items.count > 1 { KeyHint(keys: model.sections.contains(where: \.isGrid) ? ["↑↓←→"] : ["↑↓"], title: "Choose").accessibilityHidden(true) }
@@ -150,6 +156,8 @@ struct QuickView: View {
         case .move(let direction): model.move(direction)
         case .run: if let item = model.selected { model.run(item, paster: paster) }
         case .second: if let item = model.selected { model.run(item, secondary: true, paster: paster) }
+        case .look: if let file = model.selected?.file { model.look(at: file) }
+        case .copyPath: if let file = model.selected?.file { model.copyPath(file, paster: paster) }
         case .number(let number):
             guard model.numbered.indices.contains(number - 1) else { return }
             model.run(model.numbered[number - 1], paster: paster)

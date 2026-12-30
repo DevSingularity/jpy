@@ -147,6 +147,12 @@ enum Renderer {
                 services.quick.query = query
             }
         }
+        for (name, query) in [("volume", "volume"), ("output", "sound output"), ("eject", "eject"), ("add-event", "event Lunch with Sam 1pm"), ("file", "budget"), ("picture", "signups")] {
+            island("quick-\(name)", height: 440) { services in
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = query
+            }
+        }
         island("quick-quit", height: 440) { services in
             (services.state.phase, services.state.tall) = (.open, .quick)
             services.quick.query = "quit"
@@ -172,6 +178,13 @@ enum Renderer {
             island("closed-join\(side)", height: 60) {
                 ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
                 $0.calendar.showDemoCall(minutesLate: 4)
+            }
+            for isCall in [true, false] {
+                let services = demoServices(), place = IslandPlace(display: 1, metrics: services.state.metrics)
+                (place.showsOnlyAlerts, services.preferences.values.keepsRightSideFree) = (true, isOneSided)
+                if isCall { services.calendar.showDemoCall(minutesLate: 0) } else { services.timer.showDemoEnd(of: .focus(minutes: 25)) }
+                write(NotchRootView(services: services, place: place).frame(width: 760, height: 60).background { Color.gray },
+                      size: CGSize(width: 760, height: 60), to: folder.appending(path: "closed-fullscreen-\(isCall ? "call" : "timer")\(side).png"))
             }
             for session in [FocusSession.focus(minutes: 25), .rest(minutes: 5)] {
                 island("closed-\(session.isFocus ? "break" : "focus")\(side)", height: 60) {

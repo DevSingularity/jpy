@@ -2,25 +2,24 @@ import SwiftUI
 
 /// What the island shows while closed: a notice, the first item, or nothing.
 struct ClosedIsland: View {
-    let services: Services
     let layout: NotchLayout
-    let items: [CompactItem]
+    let content: ClosedContent
     let open: () -> Void
 
     var body: some View {
-        if let event = services.visibleHUD {
+        if let event = content.hud {
             HUDView(event: event, wing: layout.wing)
-        } else if let item = items.first {
-            let offer = services.offer(in: items), isCall = offer != nil && item.activity == .calendar
+        } else if let item = content.items.first {
+            let offer = content.offer, isCall = offer != nil && item.activity == .calendar
             ClosedItemView(item: item, layout: layout)
                 .environment(\.component, item.activity)
-                .modifier(ClosedButton(label: items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
+                .modifier(ClosedButton(label: content.items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
                 .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
                     if let offer {
                         OfferButton(offer: offer)
                             .environment(\.component, item.activity)
-                            .frame(width: NotchLayout.joinWidth, height: layout.size.height)
-                            .offset(x: layout.isOneSided ? layout.wing - NotchLayout.joinWidth : 0)
+                            .frame(width: layout.joinWidth, height: layout.size.height)
+                            .offset(x: layout.isOneSided ? layout.wing - layout.joinWidth : 0)
                     }
                 }
         } else {
@@ -79,7 +78,7 @@ private struct ClosedItemView: View {
                 .frame(width: layout.wing, alignment: .leading)
                 Spacer(minLength: 0)
                 value
-                    .padding(.trailing, layout.hasJoin ? NotchLayout.joinWidth : 8)
+                    .padding(.trailing, layout.hasJoin ? layout.joinWidth : 8)
                     .frame(width: layout.wing, alignment: .trailing)
             }
         }
@@ -107,7 +106,7 @@ private struct OfferButton: View {
             Text(offer.title)
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundStyle(.black)
-                .frame(width: 48, height: 20)
+                .frame(width: offer.width, height: 20)
                 .background(offer.tint.opacity(hovering ? 0.85 : 1), in: .capsule)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(.rect)
