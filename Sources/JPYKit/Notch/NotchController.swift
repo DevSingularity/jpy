@@ -178,6 +178,7 @@ final class NotchController {
             fullscreen = nil
             filled = []
             alerts.look()
+            noteSight()
         }
         placeIslands()
     }
@@ -192,6 +193,13 @@ final class NotchController {
         alerts.look()
         if state.phase == .open, let open = state.openDisplay, added.contains(open) { close() }
         islands.values.forEach(arrange)
+        noteSight()
+    }
+
+    /// What only the closed notch shows is not read while nobody can see it.
+    private func noteSight(isGone: Bool = false) {
+        let isSeen = !isGone && isInSight
+        if services.preferences.isNotchSeen != isSeen { services.preferences.isNotchSeen = isSeen }
     }
 
     /// False while every island is hidden behind a full screen app, and while the Mac is locked or its display is off.
@@ -226,6 +234,7 @@ final class NotchController {
         // Until the next turn the old window still counts as the one with the keyboard.
         observe(NotificationCenter.default, [NSWindow.didResignKeyNotification]) { controller in Task { controller.syncEscape() } }
         observe(NSWorkspace.shared.notificationCenter, [NSWorkspace.didActivateApplicationNotification]) { $0.closeIfPointerOutside() }
+        observe(NotificationCenter.default, [.NSProcessInfoPowerStateDidChange]) { $0.services.preferences.savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled }
         observe(NSWorkspace.shared.notificationCenter, [NSWorkspace.activeSpaceDidChangeNotification]) { $0.islands.values.forEach($0.arrange) }
         closeWhenNobodyIsThere()
         observe(NSWorkspace.shared.notificationCenter,
@@ -236,8 +245,13 @@ final class NotchController {
     /// Left open, the panel would keep sampling and following the pointer all night.
     func closeWhenNobodyIsThere() {
         observe(NSWorkspace.shared.notificationCenter,
-                [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification]) { $0.close() }
-        observe(DistributedNotificationCenter.default(), [Notification.Name("com.apple.screenIsLocked")]) { $0.close() }
+                [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification]) { $0.nobodyIsThere() }
+        observe(DistributedNotificationCenter.default(), [Notification.Name("com.apple.screenIsLocked")]) { $0.nobodyIsThere() }
+    }
+
+    private func nobodyIsThere() {
+        close()
+        noteSight(isGone: true)
     }
 
     /// Displays can come back a moment after the Mac does, so the second look catches what the first one missed.
@@ -250,6 +264,7 @@ final class NotchController {
                 guard !Task.isCancelled, let self else { return }
                 placeIslands()
                 fullscreen?.look()
+                noteSight()
             }
         }
     }
@@ -301,6 +316,8 @@ final class NotchController {
         if ProcessInfo.processInfo.systemUptime - closedAt > Theme.settle { holds.open(with: state.holds) }
         let layout = NotchLayout.open(island.place.metrics, isTall: state.tall != nil)
         leaving = Leaving(hasEntered: island.contains(pointer.location(), layout))
+        // In case macOS never said that somebody is back.
+        if !services.preferences.isNotchSeen { noteSight() }
         island.fit(layout)
         state.openDisplay = island.display.id
         state.phase = .open

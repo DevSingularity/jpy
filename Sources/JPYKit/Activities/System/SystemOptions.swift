@@ -93,14 +93,14 @@ struct SystemSamplingPlan: Equatable, Sendable {
     let expanded: Bool
     let includeApps: Bool
 
-    static func make(options: SystemOptions, visible: Bool, whileClosed: Bool) -> Self? {
+    static func make(options: SystemOptions, visible: Bool, whileClosed: Bool, savesPower: Bool = false) -> Self? {
         if visible {
             return Self(resources: Set(options.readings), seconds: options.refresh.seconds,
                         expanded: true, includeApps: options.topApps > 0)
         }
         guard whileClosed else { return nil }
         let resources = Set([options.right, options.left].compactMap { $0 })
-        return Self(resources: resources, seconds: max(5, options.refresh.seconds),
+        return Self(resources: resources, seconds: max(savesPower ? 15 : 5, options.refresh.seconds),
                     expanded: false, includeApps: false)
     }
 

@@ -97,7 +97,7 @@ final class TimerModel: ActivityModel {
         macDidWake()
         reschedule()
         watch = ChoiceWatch { [preferences] in
-            [preferences.values.showsWhileClosed(.timer), preferences.values.timerOptions.closedText == .endTime]
+            [preferences.followsWhileClosed(.timer), preferences.values.timerOptions.closedText == .endTime]
         } onChange: { [weak self] _ in self?.planRefresh() }
     }
 
@@ -307,7 +307,7 @@ final class TimerModel: ActivityModel {
     private func planRefresh() {
         refresh?.cancel()
         refresh = nil
-        guard frozen == nil, isVisible || preferences.values.showsWhileClosed(.timer) else { return }
+        guard frozen == nil, isVisible || preferences.followsWhileClosed(.timer) else { return }
         now = clock()
         if countdown.isRunning || stopwatch.isRunning {
             refresh = Task { [weak self] in

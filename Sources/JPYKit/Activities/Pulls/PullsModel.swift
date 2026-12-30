@@ -104,7 +104,7 @@ final class PullsModel: ActivityModel {
 
     private func observe(_ id: UUID) {
         withObservationTracking {
-            _ = preferences.values
+            _ = (preferences.values, preferences.isNotchSeen)
             _ = connections.revision
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -122,7 +122,7 @@ final class PullsModel: ActivityModel {
     }
 
     private func reconcile() {
-        guard !isDemo, active, visible || preferences.values.showsWhileClosed(.pulls) else {
+        guard !isDemo, active, visible || preferences.followsWhileClosed(.pulls) else {
             cancel()
             return
         }
@@ -155,12 +155,12 @@ final class PullsModel: ActivityModel {
         work = Task { [weak self] in
             while !Task.isCancelled, let self {
                 guard self.isCurrent(plan) else { return }
-                let cadence: TimeInterval = plan.closed == nil ? (self.fullLoaded ? 60 : 5) : plan.says && self.notices.isWaiting ? 60 : 300
+                let cadence: TimeInterval = plan.closed == nil ? (self.fullLoaded ? 60 : 5) : plan.says && self.notices.isWaiting ? 60 : self.preferences.savesPower ? 900 : 300
                 let last = plan.closed == nil ? self.lastFullAttempt : self.lastAttempt
                 let due = last?.addingTimeInterval(cadence) ?? .distantPast
                 let delay = max(earliest, due, self.retryAt ?? .distantPast).timeIntervalSinceNow
                 if delay > 0 {
-                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                    do { try await Task.sleep(for: .seconds(delay), tolerance: .seconds(plan.closed == nil ? 0 : delay / 10)) } catch { return }
                     continue
                 }
                 self.lastAttempt = Date()
@@ -215,6 +215,6 @@ final class PullsModel: ActivityModel {
 
     private func isCurrent(_ plan: Plan) -> Bool {
         self.plan == plan && active && plan.revision == connections.revision && plan.scope == scope
-            && (plan.closed == nil ? visible : !visible && preferences.values.showsWhileClosed(.pulls) && options.closed == plan.closed)
+            && (plan.closed == nil ? visible : !visible && preferences.followsWhileClosed(.pulls) && options.closed == plan.closed)
     }
 }

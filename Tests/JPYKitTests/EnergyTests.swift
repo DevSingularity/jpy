@@ -32,4 +32,50 @@ import Testing
         }
         #expect(seen == ["one", "two"])
     }
+
+    // MARK: Out of sight
+
+    @Test func nothingIsReadForAClosedNotchNobodyCanSee() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.compactOrder = [.system, .clocks, .timer]
+        let system = SystemModel(preferences: preferences), clocks = ClocksModel(preferences: preferences), timer = TimerModel(preferences: preferences, defaults: nil)
+        let models: [any ActivityModel] = [system, clocks, timer]
+        for model in models { model.start() }
+        defer { for model in models { model.stop() } }
+        timer.startTimer()
+        #expect(system.plan != nil && clocks.isTicking && timer.isTicking)
+        preferences.isNotchSeen = false
+        try await eventually("all of them rest") { system.plan == nil && !clocks.isTicking && !timer.isTicking }
+        #expect(timer.countdown.isRunning, "the timer itself goes on")
+        preferences.isNotchSeen = true
+        try await eventually("and go on") { system.plan != nil && clocks.isTicking && timer.isTicking }
+    }
+
+    /// Opened over a full screen app, everything on the page is seen again.
+    @Test func whatIsOnScreenIsReadAllTheSame() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.isNotchSeen = false
+        let system = SystemModel(preferences: preferences)
+        system.start()
+        defer { system.stop() }
+        #expect(system.plan == nil)
+        system.setVisible(true)
+        #expect(system.plan?.expanded == true)
+    }
+
+    @Test func theNotchKnowsWhenNobodyIsThere() async throws {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        let display = NotchDisplay(id: 1, frame: CGRect(x: -20000, y: 0, width: 1470, height: 956))
+        let notch = NotchController(services: services, connected: { [display] }) { _ in }
+        #expect(services.preferences.isNotchSeen)
+        notch.fill([1])
+        #expect(!services.preferences.isNotchSeen, "an app fills the only screen")
+        notch.fill([])
+        #expect(services.preferences.isNotchSeen == notch.isInSight)
+        services.preferences.isNotchSeen = true
+        notch.closeWhenNobodyIsThere()
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        #expect(!services.preferences.isNotchSeen)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+    }
 }

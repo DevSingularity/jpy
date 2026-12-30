@@ -292,7 +292,7 @@ final class ClocksModel: ActivityModel {
     func start() {
         guard !isStarted, !isDemo else { return }
         isStarted = true
-        watch = ChoiceWatch { [preferences] in preferences.values.showsWhileClosed(.clocks) } onChange: { [weak self] _ in self?.syncTicking() }
+        watch = ChoiceWatch { [preferences] in preferences.followsWhileClosed(.clocks) } onChange: { [weak self] _ in self?.syncTicking() }
     }
 
     func stop() {
@@ -328,7 +328,7 @@ final class ClocksModel: ActivityModel {
     }
 
     private func syncTicking() {
-        guard isVisible || isStarted && preferences.values.showsWhileClosed(.clocks) else { return stopTicking() }
+        guard isVisible || isStarted && preferences.followsWhileClosed(.clocks) else { return stopTicking() }
         refresh()
         guard minuteTask == nil else { return }
         minuteTask = Task { [weak self] in

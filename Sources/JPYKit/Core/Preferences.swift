@@ -189,6 +189,13 @@ extension PreferenceValues {
 @MainActor @Observable
 final class Preferences {
     var values: PreferenceValues { didSet { if values != oldValue { save() } } }
+    /// False while the display is off, the Mac is locked or an app fills every screen. The notch keeps it right.
+    var isNotchSeen = true
+    /// Low Power Mode. What the closed notch shows may then be a little older.
+    var savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    /// Whether the closed notch has to be kept current. Nobody can see it at times, and then nothing is read for it.
+    func followsWhileClosed(_ activity: ActivityID) -> Bool { isNotchSeen && values.showsWhileClosed(activity) }
 
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var saving: Task<Void, Never>?

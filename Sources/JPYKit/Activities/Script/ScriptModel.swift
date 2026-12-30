@@ -142,11 +142,11 @@ final class ScriptModel: ActivityModel {
         run(next, immediately: true)
     }
 
-    private var eligible: Bool { !isDemo && active && (visible || preferences.values.showsWhileClosed(.script)) }
+    private var eligible: Bool { !isDemo && active && (visible || preferences.followsWhileClosed(.script)) }
 
     private func observe(_ id: UUID) {
         withObservationTracking {
-            _ = preferences.values
+            _ = (preferences.values, preferences.isNotchSeen)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.observer == id else { return }
@@ -183,7 +183,7 @@ final class ScriptModel: ActivityModel {
                 if !immediate, self.lastCommand == plan.command, let last = self.lastStart {
                     let due = last.advanced(by: interval)
                     if due > ContinuousClock.now {
-                        do { try await Task.sleep(until: due, clock: .continuous) } catch { return }
+                        do { try await Task.sleep(until: due, tolerance: interval / 20, clock: .continuous) } catch { return }
                         continue
                     }
                 }

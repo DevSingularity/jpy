@@ -20,6 +20,8 @@ final class AgentsModel: ActivityModel {
     @ObservationIgnored private var watchingPreferences = false
     @ObservationIgnored private var running = false
     @ObservationIgnored private var visible = false
+    /// Nobody can see the closed notch. What it said stays until somebody can.
+    @ObservationIgnored private(set) var isResting = false
     @ObservationIgnored private var demo = false
     @ObservationIgnored private var alerts = LimitAlerts()
     @ObservationIgnored private var doneNotices = AgentDoneNotices()
@@ -95,7 +97,7 @@ final class AgentsModel: ActivityModel {
         guard !watchingPreferences, !demo, running || visible else { return }
         watchingPreferences = true
         withObservationTracking {
-            _ = preferences.values
+            _ = (preferences.values, preferences.isNotchSeen)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -115,10 +117,11 @@ final class AgentsModel: ActivityModel {
             .closed(tools, includesLimits: options.compact.needsLimits, includesRuns: options.compact == .sessions || options.saysWhenDone)
         } else { nil }
 
-        guard mode != samplingMode else { return }
+        let rests = !visible && !preferences.isNotchSeen
+        guard mode != samplingMode || rests != isResting else { return }
         sampling?.cancel()
         compactExpiry?.cancel()
-        samplingMode = mode
+        (samplingMode, isResting) = (mode, rests)
         guard let mode else {
             if !demo {
                 compactData.writes = [:]
@@ -128,6 +131,7 @@ final class AgentsModel: ActivityModel {
             return
         }
 
+        guard !rests else { return }
         if reader == nil {
             reader = AgentsReader(paths: .standard)
         }
@@ -151,8 +155,16 @@ final class AgentsModel: ActivityModel {
                     guard !Task.isCancelled, let self else { return }
                     self.receive(data)
                 }
-                try? await Task.sleep(for: .seconds(mode.interval))
+                guard let wait = self?.interval(of: mode) else { return }
+                try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(wait / 10))
             }
+        }
+    }
+
+    private func interval(of mode: Sampling) -> Double {
+        switch mode {
+        case .visible: 5
+        case .closed: preferences.savesPower ? 120 : 30
         }
     }
 
@@ -177,7 +189,7 @@ final class AgentsModel: ActivityModel {
 
     private func scheduleCompactExpiry() {
         compactExpiry?.cancel()
-        guard !demo, samplingMode != nil, preferences.values.showsWhileClosed(.agents) else { return }
+        guard !demo, !isResting, samplingMode != nil, preferences.values.showsWhileClosed(.agents) else { return }
         now = Date()
         guard let expiry = compactData.nextExpiry(options: options, now: now) else { return }
         let interval = expiry.timeIntervalSince(now)
@@ -185,15 +197,6 @@ final class AgentsModel: ActivityModel {
             try? await Task.sleep(for: .seconds(interval))
             guard !Task.isCancelled else { return }
             self?.scheduleCompactExpiry()
-        }
-    }
-}
-
-private extension AgentsModel.Sampling {
-    var interval: Int {
-        switch self {
-        case .visible: 5
-        case .closed: 30
         }
     }
 }

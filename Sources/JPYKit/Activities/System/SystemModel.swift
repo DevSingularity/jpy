@@ -158,7 +158,7 @@ final class SystemModel: ActivityModel {
 
     private func watchPreferences() {
         let id = observationID
-        let first = withObservationTracking { options.first } onChange: { [weak self] in
+        let first = withObservationTracking { (options.first, preferences.isNotchSeen, preferences.savesPower).0 } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.isRunning, id == self.observationID else { return }
                 self.watchPreferences()
@@ -171,7 +171,7 @@ final class SystemModel: ActivityModel {
 
     private func updateSampling() {
         let wanted = isRunning ? SystemSamplingPlan.make(options: options, visible: isVisible,
-                                                         whileClosed: preferences.values.showsWhileClosed(.system)) : nil
+                                                         whileClosed: preferences.followsWhileClosed(.system), savesPower: preferences.savesPower) : nil
         if wanted != plan {
             sampling?.cancel()
             sampling = nil
@@ -196,7 +196,7 @@ final class SystemModel: ActivityModel {
             while !Task.isCancelled {
                 let now = clock.now
                 if !plan.expanded {
-                    guard self?.preferences.values.showsWhileClosed(.system) == true else { return }
+                    guard self?.preferences.followsWhileClosed(.system) == true else { return }
                     self?.lastClosedSample = now
                 }
                 let work = Task.detached(priority: .utility) { () -> SystemSnapshot? in
@@ -216,7 +216,7 @@ final class SystemModel: ActivityModel {
                 if !plan.expanded { self?.lastClosedSample = clock.now }
                 // Most numbers need two looks. Somebody who just opened it does not wait the full time for the second.
                 let pause = plan.expanded && isFirst ? SystemSamplingPlan.firstPause : cadence
-                try? await clock.sleep(until: (plan.expanded ? now : clock.now) + pause)
+                try? await clock.sleep(until: (plan.expanded ? now : clock.now) + pause, tolerance: plan.expanded ? nil : cadence / 10)
             }
         }
     }

@@ -34,6 +34,7 @@ final class DevicesModel: ActivityModel {
 
     private struct Choices: Equatable {
         var showsClosed: Bool
+        var isSeen: Bool
         var options: DevicesOptions
     }
 
@@ -80,7 +81,7 @@ final class DevicesModel: ActivityModel {
         guard !isRunning, !isDemo else { return }
         isRunning = true
         choices = ChoiceWatch { [preferences] in
-            Choices(showsClosed: preferences.values.showsWhileClosed(.devices), options: preferences.values.devicesOptions)
+            Choices(showsClosed: preferences.values.showsWhileClosed(.devices), isSeen: preferences.isNotchSeen, options: preferences.values.devicesOptions)
         } onChange: { [weak self] _ in self?.follow() }
     }
 
@@ -110,8 +111,10 @@ final class DevicesModel: ActivityModel {
     private var wantedPlan: Plan? {
         if isVisible { return .visible }
         guard isRunning else { return nil }
-        if preferences.values.showsWhileClosed(.devices) { return .closed }
-        if options.warnBelow > 0 { return .warnings }
+        let shows = preferences.values.showsWhileClosed(.devices), warns = options.warnBelow > 0
+        guard preferences.isNotchSeen else { return shows || warns || options.announcesHeadphones ? .arrivals : nil }
+        if shows { return .closed }
+        if warns { return .warnings }
         return options.announcesHeadphones ? .arrivals : nil
     }
 

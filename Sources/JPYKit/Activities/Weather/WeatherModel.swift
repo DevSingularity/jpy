@@ -75,7 +75,7 @@ final class WeatherModel: ActivityModel {
     var advice: WeatherAdvice? { forecast?.advice(at: forecastTime, jacketBelow: options.jacketBelow) }
     var refreshFailed: Bool { failedPlaces.contains(place.id) }
     private var showsWhileClosed: Bool { preferences.values.showsWhileClosed(.weather) }
-    private var samplesForecast: Bool { observation != nil && (isVisible || showsWhileClosed) }
+    private var samplesForecast: Bool { observation != nil && (isVisible || preferences.followsWhileClosed(.weather)) }
     private var samplesAir: Bool { observation != nil && isVisible && options.details.contains(.airQuality) }
 
     func start() {
@@ -175,7 +175,7 @@ final class WeatherModel: ActivityModel {
     }
 
     private func observePreferences(_ token: UUID) {
-        withObservationTracking { _ = preferences.values } onChange: { [weak self] in
+        withObservationTracking { _ = (preferences.values, preferences.isNotchSeen) } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.observation == token else { return }
                 self.syncSampling()
@@ -210,7 +210,7 @@ final class WeatherModel: ActivityModel {
         let delay = retryAfter ?? (force || (full && refreshFailed) ? 0 : max(0, timeLeft))
         isRefreshing = delay == 0
         refreshTask = Task { [weak self] in
-            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay), tolerance: .seconds(delay / 10)) }
             guard !Task.isCancelled, self?.samplesForecast == true, self?.place.id == location.id else { return }
             self?.isRefreshing = true
             do {
