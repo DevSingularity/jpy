@@ -158,7 +158,11 @@ What you copied: text, links, images, files and colours. Press ⇧⌘V to search
 
 Press ⌘K on a copy for everything you can do with it: paste it or only copy it, edit it first, give it a name, pin it, or save it as a snippet for Search. It also reads the text and QR codes in images. At the end of the same list you can delete the last 5 minutes, 15 minutes or hour, or all of today. Pinned copies stay.
 
-**Options:** keep a history or not, recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Settings, Shortcuts has "Paste one after another", which has no keys until you record them. It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera.
+**Options:** keep a history or not, recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Settings, Shortcuts has "Paste one after another", which has no keys until you record them. It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera. Without Accessibility each press puts the next copy ready, and you paste it with ⌘V.
+
+**Several at once:** ⇧↓ in the history chooses more copies, and so does a click with ⌘ or ⇧. Return pastes them in the order you copied them, one per line as plain text. Images and files go as files when no text is among them. ⌘⌫ deletes them all, and ⌘Z brings them back. ⌘S puts an image in the jpy folder in Pictures.
+
+**Accessibility:** Return needs it to paste. Without it, Return copies and says so beside the camera. The history offers once to turn it on, and pasting works as soon as you allow it.
 
 **Limits:** a text can be up to 50 MB and a picture up to 250 MB. Text and pictures copied on your other devices are kept too, but not files, because looking at one would fetch all of it.
 

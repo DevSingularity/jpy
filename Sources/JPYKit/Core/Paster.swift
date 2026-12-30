@@ -12,11 +12,14 @@ struct Paster {
     let dismiss: () -> Void
 
     static var canPaste: Bool { AXIsProcessTrusted() }
+    /// Says that Command V is still needed. Set once at launch.
+    static var onlyCopied: () -> Void = {}
 
     func paste(_ write: (NSPasteboard) -> Void) {
         Clipboard.write(isOwn: true, write)
         dismiss()
-        guard preferences.values.pastesDirectly, Self.canPaste else { return }
+        guard preferences.values.pastesDirectly else { return }
+        guard Self.canPaste else { return Self.onlyCopied() }
         Task {
             // The front app needs a moment to get key focus back.
             try? await Task.sleep(for: .milliseconds(80))

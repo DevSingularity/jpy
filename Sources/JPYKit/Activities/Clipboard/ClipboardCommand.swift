@@ -24,11 +24,11 @@ enum ClipboardSpan: CaseIterable, Equatable {
 }
 
 enum ClipboardCommand: Equatable {
-    case move(Int), pick(Int), filter(Int), escape, actions, undo
+    case move(Int), extend(Int), pick(Int), filter(Int), escape, actions, undo
     /// Return, Command Return and Shift Return.
     case use, useOther, usePlain
     case copy, copyPlain, copyCode, open
-    case edit, name, snippet, pin, group, delete, deleteRecent(ClipboardSpan)
+    case edit, name, snippet, savePicture, pin, group, delete, deleteRecent(ClipboardSpan)
 
     /// The top-row digits, which sit in the same place on every layout.
     private static let digits: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
@@ -65,6 +65,8 @@ enum ClipboardCommand: Equatable {
         switch selector {
         case #selector(NSResponder.moveUp(_:)): self = .move(-1)
         case #selector(NSResponder.moveDown(_:)): self = .move(1)
+        case #selector(NSResponder.moveUpAndModifySelection(_:)): self = .extend(-1)
+        case #selector(NSResponder.moveDownAndModifySelection(_:)): self = .extend(1)
         case #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)): self = .move(-6)
         case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)): self = .move(6)
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)): self = isShiftDown ? .usePlain : .use

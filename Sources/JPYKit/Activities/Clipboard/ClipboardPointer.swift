@@ -7,7 +7,7 @@ struct ClipboardPointer: NSViewRepresentable {
     let model: ClipboardModel
     /// Kept open while the menu is up.
     var state: NotchState?
-    var press: () -> Void = {}
+    var press: (NSEvent.ModifierFlags) -> Void = { _ in }
     /// Receives the number of clicks and the window they were in.
     let click: (Int, NSWindow?) -> Void
     let menu: (NSWindow?) -> [ActionMenuItem?]
@@ -30,7 +30,7 @@ struct ClipboardPointer: NSViewRepresentable {
 
         override func mouseDown(with event: NSEvent) {
             pressed = event
-            parent.press()
+            parent.press(event.modifierFlags)
         }
 
         override func mouseUp(with event: NSEvent) {
@@ -57,7 +57,7 @@ struct ClipboardPointer: NSViewRepresentable {
         }
 
         override func rightMouseDown(with event: NSEvent) {
-            parent.press()
+            parent.press([])
             let menu = NSMenu()
             for item in parent.menu(window) { menu.addItem(item ?? .separator()) }
             let state = parent.state

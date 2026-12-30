@@ -18,6 +18,7 @@ struct ClipboardBrowser: View {
         VStack(spacing: 8) {
             top
             if !model.items.isEmpty { ClipboardPausedBanner(model: model) }
+            if model.offersPasting, !model.items.isEmpty { ClipboardPasteOffer(model: model, dismiss: paster.dismiss) }
             if model.saveFailed {
                 Text("New copies could not be saved. Check that this Mac has free space.")
                     .font(.islandCaption).foregroundStyle(Theme.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
@@ -31,6 +32,9 @@ struct ClipboardBrowser: View {
         .onChange(of: finder.selected?.id) {
             // The keyboard stays in the search field, so VoiceOver would not hear the list move.
             if let item = finder.selected { AccessibilityNotification.Announcement(item.spokenLabel).post() }
+        }
+        .onChange(of: finder.chosenIDs.count) { _, count in
+            if count > 1 { AccessibilityNotification.Announcement("\(count) copies chosen").post() }
         }
         .onChange(of: model.message) { _, message in
             if let message { AccessibilityNotification.Announcement(message).post() }
@@ -92,6 +96,8 @@ struct ClipboardBrowser: View {
                 Group {
                     if finder.pane == .actions, let item = finder.subject {
                         ClipboardActionList(item: item, model: model, paster: paster)
+                    } else if finder.chosen.count > 1 {
+                        ClipboardChosen(items: finder.chosen, model: model)
                     } else {
                         ClipboardPreview(item: finder.subject ?? selected, model: model)
                     }
