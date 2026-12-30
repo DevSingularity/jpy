@@ -186,9 +186,9 @@ import Testing
     }
 
     @MainActor @Test func onlyVolumeAndBrightnessWaitForReplacingTheirs() {
-        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        #expect(!services.preferences.values.showsLevels)
         for (name, event) in HardwareMonitor.demoEvents {
+            let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+            #expect(!services.preferences.values.showsLevels)
             services.hud.show(event)
             #expect((services.visibleHUD != nil) == !["volume", "brightness"].contains(name), "\(name)")
         }
