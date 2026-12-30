@@ -108,7 +108,7 @@ struct AgentRunTests {
 
     @Test func oldSessionsLeaveTheList() {
         let run = AgentRun(id: "a", tool: .claude, turn: AgentTurn(.began, at: now), lastWrite: now)
-        #expect(AgentRun.ordered([run], at: now + 3_599).count == 1 && AgentRun.ordered([run], at: now + 3_600).isEmpty)
+        #expect(AgentRun.ordered([run], at: now + 86_399).count == 1 && AgentRun.ordered([run], at: now + 86_400).isEmpty)
     }
 
     @Test func doneIsSaidOnceAndOnlyWhenItIsWorthIt() {

@@ -25,8 +25,12 @@ struct PullsSettings: View {
             Picker("Beside the camera", selection: $preferences.values.pullsOptions.closed) {
                 ForEach(PullsOptions.Closed.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+            Toggle(isOn: $preferences.values.pullsOptions.saysWhenChecksFinish) {
+                Text("Say when checks finish")
+                Text("On your own pull requests, while the component is open or shown beside the camera.")
+            }
         } footer: {
-            SectionNote("Failing checks counts only your pull requests, and needs a token that can read checks. Connect or replace your GitHub token under Connections.")
+            SectionNote("Failing checks counts only your pull requests. Both need a token that can read checks. Connect or replace your GitHub token under Connections.")
         }
     }
 }

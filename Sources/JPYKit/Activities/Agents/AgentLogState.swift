@@ -31,7 +31,9 @@ struct AgentLogState: Sendable, Equatable {
     var lastReadSize: UInt64?
     var lastModified: Date?
     var boundary: UInt64?
-    var project: String?
+    /// Where the session works. Kept in memory only, like its name.
+    var folder: String?
+    var session: String?
     var verb: AgentVerb = .thinking
     var claudeUsage: [ClaudeUsageKey: AgentUsage] = [:]
     var codexUsage: [CodexUsageKey: CodexUsageSample] = [:]
@@ -95,10 +97,10 @@ struct AgentLogState: Sendable, Equatable {
 
     private mutating func absorb(_ entry: AgentLogEntry) {
         switch entry {
-        case let .claude(usage, key, project, verb, mark, date):
+        case let .claude(usage, key, folder, verb, mark, date):
             if let date { absorb(mark, at: date) }
             if let usage, let key { claudeUsage[key] = usage }
-            if let project { self.project = project }
+            if let folder { self.folder = folder }
             if let verb { self.verb = verb }
         case let .codexUsage(date, total, last, limits):
             if let limits, codexLimits.map({ $0.date <= date }) ?? true {
@@ -119,12 +121,14 @@ struct AgentLogState: Sendable, Equatable {
             codexUsage[key] = codexUsage[key].map { .preferred($0, sample) } ?? sample
         case .turn(let mark, let date):
             absorb(mark, at: date)
-        case let .thread(id, parent, project):
+        case let .thread(id, parent, folder):
             // A copied session repeats the first line of the one it came from.
-            if thread == nil { (thread, self.parent) = (id, parent) }
-            if let project { self.project = project }
-        case .project(let project):
-            self.project = project
+            let hash = StableHash.of(id)
+            if thread == nil { (thread, self.parent) = (hash, parent) }
+            if thread == hash { session = id }
+            if let folder { self.folder = folder }
+        case .folder(let folder):
+            self.folder = folder
         case .verb(let verb):
             self.verb = verb
         }
@@ -132,25 +136,5 @@ struct AgentLogState: Sendable, Equatable {
 
     private mutating func absorb(_ mark: AgentTurnMark, at date: Date) {
         if turn == nil { turn = AgentTurn(mark, at: date) } else { turn?.absorb(mark, at: date) }
-    }
-}
-
-extension AgentUsage {
-    /// Logs must come oldest first.
-    static func claude(_ logs: [AgentLogState]) -> [Self] {
-        var usage: [ClaudeUsageKey: Self] = [:]
-        for log in logs {
-            usage.merge(log.claudeUsage) { $0.date > $1.date ? $0 : $1 }
-        }
-        return Array(usage.values)
-    }
-
-    static func codex(_ logs: [AgentLogState]) -> [Self] {
-        // Bucket cumulative changes by event day, falling back to last usage at a new or reset baseline. Match replayed rows by original timestamp and total, preferring observations with a known preceding total.
-        var unique: [CodexUsageKey: CodexUsageSample] = [:]
-        for log in logs {
-            unique.merge(log.codexUsage, uniquingKeysWith: CodexUsageSample.preferred)
-        }
-        return unique.compactMap { $0.value.origin == .repeated ? nil : Self(date: $0.key.date, tokens: $0.value.tokens) }
     }
 }

@@ -34,6 +34,27 @@ import Testing
         #expect(alerts.next(limits: limits, tools: [.codex, .claude], now: now) == nil)
     }
 
+    @Test func saysOnceThatAUsedUpLimitIsBack() {
+        func at(_ hours: Double) -> Date { now.addingTimeInterval(hours * 3_600) }
+        var alerts = LimitAlerts()
+        let used = [AgentTool.codex: AgentLimits(fiveHour: limit(used: 100, resetsIn: 1))]
+        #expect(alerts.next(limits: used, tools: [.codex], now: now)?.reason == .runsOut)
+        // An idle log says nothing more, not even its limits.
+        #expect(alerts.next(limits: [:], tools: [.codex], now: at(0.9)) == nil)
+        #expect(alerts.next(limits: [:], tools: [.codex], now: at(1))?.event.words == "Codex Limit is back")
+        #expect(alerts.next(limits: used, tools: [.codex], now: at(1.1)) == nil)
+
+        var asleep = LimitAlerts()
+        _ = asleep.next(limits: used, tools: [.codex], now: now)
+        #expect(asleep.next(limits: used, tools: [.codex], now: at(3)) == nil)
+
+        var week = LimitAlerts()
+        let both = [AgentTool.codex: AgentLimits(fiveHour: limit(used: 100, resetsIn: 1), weekly: limit(used: 100, resetsIn: 30))]
+        for _ in 0..<2 { _ = week.next(limits: both, tools: [.codex], now: now) }
+        #expect(week.next(limits: both, tools: [.codex], now: at(1)) == nil)
+        #expect(week.next(limits: [:], tools: [.codex], now: at(30))?.reason == .back)
+    }
+
     /// Menu bar icons stand right beside the island.
     @Test func aWarningIsNoWiderThanItsWords() {
         let event = LimitAlert(tool: .codex, reason: .runsOut, remaining: 0).event

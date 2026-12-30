@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 @MainActor @Observable
@@ -70,6 +70,25 @@ final class AgentsModel: ActivityModel {
         now = snapshots[.codex]?.now ?? .distantPast
         compactData = AgentCompactData(writes: snapshots.compactMapValues { $0.session?.modified },
                                        limits: snapshots.mapValues(\.limits), runs: snapshots.values.flatMap(\.runs))
+    }
+
+    /// Codex used up, Claude Code about to be.
+    func showDemoReached() {
+        guard demo, let now = snapshots[.codex]?.now else { return }
+        snapshots[.codex]?.limits.fiveHour = AgentLimit(remaining: 0, resetsAt: now + 4_320)
+        snapshots[.claude]?.limits.fiveHour = AgentLimit(remaining: 0.12, resetsAt: now + 9_000)
+        compactData.limits = snapshots.mapValues(\.limits)
+    }
+
+    func copy(_ text: String) {
+        guard !demo else { return }
+        Clipboard.write { $0.setString(text, forType: .string) }
+    }
+
+    /// Selected, not opened, because opening some folders starts an app.
+    func showFolder(_ path: String) {
+        guard !demo else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
     private func observePreferences() {

@@ -214,6 +214,13 @@ import Testing
         #expect(data.item(options: options, now: now)?.text == "Codex")
     }
 
+    @Test func aUsedUpLimitShowsWhenItIsBack() throws {
+        let now = agentStamp("2026-01-07T12:00:00Z")
+        let used = try #require(AgentLimit(usedPercent: 100, resetEpoch: now.timeIntervalSince1970 + 3_600))
+        let item = AgentCompactData(limits: [.codex: AgentLimits(fiveHour: used)]).item(options: AgentsOptions(), now: now)
+        #expect(item?.text == used.resetsAt.formatted(date: .omitted, time: .shortened) && item?.spoken?.hasPrefix("Codex limit reached") == true)
+    }
+
     @Test func largeHistoryCountsFitTheTokenHero() {
         #expect(UInt64(12).shortAgentCount == UInt64(12).formatted())
         #expect(UInt64.max.shortAgentCount.count <= 8)

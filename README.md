@@ -37,7 +37,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Notes** | Quick notes and checklists |
 | **Countdowns** | The days until a date, or since one |
 | **Work** | |
-| **Agents** | What is left of your Codex and Claude Code limits, and your daily tokens |
+| **Agents** | What is left of your Codex and Claude Code limits, which projects used them, and your sessions of the last day |
 | **Teleprompter** | Your script right under the camera |
 | **Pull requests** | Reviews waiting for you, and whether your checks pass |
 | **Script** | The output of your own command |

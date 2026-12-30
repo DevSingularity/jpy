@@ -93,6 +93,27 @@ enum Renderer {
             }
         }
         for isHalf in [true, false] {
+            func agents(_ name: String, first: AgentTool = .codex, chart: AgentsOptions.Chart = .days, _ show: (AgentsModel) -> Void = { _ in }) {
+                island("agents-\(name)\(isHalf ? "-half" : "")") { services in
+                    services.preferences.values.agentsOptions.moveFirst(first)
+                    services.preferences.values.agentsOptions.chart = chart
+                    services.preferences.values.pages = [Page(left: .agents, right: isHalf ? .calendar : nil)]
+                    services.state.phase = .open
+                    show(services.agents)
+                }
+            }
+            agents("projects", first: .claude, chart: .projects)
+            agents("reached") { $0.showDemoReached() }
+            agents("risk", first: .claude, chart: .projects) { $0.showDemoReached() }
+        }
+        island("closed-agents-reached", height: 60) { $0.preferences.values.compactOrder = [.agents]; $0.agents.showDemoReached() }
+        island("hud-limit-back", height: 60) { $0.hud.show(LimitAlert(tool: .codex, reason: .back, remaining: 1).event, for: 60) }
+        island("hud-checks", height: 60) { services in
+            var notices = CheckNotices()
+            _ = notices.next([PullLists.sample(90, "", .running)])
+            notices.next([PullLists.sample(90, "", .passing)]).map { services.hud.show($0, for: 60) }
+        }
+        for isHalf in [true, false] {
             func script(_ name: String, _ show: (PrompterModel) -> Void) {
                 island("prompter-\(name)\(isHalf ? "-half" : "")") { services in
                     services.state.phase = .open

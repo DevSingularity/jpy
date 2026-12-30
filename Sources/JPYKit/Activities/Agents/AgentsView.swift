@@ -23,7 +23,7 @@ struct AgentsView: View {
                 case .recent:
                     let now = tools.compactMap { model.snapshots[$0]?.now }.max() ?? .distantPast
                     let runs = AgentRun.ordered(tools.flatMap { model.snapshots[$0]?.runs ?? [] }, at: now)
-                    if now == .distantPast { reading } else { AgentRunList(runs: runs, now: now, showsProject: options.showsProject) }
+                    if now == .distantPast { reading } else { AgentRunList(runs: runs, now: now, showsProject: options.showsProject, copy: model.copy, showFolder: model.showFolder) }
                 case .tool(let tool):
                     usage(model.snapshots[tool] ?? AgentSnapshot(), of: tool)
                 }
@@ -49,8 +49,14 @@ struct AgentsView: View {
             HStack(alignment: .top, spacing: size == .full ? 26 : 16) {
                 AgentLimitPanel(snapshot: snapshot, options: model.options, size: size, setUp: tool == .claude ? model.openSettings : nil)
                     .frame(width: size == .full ? 214 : 116)
-                AgentUsageChart(days: snapshot.days, tokensLead: model.options.hero == .tokens)
-                    .id(tool)
+                // Without names there is nothing to tell apart.
+                if model.options.showsProject, model.options.chart == .projects {
+                    AgentProjects(spending: snapshot.spending, size: size) { model.options.chart = .days }
+                } else {
+                    AgentUsageChart(days: snapshot.days, tokensLead: model.options.hero == .tokens,
+                                    showProjects: model.options.showsProject ? { model.options.chart = .projects } : nil)
+                        .id(tool)
+                }
             }
             .frame(maxHeight: .infinity)
         }
@@ -102,6 +108,7 @@ struct AgentsView: View {
 private struct AgentUsageChart: View {
     let days: [AgentDay]
     let tokensLead: Bool
+    let showProjects: (() -> Void)?
     @State private var hovered: Date?
 
     var body: some View {
@@ -117,11 +124,9 @@ private struct AgentUsageChart: View {
         let current = days.first(where: { $0.date == hovered })
         let isReading = days.contains { !$0.isRead }
         return VStack(alignment: .leading, spacing: 4) {
-            Text(current.map { "\(dateLabel($0.date)) · \($0.isRead ? $0.tokens?.shortAgentCount ?? "No data" : "Being read")" }
-                 ?? (isReading ? days.last?.isRead == true ? "Reading older days" : "Reading usage" : tokensLead ? "Daily tokens" : "Tokens · 14 days"))
-                .font(.islandCaption)
-                .foregroundStyle(current == nil ? Theme.secondary : Theme.primary)
-                .lineLimit(1)
+            AgentChartHead(title: current.map { "\(dateLabel($0.date)) · \($0.isRead ? $0.tokens?.shortAgentCount ?? "No data" : "Being read")" }
+                 ?? (isReading ? days.last?.isRead == true ? "Reading older days" : "Reading usage" : tokensLead ? "Daily tokens" : "Tokens · 14 days"),
+                           isLit: current != nil, symbol: "folder.fill", label: "Show share of each project", toggle: showProjects)
                 .help("Input and output tokens, including cache writes and excluding cache reads.")
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(days) { day in

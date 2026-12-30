@@ -12,6 +12,7 @@ final class PullsModel: ActivityModel {
         let scope: PullScope
         let revision: Int
         let closed: PullsOptions.Closed?
+        let says: Bool
     }
 
     private let connections: Connections
@@ -23,6 +24,8 @@ final class PullsModel: ActivityModel {
     private var current = PullLists()
     private var isDemo = false
     @ObservationIgnored var openConnections: () -> Void = {}
+    @ObservationIgnored var warn: (HUDEvent) -> Void = { _ in }
+    @ObservationIgnored private var notices = CheckNotices()
     @ObservationIgnored private var active = false
     @ObservationIgnored private var visible = false
     @ObservationIgnored private var observer = UUID()
@@ -123,7 +126,7 @@ final class PullsModel: ActivityModel {
             cancel()
             return
         }
-        let next = Plan(scope: scope, revision: connections.revision, closed: visible ? nil : options.closed)
+        let next = Plan(scope: scope, revision: connections.revision, closed: visible ? nil : options.closed, says: options.saysWhenChecksFinish)
         guard plan != next else { return }
         cancel()
         plan = next
@@ -135,6 +138,7 @@ final class PullsModel: ActivityModel {
         }
         if lastIdentity?.scope != next.scope || tokenChanged {
             full = PullLists()
+            notices = CheckNotices()
             fullLoaded = false
             current = PullLists()
             lastFullAttempt = nil
@@ -151,7 +155,7 @@ final class PullsModel: ActivityModel {
         work = Task { [weak self] in
             while !Task.isCancelled, let self {
                 guard self.isCurrent(plan) else { return }
-                let cadence: TimeInterval = plan.closed == nil ? (self.fullLoaded ? 60 : 5) : 300
+                let cadence: TimeInterval = plan.closed == nil ? (self.fullLoaded ? 60 : 5) : plan.says && self.notices.isWaiting ? 60 : 300
                 let last = plan.closed == nil ? self.lastFullAttempt : self.lastAttempt
                 let due = last?.addingTimeInterval(cadence) ?? .distantPast
                 let delay = max(earliest, due, self.retryAt ?? .distantPast).timeIntervalSinceNow
@@ -163,7 +167,7 @@ final class PullsModel: ActivityModel {
                 if plan.closed == nil { self.lastFullAttempt = self.lastAttempt }
                 if self.status == .noToken { self.status = .loading }
                 do {
-                    let (lists, reset) = try await self.client.fetch(token: token, scope: plan.scope, closed: plan.closed)
+                    let (lists, reset) = try await self.client.fetch(token: token, scope: plan.scope, closed: plan.closed, checks: plan.says)
                     guard !Task.isCancelled, self.isCurrent(plan) else { return }
                     switch plan.closed {
                     case nil:
@@ -180,6 +184,7 @@ final class PullsModel: ActivityModel {
                     self.retryAt = reset
                     self.failureCount = 0
                     self.status = .ready
+                    if plan.says { self.sayWhenDone(lists.mine) }
                 } catch {
                     guard !Task.isCancelled, self.isCurrent(plan) else { return }
                     let failure = error as? PullFailure ?? .unavailable
@@ -201,6 +206,11 @@ final class PullsModel: ActivityModel {
                 }
             }
         }
+    }
+
+    private func sayWhenDone(_ mine: [PullRequest]) {
+        let scope = scope, options = options
+        if let event = notices.next(mine.filter { options.includes($0, in: scope) }) { warn(event) }
     }
 
     private func isCurrent(_ plan: Plan) -> Bool {

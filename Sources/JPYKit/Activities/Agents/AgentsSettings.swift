@@ -34,7 +34,7 @@ struct AgentsSettings: View {
         Section {
             Toggle(isOn: $model.options.warnsAboutLimits) {
                 Text("Warn about limits")
-                Text("Once per window, when a limit may run out early or a week resets mostly unused.")
+                Text("Once per window, when a limit may run out early or a week resets mostly unused. Also when a used up limit is back.")
             }
             Toggle(isOn: $model.options.saysWhenDone) {
                 Text("Say when a session is done")
@@ -50,6 +50,10 @@ struct AgentsSettings: View {
                         Text(hero.title).tag(hero)
                     }
                 }
+                Picker("Chart", selection: $model.options.chart) {
+                    ForEach(AgentsOptions.Chart.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .disabled(!model.options.showsProject)
                 Toggle("Show even pace mark", isOn: $model.options.showsPace)
                 Toggle("Show project names", isOn: $model.options.showsProject)
                 Picker("Turn limits orange at", selection: $model.options.lowLimitPercent) {

@@ -160,7 +160,7 @@ private actor Seen {
     func add(_ snapshots: [AgentTool: AgentSnapshot]) { if let known = snapshots[.claude]?.days { days.append(known) } }
 }
 
-private extension AgentFixture {
+extension AgentFixture {
     func paths(store: URL) -> AgentPaths {
         var paths = paths
         paths.tokenStore = store

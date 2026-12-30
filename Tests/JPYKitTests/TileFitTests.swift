@@ -8,6 +8,23 @@ import Testing
     @Test(arguments: ActivityID.allCases, AppearanceOptions.Letters.allCases) func everyComponentFitsItsTile(activity: ActivityID, letters: AppearanceOptions.Letters) {
         let services = Screen.demoServices()
         services.preferences.values.appearanceOptions.letters = letters
+        expectFit(services, activity)
+    }
+
+    @Test(arguments: AppearanceOptions.Letters.allCases) func projectsAndAUsedUpLimitFitToo(letters: AppearanceOptions.Letters) {
+        let services = Screen.demoServices()
+        services.preferences.values.appearanceOptions.letters = letters
+        services.agents.showDemoReached()
+        for tool in AgentTool.allCases {
+            services.preferences.values.agentsOptions.moveFirst(tool)
+            for chart in AgentsOptions.Chart.allCases {
+                services.preferences.values.agentsOptions.chart = chart
+                expectFit(services, .agents)
+            }
+        }
+    }
+
+    private func expectFit(_ services: Services, _ activity: ActivityID) {
         for (size, width) in [(ActivitySize.half, Theme.halfWidth), (.full, Theme.fullWidth)] {
             // The script lays its lines out for the tile once it is on screen.
             services.prompter.breakLines(isFull: size == .full)
