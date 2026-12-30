@@ -16,11 +16,11 @@ struct DayStripView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            arrow("chevron.left", isWeek ? "Previous week" : "Previous day", isWeek ? -7 : -1)
+            if !isLarge { arrow("chevron.left", isWeek ? "Previous week" : "Previous day", isWeek ? -7 : -1) }
             ForEach(DayStrip.days(for: model.options.strip, showing: model.selectedDay, count: count, calendar: model.calendar), id: \.self) { day in
                 cell(day).frame(maxWidth: .infinity)
             }
-            arrow("chevron.right", isWeek ? "Next week" : "Next day", isWeek ? 7 : 1)
+            if !isLarge { arrow("chevron.right", isWeek ? "Next week" : "Next day", isWeek ? 7 : 1) }
         }
         .frame(height: height)
         // A day on the strip is a choice, so the arrows choose as they go.
