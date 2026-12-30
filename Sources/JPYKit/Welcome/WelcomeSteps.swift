@@ -90,7 +90,7 @@ private struct Chip: View {
             configuration.label
                 .labelStyle(ChipLabel())
                 .foregroundStyle(configuration.isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 6)
                 .frame(height: 24)
                 .background(configuration.isOn ? AnyShapeStyle(Color.accentColor) : isHovering ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.quaternary), in: .capsule)
                 .contentShape([.interaction, .focusEffect], .capsule)

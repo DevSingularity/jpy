@@ -121,6 +121,8 @@ struct WeatherTests {
         report.current.rain = 0
         report.rain = Forecast.Rain(time: [now + 900, now + 1800, now + 9000], rain: [0, 0.2, 0.3])
         #expect(report.rainChange(at: date)?.sentence == "Rain starts in 30 min.")
+        #expect(RainChange(starts: true, minutes: 116).sentence == "Rain starts in 1 h 56 min.")
+        #expect(RainChange(starts: false, minutes: 120).sentence == "Rain stops in 2 h.")
         report.current.rain = 0.4
         #expect(report.rainChange(at: date)?.sentence == "Rain stops in 15 min.")
         report.current.rain = 0
