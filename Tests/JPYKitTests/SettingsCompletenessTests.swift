@@ -20,6 +20,7 @@ import Testing
         .component(.clocks): ["New York", "London", "Tokyo"],
         .component(.countdown): ["Lisbon", "Version 2 launch", "Maya's birthday", "Morning runs"],
         .component(.clipboard): ["Passwords", "Keychain Access", "1Password", "Bitwarden"],
+        .component(.script): ["Disk space", "Git status", "Visitors", "Battery health", "card"],
         .component(.windows): Set(WindowAction.allCases.map(\.title)),
         .shortcuts: Set((1...40).map { "\($0) without a shortcut" }),
         .alerts: ["Open Devices"],
@@ -64,7 +65,7 @@ import Testing
         "agentsOptions.showsProject": "privacy", "tasksOptions.closed": "privacy", "countdownOptions.closed": "privacy", "prompterOptions.hidesFromScreenSharing": "privacy",
         "clipboardOptions.keepsHistory": "privacy", "mirrorOptions.photos": "privacy",
         "pastesDirectly": "needs a permission", "replacesSystemHUD": "needs a permission", "prompterOptions.followsVoice": "needs a permission",
-        "shelfOptions.keepsAfterDragOut": "deletes", "scriptMinutes": "belongs to a command",
+        "shelfOptions.keepsAfterDragOut": "deletes", "scriptMinutes": "belongs to a command", "scriptOptions.showsProgress": "makes a folder",
     ]
 
     @Test func everyOptionIsSharedPersonalOrLeftOutOnPurpose() {
