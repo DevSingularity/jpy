@@ -17,6 +17,8 @@ struct ClipboardEmptyNotice: View {
         } else if !model.options.keepsHistory {
             Notice(symbol: "pause.fill", title: "History is off", message: "Nothing you copy is kept.",
                    actionTitle: "Turn on", action: model.turnOn)
+        } else if model.isWaiting {
+            Notice(symbol: "doc.on.clipboard.fill", title: "Nothing is kept yet", message: "The last step of Welcome asks you first.")
         } else {
             switch model.status {
             case .loading: Notice(symbol: "doc.on.clipboard.fill", title: "Loading copies")

@@ -12,6 +12,8 @@ final class WindowsModel: ActivityModel {
     let preferences: Preferences
     var compact: CompactItem? { nil }
     private(set) var hasAccess = false
+    /// macOS never says that somebody refused, and asking again can show nothing.
+    private(set) var hasAsked = false
     /// The app whose window moves.
     private(set) var target: Target?
     private(set) var front: FrontWindow?
@@ -101,6 +103,7 @@ final class WindowsModel: ActivityModel {
     func requestAccess() {
         guard !isDemo else { return }
         control.requestAccess()
+        hasAsked = true
     }
 
     func isAvailable(_ action: WindowAction) -> Bool {

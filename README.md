@@ -20,7 +20,8 @@ You need macOS 14 or later.
 
 1. Download the disk image from [Releases](https://github.com/DevSingularity/jpy/releases). If the page is empty, the first release is not out yet, and you can [build jpy yourself](#build-it-yourself).
 2. Open it, drag jpy to Applications, and open jpy from there. macOS refuses the first time.
-3. Click **Done** in the warning. In **System Settings**, **Privacy & Security**, scroll down and click **Open Anyway** next to jpy, then confirm.
+3. Click **Done** in the warning, not **Move to Trash**. In **System Settings**, **Privacy & Security**, scroll down and click **Open Anyway** next to jpy, then confirm.
+4. A window called Welcome opens. It asks what you want jpy for, which permissions you give, and whether it keeps what you copy. You can eject the disk image now.
 
 macOS refuses because jpy is not notarized, which means Apple has not checked it. Allow it only if you trust the source. An app you build on your own Mac does not get this warning.
 
@@ -60,7 +61,7 @@ These two are why I need fewer apps.
 
 ![Clipboard history](docs/images/clipboard.jpg)
 
-**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front.
+**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front. Some apps use the same keys to paste without formatting. Choose others in Settings, **Search**.
 
 With Tools and Windows, that covers the everyday part of a launcher, a clipboard manager, a snippet app, a window manager and a keep awake app.
 
@@ -82,7 +83,7 @@ A component does not need a place in the notch. Open it from Search, with its ow
 - Swipe sideways to change pages.
 - Right-click a component to customize or remove it.
 
-jpy has no Dock icon. Settings and Quit are in its menu bar icon.
+jpy has no Dock icon. Settings and Quit are in its menu bar icon. If the menu bar has no room for the icon, open jpy again from Applications and Settings opens.
 
 ## Privacy
 
@@ -98,7 +99,7 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 
 <!-- Pull requests: add GitHub's address here when it is ready. -->
 
-Each of them also sees your IP address, as any server does. Weather is on the first page to begin with. Remove it and jpy stops asking for it. A web search, a link or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
+Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A web search, a link or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
 
 These are all the places it keeps something:
 
@@ -123,7 +124,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 | Camera | Mirror, only while it is on |
 | Microphone, Speech Recognition | Teleprompter, only when it follows your voice, on this Mac |
 | Accessibility | Moving windows, pasting into the app in front, and replacing the system volume and brightness display |
-| Paste from Other Apps | Clipboard. Newer versions of macOS may ask about this |
+| Paste from Other Apps | Clipboard. Newer versions of macOS may ask at your first copy. Set jpy to **Allow** in System Settings, because a yes in the question covers one copy only |
 
 ## Not there yet
 

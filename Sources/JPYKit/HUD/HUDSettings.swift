@@ -8,7 +8,10 @@ struct HUDSettings: View {
 
     var body: some View {
         Section {
-            Toggle("Show hardware alerts", isOn: $preferences.values.showsHUD)
+            Toggle(isOn: $preferences.values.showsHUD) {
+                Text("Show hardware alerts")
+                if preferences.values.showsHUD, !preferences.values.replacesSystemHUD { Text("macOS shows its own too, until you replace them below.") }
+            }
             Toggle("Show when power is plugged in or out", isOn: $preferences.values.showsChargingHUD)
                 .disabled(!preferences.values.showsHUD)
         }

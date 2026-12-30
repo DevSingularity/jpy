@@ -129,9 +129,7 @@ final class AgentsModel: ActivityModel {
         }
 
         if reader == nil {
-            let paths = AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser,
-                                         environment: ProcessInfo.processInfo.environment)
-            reader = AgentsReader(paths: paths)
+            reader = AgentsReader(paths: .standard)
         }
         guard let reader else { return }
 

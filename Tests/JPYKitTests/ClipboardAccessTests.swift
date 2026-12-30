@@ -41,6 +41,39 @@ private final class SlowProvider: NSObject, NSPasteboardItemDataProvider {
         pasteboard.writeObjects([item])
     }
 
+    // MARK: The first copies
+
+    private func copy(_ text: String, on model: ClipboardModel) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        model.checkNow()
+    }
+
+    @Test func keepsNothingUntilWelcomeSaidSo() async {
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, playSound: {})
+        model.isWaiting = true
+        model.start()
+        await model.loaded()
+        copy("before", on: model)
+        #expect(!model.isWatching && model.items.isEmpty)
+        model.isWaiting = false
+        copy("after", on: model)
+        #expect(model.items.map(\.text) == ["after"])
+        model.stop()
+    }
+
+    @Test func saysOnceThatMacOSBlocksCopies() async {
+        let model = await started()
+        var warnings = 0
+        model.warnBlocked = { warnings += 1 }
+        copy("first", on: model)
+        model.isAllowed = { _ in false }
+        copy("second", on: model)
+        copy("third", on: model)
+        #expect(warnings == 1 && model.isBlocked && model.items.map(\.text) == ["first"])
+        model.stop()
+    }
+
     // MARK: The real clipboard
 
     @Test func testsCannotReachTheRealClipboard() async {

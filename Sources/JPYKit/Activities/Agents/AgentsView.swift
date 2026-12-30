@@ -12,7 +12,9 @@ struct AgentsView: View {
     var body: some View {
         let options = model.options
         let tools = options.orderedTools
-        let pane = selected ?? (options.hero == .sessions ? .recent : .tool(tools[0]))
+        // With only Claude Code on this Mac, nobody should land on "Codex not found".
+        let first = tools.first { model.snapshots[$0]?.availability != .missing } ?? tools[0]
+        let pane = selected ?? (options.hero == .sessions ? .recent : .tool(first))
 
         Tile {
             VStack(spacing: 8) {
@@ -39,7 +41,8 @@ struct AgentsView: View {
         case .loading:
             reading
         case .missing:
-            Notice(symbol: "terminal", title: "\(tool.title) not found", message: "Install it and start a session.")
+            Notice(symbol: "terminal", title: "\(tool.title) not found", message: "Install it and start a session,\nor choose what shows here.",
+                   actionTitle: model.openSettings == nil ? nil : "Customize", action: model.openSettings)
         case .unreadable:
             Notice(symbol: "exclamationmark.circle", title: "Could not read activity", message: "Check that jpy may open its session folder.")
         case .ready:

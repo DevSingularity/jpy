@@ -201,6 +201,7 @@ final class Services {
     func start() {
         agents.warn = { [hud] in hud.show($0.event, for: 6) }
         devices.warn = { [hud] in hud.show($0.event, for: 4) }
+        clipboard.warnBlocked = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: "lock.fill", tint: Theme.orange, level: nil, text: "Copies blocked"), for: 6) }
         countdown.warn = { [hud] in hud.show($0, for: 6) }
         syncRunning()
         quick.start()

@@ -21,6 +21,8 @@ final class WeatherModel: ActivityModel {
     @ObservationIgnored private var isObserving = false
     @ObservationIgnored private var requestedPlaceID: String?
 
+    @ObservationIgnored var openSettings: (() -> Void)?
+
     init(preferences: Preferences) { self.preferences = preferences }
 
     var compact: CompactItem? { nil }
@@ -35,6 +37,8 @@ final class WeatherModel: ActivityModel {
     }
 
     var place: Place { places[placeIndex] }
+    /// Nobody chose it. It is the city the time zone is named after, which can be far away.
+    var isGuess: Bool { !isDemo && preferences.values.places == [.local] }
     var unit: TemperatureUnit { isDemo ? .celsius : preferences.values.temperatureUnit }
     var forecast: Forecast? { cache[place.id]?.forecast }
     var forecastTime: Date { isDemo ? Self.demoTime : .now }

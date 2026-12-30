@@ -10,6 +10,7 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                SectionNote("The pictures use sample data.")
                 ForEach(ActivityID.Category.allCases) { category in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(category.rawValue).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
@@ -18,7 +19,6 @@ struct LibraryView: View {
                         }
                     }
                 }
-                SectionNote("The pictures use sample data.")
             }
             .padding(20)
         }
