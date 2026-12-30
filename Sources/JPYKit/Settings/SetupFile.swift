@@ -44,7 +44,7 @@ struct SetupFile {
         "agentsOptions.tools": .list, "agentsOptions.compact": .any, "agentsOptions.hero": .any, "agentsOptions.showsPace": .any,
         "agentsOptions.lowLimitPercent": .within(0...100), "agentsOptions.warnsAboutLimits": .any, "agentsOptions.saysWhenDone": .any,
         "systemOptions.order": .list, "systemOptions.hidden": .any, "systemOptions.opensTo": .any,
-        "systemOptions.closedRight": .any, "systemOptions.closedLeft": .optional, "systemOptions.refresh": .any,
+        "systemOptions.closedRight": .any, "systemOptions.closedLeft": .optional, "systemOptions.refresh": .oneOf(SystemRefresh.allCases.map(\.rawValue)),
         "systemOptions.networkUnit": .any, "systemOptions.warnings": .any, "systemOptions.appCount": .oneOf(Array(0...3)),
         "mirrorOptions.isFlipped": .any, "mirrorOptions.zoom": .within(MirrorOptions.zoomRange), "mirrorOptions.shape": .any, "mirrorOptions.hasLight": .any,
         "tasksOptions.grouping": .any, "tasksOptions.order": .any, "tasksOptions.overdueFirst": .any, "tasksOptions.showsDone": .any, "tasksOptions.defaultDue": .any,

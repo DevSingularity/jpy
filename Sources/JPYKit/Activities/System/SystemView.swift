@@ -110,8 +110,8 @@ struct SystemView: View {
             case .noBattery:
                 Notice(symbol: "bolt.slash", title: "No battery", message: energy.thermalLabel)
             case .unavailable:
-                Notice(symbol: "bolt.slash", title: "Could not read the battery",
-                       message: [energy.thermalLabel, energy.health?.label].compactMap { $0 }.joined(separator: " · "))
+                Notice(symbol: "bolt.slash", title: full ? "Could not read the battery" : "Could not read this",
+                       message: [energy.thermalLabel, full ? energy.health?.label : nil].compactMap { $0 }.joined(separator: " · "))
             }
         case .disk(let rate, let freeSpace):
             throughput(rate, detail: "Read + write", input: "Read", output: "Write", freeSpace: freeSpace)

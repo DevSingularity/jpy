@@ -11,7 +11,7 @@ Everything you can put in jpy, what you can change about it, and what it needs. 
 
 - **On a page.** A page holds two components side by side, or one with more room. Agents always gets a page to itself. You can have up to eight pages.
 - **In the header.** Up to four shortcuts beside the page tabs.
-- **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Clocks, Countdowns, Agents, Tools and Devices have something to show there.
+- **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Clocks, Countdowns, Agents, System, Tools and Devices have something to show there.
 - **In a window of its own.** Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Script has no link.
 
 Right-click a component to customize it, show it while closed, or remove it. One that is in none of these places does no work, except that a running timer and keep awake carry on when their window closes. Clipboard is the exception: it keeps collecting while one of its shortcuts is set.
@@ -150,11 +150,13 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 
 ![System](images/system.jpg)
 
-What uses your CPU, memory, energy, disk and network, with the top apps for each.
+What uses your CPU, memory, energy, disk and network, with the top apps for each and a graph of the last 24 seconds. A whole page also splits memory into app, wired and compressed. Energy per app is an estimate.
 
-**Options:** none yet.
+It reads your Mac only while you look at it. While closed, it reads just the one or two values shown there.
 
-**Needs:** nothing. Only apps macOS lets jpy read are counted.
+**Options:** which readings and in what order, which one it opens to, a new reading every 2, 4 or 6 seconds, bytes or bits for the network, how many top apps, what sits left and right of the camera, and a level for each reading above which it takes a warning colour.
+
+**Needs:** nothing. Only apps macOS lets jpy read are counted. A Mac without a battery shows no power draw.
 
 ## Mirror
 
