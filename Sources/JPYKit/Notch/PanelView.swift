@@ -74,9 +74,9 @@ struct PanelView: View {
     private var content: some View {
         let paster = Paster(preferences: services.preferences, dismiss: close)
         if shown.tall == .quick {
-            QuickView(model: services.quick, paster: paster).transition(Self.swap)
+            QuickView(model: services.quick, paster: paster).id(state.visit).transition(Self.swap)
         } else if shown.tall == .clipboard {
-            ClipboardBrowser(model: services.clipboard, paster: paster).transition(Self.swap)
+            ClipboardBrowser(model: services.clipboard, paster: paster).id(state.visit).transition(Self.swap)
         } else if let solo = shown.solo {
             host(solo, .full).id(solo).transition(Self.swap)
         } else {

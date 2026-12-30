@@ -274,6 +274,11 @@ final class NotchController {
     func toggle(_ tall: NotchState.Tall) {
         if state.phase == .open, state.tall == tall { return close() }
         state.tall = tall
+        if let panel = island(for: nil)?.panel {
+            panel.awaitField()
+            // Before anything is drawn, because until then letters go to the app in front.
+            if isStarted, panel.isVisible { panel.makeKey() }
+        }
         open()
     }
 
@@ -303,6 +308,7 @@ final class NotchController {
         leaving = Leaving(hasEntered: island.contains(pointer.location(), layout))
         island.fit(layout)
         state.openDisplay = island.display.id
+        state.visit += 1
         state.phase = .open
         state.landing = nil
         hideTasks[island.display.id]?.cancel()

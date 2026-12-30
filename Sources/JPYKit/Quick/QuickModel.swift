@@ -118,6 +118,8 @@ final class QuickModel {
     @ObservationIgnored private var apps: [AppCandidate] = []
     @ObservationIgnored private var scan: Task<Void, Never>?
     @ObservationIgnored private var files: [FileEntry] = []
+    /// Opened again at once, the new Search is there before the old one is gone.
+    @ObservationIgnored private var openViews = 0
     @ObservationIgnored private var agenda = QuickAgenda()
     @ObservationIgnored private var agendaLoad: Task<Void, Never>?
     @ObservationIgnored private var outputs: [OutputDevice] = []
@@ -188,6 +190,7 @@ final class QuickModel {
 
     /// Each visit starts blank, with a fresh look at what is installed.
     func opened() {
+        openViews += 1
         guard !isDemo else { return }
         failure = nil
         asked = nil
@@ -215,7 +218,8 @@ final class QuickModel {
 
     /// Nothing may search once the panel is gone.
     func closed() {
-        guard !isDemo else { return }
+        openViews = max(0, openViews - 1)
+        guard !isDemo, openViews == 0 else { return }
         fileSearch?.cancel()
         files = []
         pictures = []

@@ -25,6 +25,8 @@ final class NotchState {
     /// Set when one activity takes over the panel, such as from a header shortcut.
     var solo: ActivityID?
     var tall: Tall?
+    /// Counts the openings, so Search opened again while it still fades is a new one and not the old one with its text.
+    var visit = 0
     /// What the panel had on it when it closed. It fades with that, instead of making a page nobody asked for.
     private var left: (tall: Tall?, solo: ActivityID?) = (nil, nil)
     var isDropTarget = false

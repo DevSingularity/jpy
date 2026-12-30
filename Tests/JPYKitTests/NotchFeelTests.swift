@@ -122,6 +122,33 @@ import Testing
         controller.close()
     }
 
+    // MARK: Typing early
+
+    /// People press the shortcut and type on. The panel never takes the keyboard here, so nothing leaves the test.
+    @Test func lettersTypedBeforeTheFieldIsThereAreKept() async throws {
+        let panel = NotchPanel(), field = NSTextField(frame: CGRect(x: 0, y: 0, width: 200, height: 24))
+        func type(_ letters: String) {
+            for letter in letters.map(String.init) {
+                panel.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                                 characters: letter, charactersIgnoringModifiers: letter, isARepeat: false, keyCode: 0)!)
+            }
+        }
+        panel.awaitField()
+        type("sa")
+        panel.contentView?.addSubview(field)
+        panel.makeFirstResponder(field)
+        type("fa")
+        try await eventually("all of them") { field.currentEditor()?.string == "safa" }
+        type("ri")
+        #expect(field.currentEditor()?.string == "safari")
+        panel.awaitField()
+        type("lost")
+        panel.forgetKeys()
+        panel.makeFirstResponder(field)
+        await Task.yield()
+        #expect(field.currentEditor()?.string == "safari", "What was typed before it closed stays gone")
+    }
+
     /// A page made only to fade away took longer than opening Search.
     @Test func whatFadesAwayIsWhatWasThere() throws {
         controller.toggle(.quick)

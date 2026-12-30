@@ -4,6 +4,12 @@ import SwiftUI
 /// Leaves the keyboard with the app in front until someone clicks into something that takes keys.
 final class NotchPanel: NSPanel {
     private var lastClick: TimeInterval = -.infinity
+    /// Search or the clipboard is on its way, and its field takes the keys.
+    private var awaitsField = false
+    /// Typed before the field was there. People type on right after the shortcut.
+    private var early: [NSEvent] = []
+    private var patience: Task<Void, Never>?
+    private static let escape: UInt16 = 53
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -22,7 +28,30 @@ final class NotchPanel: NSPanel {
     /// Without this AppKit pushes the panel below the menu bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    /// Keeps what is typed from here on until there is a new field for it. Not for long, in case none comes, such as when the history cannot be read.
+    func awaitField() {
+        forgetKeys()
+        makeFirstResponder(nil)
+        awaitsField = true
+        patience = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { self?.handOver() }
+        }
+    }
+
+    func forgetKeys() {
+        patience?.cancel()
+        (awaitsField, early, patience) = (false, [], nil)
+    }
+
+    private func handOver() {
+        let keys = early
+        forgetKeys()
+        for key in keys { super.sendEvent(key) }
+    }
+
     override func sendEvent(_ event: NSEvent) {
+        if awaitsField, [.keyDown, .keyUp].contains(event.type), event.keyCode != Self.escape { return early.append(event) }
         guard event.type == .leftMouseDown || event.type == .leftMouseUp else { return super.sendEvent(event) }
         lastClick = ProcessInfo.processInfo.systemUptime
         super.sendEvent(event)
@@ -37,6 +66,8 @@ final class NotchPanel: NSPanel {
     /// A button that opens a text field moves the focus there just after the click. A tile that takes the focus by itself gets no keys.
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let done = super.makeFirstResponder(responder)
+        // In the next turn, because the view that holds the field is still being made.
+        if done, awaitsField, firstResponder is NSText { DispatchQueue.main.async { [weak self] in self?.handOver() } }
         if done, !isKeyWindow, responder is NSView, ProcessInfo.processInfo.systemUptime - lastClick < 2 { makeKey() }
         return done
     }
@@ -118,6 +149,7 @@ final class Island {
     /// Hands the keyboard back to the app in front.
     func releaseKeyboard() {
         panel.forgetClick()
+        panel.forgetKeys()
         guard panel.isKeyWindow else { return }
         panel.orderOut(nil)
         panel.orderFrontRegardless()
