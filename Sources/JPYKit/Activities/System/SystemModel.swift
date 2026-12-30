@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 import SwiftUI
 
@@ -55,7 +55,10 @@ final class SystemModel: ActivityModel {
         return current
     }
 
-    init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
+    init(preferences: Preferences? = nil, displays: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
+        self.displays = displays
+    }
 
     var compact: CompactItem? {
         guard preferences.values.showsWhileClosed(.system) else { return nil }
@@ -122,16 +125,31 @@ final class SystemModel: ActivityModel {
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var observationID = 0
+    /// Where macOS says that the displays went off or came back. Nobody sees the closed notch then.
+    @ObservationIgnored private let displays: NotificationCenter
+    @ObservationIgnored private var displayObservers: [any NSObjectProtocol] = []
+    @ObservationIgnored private var isDark = false
 
     func start() {
         guard !isRunning, !isDemo else { return }
         isRunning = true
+        displayObservers = [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)].map { name, isDark in
+            displays.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.isDark = isDark
+                    self?.updateSampling()
+                }
+            }
+        }
         watchPreferences()
     }
 
     func stop() {
         isRunning = false
         isVisible = false
+        isDark = false
+        displayObservers.forEach(displays.removeObserver)
+        displayObservers = []
         observationID += 1
         updateSampling()
         compactReadings = [:]
@@ -141,6 +159,8 @@ final class SystemModel: ActivityModel {
         guard !isDemo, visible != isVisible else { return }
         isVisible = visible
         if visible {
+            // In case the wake never arrived.
+            isDark = false
             selection = nil
             keepRecentReadings()
             start()
@@ -171,7 +191,7 @@ final class SystemModel: ActivityModel {
 
     private func updateSampling() {
         let wanted = isRunning ? SystemSamplingPlan.make(options: options, visible: isVisible,
-                                                         whileClosed: preferences.values.showsWhileClosed(.system)) : nil
+                                                         whileClosed: !isDark && preferences.values.showsWhileClosed(.system)) : nil
         if wanted != plan {
             sampling?.cancel()
             sampling = nil
