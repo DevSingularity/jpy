@@ -55,6 +55,13 @@ enum Renderer {
             services.state.solo = .tasks
             services.tasks.items.first { $0.note != nil }.map(services.tasks.toggleNote)
         }
+        // Every component in each finished look, with the closed island and the page above.
+        for look in Look.allCases {
+            let services = demoServices()
+            services.preferences.values.appearanceOptions = look.options
+            (services.state.phase, services.state.openDisplay) = (.open, 2)
+            write(LookSheet(services: services), size: LookSheet.size, to: folder.appending(path: "look-\(look.rawValue).png"))
+        }
         func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false) {
             let window = StandaloneWindow(activity: activity, isPinned: isPinned), size = StandaloneView.size(isTall: isTall)
             window.state.tall = isTall ? .clipboard : nil

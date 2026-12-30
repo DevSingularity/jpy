@@ -26,7 +26,7 @@ struct LibraryView: View {
 
     private func card(_ activity: ActivityID) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ComponentPicture(activity: activity).padding(8).frame(maxWidth: .infinity).background(Theme.ink)
+            ComponentPicture(activity: activity, appearance: preferences.values.appearanceOptions).padding(8).frame(maxWidth: .infinity).background(Theme.ink).appearance(preferences.values.appearanceOptions, hasCamera: false)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     SettingsIcon(.component(activity), size: 22)

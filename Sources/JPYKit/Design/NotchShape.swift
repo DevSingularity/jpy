@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Hangs from the top edge: small outward flares above, large round corners below.
+/// Hangs from the top edge: small outward flares above, large round corners below. Floating, all four corners are round.
 struct NotchShape: Shape {
     var flare: CGFloat
     var radius: CGFloat
+    var isFloating = false
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { .init(flare, radius) }
@@ -11,6 +12,7 @@ struct NotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if isFloating { return Path(roundedRect: rect, cornerRadius: min(radius, rect.height / 2, rect.width / 2), style: .continuous) }
         let f = min(flare, rect.width / 4)
         let r = max(0, min(radius, rect.height - f, (rect.width - f * 2) / 2))
         let left = rect.minX + f, right = rect.maxX - f
