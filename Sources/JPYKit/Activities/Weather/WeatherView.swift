@@ -18,12 +18,17 @@ struct WeatherView: View {
                     if showsDetails && !readings.isEmpty {
                         WeatherDetailList(readings: readings)
                     } else {
+                        // More than these need the whole width.
+                        let sitsBelow = size == .half || readings.count > 3
                         if size == .full {
                             HStack(alignment: .bottom, spacing: 20) {
-                                wholePageConditions(report)
-                                    .frame(width: 250, alignment: .leading)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    wholePageConditions(report)
+                                    if !sitsBelow { WeatherDetails(readings: readings, size: size) { model.list = .details } }
+                                }
+                                .frame(width: 250, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    if let advice = model.advice { WeatherAdviceLine(advice: advice, report: report, unit: model.unit).padding(.top, -6) }
+                                    if let advice = model.advice { WeatherAdviceLine(advice: advice, report: report, unit: model.unit)}
                                     Spacer(minLength: 0)
                                     forecastRange(report)
                                 }
@@ -34,7 +39,7 @@ struct WeatherView: View {
                             Spacer(minLength: 0)
                             forecastRange(report)
                         }
-                        WeatherDetails(readings: readings, size: size) { model.list = .details }
+                        if sitsBelow { WeatherDetails(readings: readings, size: size) { model.list = .details } }
                     }
                 } else if model.refreshFailed {
                     Notice(symbol: "cloud.slash", title: "No weather",
@@ -165,12 +170,12 @@ struct WeatherView: View {
                 .foregroundStyle(tint)
                 .fixedSize()
                 .contentTransition(.numericText())
+                .opticalMargin(model.unit.format(current.temperature))
 
             VStack(alignment: .leading, spacing: 2) {
                 Label(condition.title, systemImage: condition.symbol)
                     .font(.islandBody)
                     .lineLimit(1)
-                .opticalMargin(model.unit.format(current.temperature))
                 HStack(spacing: 8) {
                     if report.daily.high.indices.contains(day), let high = report.daily.high[day] {
                         limit("arrow.up", "High", high)
@@ -216,12 +221,12 @@ struct WeatherView: View {
                     .foregroundStyle(tint)
                     .fixedSize()
                     .contentTransition(.numericText())
+                    .opticalMargin(model.unit.format(current.temperature), size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     if report.daily.high.indices.contains(day), let high = report.daily.high[day] {
                         limit("arrow.up", "High", high)
                     }
                     if report.daily.low.indices.contains(day), let low = report.daily.low[day] {
-                    .opticalMargin(model.unit.format(current.temperature), size: 56)
                         limit("arrow.down", "Low", low)
                     }
                 }
