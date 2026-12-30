@@ -18,8 +18,8 @@ struct PanelView: View {
     private static let swap = arrival(from: 0)
 
     private static func arrival(from x: CGFloat) -> AnyTransition {
-        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.03)).combined(with: .offset(x: x).animation(.smooth(duration: 0.3))),
-                    removal: .opacity.animation(.easeOut(duration: 0.08)))
+        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.04)).combined(with: .offset(x: x).animation(.smooth(duration: 0.3))),
+                    removal: .opacity.animation(.easeOut(duration: 0.07)))
     }
 
     /// Pages lie side by side, so the next one comes a little from its own side.
