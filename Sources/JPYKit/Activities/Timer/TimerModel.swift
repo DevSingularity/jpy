@@ -131,12 +131,10 @@ final class TimerModel: ActivityModel {
 
     func macWillSleep() {
         countFocus(until: clock())
-        countdown.uncounted = nil
+        countdown.sleep(at: clock())
     }
 
-    func macDidWake() {
-        if countdown.isRunning, countdown.uncounted == nil { countdown.uncounted = clock() }
-    }
+    func macDidWake() { countdown.wake(at: clock()) }
 
     private func countFocus(until date: Date) {
         if let focus = countdown.takeFocus(at: date) { focusLog.add(from: focus.start, to: focus.end) }
@@ -378,9 +376,11 @@ final class TimerModel: ActivityModel {
     private func finishIfDue() -> Bool {
         let date = clock()
         guard case .running(let end) = countdown.phase, end <= date else { return false }
+        // The end can come before the news that the Mac woke.
+        if countdown.asleepSince != nil { macDidWake() }
         countFocus(until: date)
         _ = countdown.finishIfDue(at: date)
-        if countdown.session?.isFocus == true { focusLog.addRound(at: end) }
+        if countdown.session?.isFocus == true, countdown.wasSleptThrough != true { focusLog.addRound(at: end) }
         return true
     }
 
