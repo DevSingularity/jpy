@@ -1,18 +1,51 @@
 import SwiftUI
 
+struct TaskFocus: Hashable {
+    enum Part { case check, title }
+    var id: TaskItem.ID
+    var part: Part
+}
+
 struct TaskRow: View {
     let model: TasksModel
     let item: TaskItem
+    let isDone: Bool
+    /// Off under a heading that already says it.
+    let showsSource: Bool
     let isWide: Bool
+    let focus: FocusState<TaskFocus?>.Binding
     @State private var isHovering = false
+    @FocusState private var isChoosingDay: Bool
+    @FocusState private var isOnNote: Bool
 
-    private var isDone: Bool { model.isDone(item) }
-    private var isOverdue: Bool { model.isOverdue(item) }
+    private var canMove: Bool { !isDone && model.canMove(item) }
+    private var isExpanded: Bool { model.expanded == item.id && item.note != nil }
+    /// Half a page keeps the width for the title until somebody is on the row.
+    private var showsNoteButton: Bool { item.note != nil && (isWide || isHovering || isExpanded || isOnNote || focus.wrappedValue?.id == item.id) }
+    private var isLocked: Bool { isDone && !model.isTicked(item) && !item.canReopen }
+    private var isOverdue: Bool { !isDone && model.isOverdue(item) }
     private var due: String? { item.due?.label(at: model.now, calendar: model.calendar) }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row
+            if isExpanded, let note = item.note {
+                Text(EventNotes.linked(note))
+                    .font(.islandBody).foregroundStyle(Theme.secondary).tint(Theme.blue).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(EdgeInsets(top: 0, leading: 28, bottom: 6, trailing: 8))
+            }
+        }
+        .background(isHovering || isExpanded ? Theme.raised : .clear, in: .rect(cornerRadius: 8, style: .continuous))
+        .onHover { isHovering = $0 }
+        .contextMenu { if canMove { Section("Move to") { days } } }
+    }
+
+    private var row: some View {
         HStack(spacing: 2) {
             CheckButton(isDone: isDone, isRaised: item.priority.isRaised, title: item.title) { model.toggle(item) }
+                .disabled(isLocked)
+                .focused(focus, equals: TaskFocus(id: item.id, part: .check))
             Button { TaskLinks.open(item) } label: {
                 Group { if isWide { wide } else { narrow } }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -20,23 +53,74 @@ struct TaskRow: View {
                     .opacity(isDone ? 0.5 : 1)
             }
             .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
-            .help(item.title)
+            .focused(focus, equals: TaskFocus(id: item.id, part: .title))
+            .help([item.title, item.code].compactMap { $0 }.joined(separator: "  "))
             .accessibilityLabel(spoken)
             .accessibilityHint("Opens in \(item.source.title)")
+            .accessibilityActions {
+                if item.note != nil, !isWide { Button(noteLabel) { model.toggleNote(of: item) } }
+                if canMove { ForEach(model.days(for: item), id: \.date) { day in Button("Move to \(day.name)") { model.move(item, to: day.date) } } }
+            }
+            if showsNoteButton { noteButton }
+            trailing
         }
         .padding(.trailing, 6)
         .frame(height: isWide ? 26 : 34)
-        .background(isHovering ? Theme.raised : .clear, in: .rect(cornerRadius: 8, style: .continuous))
-        .onHover { isHovering = $0 }
+    }
+
+    private var noteButton: some View {
+        Button { model.toggleNote(of: item) } label: {
+            Image(systemName: "text.alignleft").font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isExpanded ? ActivityID.tasks.tint : Theme.secondary).frame(width: 24, height: 24).contentShape(.rect)
+        }
+        .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
+        .focused($isOnNote)
+        .help(isExpanded ? "Hide the note" : "Show the note")
+        .accessibilityLabel(noteLabel)
+    }
+
+    private var noteLabel: String { "\(isExpanded ? "Hide" : "Show") the note of \(item.title)" }
+
+    /// The service it comes from, until the pointer is on the row.
+    @ViewBuilder
+    private var trailing: some View {
+        if canMove || showsSource {
+            let showsDays = canMove && (isHovering || isChoosingDay)
+            ZStack {
+                if showsSource { SourceMark(source: item.source).opacity(showsDays ? 0 : 1) }
+                if canMove {
+                    Menu { days } label: {
+                        Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 24, height: 24).contentShape(.rect)
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .focused($isChoosingDay)
+                    .help("Move to another day")
+                    .accessibilityLabel("Move \(item.title) to another day")
+                    .opacity(showsDays ? 1 : 0)
+                }
+            }
+            .frame(width: 24)
+        }
+    }
+
+    private var days: some View {
+        ForEach(model.days(for: item), id: \.date) { day in Button(day.name) { model.move(item, to: day.date) } }
     }
 
     private var wide: some View {
         HStack(spacing: 8) {
-            title
-            if let code = item.code { Text(code).font(.islandCaption).foregroundStyle(Theme.tertiary).fixedSize() }
+            // The title matters more, so a code that does not fit is left out.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    title.fixedSize()
+                    if let code = item.code { Text(code).font(.islandCaption).foregroundStyle(Theme.tertiary).fixedSize() }
+                }
+                title
+            }
             Spacer(minLength: 4)
             if let due { Text(due).font(.islandCaption).foregroundStyle(isOverdue ? Theme.red : Theme.secondary).fixedSize() }
-            SourceMark(source: item.source)
         }
     }
 
@@ -44,11 +128,13 @@ struct TaskRow: View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 title
-                Text([due, item.code].compactMap { $0 }.joined(separator: "  "))
-                    .font(.islandCaption).foregroundStyle(isOverdue ? Theme.red : Theme.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text([due, item.code].compactMap { $0 }.joined(separator: "  ")).foregroundStyle(isOverdue ? Theme.red : Theme.secondary).lineLimit(1)
+                    if item.note != nil, !showsNoteButton { Image(systemName: "text.alignleft").foregroundStyle(Theme.tertiary) }
+                }
+                .font(.islandCaption)
             }
             Spacer(minLength: 0)
-            SourceMark(source: item.source)
         }
     }
 

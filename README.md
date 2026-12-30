@@ -1,53 +1,169 @@
 # jpy
 
-Your Mac's notch, put to work. Hover over it and it opens into calendar, weather, timers, a file shelf, coding agent usage, system stats and a mirror. Move away and it closes.
+jpy turns the notch of your Mac into a small panel with your day, your clipboard and your tools in it. It is free and open source.
 
-Free, open source, no account, no tracking.
+![The open panel with a calendar and the weather side by side](docs/images/open.jpg)
 
-## What it does
+Point at the notch and it opens. Move away and it closes. While it is closed it can still show a running timer or your next meeting. On a Mac without a notch, jpy draws a small black island at the top of the screen.
 
-- **Calendar:** your week and what is next.
-- **Weather:** now and the coming hours, for any city.
-- **Timer and stopwatch:** drag the tape to set a time. The countdown stays in the notch.
-- **Shelf:** drop files, links or text on the notch, drag them out later. Files stay where they are.
-- **Agents:** Codex and Claude Code limits and daily tokens, read from local logs.
-- **System:** what is using your CPU, memory, energy, disk and network.
-- **Mirror:** a quick look through your camera, off until you start it.
-- **Alerts:** volume, brightness and charging, shown in the notch.
+![The closed notch with a running timer, and the calendar in a bubble beside it](docs/images/closed.jpg)
 
-Pair any two on a page, swipe between pages, and pin shortcuts to the header. Macs without a notch get a small island at the top of the screen.
+## Who it helps
+
+I made it for people who live by a calendar, copy and paste all day, sit in calls, work with people in other time zones, or code with Codex or Claude Code. You choose what is in it. A component you do not use does no work.
+
+This is an early version. See [what is not there yet](#not-there-yet) before you rely on it.
 
 ## Install
 
 You need macOS 14 or later.
 
-1. Download the disk image from [Releases](https://github.com/DevSingularity/jpy/releases) and drag jpy to Applications.
-2. Open it. The app is not notarized by Apple, so macOS blocks it the first time. Go to System Settings, Privacy & Security, and choose Open Anyway.
+1. Download the disk image from [Releases](https://github.com/DevSingularity/jpy/releases). If the page is empty, the first release is not out yet, and you can [build jpy yourself](#build-it-yourself).
+2. Open it, drag jpy to Applications, and open jpy from there. macOS refuses the first time.
+3. Click **Done** in the warning, not **Move to Trash**. In **System Settings**, **Privacy & Security**, scroll down and click **Open Anyway** next to jpy, then confirm.
+4. A window called Welcome opens. It asks what you want jpy for, which permissions you give, and whether it keeps what you copy. You can eject the disk image now.
 
-## Permissions
+macOS refuses because jpy is not notarized, which means Apple has not checked it. Allow it only if you trust the source. An app you build on your own Mac does not get this warning.
 
-jpy asks only when you use the feature.
+## Components
+
+| Your day | |
+|---|---|
+| **Calendar** | Your week, the next event, and a button to join the call |
+| **Weather** | Now and the coming hours, for any city |
+| **Timer** | Timer, stopwatch and focus rounds |
+| **Tasks** | Today's list from Reminders, Todoist and Linear |
+| **Clocks** | Other time zones, and a time that suits both sides |
+| **Notes** | Quick notes and checklists |
+| **Countdowns** | The days until a date, or since one |
+| **Work** | |
+| **Agents** | What is left of your Codex and Claude Code limits, and your daily tokens |
+| **Teleprompter** | Your script right under the camera |
+| **Pull requests**, **Script** | Still being built |
+| **Your Mac** | |
+| **Shelf** | Park files, links and text, then drag them out |
+| **Clipboard** | What you copied, ready to paste again |
+| **System** | What uses your CPU, memory, energy, disk and network |
+| **Mirror** | A quick look at yourself before a call |
+| **Tools** | Keep awake, pick a colour, mute the microphone, switch the sound output and more |
+| **Windows** | Snap windows into place |
+| **Devices** | The battery of your headphones, mouse and keyboard |
+
+[docs/COMPONENTS.md](docs/COMPONENTS.md) shows every one, with what you can set and what it needs.
+
+## Search and Clipboard
+
+These two are why I need fewer apps.
+
+![Search](docs/images/search.jpg)
+
+**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, times and dates, pastes your snippets and opens your web links. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk". It can take over your snippets and quicklinks from Raycast.
+
+![Clipboard history](docs/images/clipboard.jpg)
+
+**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front. Some apps use the same keys to paste without formatting. Choose others in Settings, **Search**.
+
+With Tools and Windows, that covers the everyday part of a launcher, a clipboard manager, a snippet app, a window manager and a keep awake app.
+
+## Setups
+
+A setup keeps your pages, header, closed notch and options under a name, such as Work, Recording or Travel. Change something and the setup in use follows. Switch from the menu bar icon or in Settings.
+
+You can export one as a file to share. Names, places, commands, shortcuts, tokens, notes, copies and device names stay out of it.
+
+## Windows of its own
+
+![Clocks in a window of its own](docs/images/window.jpg)
+
+A component does not need a place in the notch. Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Escape or a click elsewhere closes the window, and the pin keeps it open.
+
+## Open it
+
+- Point at the notch, click it, or swipe down on it with two fingers.
+- Swipe sideways to change pages.
+- Right-click a component to customize or remove it.
+
+jpy has no Dock icon. Settings and Quit are in its menu bar icon. If the menu bar has no room for the icon, open jpy again from Applications and Settings opens.
+
+## Privacy
+
+jpy has no server, no account and no analytics. These are all the addresses it contacts itself:
+
+| Address | When | What is sent |
+|---|---|---|
+| `api.open-meteo.com` | You use Weather | The coordinates of the chosen city. Until you choose, that is the city your time zone is named after |
+| `geocoding-api.open-meteo.com` | You search for a city | The text you typed |
+| `api.todoist.com` | You connected Todoist | Your token, filters, and the tasks you add, complete or move |
+| `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add, complete or move |
+| `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
+
+<!-- Pull requests: add GitHub's address here when it is ready. -->
+
+Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A web search, a link or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
+
+These are all the places it keeps something:
+
+| Where | What |
+|---|---|
+| `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, token counts and Claude Code limits |
+| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings and setups, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
+| Keychain, `dev.devsingularity.jpy` | Your Todoist and Linear tokens |
+| `~/Pictures/jpy` | Zips and pictures you made with the shelf. jpy never deletes these |
+| Claude Code's own folder | Only if you run the command for its limits: a small script, a copy of your old status line, and one entry in `settings.json` |
+
+Only your account can open the first folder, but nothing in it is encrypted. Clipboard history is left out of backups, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing.
+
+### Permissions
+
+Each one is optional and belongs to one feature. Say no and the rest still works.
 
 | Permission | Used for |
 |---|---|
-| Calendar | Showing events |
+| Calendar | Showing your events and adding the ones you type |
+| Reminders | Showing, adding, moving and completing tasks |
 | Camera | Mirror, only while it is on |
-| Accessibility | Optional, to replace the system volume and brightness display |
+| Microphone, Speech Recognition | Teleprompter, only when it follows your voice, on this Mac |
+| Accessibility | Moving windows, pasting into the app in front, and replacing the system volume and brightness display |
+| Paste from Other Apps | Clipboard. Newer versions of macOS may ask at your first copy. Set jpy to **Allow** in System Settings, because a yes in the question covers one copy only |
 
-The only network requests go to [Open-Meteo](https://open-meteo.com/), with the coordinates of the city you chose or the text you search for.
+## Not there yet
 
-## Build
+- **Pull requests** and **Script** are in the Library, but still empty.
+- Not notarized, and no Homebrew.
+- No music controls and no notifications from other apps.
+- No screen capture.
+- Not tried by hand yet: following your voice, the camera, and real Todoist and Linear accounts. If you try them, [tell me what happened](https://github.com/DevSingularity/jpy/issues).
 
-Xcode is optional. The Command Line Tools are enough.
+[docs/ROADMAP.md](docs/ROADMAP.md) says what comes next and why.
+
+## Update
+
+In Settings, **General**, click **Check for updates**, or let jpy look once a week. It opens the release page and never installs anything itself. Quit jpy, drag the new one to Applications and choose **Replace**. If you open a newer jpy while an older one runs, the older one saves and quits. macOS may ask you to allow it again.
+
+Because jpy is not notarized, macOS also forgets Accessibility after an update, while its list still shows jpy as allowed. Remove jpy from the list with the minus button, then add it again. jpy tells you when this happens.
+
+## Uninstall
+
+1. Did you run the command for Claude Code limits? In Settings, **Agents**, click **Copy undo** and run it in Terminal first.
+2. In Settings, **General**, click **Erase everything**. jpy removes what it keeps, stops opening at login and quits. `~/Pictures/jpy` stays.
+3. Drag jpy from Applications to the Trash.
+
+Is the app already gone? Delete `~/Library/Application Support/jpy`, delete the entries called `dev.devsingularity.jpy` in Keychain Access, and run `defaults delete dev.devsingularity.jpy` in Terminal. To clear jpy from the macOS list of permissions, run `tccutil reset All dev.devsingularity.jpy`.
+
+## Build it yourself
+
+You do not need Xcode. The Command Line Tools with the macOS 26 SDK are enough, and there are no other dependencies.
 
 ```sh
-scripts/test.sh      # tests
-scripts/render.sh    # every screen as PNG in evidence/
-scripts/package.sh   # dist/jpy.app
+xcode-select --install    # if you do not have them yet
+git clone https://github.com/DevSingularity/jpy.git
+cd jpy
+scripts/package.sh        # makes dist/jpy.app
+open dist/jpy.app
 ```
 
-Read [docs/DESIGN.md](docs/DESIGN.md) before changing the interface.
+Want to change something? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## License
+## Licence
 
-[MIT](LICENSE). Weather data by Open-Meteo.com, under CC BY 4.0.
+[MIT](LICENSE). Weather data by [Open-Meteo.com](https://open-meteo.com/), under CC BY 4.0.

@@ -36,13 +36,54 @@ private final class FakeDevice: InputDevice {
     func stopListening() { onChange = nil }
 }
 
-/// Never touches disk.
-private final class MemoryDefaults: UserDefaults {
-    var stored: [String: Any] = [:]
-    override func object(forKey key: String) -> Any? { stored[key] }
-    override func data(forKey key: String) -> Data? { stored[key] as? Data }
-    override func set(_ value: Any?, forKey key: String) { stored[key] = value }
-    override func set(_ value: Bool, forKey key: String) { stored[key] = value }
+@MainActor private final class FakeBattery: BatteryReading {
+    var charge: Int? { didSet { onChange?() } }
+    var onChange: (@MainActor () -> Void)?
+    var isPluggedIn: Bool { charge == nil }
+    init(_ charge: Int?) { self.charge = charge }
+    func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    func stopListening() { onChange = nil }
+}
+
+@MainActor private final class FakeApps: RunningApps {
+    var all: [RunningApp] { didSet { onChange?() } }
+    var onChange: (@MainActor () -> Void)?
+    init(_ names: String...) { all = names.enumerated().map { RunningApp(id: pid_t($0.offset + 1), name: $0.element) } }
+    func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    func stopListening() { onChange = nil }
+}
+
+@MainActor private final class FakeOutputs: AudioOutputs {
+    var all: [OutputDevice]
+    var current: UInt32? { didSet { onChange?() } }
+    var refuses = false
+    var onChange: (@MainActor () -> Void)?
+    init(_ names: String...) {
+        all = names.enumerated().map { OutputDevice(id: UInt32($0.offset + 1), name: $0.element) }
+        current = all.first?.id
+    }
+    func select(_ id: UInt32) -> Bool {
+        guard !refuses else { return false }
+        current = id
+        return true
+    }
+    func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    func stopListening() { onChange = nil }
+}
+
+private final class FakeDisks: DiskAccess, @unchecked Sendable {
+    var mounted: [Disk]
+    var stuck: Set<String> = []
+    /// Volumes that leave together.
+    var together: Set<String> = []
+    var asked: [String] = []
+    init(_ names: String...) { mounted = names.map { Disk(url: URL(filePath: "/Volumes/\($0)"), name: $0) } }
+    func ejectable() -> [Disk] { mounted }
+    func eject(_ disk: Disk) async throws {
+        asked.append(disk.name)
+        if stuck.contains(disk.name) { throw CocoaError(.fileWriteUnknown) }
+        mounted.removeAll { $0 == disk || together.contains(disk.name) && together.contains($0.name) }
+    }
 }
 
 @MainActor @Suite struct ToolsTests {
@@ -70,8 +111,8 @@ private final class MemoryDefaults: UserDefaults {
         let power = FakePower(), awake = KeepAwake(power: power, defaults: nil)
         awake.begin(.init(span: .half, end: Date() + 0.1))
         #expect(power.live.count == 1)
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(power.live.isEmpty && awake.session == nil)
+        try await eventually("ends") { awake.session == nil }
+        #expect(power.live.isEmpty)
     }
 
     @Test func releasesOnQuit() {
@@ -101,7 +142,79 @@ private final class MemoryDefaults: UserDefaults {
         #expect(KeepAwake.text(20) == "1m")
     }
 
+    @Test func staysAwakeWhileAnAppRuns() {
+        let power = FakePower(), apps = FakeApps("Export", "Safari")
+        let awake = KeepAwake(power: power, battery: FakeBattery(nil), running: apps, defaults: nil)
+        #expect(apps.onChange == nil)
+        awake.setVisible(true)
+        #expect(awake.apps.map(\.name) == ["Export", "Safari"])
+        awake.turnOn(while: .app(apps.all[0]))
+        awake.setVisible(false)
+        #expect(power.live.count == 1 && awake.timeLeft == "On" && awake.session?.reason?.text == "While Export runs")
+        apps.all.removeLast()
+        #expect(awake.session != nil)
+        let gone = apps.all.removeFirst()
+        #expect(power.live.isEmpty && awake.session == nil && apps.onChange == nil)
+        // It is not there any more, so it could never end.
+        awake.turnOn(while: .app(gone))
+        #expect(power.live.isEmpty && awake.session == nil)
+    }
+
+    @Test func staysAwakeWhilePluggedIn() {
+        let power = FakePower(), battery = FakeBattery(nil), awake = KeepAwake(power: power, battery: battery, running: FakeApps(), defaults: nil)
+        awake.turnOn(while: .plugged)
+        #expect(power.live.count == 1 && battery.onChange != nil)
+        battery.charge = 80
+        #expect(power.live.isEmpty && awake.trouble == nil && battery.onChange == nil)
+        awake.turnOn(while: .plugged)
+        #expect(awake.session == nil)
+        // A time replaces a reason.
+        battery.charge = nil
+        awake.turnOn(while: .plugged)
+        awake.turnOn(.hour)
+        battery.charge = 80
+        #expect(awake.session?.reason == nil && power.live.count == 1)
+        awake.stop()
+    }
+
+    // MARK: Sound output
+
+    @Test func outputShowsWhatTheMacUses() {
+        let outputs = FakeOutputs("Speakers", "Buds"), output = SoundOutput(outputs: outputs)
+        output.setVisible(true)
+        output.select(output.others[0])
+        #expect(outputs.current == 2 && output.name == "Buds")
+        output.select(output.others[0])
+        #expect(outputs.current == 1 && output.name == "Speakers")
+        outputs.refuses = true
+        output.select(output.others[0])
+        #expect(output.current?.name == "Speakers" && output.name == "Cannot use Buds")
+        // Changed elsewhere.
+        outputs.current = 2
+        #expect(output.name == "Buds")
+        outputs.all.removeLast()
+        outputs.current = nil
+        #expect(output.name == "No output" && output.current == nil)
+        output.setVisible(false)
+        #expect(outputs.onChange == nil)
+    }
+
     // MARK: Colours
+
+    @Test func contrastFollowsTheGuidelines() {
+        func grey(_ byte: Double) -> PickedColor { PickedColor(red: byte / 255, green: byte / 255, blue: byte / 255) }
+        #expect(abs(grey(0).contrast(with: grey(255)) - 21) < 0.001)
+        #expect(grey(9).contrast(with: grey(9)) == 1)
+        // The well-known pair on either side of the line for text.
+        let passes = ContrastGrade(ratio: grey(255).contrast(with: grey(118))), fails = ContrastGrade(ratio: grey(119).contrast(with: grey(255)))
+        #expect(passes.verdict == "Fine for text" && fails.verdict == "Large text only")
+        #expect(fails.number == 4.4.formatted(.number.precision(.fractionLength(1))))
+        let picker = ColorPicker(defaults: nil, sample: { _ in }, write: { _ in })
+        picker.add(grey(0))
+        #expect(picker.contrast == nil)
+        picker.add(grey(255))
+        #expect(picker.contrast?.verdict == "Easy to read")
+    }
 
     private let orange = PickedColor(red: 1, green: 159 / 255, blue: 46 / 255)
 
@@ -215,5 +328,119 @@ private final class MemoryDefaults: UserDefaults {
         #expect(power.created == 0 && defaults.stored.isEmpty && device.mute == false)
         model.stop()
         #expect(model.compact == nil)
+    }
+    // MARK: Options
+
+    private func model(_ awake: KeepAwake, inputs: FakeInputs, disks: FakeDisks = FakeDisks()) -> ToolsModel {
+        ToolsModel(awake: awake, colors: ColorPicker(defaults: nil, sample: { _ in }, write: { _ in }),
+                   microphone: Microphone(inputs: inputs, defaults: nil), output: SoundOutput(outputs: FakeOutputs("Speakers")), ejector: DiskEjector(access: disks),
+                   plainText: PlainText(pasteboard: .withUniqueName()), preferences: Preferences(defaults: nil))
+    }
+
+    @Test func savedOptionsFromBeforeStillLoad() {
+        let values = Preferences.decode(Data(#"{"notchHeightAdjustment":3,"toolsOptions":{"tools":["plainText","awake"]}}"#.utf8))
+        #expect(values.toolsOptions.tools == [.plainText, .awake] && values.toolsOptions.awakeSpan == .hour)
+        #expect(Preferences.decode(Data(#"{"toolsOptions":{}}"#.utf8)).toolsOptions == ToolsOptions())
+    }
+
+    @Test func oneToolAlwaysStays() {
+        var options = ToolsOptions()
+        options.set(.disks, shown: true)
+        options.set(.disks, shown: true)
+        options.move(.disks, by: -1)
+        options.move(.awake, by: -1)
+        #expect(options.tools == [.awake, .color, .disks, .microphone])
+        ToolsOptions.Tool.allCases.forEach { options.set($0, shown: false) }
+        #expect(options.tools.count == 1)
+    }
+
+    @Test func lowBatteryEndsKeepAwake() {
+        let power = FakePower(), battery = FakeBattery(40), awake = KeepAwake(power: power, battery: battery, defaults: nil)
+        awake.batteryFloor = 20
+        #expect(battery.onChange == nil)
+        awake.turnOn(.endless)
+        battery.charge = 20
+        #expect(awake.session != nil)
+        battery.charge = 19
+        #expect(power.live.isEmpty && awake.trouble == "Battery low" && battery.onChange == nil)
+        awake.turnOn(.hour)
+        #expect(awake.session == nil && awake.stoppedByBattery)
+        // Plugged in.
+        battery.charge = nil
+        awake.turnOn(.hour)
+        #expect(awake.session != nil && awake.trouble == nil)
+        awake.batteryFloor = 0
+        #expect(battery.onChange == nil && awake.session != nil)
+        battery.charge = 3
+        awake.batteryFloor = 10
+        #expect(awake.session == nil)
+        awake.stop()
+    }
+
+    @Test func worksOnlyForWhatIsShown() async throws {
+        let power = FakePower(), inputs = FakeInputs(FakeDevice("Built-in", mute: false))
+        let model = model(KeepAwake(power: power, battery: FakeBattery(nil), defaults: nil), inputs: inputs)
+        model.start()
+        #expect(!model.awake.showsTime && inputs.onChange == nil)
+        model.preferences.values.compactOrder = [.tools]
+        try await eventually("shows while closed") { model.awake.showsTime }
+        model.preferences.values.compactOrder = []
+        try await eventually("rests again") { !model.awake.showsTime }
+        model.setVisible(true)
+        #expect(model.awake.showsTime && inputs.onChange != nil)
+        model.awake.turnOn(.endless)
+        model.preferences.values.toolsOptions.tools = [.color]
+        try await eventually("a hidden tool stops") { inputs.onChange == nil && model.awake.session == nil }
+        #expect(power.live.isEmpty)
+        model.stop()
+    }
+
+    @Test func endsOnTimeWithoutShowingIt() async throws {
+        let awake = KeepAwake(power: FakePower(), battery: FakeBattery(nil), defaults: nil)
+        awake.begin(.init(span: .half, end: Date() + 0.1))
+        #expect(!awake.showsTime)
+        try await eventually("ends") { awake.session == nil }
+    }
+
+    // MARK: Disks
+
+    @Test func ejectsEverythingAndNamesWhatIsBusy() async throws {
+        let access = FakeDisks("Backup", "Camera", "Part 1", "Part 2"), ejector = DiskEjector(access: access)
+        access.stuck = ["Camera"]
+        access.together = ["Part 1", "Part 2"]
+        ejector.setVisible(true)
+        try await eventually("lists") { ejector.disks.count == 4 }
+        #expect(ejector.detail == "4 disks")
+        ejector.ejectAll()
+        ejector.ejectAll()
+        try await eventually("finishes") { !ejector.isEjecting }
+        #expect(access.asked == ["Backup", "Camera", "Part 1"])
+        #expect(ejector.disks.map(\.name) == ["Camera"] && ejector.detail == "Camera in use")
+        ejector.setVisible(false)
+        #expect(ejector.busy.isEmpty)
+    }
+
+    // MARK: Plain text
+
+    @Test func plainTextKeepsOnlyTheWords() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        func copy(_ types: [NSPasteboard.PasteboardType]) {
+            board.clearContents()
+            types.forEach { board.setString("Hello", forType: $0) }
+        }
+        #expect(PlainText.clean(board) == .noText)
+        copy([.html, .string])
+        #expect(PlainText.clean(board) == .cleaned)
+        #expect(board.string(forType: .string) == "Hello" && board.string(forType: .html) == nil)
+        #expect(PlainText.clean(board) == .alreadyPlain)
+        for mark in ["org.nspasteboard.ConcealedType", "org.nspasteboard.AutoGeneratedType", "com.agilebits.onepassword", "public.file-url"] {
+            copy([.html, .string, .init(mark)])
+            #expect(PlainText.clean(board) == .noText)
+            #expect(board.string(forType: .html) == "Hello")
+        }
+        // A copy from jpy's own history is no secret.
+        copy([.html, .string, Paster.ownType])
+        #expect(PlainText.clean(board) == .cleaned)
     }
 }

@@ -1,10 +1,13 @@
 import Foundation
 
-/// In the order the tile shows them: five to a row.
-enum WindowAction: String, CaseIterable, Identifiable {
+enum WindowAction: String, Codable, CodingKeyRepresentable, CaseIterable, Identifiable {
     case leftHalf, rightHalf, topHalf, bottomHalf, fill
     case topLeft, topRight, bottomLeft, bottomRight, centre
     case leftThird, centreThird, rightThird, nextDisplay, restore
+    case leftTwoThirds, rightTwoThirds
+
+    /// The tile before anyone changes it: five to a row.
+    static let standard = allCases.filter { $0 != .leftTwoThirds && $0 != .rightTwoThirds }
 
     var id: String { rawValue }
 
@@ -25,6 +28,17 @@ enum WindowAction: String, CaseIterable, Identifiable {
         case .rightThird: "Right third"
         case .nextDisplay: "Next display"
         case .restore: "Restore"
+        case .leftTwoThirds: "Left two thirds"
+        case .rightTwoThirds: "Right two thirds"
+        }
+    }
+
+    /// Fits under a diagram.
+    var shortTitle: String {
+        switch self {
+        case .leftTwoThirds: "Left 2/3"
+        case .rightTwoThirds: "Right 2/3"
+        default: title
         }
     }
 
@@ -36,6 +50,7 @@ enum WindowAction: String, CaseIterable, Identifiable {
         case .restore: "Goes back to where it was before you snapped it."
         case .topLeft, .topRight, .bottomLeft, .bottomRight: "Snaps the front window to a quarter."
         case .leftThird, .centreThird, .rightThird: "Snaps the front window to a third."
+        case .leftTwoThirds, .rightTwoThirds: "Snaps the front window to two thirds."
         default: "Snaps the front window to a half."
         }
     }
@@ -68,7 +83,22 @@ enum WindowAction: String, CaseIterable, Identifiable {
         case .leftThird: CGRect(x: 0, y: 0, width: third, height: 1)
         case .centreThird: CGRect(x: third, y: 0, width: third, height: 1)
         case .rightThird: CGRect(x: third * 2, y: 0, width: third, height: 1)
+        case .leftTwoThirds: CGRect(x: 0, y: 0, width: third * 2, height: 1)
+        case .rightTwoThirds: CGRect(x: third, y: 0, width: third * 2, height: 1)
         case .centre, .nextDisplay, .restore: nil
+        }
+    }
+
+    /// The sizes a repeated shortcut goes through: half, a third, two thirds, always on the same edge.
+    var cycle: [CGRect] {
+        guard let unit = unitRect else { return [] }
+        let sizes = [0.5, 1.0 / 3, 2.0 / 3]
+        switch self {
+        case .leftHalf, .rightHalf, .topLeft, .topRight, .bottomLeft, .bottomRight:
+            return sizes.map { CGRect(x: unit.minX == 0 ? 0 : 1 - $0, y: unit.minY, width: $0, height: unit.height) }
+        case .topHalf, .bottomHalf:
+            return sizes.map { CGRect(x: 0, y: unit.minY == 0 ? 0 : 1 - $0, width: 1, height: $0) }
+        default: return [unit]
         }
     }
 }

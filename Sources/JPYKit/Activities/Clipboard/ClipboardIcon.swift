@@ -58,6 +58,7 @@ struct ClipboardPicture: View {
                 }
             }
             .task(id: item.id) {
+                isMissing = false
                 guard let url = model.imageURL(for: item) else { return }
                 let image = await model.pictures.load(item, size, from: url)
                 guard !Task.isCancelled else { return }

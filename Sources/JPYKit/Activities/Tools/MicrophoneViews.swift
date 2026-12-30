@@ -54,18 +54,9 @@ private struct MuteButton: View {
 
     var body: some View {
         let isMuted = microphone.status.isMuted
-        Button(action: microphone.toggle) {
-            Text(isMuted ? "Unmute" : "Mute")
-                .font(.islandBody)
-                .foregroundStyle(isMuted ? Color.black : Theme.primary)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: isWide ? .infinity : nil)
-                .frame(height: 28)
-        }
-        .buttonStyle(ChipStyle(fill: isMuted ? Theme.orange : Theme.raised, hover: isMuted ? Theme.orange.opacity(0.88) : Theme.raisedHover, radius: 14))
-        .disabled(!microphone.status.canToggle)
-        .opacity(microphone.status.canToggle ? 1 : 0.4)
-        .help(microphone.status.detail)
-        .accessibilityLabel(isMuted ? "Unmute the microphone" : "Mute the microphone")
+        ToolButton(title: isMuted ? "Unmute" : "Mute", isWide: isWide, isOn: isMuted) { microphone.toggle() }
+            .disabled(!microphone.status.canToggle)
+            .help(microphone.status.detail)
+            .accessibilityLabel(isMuted ? "Unmute the microphone" : "Mute the microphone")
     }
 }

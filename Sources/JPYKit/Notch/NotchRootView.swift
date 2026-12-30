@@ -4,58 +4,125 @@ struct NotchRootView: View {
     let services: Services
     var openSettings: (SettingsSection) -> Void = { _ in }
     var close: () -> Void = {}
+    var open: () -> Void = {}
+    /// The display this island hangs on. nil in previews, which have only one.
+    var place: IslandPlace?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var state: NotchState { services.state }
-
-    private func motion(isOpen: Bool) -> Animation? {
-        if reduceMotion { return nil }
-        if services.preferences.values.calmMotion { return Theme.calm }
-        return isOpen ? Theme.open : Theme.close
+    /// Springs without overshoot carry on from wherever the last one was interrupted.
+    static func motion(isOpen: Bool, isCalm: Bool) -> Animation {
+        isCalm ? .smooth(duration: 0.24) : .smooth(duration: isOpen ? 0.42 : 0.34)
     }
 
     var body: some View {
-        let layout = services.layout
-        let isOpen = state.phase == .open
-        let shape = NotchShape(flare: layout.flare, radius: layout.radius)
+        let layout = services.layout(at: place)
+        let isOpen = services.isOpen(at: place), metrics = place?.metrics ?? services.state.metrics
 
-        ZStack(alignment: .top) {
+        island(layout, isOpen: isOpen)
+            .padding(.top, layout.lift)
+            .offset(x: layout.shift)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .animation(reduceMotion ? nil : Self.motion(isOpen: isOpen, isCalm: services.preferences.values.calmMotion), value: layout)
+            // Reduce Motion swaps one shape for the other in a fade, and nothing travels.
+            .id(reduceMotion && isOpen)
+            .transition(.opacity)
+            .animation(reduceMotion ? Theme.content : nil, value: isOpen)
+            .appearance(services.preferences.values.appearanceOptions, hasCamera: metrics.hasNotch)
+            .environment(\.colorScheme, .dark)
+            .ignoresSafeArea()
+            .onChange(of: layout) { place?.onLayout($1) }
+    }
+
+    private func island(_ layout: NotchLayout, isOpen: Bool) -> some View {
+        let shape = NotchShape(flare: layout.flare, radius: layout.radius, isFloating: layout.isFloating), items = services.compactItems
+        return ZStack(alignment: .top) {
             shape.fill(Theme.ink)
             if isOpen {
-                PanelView(services: services, openSettings: openSettings, close: close)
+                PanelView(services: services, metrics: place?.metrics ?? services.state.metrics, openSettings: openSettings, close: close)
                     .padding(.horizontal, layout.flare)
                     .transition(.opacity)
             } else {
-                closedContent(layout)
+                closedContent(layout, items)
                     .padding(.horizontal, layout.flare)
+                    .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .transition(.opacity)
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .top)
         .clipShape(shape)
-        .overlay(alignment: .topTrailing) {
-            if layout.hasBubble, services.compactItems.count > 1 {
-                CompactGlyph(item: services.compactItems[1])
+        // Behind the island, which swallows the bubble as it opens.
+        .background(alignment: .topTrailing) {
+            if layout.hasBubble, items.count > 1 {
+                CompactGlyph(item: items[1])
+                    .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .frame(width: layout.size.height, height: layout.size.height)
                     .background(Theme.ink, in: .circle)
                     .offset(x: layout.size.height + NotchLayout.bubbleGap)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.4, anchor: .leading).combined(with: .opacity))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(services.compactItems[1].activity.title), \(services.compactItems[1].text)")
+                    // Read out with the first one.
+                    .accessibilityHidden(true)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(motion(isOpen: isOpen), value: layout)
-        .environment(\.colorScheme, .dark)
-        .ignoresSafeArea()
     }
 
     @ViewBuilder
-    private func closedContent(_ layout: NotchLayout) -> some View {
+    private func closedContent(_ layout: NotchLayout, _ items: [CompactItem]) -> some View {
         if let event = services.visibleHUD {
             HUDView(event: event, wing: layout.wing)
-        } else if let item = services.compactItems.first {
-            HStack(spacing: 0) {
+        } else if let item = items.first {
+            let offer = services.offer(in: items), isCall = offer != nil && item.activity == .calendar
+            ClosedItemView(item: item, layout: layout)
+                .environment(\.component, item.activity)
+                .modifier(ClosedButton(label: items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
+                .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
+                    if let offer {
+                        OfferButton(offer: offer)
+                            .environment(\.component, item.activity)
+                            .frame(width: NotchLayout.joinWidth, height: layout.size.height)
+                            .offset(x: layout.isOneSided ? layout.wing - NotchLayout.joinWidth : 0)
+                    }
+                }
+        } else {
+            Color.clear.modifier(ClosedButton(label: "jpy", open: open))
+        }
+    }
+}
+
+/// The closed island opens on a click anywhere, which VoiceOver has to be told.
+private struct ClosedButton: ViewModifier {
+    let label: String
+    let open: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open() }
+    }
+}
+
+private extension CompactItem {
+    func spoken(isCall: Bool) -> String {
+        [activity.title, isCall ? "call" : nil, spokenText].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// One item beside the camera: its symbol or title on the left, its value on the right.
+private struct ClosedItemView: View {
+    let item: CompactItem
+    let layout: NotchLayout
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if layout.isOneSided {
+                HStack(spacing: 0) {
+                    if !layout.hasJoin { glyph }
+                    value.padding(.leading, layout.hasJoin ? 8 : 0)
+                }
+                .frame(width: layout.wing, alignment: .leading)
+                Spacer(minLength: 0)
+            } else {
                 Group {
                     if let leading = item.leading {
                         Text(leading)
@@ -65,30 +132,58 @@ struct NotchRootView: View {
                             .contentTransition(.numericText())
                             .padding(.leading, 8)
                     } else {
-                        CompactGlyph(item: item).frame(width: layout.size.height, height: layout.size.height)
+                        glyph
                     }
                 }
                 .frame(width: layout.wing, alignment: .leading)
                 Spacer(minLength: 0)
-                Text(item.text)
-                    .font(.islandTitle)
-                    .foregroundStyle(item.tint)
-                    .lineLimit(1)
-                    .contentTransition(.numericText(countsDown: true))
-                    .padding(.trailing, 8)
+                value
+                    .padding(.trailing, layout.hasJoin ? NotchLayout.joinWidth : 8)
                     .frame(width: layout.wing, alignment: .trailing)
             }
-            .frame(height: layout.size.height)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(item.activity.title), \(item.leading.map { "\($0), " } ?? "")\(item.text)")
         }
+        .frame(height: layout.size.height)
+    }
+
+    private var glyph: some View { CompactGlyph(item: item).frame(width: layout.size.height, height: layout.size.height) }
+
+    private var value: some View {
+        Text(item.text)
+            .font(.islandTitle)
+            .foregroundStyle(item.tint)
+            .lineLimit(1)
+            .contentTransition(.numericText(countsDown: true))
+    }
+}
+
+/// Answers over its whole frame, up to the edge of the screen.
+private struct OfferButton: View {
+    let offer: ClosedOffer
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: offer.action) {
+            Text(offer.title)
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundStyle(.black)
+                .frame(width: 48, height: 20)
+                .background(offer.tint.opacity(hovering ? 0.85 : 1), in: .capsule)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+        }
+        .buttonStyle(BareButtonStyle())
+        .onHover { hovering = $0 }
+        .accessibilityLabel(offer.label)
     }
 }
 
 struct CompactGlyph: View {
     let item: CompactItem
 
-    var body: some View {
+    var body: some View { picture.environment(\.component, item.activity) }
+
+    @ViewBuilder
+    private var picture: some View {
         if let progress = item.progress {
             Ring(progress: progress, tint: item.tint).frame(width: 18, height: 18)
         } else {
@@ -101,16 +196,22 @@ struct CompactGlyph: View {
 
 struct PanelView: View {
     let services: Services
+    let metrics: NotchMetrics
     let openSettings: (SettingsSection) -> Void
     let close: () -> Void
+    /// Drawn where nobody sees it, so no component may wake up.
+    var isRehearsal = false
 
     private var state: NotchState { services.state }
 
+    /// The old content leaves before the new one is readable, so the two never show through each other.
+    private static let swap = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.06)))
+
     var body: some View {
         VStack(spacing: 0) {
-            header.frame(height: NotchLayout.headerHeight(state.metrics))
+            header.frame(height: NotchLayout.headerHeight(metrics))
             content
-                .frame(width: Theme.fullWidth, height: state.tall == nil ? Theme.contentHeight : Theme.tallContentHeight)
+                .frame(width: Theme.fullWidth, height: state.tall == nil ? Theme.contentHeight : Theme.tallContentHeight, alignment: .top)
         }
         .frame(width: Theme.panelWidth)
         .foregroundStyle(Theme.primary)
@@ -127,7 +228,7 @@ struct PanelView: View {
                 IconButton(symbol: "plus", label: "Add from the library") { openSettings(.library) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: state.metrics.hasNotch ? state.metrics.notchWidth : 0)
+            Color.clear.frame(width: metrics.hasNotch ? metrics.notchWidth : 0)
             HStack(spacing: 2) {
                 ForEach(services.preferences.values.pinned) { activity in
                     IconButton(symbol: activity.symbol, label: activity.title, tint: activity == state.solo ? activity.tint : Theme.secondary,
@@ -136,6 +237,9 @@ struct PanelView: View {
                         state.tall = nil
                     }
                 }
+                if let activity = fullActivity {
+                    IconButton(symbol: "macwindow", label: "Open \(activity.title) in a window") { openWindow(activity) }
+                }
                 IconButton(symbol: "gearshape.fill", label: "Settings") { openSettings(.general) }
                 if let battery = services.hardware.battery {
                     BatteryRing(battery: battery)
@@ -143,18 +247,30 @@ struct PanelView: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, Theme.margin)
+        // Clear of the round corners at the top.
+        .padding(.horizontal, Theme.margin + (metrics.isFloating ? 10 : 0))
+    }
+
+    /// The component that has the panel to itself.
+    private var fullActivity: ActivityID? {
+        guard state.tall == nil else { return nil }
+        return state.solo ?? (services.currentPage.right == nil ? services.currentPage.left : nil)
+    }
+
+    private func openWindow(_ activity: ActivityID) {
+        close()
+        services.standalone.show(activity)
     }
 
     @ViewBuilder
     private var content: some View {
         let paster = Paster(preferences: services.preferences, dismiss: close)
         if state.tall == .quick {
-            QuickView(model: services.quick, paster: paster)
+            QuickView(model: services.quick, paster: paster).transition(Self.swap)
         } else if state.tall == .clipboard {
-            ClipboardBrowser(model: services.clipboard, paster: paster)
+            ClipboardBrowser(model: services.clipboard, paster: paster).transition(Self.swap)
         } else if let solo = state.solo {
-            host(solo, .full).id(solo).transition(.opacity)
+            host(solo, .full).id(solo).transition(Self.swap)
         } else {
             let page = services.currentPage
             HStack(spacing: Theme.gap) {
@@ -162,7 +278,7 @@ struct PanelView: View {
                 if let right = page.right { host(right, .half) }
             }
             .id(page.id)
-            .transition(.opacity)
+            .transition(Self.swap)
         }
     }
 
@@ -170,6 +286,7 @@ struct PanelView: View {
         services.view(for: activity, size: size)
             .frame(width: size == .full ? Theme.fullWidth : Theme.halfWidth, height: Theme.contentHeight)
             .contextMenu {
+                Button("Open in a window") { openWindow(activity) }
                 Button("Customize \(activity.title)…") { openSettings(.component(activity)) }
                 if ActivityID.closedChoices.contains(activity) {
                     Toggle("Show while closed", isOn: services.showsWhileClosed(activity))
@@ -179,8 +296,8 @@ struct PanelView: View {
                     Button("Remove from jpy") { services.preferences.values.remove(activity) }
                 }
             }
-            .onAppear { services.viewAppeared(activity) }
-            .onDisappear { services.viewDisappeared(activity) }
+            .onAppear { if !isRehearsal { services.viewAppeared(activity) } }
+            .onDisappear { if !isRehearsal { services.viewDisappeared(activity) } }
     }
 }
 
@@ -199,7 +316,8 @@ private struct PageTab: View {
         Button(action: action) {
             HStack(spacing: 3) {
                 if isCompact, !isSelected {
-                    Circle().fill(hovering ? Theme.primary : Theme.tertiary).frame(width: 6, height: 6)
+                    // Up to seven of them share the room left of the camera.
+                    Circle().fill(hovering ? Theme.primary : Theme.tertiary).frame(width: 6, height: 6).frame(minWidth: 16, maxWidth: 24)
                 } else {
                     ForEach(activities) { activity in
                         Image(systemName: activity.symbol)
@@ -210,12 +328,12 @@ private struct PageTab: View {
                     }
                 }
             }
-            .padding(.horizontal, isCompact && !isSelected ? 5 : 6)
+            .padding(.horizontal, isCompact && !isSelected ? 0 : 6)
             .frame(height: 26)
             .background(isSelected || (hovering && !isCompact) ? Theme.raisedHover : .clear, in: .capsule)
-            .contentShape(.capsule)
+            .contentShape([.interaction, .focusEffect], .capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle())
         .onHover { hovering = $0 }
         .animation(Theme.content, value: hovering)
         .help(label)
@@ -227,21 +345,29 @@ private struct PageTab: View {
 private struct BatteryRing: View {
     let battery: BatteryStatus
 
-    private var tint: Color {
-        if battery.isCharging { return Theme.green }
-        return battery.level <= 0.2 ? Theme.red : Theme.primary
-    }
+    private var percent: Int { Int((battery.level * 100).rounded()) }
+    private var isLow: Bool { !battery.isCharging && percent <= 20 }
+    private var tint: Color { battery.isCharging ? Theme.green : isLow ? Theme.red : Theme.secondary }
 
     var body: some View {
-        Ring(progress: battery.level, tint: tint, lineWidth: 2.5)
+        Ring(progress: battery.level, tint: tint, lineWidth: 2)
             .overlay {
-                Text("\(Int((battery.level * 100).rounded()))")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                Text("\(percent)")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .tracking(percent == 100 ? -0.8 : 0)
                     .foregroundStyle(tint)
             }
-            .frame(width: 26, height: 26)
+            .overlay(alignment: .bottomTrailing) {
+                if isLow {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.black, Theme.red)
+                        .background(Theme.ink, in: .circle)
+                        .offset(x: 4, y: 3)
+                }
+            }
+            .frame(width: 28, height: 28)
             .padding(.leading, 4)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Battery \(Int((battery.level * 100).rounded())) percent\(battery.isCharging ? ", charging" : "")")
+            .spoken("Battery", value: "\(percent) percent\(battery.isCharging ? ", charging" : isLow ? ", low" : "")")
     }
 }

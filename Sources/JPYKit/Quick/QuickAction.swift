@@ -1,0 +1,93 @@
+import Foundation
+
+/// Something a component does with what was typed: "timer 10", "task call Sam tomorrow", "note buy milk".
+enum QuickAction: Equatable {
+    /// In seconds.
+    case timer(Int)
+    case stopTimer
+    /// Dates in the text are read by Tasks.
+    case task(String)
+    case note(String)
+    /// nil keeps the Mac awake until turned off.
+    case awake(KeepAwake.Span)
+
+    var activity: ActivityID {
+        switch self {
+        case .timer, .stopTimer: .timer
+        case .task: .tasks
+        case .note: .notes
+        case .awake: .tools
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .timer(let seconds): "Start a timer for \(Self.length(seconds))"
+        case .stopTimer: "Stop the timer"
+        case .task(let text): "Add “\(text)” as a task"
+        case .note(let text): "Add “\(text)” as a note"
+        case .awake(.endless): "Keep this Mac awake"
+        case .awake(let span): "Keep this Mac awake for \(span.spoken)"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .timer: "Counts down beside the camera. Replaces a timer that is running."
+        case .stopTimer: "Clears the timer that is running."
+        case .task: "For today, unless you type a date such as tomorrow at 5pm."
+        case .note: "Goes at the end of the note you have open."
+        case .awake(.endless): "Until you turn it off in Tools."
+        case .awake: "Then it sleeps as usual."
+        }
+    }
+
+    var verb: String {
+        switch self {
+        case .timer: "Start"
+        case .stopTimer: "Stop"
+        case .task, .note: "Add"
+        case .awake: "Keep awake"
+        }
+    }
+
+    static func parse(_ text: String) -> QuickAction? {
+        let text = text.trimmingCharacters(in: .whitespaces), key = text.lowercased()
+        func rest(_ leads: [String]) -> String? {
+            leads.first { key.hasPrefix($0 + " ") }.map { String(text.dropFirst($0.count + 1)).trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        switch key {
+        case "stop timer", "cancel timer", "timer stop", "timer off": return .stopTimer
+        case "awake", "keep awake", "stay awake": return .awake(.endless)
+        default: break
+        }
+        if let words = rest(["add task", "new task", "task", "todo", "remind me to"]) { return .task(words) }
+        if let words = rest(["add note", "note"]) { return .note(words) }
+        if let words = rest(["keep awake for", "keep awake", "awake for", "awake"]), let seconds = seconds(words) {
+            return KeepAwake.Span.allCases.first { $0.seconds == TimeInterval(seconds) }.map(QuickAction.awake)
+        }
+        let length = rest(["timer for", "timer", "countdown"]) ?? (key.hasSuffix(" timer") ? String(key.dropLast(6)) : nil)
+        return length.flatMap(seconds).map(QuickAction.timer)
+    }
+
+    /// "10" is minutes. Also "90s", "1h 30m", "1h30", "1.5 hours" and "1,5 hours".
+    static func seconds(_ text: String) -> Int? {
+        let units: [String: Double] = ["": 60, "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600, "m": 60, "min": 60, "mins": 60, "minute": 60, "minutes": 60,
+                                       "s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1]
+        var total = 0.0, rest = Substring(text.lowercased().filter { !$0.isWhitespace }.replacing(#/(\d),(\d{1,2})(?!\d)/#) { "\($0.1).\($0.2)" })
+        guard !rest.isEmpty else { return nil }
+        while !rest.isEmpty {
+            let number = rest.prefix { $0.isASCII && $0.isNumber || $0 == "." }
+            rest = rest.dropFirst(number.count)
+            let unit = rest.prefix { $0.isLetter }
+            rest = rest.dropFirst(unit.count)
+            guard let value = Double(number), let scale = units[String(unit)] else { return nil }
+            total += value * scale
+        }
+        return (1...Double(Countdown.longest)).contains(total) ? Int(total.rounded()) : nil
+    }
+
+    private static func length(_ seconds: Int) -> String {
+        Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+    }
+}

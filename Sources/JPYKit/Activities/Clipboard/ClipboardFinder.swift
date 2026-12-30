@@ -31,46 +31,89 @@ enum ClipboardFilter: CaseIterable, Hashable {
 @MainActor @Observable
 final class ClipboardFinder {
     enum Row: Identifiable, Equatable {
-        case header(String)
+        case header(String, id: String)
         case item(ClipboardItem, index: Int)
 
         var id: String {
             switch self {
-            case .header(let title): "header " + title
+            case .header(_, let id): "header " + id
             case .item(let item, _): item.id
             }
         }
+
+        var item: ClipboardItem? { if case .item(let item, _) = self { item } else { nil } }
     }
+
+    /// What stands beside or over the list. All but the first belong to `subject`.
+    enum Pane: Equatable { case preview, actions, edit, name, snippet }
 
     private static let pageSize = 150
 
-    var query = "" { didSet { if query != oldValue { search(keepsSelection: false) } } }
+    var query = "" { didSet { if query != oldValue { showPreview(); search(keepsSelection: false) } } }
     var filter = ClipboardFilter.all { didSet { if filter != oldValue { search(keepsSelection: false) } } }
-    private(set) var results: [ClipboardItem] = []
+    var results: [ClipboardItem] { found.items }
+    /// Not Equatable, or every change would compare ten thousand copies.
+    private struct Found { var items: [ClipboardItem] = [] }
+    private var found = Found()
     /// The part of the results on screen. Grows as the list is scrolled.
     private(set) var rows: [Row] = []
+    /// The rows, then old ones up to a screenful, which are drawn but not seen. A longer list then fills them instead of making new ones, which takes longer than a frame.
+    private(set) var slots: [Row] = []
+    private static let screenful = 7
     private(set) var index = 0
+    private(set) var pane = Pane.preview
+    /// The copy being changed. It stays the same when new copies arrive.
+    private(set) var subject: ClipboardItem?
+    /// The text or name being typed.
+    var draft = ""
+    private(set) var original = ""
+    var actionIndex = 0
 
     @ObservationIgnored private var items: [ClipboardItem] = []
+    @ObservationIgnored private var groups: [ClipboardGroup] = []
     @ObservationIgnored private var limit = pageSize
+    /// Each kind in the order it has before a search, made once per change of the history.
+    @ObservationIgnored private var ordered: [ClipboardFilter: [ClipboardItem]] = [:]
+    /// A search on its way. The last answer stays until it is there.
+    @ObservationIgnored private var search: (rank: @Sendable () -> [ClipboardItem], keepsSelection: Bool, task: Task<Void, Never>)?
 
+    var isTyping: Bool { [.edit, .name, .snippet].contains(pane) }
     var selected: ClipboardItem? { results.indices.contains(index) ? results[index] : nil }
 
-    func update(_ items: [ClipboardItem]) {
+    func update(_ items: [ClipboardItem], groups: [ClipboardGroup] = []) {
         self.items = items
+        self.groups = groups
+        ordered = [:]
         search(keepsSelection: true)
+        if items.isEmpty { slots = [] }
+    }
+
+    func show(_ pane: Pane, for item: ClipboardItem, draft: String = "") {
+        (self.pane, subject, self.draft, original, actionIndex) = (pane, item, draft, draft, 0)
+    }
+
+    func showPreview() {
+        guard pane != .preview else { return }
+        (pane, subject, draft, original) = (.preview, nil, "", "")
     }
 
     func reset() {
+        showPreview()
         query = ""
         filter = .all
         search(keepsSelection: false)
         // Opening and pressing Return uses the newest copy, even with pins above it.
         select(at: results.firstIndex { !$0.isPinned } ?? 0)
+        // Nothing that was deleted may stay behind.
+        slots = rows
     }
 
-    /// Clears the search. Returns false when there was nothing to clear and the panel should close.
+    /// Goes back one step. Returns false when there was none left and the panel should close.
     func escape() -> Bool {
+        guard pane == .preview else {
+            showPreview()
+            return true
+        }
         guard !query.isEmpty else { return false }
         query = ""
         return true
@@ -93,40 +136,71 @@ final class ClipboardFinder {
     func showMore() {
         guard limit < results.count else { return }
         limit += Self.pageSize
-        rows = Self.rows(for: Array(results.prefix(limit)), isSearching: !query.isEmpty, now: .now)
+        rows = Self.rows(for: Array(results.prefix(limit)), groups: groups, isSearching: !query.isEmpty, now: .now)
+        slots = rows
     }
 
     private func search(keepsSelection: Bool) {
-        let previous = keepsSelection ? selected?.id : nil
-        let wanted = filter.kind.map { kind in items.filter { $0.kind == kind } } ?? items
-        let isSearching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-        results = isSearching ? ClipboardRanking.matches(query, in: wanted) : wanted.filter(\.isPinned) + wanted.filter { !$0.isPinned }
-        index = previous.flatMap { id in results.firstIndex { $0.id == id } } ?? (keepsSelection ? min(index, max(results.count - 1, 0)) : 0)
-        limit = max(Self.pageSize, index + Self.pageSize / 2)
-        rows = Self.rows(for: Array(results.prefix(limit)), isSearching: isSearching, now: .now)
+        let keepsSelection = keepsSelection && search?.keepsSelection != false
+        search?.task.cancel()
+        search = nil
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return show(inOrder(), isSearching: false, keepsSelection) }
+        let rank = { @Sendable [query, filter, items, groups] in
+            ClipboardRanking.matches(query, in: filter.kind.map { kind in items.filter { $0.kind == kind } } ?? items, groups: groups)
+        }
+        search = (rank, keepsSelection, Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated, operation: rank).value
+            guard let self, !Task.isCancelled else { return }
+            search = nil
+            show(found, isSearching: true, keepsSelection)
+        })
     }
 
-    nonisolated static func rows(for items: [ClipboardItem], isSearching: Bool, now: Date, calendar: Calendar = .current) -> [Row] {
+    /// For a key that acts on the results, so Return never uses the answer to fewer letters.
+    func finish() {
+        guard let search else { return }
+        search.task.cancel()
+        self.search = nil
+        show(search.rank(), isSearching: true, search.keepsSelection)
+    }
+
+    func settled() async { await search?.task.value }
+
+    private func inOrder() -> [ClipboardItem] {
+        if let known = ordered[filter] { return known }
+        let wanted = filter.kind.map { kind in items.filter { $0.kind == kind } } ?? items
+        let result = wanted.contains(where: \.isPinned) ? ClipboardSection.pinned(wanted, groups: groups).flatMap(\.items) + wanted.filter { !$0.isPinned } : wanted
+        ordered[filter] = result
+        return result
+    }
+
+    private func show(_ items: [ClipboardItem], isSearching: Bool, _ keepsSelection: Bool) {
+        let previous = keepsSelection ? selected?.id : nil
+        found.items = items
+        index = previous.flatMap { id in items.firstIndex { $0.id == id } } ?? (keepsSelection ? min(index, max(items.count - 1, 0)) : 0)
+        limit = max(Self.pageSize, index + Self.pageSize / 2)
+        rows = Self.rows(for: Array(items.prefix(limit)), groups: groups, isSearching: isSearching, now: .now)
+        slots = rows + slots.prefix(Self.screenful).dropFirst(rows.count)
+    }
+
+    nonisolated static func rows(for items: [ClipboardItem], groups: [ClipboardGroup] = [], isSearching: Bool, now: Date, calendar: Calendar = .current) -> [Row] {
         var rows: [Row] = [], last: String?
+        let days = days(before: now, calendar)
         for (index, item) in items.enumerated() {
             if !isSearching {
-                let title = item.isPinned ? "Pinned" : day(of: item.date, now: now, calendar: calendar)
-                if title != last { rows.append(.header(title)) }
-                last = title
+                let group = item.isPinned ? groups.first { $0.id == item.group } : nil
+                let title = group?.title ?? (item.isPinned ? "Pinned" : (days.first { item.place >= $0.start }?.title ?? "Older"))
+                let id = group?.id.uuidString ?? title
+                if id != last { rows.append(.header(title, id: id)) }
+                last = id
             }
             rows.append(.item(item, index: index))
         }
         return rows
     }
 
-    private nonisolated static func day(of date: Date, now: Date, calendar: Calendar) -> String {
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
-        return switch days {
-        case ...0: "Today"
-        case 1: "Yesterday"
-        case ..<7: "Last 7 days"
-        case ..<30: "Last 30 days"
-        default: "Older"
-        }
+    private nonisolated static func days(before now: Date, _ calendar: Calendar) -> [(title: String, start: Date)] {
+        let today = calendar.startOfDay(for: now)
+        return [("Today", 0), ("Yesterday", 1), ("Last 7 days", 6), ("Last 30 days", 29)].map { ($0.0, calendar.date(byAdding: .day, value: -$0.1, to: today) ?? today) }
     }
 }

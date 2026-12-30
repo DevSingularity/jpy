@@ -6,33 +6,41 @@ enum NoteLoadResult: Equatable {
     case unreadable(String)
 }
 
-struct NoteStore: Sendable {
-    static let fileName = "note.txt"
+/// Where someone stopped writing.
+struct NotePlace: Codable, Equatable {
+    var note: Int
+    var cursor: Int
+}
 
+/// One plain text file per note. The first is `note.txt`, where the only note used to be.
+struct NoteStore: Sendable {
     let directory: URL
 
-    static var defaultDirectory: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support", directoryHint: .isDirectory)
-        return support.appending(path: "jpy", directoryHint: .isDirectory)
+    static var defaultDirectory: URL { .applicationSupportDirectory.appending(path: "jpy", directoryHint: .isDirectory) }
+
+    private var extras: URL { directory.appending(path: "notes", directoryHint: .isDirectory) }
+    private var placeURL: URL { extras.appending(path: "last.json") }
+
+    func url(for id: Int) -> URL {
+        id == 1 ? directory.appending(path: "note.txt", directoryHint: .notDirectory)
+            : extras.appending(path: "note-\(id).txt", directoryHint: .notDirectory)
     }
 
-    var fileURL: URL {
-        directory.appending(path: Self.fileName, directoryHint: .notDirectory)
+    /// Notes on disk, oldest first.
+    func ids() -> [Int] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: extras.path)) ?? []
+        let others = names.compactMap { $0.wholeMatch(of: #/note-(\d+)\.txt/#).flatMap { Int($0.1) } }.filter { $0 > 1 }
+        return (FileManager.default.fileExists(atPath: url(for: 1).path) ? [1] : []) + others.sorted()
     }
 
-    func load() -> NoteLoadResult {
+    func load(_ id: Int) -> NoteLoadResult {
+        let url = url(for: id)
         var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDirectory) else {
-            return .missing
-        }
-        if isDirectory.boolValue {
-            return .unreadable("note.txt is a folder, not a text file.")
-        }
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return .missing }
+        if isDirectory.boolValue { return .unreadable("\(url.lastPathComponent) is a folder, not a text file.") }
         do {
-            let data = try Data(contentsOf: fileURL)
-            guard let text = String(data: data, encoding: .utf8) else {
-                return .unreadable("note.txt is not valid UTF-8 text.")
+            guard let text = String(data: try Data(contentsOf: url), encoding: .utf8) else {
+                return .unreadable("\(url.lastPathComponent) is not valid UTF-8 text.")
             }
             return .loaded(text)
         } catch {
@@ -40,9 +48,26 @@ struct NoteStore: Sendable {
         }
     }
 
-    func save(_ text: String) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: fileURL, options: .atomic)
+    func save(_ text: String, id: Int) throws {
+        let url = url(for: id)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url, options: .atomic)
+    }
+
+    func delete(_ id: Int) throws {
+        guard FileManager.default.fileExists(atPath: url(for: id).path) else { return }
+        try FileManager.default.removeItem(at: url(for: id))
+    }
+
+    func place() -> NotePlace? {
+        (try? Data(contentsOf: placeURL)).flatMap { try? JSONDecoder().decode(NotePlace.self, from: $0) }
+    }
+
+    /// Losing this only moves the cursor, so failures stay quiet.
+    func savePlace(_ place: NotePlace) {
+        guard FileManager.default.fileExists(atPath: directory.path) else { return }
+        try? FileManager.default.createDirectory(at: extras, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(place).write(to: placeURL, options: .atomic)
     }
 }
 
@@ -54,6 +79,14 @@ enum NoteStats {
     }
 
     static func wordCountLabel(_ count: Int) -> String {
-        count == 1 ? "1 word" : "\(count) words"
+        count == 1 ? "1 word" : "\(count.formatted()) words"
+    }
+
+    static func label(_ text: String, counter: NotesOptions.Counter) -> String? {
+        switch counter {
+        case .words: wordCountLabel(wordCount(text))
+        case .characters: text.count == 1 ? "1 character" : "\(text.count.formatted()) characters"
+        case .nothing: nil
+        }
     }
 }

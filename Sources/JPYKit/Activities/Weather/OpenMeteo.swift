@@ -1,0 +1,63 @@
+import Foundation
+
+enum OpenMeteo {
+    private struct SearchResults: Decodable {
+        struct City: Decodable {
+            var name: String
+            var latitude: Double
+            var longitude: Double
+            var admin1: String?
+            var country: String?
+
+            var place: Place {
+                let region = admin1 == country ? country ?? "" : [admin1, country].compactMap { $0 }.joined(separator: ", ")
+                return Place(name: name, region: region, latitude: latitude, longitude: longitude)
+            }
+        }
+
+        var results: [City]?
+    }
+
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.httpAdditionalHeaders = ["User-Agent": "WeatherClient/1.0"]
+        config.timeoutIntervalForRequest = 15
+        return URLSession(configuration: config)
+    }()
+
+    static func forecast(for place: Place) async throws -> Forecast {
+        try await request("api.open-meteo.com", "/v1/forecast", [
+            "latitude": String(place.latitude), "longitude": String(place.longitude),
+            "current": "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m",
+            "hourly": "temperature_2m,weather_code,is_day",
+            "daily": "temperature_2m_min,temperature_2m_max",
+            "temperature_unit": "celsius", "wind_speed_unit": "kmh",
+            "forecast_days": "2", "timezone": "auto", "timeformat": "unixtime",
+        ])
+    }
+
+    static func search(_ query: String) async throws -> [Place] {
+        let response: SearchResults = try await request("geocoding-api.open-meteo.com", "/v1/search", [
+            "name": query, "count": "6",
+        ])
+        var seen: Set<String> = []
+        return (response.results ?? []).map(\.place).filter { seen.insert($0.id).inserted }
+    }
+
+    private static func request<Value: Decodable>(_ host: String, _ path: String, _ query: [String: String]) async throws -> Value {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = host
+        components.path = path
+        components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard let url = components.url else { throw URLError(.badURL) }
+        let (data, response) = try await session.data(from: url)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        return try JSONDecoder().decode(Value.self, from: data)
+    }
+}

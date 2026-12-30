@@ -2,8 +2,11 @@ import AppKit
 
 /// Fixed sample history. The pictures are drawn, so nothing is read from the pasteboard or the store.
 enum ClipboardDemo {
+    /// When the samples take place, whatever the clock says.
+    static func noon(_ now: Date) -> Date { Calendar.current.startOfDay(for: now).addingTimeInterval(12 * 3600) }
+
     static func content(now: Date) -> (items: [ClipboardItem], pictures: [String: NSImage]) {
-        let noon = Calendar.current.startOfDay(for: now).addingTimeInterval(12 * 3600)
+        let noon = noon(now)
         let safari = ClipboardSource(bundleID: "com.apple.Safari", name: "Safari")
         let notes = ClipboardSource(bundleID: "com.apple.Notes", name: "Notes")
         let terminal = ClipboardSource(bundleID: "com.apple.Terminal", name: "Terminal")

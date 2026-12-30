@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import JPYKit
@@ -37,6 +38,33 @@ import Testing
                 #expect(frames.dropFirst().reduce(frames[0]) { $0.union($1) } == display.usable)
             }
         }
+    }
+
+    @Test func gapsAreEvenEverywhere() throws {
+        let area = laptop.usable
+        for group: [WindowAction] in [[.leftHalf, .rightHalf], [.leftThird, .centreThird, .rightThird], [.leftTwoThirds, .rightThird]] {
+            let frames = try group.map { try #require(WindowGeometry.frame(for: $0, window: .zero, on: laptop, gap: 10)) }
+            #expect(frames[0].minX == area.minX + 10 && frames.last!.maxX == area.maxX - 10)
+            #expect(frames.allSatisfy { $0.minY == area.minY + 10 && $0.maxY == area.maxY - 10 })
+            #expect(zip(frames, frames.dropFirst()).allSatisfy { $1.minX - $0.maxX == 10 })
+            #expect(frames.map { WindowGeometry.layout(of: $0, on: laptop, gap: 10) } == group)
+        }
+        let full = try #require(WindowGeometry.frame(for: .fill, window: .zero, on: laptop, gap: 32))
+        #expect(WindowGeometry.layout(of: full, on: laptop) == nil)
+        #expect(WindowGeometry.move(full, from: laptop, to: above, gap: 32) == above.usable.insetBy(dx: 32, dy: 32))
+    }
+
+    @Test func repeatingGoesThroughTheSizes() throws {
+        for action: WindowAction in [.leftHalf, .rightHalf, .topHalf, .bottomHalf, .bottomRight] {
+            var frames = [CGRect(x: 50, y: 90, width: 500, height: 400)]
+            for _ in 0..<4 { frames.append(try #require(WindowGeometry.frame(for: action, window: frames.last!, on: laptop, gap: 8, cycles: true))) }
+            let half = try #require(WindowGeometry.frame(for: action, window: .zero, on: laptop, gap: 8))
+            #expect(frames[1] == half && frames[4] == half)
+            let areas = frames[1...3].map { $0.width * $0.height }
+            #expect(areas[1] < areas[0] && areas[0] < areas[2], "\(action)")
+            #expect(WindowGeometry.frame(for: action, window: half, on: laptop, gap: 8) == half)
+        }
+        #expect(WindowGeometry.frame(for: .fill, window: laptop.usable, on: laptop, cycles: true) == laptop.usable)
     }
 
     @Test func centreKeepsTheSizeUnlessItDoesNotFit() {
@@ -103,19 +131,105 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
 
     func hasAccess() -> Bool { access }
     func requestAccess() { requests += 1 }
-    func front(of pid: pid_t, displays: [DisplayArea]) async throws -> FrontWindow { FrontWindow(layout: nil, canRestore: false) }
-    func perform(_ action: WindowAction, pid: pid_t, displays: [DisplayArea]) async throws -> FrontWindow {
+    var gaps: [CGFloat] = []
+    var cycled: [Bool] = []
+
+    func front(of pid: pid_t, area: SnapArea) async throws -> FrontWindow {
+        gaps.append(area.gap)
+        return FrontWindow(layout: nil, canRestore: false)
+    }
+    func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) async throws -> FrontWindow {
         if let failure { throw failure }
+        cycled.append(cycles)
         performed.append(action)
         return FrontWindow(layout: action, canRestore: true)
+    }
+}
+
+@Suite struct WindowsOptionsTests {
+    private func decode(_ json: String) -> WindowsOptions { Preferences.decode(Data(json.utf8)).windowsOptions }
+
+    @Test func defaultsTouchNothing() {
+        let options = decode("{}")
+        #expect(options == WindowsOptions() && options.shortcuts.isEmpty && options.gap == 0)
+        #expect(options.grid.map(\.count) == [5, 5, 5])
+    }
+
+    @Test func savedOptionsLoad() throws {
+        let old = decode(#"{"windowsOptions":{"gap":8,"layouts":["fill","leftHalf"]}}"#)
+        #expect(old.gap == 8 && old.layouts == [.fill, .leftHalf] && old.cyclesSizes)
+        var values = PreferenceValues()
+        values.windowsOptions.shortcuts = [.leftHalf: HotKey(keyCode: 123, modifiers: [.control, .option])]
+        values.windowsOptions.cyclesSizes = false
+        #expect(Preferences.decode(Preferences.encode(values)) == values)
+        values.windowsOptions.shortcuts[.leftHalf] = nil
+        #expect(Preferences.decode(Preferences.encode(values)).windowsOptions.shortcuts.isEmpty)
+        #expect(decode(#"{"windowsOptions":{"layouts":["gone"]}}"#) == WindowsOptions())
+    }
+
+    @Test func optionsThatAreGoneDoNotCostTheRest() {
+        let old = decode(#"{"windowsOptions":{"dragsWindows":true,"dragModifier":"command","gap":8,"layouts":["fill","leftHalf"],"cyclesSizes":false},"focusMinutes":40}"#)
+        #expect(old.gap == 8 && old.layouts == [.fill, .leftHalf] && !old.cyclesSizes)
+        #expect(Preferences.decode(Data(#"{"windowsOptions":{"dragModifier":"gone"},"focusMinutes":40}"#.utf8)).focusMinutes == 40)
+    }
+
+    @Test func theGridHasNoHolesForAnyCount() {
+        for count in 1...WindowAction.allCases.count {
+            var options = WindowsOptions()
+            options.layouts = Array(WindowAction.allCases.prefix(count))
+            let grid = options.grid
+            #expect(grid.flatMap { $0 } == Array(options.layouts.prefix(15)) && grid.count <= 3)
+            for size: ActivitySize in [.half, .full] {
+                let cells = grid.indices.map { LayoutCell(row: $0, rows: grid.count, columns: grid[0].count, size: size, aspect: 1.8) }
+                for cell in cells {
+                    #expect(cell.size.height >= 24 && cell.size.width >= 48)
+                    #expect(cell.diagram.height >= 14 && cell.diagram.width <= cell.size.width && cell.diagram.height <= cell.size.height)
+                }
+                if size == .half, grid.count == 3 {
+                    #expect(cells.map(\.size.height) == [42, 24, 24] && cells.map(\.diagram.height) == [30, 14, 14])
+                }
+            }
+        }
+        var empty = WindowsOptions()
+        empty.layouts = []
+        #expect(empty.grid.count == 3)
+    }
+
+    @Test func oneLayoutAlwaysStays() {
+        var options = WindowsOptions()
+        options.show(.leftTwoThirds)
+        #expect(options.layouts.count == 15)
+        WindowAction.allCases.forEach { options.hide($0) }
+        #expect(options.layouts.count == 1)
+        options.show(.leftTwoThirds)
+        options.layouts.shift(.leftTwoThirds, by: -1)
+        #expect(options.layouts.first == .leftTwoThirds)
+        options.layouts.shift(.leftTwoThirds, by: -1)
+        #expect(options.layouts.first == .leftTwoThirds)
     }
 }
 
 @MainActor @Suite struct WindowsTests {
     private let control = FakeWindows()
 
+    private let preferences = Preferences(defaults: nil)
+
     private func makeModel(front: WindowsModel.Target? = .init(pid: 42, name: "Editor", path: nil)) -> WindowsModel {
-        WindowsModel(control: control) { front }
+        WindowsModel(control: control, frontApp: { front }, preferences: preferences)
+    }
+
+    @Test func onlyShortcutsCycleAndTheGapIsUsed() async {
+        preferences.values.windowsOptions.gap = 12
+        let model = makeModel()
+        model.setVisible(true)
+        model.perform(.leftHalf)
+        model.performShortcut(.leftHalf)
+        await model.settle()
+        preferences.values.windowsOptions.cyclesSizes = false
+        model.performShortcut(.leftHalf)
+        await model.settle()
+        model.setVisible(false)
+        #expect(control.cycled == [false, true, false] && control.gaps == [12])
     }
 
     @Test func movesAndReportsTheLayout() async {
@@ -133,8 +247,9 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
         await model.settle()
         model.setVisible(false)
         #expect(control.requests == 0 && control.performed.isEmpty && !model.hasAccess)
+        #expect(!model.hasAsked)
         model.requestAccess()
-        #expect(control.requests == 1)
+        #expect(control.requests == 1 && model.hasAsked)
     }
 
     @Test func saysWhyAWindowStayed() async {

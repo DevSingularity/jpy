@@ -22,7 +22,7 @@ struct SystemPower: PowerAsserting {
 
 @MainActor @Observable
 final class KeepAwake {
-    enum Span: Hashable, CaseIterable {
+    enum Span: String, Codable, CaseIterable {
         case half, hour, twoHours, endless
 
         var seconds: TimeInterval? {
@@ -53,18 +53,46 @@ final class KeepAwake {
         }
     }
 
+    /// Something that ends a session, instead of a time.
+    enum Reason: Equatable {
+        case app(RunningApp), plugged
+
+        var text: String {
+            switch self {
+            case .app(let app): "While \(app.name) runs"
+            case .plugged: "While plugged in"
+            }
+        }
+    }
+
     struct Session: Equatable {
-        var span: Span
+        /// nil when a reason ends it.
+        var span: Span?
         var end: Date?
+        var reason: Reason?
     }
 
     private(set) var session: Session?
     private(set) var keepsDisplayOn: Bool
     private(set) var wasRefused = false
-    /// Refreshed on the minute while on.
+    /// Why the last session ended, until the next one starts.
+    private(set) var stoppedByBattery = false
+    /// Refreshed on the minute while on and shown.
     private(set) var now = Date()
 
+    /// What it can wait for. Kept up to date while shown.
+    private(set) var apps: [RunningApp] = []
+    private(set) var isPluggedIn = false
+    @ObservationIgnored private var isVisible = false
+
+    /// Percent on battery below which it stops. Zero means never.
+    @ObservationIgnored var batteryFloor = 0 { didSet { if batteryFloor != oldValue { watchBattery() } } }
+    /// Off, it sleeps straight through to the end.
+    @ObservationIgnored var showsTime = false { didSet { if showsTime != oldValue, !isDemo { check() } } }
+
     @ObservationIgnored private let power: any PowerAsserting
+    @ObservationIgnored private let battery: any BatteryReading
+    @ObservationIgnored private let running: any RunningApps
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var assertion: UInt32?
     @ObservationIgnored private var watch: Task<Void, Never>?
@@ -73,8 +101,10 @@ final class KeepAwake {
 
     static let displayKey = "tools.keepsDisplayOn"
 
-    init(power: any PowerAsserting = SystemPower(), defaults: UserDefaults?) {
+    init(power: any PowerAsserting = SystemPower(), battery: any BatteryReading = Battery(), running: any RunningApps = WorkspaceApps(), defaults: UserDefaults?) {
         self.power = power
+        self.battery = battery
+        self.running = running
         self.defaults = defaults
         keepsDisplayOn = defaults?.object(forKey: Self.displayKey) as? Bool ?? false
     }
@@ -100,19 +130,87 @@ final class KeepAwake {
 
     func turnOn(_ span: Span) { begin(Session(span: span, end: span.seconds.map { Date() + $0 })) }
 
+    /// Only for something that is true now, so it cannot start and never end.
+    func turnOn(while reason: Reason) {
+        guard isTrue(reason) else { return }
+        begin(Session(reason: reason))
+    }
+
+    private func isTrue(_ reason: Reason) -> Bool {
+        switch reason {
+        case .app(let app): running.all.contains { $0.id == app.id }
+        case .plugged: battery.isPluggedIn
+        }
+    }
+
+    func setVisible(_ visible: Bool) {
+        guard !isDemo, visible != isVisible else { return }
+        isVisible = visible
+        follow()
+    }
+
+    /// Listens to apps and power only while something shows them or a session depends on them.
+    private func follow() {
+        guard !isDemo else { return }
+        var needsApps = isVisible
+        if case .app = session?.reason { needsApps = true }
+        if needsApps {
+            running.listen { [weak self] in self?.appsChanged() }
+            appsChanged()
+        } else {
+            running.stopListening()
+        }
+        watchBattery()
+    }
+
+    private func appsChanged() {
+        apps = running.all
+        if case .app(let app) = session?.reason, !apps.contains(where: { $0.id == app.id }) { turnOff() }
+    }
+
     /// Split out so tests can use a short session.
     func begin(_ session: Session) {
-        guard !isDemo, renewAssertion() else { return }
+        guard !isDemo else { return }
+        guard !isBatteryLow else { return stopForBattery() }
+        guard renewAssertion() else { return }
+        stoppedByBattery = false
         self.session = session
         now = Date()
         plan()
+        follow()
+    }
+
+    private var isBatteryLow: Bool { batteryFloor > 0 && battery.charge.map { $0 < batteryFloor } == true }
+
+    /// Listens only while there is a session to stop, or someone looks.
+    private func watchBattery() {
+        guard !isDemo else { return }
+        let hasFloor = session != nil && batteryFloor > 0
+        guard hasFloor || isVisible || session?.reason == .plugged else { return battery.stopListening() }
+        battery.listen { [weak self] in self?.powerChanged() }
+        powerChanged()
+    }
+
+    private func powerChanged() {
+        if session != nil, isBatteryLow { stopForBattery() }
+        let isPluggedIn = battery.isPluggedIn
+        // Every percent calls back, so only news is passed on.
+        if isPluggedIn != self.isPluggedIn { self.isPluggedIn = isPluggedIn }
+        if session?.reason == .plugged, !isPluggedIn { turnOff() }
+    }
+
+    private func stopForBattery() {
+        turnOff()
+        (stoppedByBattery, wasRefused) = (true, false)
     }
 
     func turnOff() {
         watch?.cancel()
         session = nil
+        stoppedByBattery = false
         if let assertion { power.release(assertion) }
         assertion = nil
+        follow()
     }
 
     func setKeepsDisplayOn(_ on: Bool) {
@@ -146,13 +244,20 @@ final class KeepAwake {
         watch = Task { [weak self] in
             let left = max(0, end.timeIntervalSinceNow)
             // The next change of the shown minute, or the end.
-            let wait = left.truncatingRemainder(dividingBy: 60)
-            try? await Task.sleep(for: .seconds((wait < 0.02 ? min(left, 60) : wait) + 0.01), tolerance: .milliseconds(100))
+            let minute = left.truncatingRemainder(dividingBy: 60)
+            let wait = self?.showsTime == false ? left : minute < 0.02 ? min(left, 60) : minute
+            try? await Task.sleep(for: .seconds(wait + 0.01), tolerance: .milliseconds(100))
             if !Task.isCancelled { self?.check() }
         }
     }
 
     // MARK: Text
+
+    /// Why it is off, when that was not your doing.
+    var trouble: String? {
+        if wasRefused { return "Could not start" }
+        return stoppedByBattery ? "Battery low" : nil
+    }
 
     /// "1h 20m", or "On" without an end. nil while off.
     var timeLeft: String? {
@@ -161,8 +266,14 @@ final class KeepAwake {
         return Self.text(end.timeIntervalSince(now))
     }
 
+    var spokenLeft: String {
+        guard let end = session?.end else { return "Keep awake is on" }
+        let minutes = max(1, (end.timeIntervalSince(now) / 60).rounded(.up))
+        return "Awake for \(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)))"
+    }
+
     var fractionLeft: Double? {
-        guard let end = session?.end, let seconds = session?.span.seconds else { return nil }
+        guard let end = session?.end, let seconds = session?.span?.seconds else { return nil }
         return min(max(end.timeIntervalSince(now) / seconds, 0), 1)
     }
 
@@ -176,6 +287,8 @@ final class KeepAwake {
         isDemo = true
         now = Date(timeIntervalSinceReferenceDate: 800_000_000)
         keepsDisplayOn = true
+        isPluggedIn = true
+        apps = [RunningApp(id: 1, name: "Final Cut Pro"), RunningApp(id: 2, name: "Safari")]
         session = Session(span: .twoHours, end: now + 4800)
     }
 }

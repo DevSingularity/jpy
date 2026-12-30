@@ -11,20 +11,21 @@ struct LinearSource: TaskSource {
     }
 
     /// Many issues never get a due date, so work in progress counts as today's too.
-    func today(now: Date, calendar: Calendar) async throws -> TaskList {
-        let filter = Filter(or: [.init(dueDate: .init(lte: Stamp.day(now, calendar))), .init(state: .init(type: .init(eq: "started")))],
+    func today(_ query: TaskQuery) async throws -> TaskList {
+        let filter = Filter(or: [.init(dueDate: .init(lte: Stamp.day(query.now, query.calendar))), .init(state: .init(type: .init(eq: "started")))],
                             state: .init(type: .init(nin: ["completed", "canceled", "duplicate"])))
-        var list = TaskList(items: [], destinations: [])
+        let day = query.day
+        let done = DoneFilter(completedAt: .init(gte: day.start.formatted(.iso8601), lt: day.end.formatted(.iso8601)))
+        var list = TaskList(items: [], places: [])
         var seen: Set<String> = []
         var cursor: String?
         for page in 0..<Self.pageLimit {
-            let viewer = try await run(Self.listQuery, ListVariables(filter: filter, after: cursor), as: ViewerData.self).viewer
+            let viewer = try await run(Self.listQuery, ListVariables(filter: filter, done: done, withDone: query.includesDone && page == 0, after: cursor), as: ViewerData.self).viewer
             if page == 0 {
-                list.destinations = viewer.teams.nodes.map {
-                    TaskDestination(source: .linear, team: .init(id: $0.id, name: $0.name, assignee: viewer.id))
-                }
+                list.places = viewer.teams.nodes.map { TaskPlace(source: .linear, key: $0.id, title: $0.name, assignee: viewer.id) }
+                list.done = viewer.done?.nodes.map { $0.item(query.calendar, isDone: true) } ?? []
             }
-            list.items += viewer.assignedIssues.nodes.filter { seen.insert($0.id).inserted }.map { $0.item(calendar) }
+            list.items += viewer.assignedIssues.nodes.filter { seen.insert($0.id).inserted }.map { $0.item(query.calendar) }
             cursor = viewer.assignedIssues.pageInfo.endCursor
             guard viewer.assignedIssues.pageInfo.hasNextPage, cursor != nil else { break }
         }
@@ -40,16 +41,27 @@ struct LinearSource: TaskSource {
         try await change(query, ["id": item.key, "state": state])
     }
 
-    func add(_ draft: TaskDraft, to destination: TaskDestination, calendar: Calendar) async throws {
-        guard let team = destination.team else { throw TaskFailure.unreadable }
+    /// Linear due dates have no time.
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws {
+        let query = "mutation($id: String!, $due: TimelessDate) { change: issueUpdate(id: $id, input: { dueDate: $due }) { success } }"
+        try await change(query, ["id": item.key, "due": Stamp.day(due.date, calendar)])
+    }
+
+    func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws {
+        guard let assignee = place.assignee else { throw TaskFailure.unreadable }
         let query = """
-        mutation($title: String!, $team: String!, $assignee: String!, $due: TimelessDate) {
-          change: issueCreate(input: { title: $title, teamId: $team, assigneeId: $assignee, dueDate: $due }) { success }
+        mutation($id: String!, $title: String!, $team: String!, $assignee: String!, $due: TimelessDate) {
+          change: issueCreate(input: { id: $id, title: $title, teamId: $team, assigneeId: $assignee, dueDate: $due }) { success }
         }
         """
-        var variables = ["title": draft.title, "team": team.id, "assignee": team.assignee]
+        let id = (draft.id ?? UUID()).uuidString.lowercased()
+        var variables = ["id": id, "title": draft.title, "team": place.key, "assignee": assignee]
         if let due = draft.due { variables["due"] = Stamp.day(due.date, calendar) }
-        try await change(query, variables)
+        do { try await change(query, variables) } catch TaskFailure.unreadable {
+            // An earlier try can have arrived without its answer. Then this one is refused, as the id is taken.
+            let found = try? await run("query($id: String!) { issue(id: $id) { id } }", ["id": id], as: IssueData.self)
+            guard found?.issue.id == id else { throw TaskFailure.unreadable }
+        }
     }
 
     private func change(_ query: String, _ variables: [String: String]) async throws {
@@ -58,27 +70,29 @@ struct LinearSource: TaskSource {
 
     private func run<Variables: Encodable, Answer: Decodable>(_ query: String, _ variables: Variables, as: Answer.Type) async throws -> Answer {
         let body = try JSONEncoder().encode(Question(query: query, variables: variables))
-        let data = try await client.send("/graphql", body: body, method: "POST")
-        // GraphQL reports most errors inside a normal answer.
+        // GraphQL reports errors inside a normal answer, and Linear sends its rate limit with status 400.
+        let data = try await client.send("/graphql", body: body, method: "POST", readsBadRequests: true)
         if let error = try JSONDecoder().decode(Problems.self, from: data).errors?.first { throw error.failure }
         guard let answer = try JSONDecoder().decode(Envelope<Answer>.self, from: data).data else { throw TaskFailure.unreadable }
         return answer
     }
 
     private static let listQuery = """
-    query($filter: IssueFilter, $after: String) {
+    query($filter: IssueFilter, $done: IssueFilter, $withDone: Boolean!, $after: String) {
       viewer {
         id
         teams(first: 50) { nodes { id name } }
         assignedIssues(first: 50, after: $after, filter: $filter) {
-          nodes {
-            id identifier title url dueDate priority
-            state { id }
-            team { states(first: 5, filter: { type: { eq: "completed" } }) { nodes { id position } } }
-          }
+          nodes { ...issue }
           pageInfo { hasNextPage endCursor }
         }
+        done: assignedIssues(first: 50, orderBy: updatedAt, filter: $done) @include(if: $withDone) { nodes { ...issue } }
       }
+    }
+    fragment issue on Issue {
+      id identifier title description url dueDate priority
+      state { id }
+      team { id states(first: 5, filter: { type: { eq: "completed" } }) { nodes { id position } } }
     }
     """
 }
@@ -92,6 +106,8 @@ private struct Question<Variables: Encodable>: Encodable {
 
 private struct ListVariables: Encodable {
     var filter: Filter
+    var done: DoneFilter
+    var withDone: Bool
     var after: String?
 }
 
@@ -108,6 +124,11 @@ private struct Filter: Encodable {
     }
     var or: [Choice]
     var state: State
+}
+
+private struct DoneFilter: Encodable {
+    struct Span: Encodable { var gte, lt: String }
+    var completedAt: Span
 }
 
 private struct Envelope<Answer: Decodable>: Decodable { var data: Answer? }
@@ -136,6 +157,11 @@ private struct ChangeData: Decodable {
     var change: Change
 }
 
+private struct IssueData: Decodable {
+    struct Found: Decodable { var id: String }
+    var issue: Found
+}
+
 private struct ViewerData: Decodable {
     struct Nodes<Node: Decodable>: Decodable { var nodes: [Node] }
     struct Team: Decodable { var id, name: String }
@@ -151,6 +177,7 @@ private struct ViewerData: Decodable {
         var id: String
         var teams: Nodes<Team>
         var assignedIssues: Issues
+        var done: Nodes<Issue>?
     }
     var viewer: Viewer
 }
@@ -161,19 +188,23 @@ private struct Issue: Decodable {
         var id: String
         var position: Double
     }
-    struct Team: Decodable { var states: ViewerData.Nodes<DoneState> }
+    struct Team: Decodable {
+        var id: String
+        var states: ViewerData.Nodes<DoneState>
+    }
     var id, identifier, title, url: String
-    var dueDate: String?
+    var description, dueDate: String?
     var priority: Double
     var state: Reference
     var team: Team
 
-    func item(_ calendar: Calendar) -> TaskItem {
-        let done = team.states.nodes.min { $0.position < $1.position }
+    /// An issue that arrives finished has no state to go back to.
+    func item(_ calendar: Calendar, isDone: Bool = false) -> TaskItem {
+        let done = isDone ? nil : team.states.nodes.min { $0.position < $1.position }
         return TaskItem(source: .linear, key: id, title: title, due: dueDate.flatMap { Stamp.due($0, calendar) },
-                        priority: [1: .urgent, 2: .high, 3: .medium, 4: .low][Int(priority)] ?? .none,
+                        priority: [1: .urgent, 2: .high, 3: .medium, 4: .low][priority] ?? .none,
                         code: identifier, links: links,
-                        workflow: done.map { .init(open: state.id, done: $0.id) })
+                        workflow: done.map { .init(open: state.id, done: $0.id) }, place: TaskPlace.id(.linear, team.id), note: TaskItem.note(description))
     }
 
     /// The address comes from the server, so only Linear's own site is opened.

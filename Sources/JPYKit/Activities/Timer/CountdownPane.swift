@@ -77,7 +77,7 @@ struct CountdownPane: View {
             if countdown.session == nil {
                 caption("Ended \(end.formatted(date: .omitted, time: .shortened))")
             } else {
-                RoundCount(rounds: model.roundsToday)
+                FocusTotal(model: model, detail: size == .full ? .rounds : .none)
             }
             Spacer(minLength: 0)
             Button("Dismiss", action: model.cancelTimer).buttonStyle(IslandButtonStyle())
@@ -87,7 +87,7 @@ struct CountdownPane: View {
 
     private var next: some View {
         let (title, action): (String, () -> Void) = switch countdown.session {
-        case .focus: ("Start break", model.startBreak)
+        case .focus: (model.isLongBreakNext ? "Long break" : "Start break", model.startBreak)
         case .rest: ("Focus", model.startFocus)
         case nil: ("Restart", model.restartTimer)
         }

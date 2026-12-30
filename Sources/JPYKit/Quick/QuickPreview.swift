@@ -13,10 +13,24 @@ struct QuickPreview: View {
             }
         case .command(.window(let action)):
             centred(title: item.title, note: action.summary) {
-                WindowDiagram(action: action, size: CGSize(width: 134, height: 84), fill: AnyShapeStyle(Theme.lit(ActivityID.windows.tint)))
+                WindowDiagram(action: action, size: CGSize(width: 134, height: 84), fill: AnyShapeStyle(Theme.lit(ActivityID.windows.tint))).accessibilityHidden(true)
             }
         case .command(let command):
-            centred(title: command.title, note: command.summary) { QuickIcon(item: item, size: 72) }
+            centred(title: model.question ?? command.title, note: model.question == nil ? command.summary : "Press Return again to \(command.verb.lowercased()). \(command.summary)") { QuickIcon(item: item, size: 72) }
+        case .action(let action):
+            centred(title: action.title, note: action.summary) { QuickIcon(item: item, size: 72) }
+        case .file(let file):
+            centred(title: file.name, note: [file.folder, file.lastUsed.map { "Opened \($0.formatted(date: .abbreviated, time: .omitted))" }, model.onlyReveals(item) ? "Can run something, so Search does not open it." : nil].compactMap { $0 }.joined(separator: "\n")) {
+                QuickIcon(item: item, size: 88)
+            }
+        case .link(let link, let query):
+            centred(title: item.title, note: note(link, query)) { QuickIcon(item: item, size: 72) }
+        case .emoji(let emoji):
+            centred(title: emoji.name, note: emoji.code) { QuickIcon(item: item, size: 96) }
+        case .event(let event):
+            centred(title: event.event.title, note: [event.when, event.event.meeting?.service].compactMap { $0 }.joined(separator: "\n")) { QuickIcon(item: item, size: 72) }
+        case .task(let task, let due):
+            centred(title: task.title, note: [due, task.source.title].compactMap { $0 }.joined(separator: "\n")) { QuickIcon(item: item, size: 72) }
         case .snippet(let snippet): text(snippet)
         case .answer(let answer): result(answer)
         }
@@ -25,22 +39,29 @@ struct QuickPreview: View {
     private func centred(title: String, note: String, @ViewBuilder art: () -> some View) -> some View {
         VStack(spacing: 0) {
             art().frame(height: 92)
-            Text(title).font(.islandTitle).padding(.top, 14)
-            Text(note).font(.islandCaption).foregroundStyle(Theme.secondary).padding(.top, 4)
+            Text(title).font(.islandTitle).lineLimit(3).truncationMode(.middle).padding(.top, 14)
+            Text(note).font(.islandCaption).lineLimit(5).foregroundStyle(Theme.secondary).padding(.top, 4)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private func note(_ link: QuickLink, _ query: String) -> String {
+        if link.opensApp { return "Opens another app, not a website." }
+        guard query.isEmpty, link.takesQuery, !link.keyword.isEmpty else { return link.url(for: "")?.host() ?? link.address }
+        return "Type \(link.keyword) and what to look for."
+    }
+
     private func text(_ snippet: Snippet) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(snippet.name).font(.islandTitle)
-            Text(model.preview(snippet))
-                .font(.islandBody)
-                .foregroundStyle(Theme.secondary)
-                .lineSpacing(2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
+            FadingScroll {
+                Text(model.preview(snippet))
+                    .font(.islandBody)
+                    .foregroundStyle(Theme.secondary)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
         }
     }
 

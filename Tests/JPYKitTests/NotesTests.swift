@@ -43,7 +43,6 @@ import Testing
         let relaunched = NotesModel(directory: nested, notificationCenter: center)
         relaunched.start()
         #expect(relaunched.text == "First line\nSecond line")
-        #expect(relaunched.wordCount == 4)
     }
 
     @Test func debouncesAutosave() async throws {
@@ -163,5 +162,190 @@ import Testing
         model.setFocused(false, state: state)
         model.setFocused(false, state: state)
         #expect(state.holds == 0)
+    }
+
+    @Test func theOldNoteBecomesTheFirstOfMany() throws {
+        try Data("written before".utf8).write(to: folder.appending(path: "note.txt"))
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        #expect(model.notes.count == 1 && model.text == "written before")
+
+        model.add()
+        model.text = "second"
+        model.add()
+        model.text = "third"
+        model.select(2)
+        model.cursor = 3
+        model.stop()
+        #expect(try String(contentsOf: folder.appending(path: "note.txt"), encoding: .utf8) == "written before")
+
+        let relaunched = NotesModel(directory: folder, notificationCenter: center)
+        relaunched.start()
+        #expect(relaunched.notes.map(\.text) == ["written before", "second", "third"])
+        #expect(relaunched.text == "second" && relaunched.cursor == 3)
+    }
+
+    @Test func aDeletedNoteCanComeBack() throws {
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        model.text = "one"
+        model.add()
+        model.add()
+        #expect(model.notes.count == 2, "a blank note is reused")
+        model.text = "two"
+        model.select(1)
+        model.clear()
+        #expect(model.notes.map(\.text) == ["two"] && model.text == "two")
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "note.txt").path))
+        model.undoClear()
+        model.flush()
+        #expect(model.notes.map(\.text) == ["one", "two"] && model.text == "one")
+        #expect(try String(contentsOf: folder.appending(path: "note.txt"), encoding: .utf8) == "one")
+    }
+
+    @Test func oneUnreadableNoteLeavesTheOthersUsable() throws {
+        try Data([0xFF, 0xFE, 0x80]).write(to: folder.appending(path: "note.txt"))
+        try FileManager.default.createDirectory(at: folder.appending(path: "notes"), withIntermediateDirectories: true)
+        try Data("fine".utf8).write(to: folder.appending(path: "notes/note-2.txt"))
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        #expect(model.isUnreadable)
+        model.clear()
+        #expect(model.notes.count == 2)
+        model.select(2)
+        #expect(model.text == "fine")
+    }
+
+    @Test func readsChecklists() {
+        let text = "List\n- [ ] milk\n  - [x] eggs\n- [] no\n- plain"
+        let items = NoteChecklist.items(in: text)
+        #expect(items.map(\.isDone) == [false, true])
+        #expect((text as NSString).substring(with: items[1].mark) == "- [x]")
+        #expect((text as NSString).substring(with: items[1].words) == "eggs")
+    }
+
+    @Test func returnContinuesLists() {
+        #expect(NoteChecklist.continuation(at: 10, in: "- [x] milk") == .insert("\n- [ ] "))
+        #expect(NoteChecklist.continuation(at: 8, in: "  - eggs") == .insert("\n  - "))
+        #expect(NoteChecklist.continuation(at: 6, in: "- [ ] ") == .end(NSRange(location: 0, length: 6)))
+        #expect(NoteChecklist.continuation(at: 4, in: "text") == nil)
+        #expect(NoteChecklist.continuation(at: 0, in: "- eggs") == nil)
+    }
+
+    @Test func tickingChangesOnlyThePlainText() throws {
+        let view = NoteTextView.make()
+        view.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        view.string = "- [ ] milk"
+        view.styleChecklists()
+        view.setSelectedRange(NSRange(location: 10, length: 0))
+        view.insertNewline(nil)
+        #expect(view.string == "- [ ] milk\n- [ ] ")
+        view.insertNewline(nil)
+        #expect(view.string == "- [ ] milk\n")
+    }
+
+    // MARK: Lists and sums
+
+    @Test func linesBecomeAChecklistAndBack() {
+        let list = "- [ ] Milk\n\n  - [ ] Oats\n- [ ] 2 lemons\n- [x] Tea"
+        #expect(NoteChecklist.toggled("• Milk\n\n  - Oats\n1. 2 lemons\n- [x] Tea") == list)
+        #expect(NoteChecklist.toggled(list) == "Milk\n\n  Oats\n2 lemons\nTea")
+        #expect(NoteChecklist.toggled("") == "- [ ] " && NoteChecklist.toggled("3.5 kg") == "- [ ] 3.5 kg")
+    }
+
+    @Test func aListPastedIntoAnItemBecomesItems() {
+        #expect(NoteChecklist.pasted("Milk\n- Oats\n\n- [x] Tea\n", at: 6, in: "- [ ] ") == "Milk\n- [ ] Oats\n- [x] Tea")
+        #expect(NoteChecklist.pasted("Milk\nOats", at: 0, in: "") == nil && NoteChecklist.pasted("Milk", at: 6, in: "- [ ] ") == nil)
+    }
+
+    @Test(arguments: [("12 * 3 =", "36"), ("12*3= ", "36"), ("- [ ] Rent $1,200 + $80 =", "1,280"), ("Seats - 4 * 12 =", "48"), ("tax 5 x 3 =", "15"),
+                      ("Change -4 + 10 =", "6"), ("(2 + 3) * 4 =", "20"), ("200 + 10% =", "220")])
+    func answersLinesThatEndInEquals(_ line: String, _ answer: String) {
+        #expect(NoteSum.answer(to: line, locale: Locale(identifier: "en_US")) == answer)
+    }
+
+    @Test(arguments: ["12 * 3", "a =", "=", "x = 4", "12 =", "4 / 0 =", "12 * 3 = 36", "let x ="]) func leavesOtherLinesAlone(_ line: String) {
+        #expect(NoteSum.answer(to: line, locale: Locale(identifier: "en_US")) == nil)
+    }
+
+    /// A wrong answer is worse than none, as Return writes it down.
+    @Test(arguments: ["4 nights * 120 + 80 =", "100 euros - 4 * 12 =", "4 nights x 120 + 80 =", "1e5 + 3 =", "v2 + 3 =", "1:30 + 2 =", "abc1+79="])
+    func answersOnlyWhatItReadsWhole(_ line: String) {
+        #expect(NoteSum.answer(to: line, locale: Locale(identifier: "en_US")) == nil)
+    }
+
+    @Test func undoTakesBackOnlyTheAnswer() {
+        final class Undo: NSObject, NSTextViewDelegate {
+            let manager = UndoManager()
+            func undoManager(for view: NSTextView) -> UndoManager? { manager }
+        }
+        let view = NoteTextView.make(), undo = Undo()
+        view.allowsUndo = true
+        view.delegate = undo
+        // Every key is an event of its own.
+        undo.manager.groupsByEvent = false
+        func press(_ key: () -> Void) {
+            undo.manager.beginUndoGrouping()
+            key()
+            undo.manager.endUndoGrouping()
+        }
+        for character in "12 * 3 =" { press { view.insertText(String(character), replacementRange: view.selectedRange()) } }
+        view.styleChecklists()
+        press { view.insertNewline(nil) }
+        #expect(view.string == "12 * 3 = 36\n")
+        undo.manager.undo()
+        #expect(view.string == "12 * 3 =")
+    }
+
+    @Test func windowsLineEndsStayLines() {
+        #expect(NoteChecklist.toggled("Milk\r\n\r\nOats") == "- [ ] Milk\r\n\r\n- [ ] Oats")
+        #expect(NoteChecklist.toggled("- [ ] Milk\r\n\r\n- [x] Oats") == "Milk\r\n\r\nOats")
+        #expect(NoteChecklist.items(in: "- [ ] Milk\r\n- [x] Oats").map(\.words.length) == [4, 4])
+    }
+
+    @Test func returnAndTabKeepTheAnswer() {
+        let view = NoteTextView.make()
+        func type(_ text: String) {
+            view.string = text
+            view.styleChecklists()
+            view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        }
+        type("12 * 3 =")
+        #expect(view.string == "12 * 3 =", "Nothing is written until somebody asks")
+        view.insertTab(nil)
+        #expect(view.string == "12 * 3 = 36")
+        type("- [ ] 12 * 3 =")
+        view.insertNewline(nil)
+        #expect(view.string == "- [ ] 12 * 3 = 36\n- [ ] ")
+        type("Milk\nOats\nTea")
+        view.setSelectedRange(NSRange(location: 2, length: 5))
+        view.toggleChecklist()
+        #expect(view.string == "- [ ] Milk\n- [ ] Oats\nTea")
+        view.toggleChecklist()
+        #expect(view.string == "Milk\nOats\nTea")
+        view.setSelectedRange(NSRange(location: 0, length: 5))
+        view.toggleChecklist()
+        #expect(view.string == "- [ ] Milk\nOats\nTea", "The line after the selection is left alone")
+    }
+
+    @Test func titlesAndFileNames() {
+        #expect(Note(id: 1, text: "\n- [ ] Call Mina\nmore").title == "Call Mina")
+        #expect(Note(id: 1, text: "  ").title == "Empty note")
+        #expect(Note(id: 1, text: "Plan: a/b").fileName == "Plan- a-b.txt")
+    }
+
+    @Test func optionsApplyAtOnce() {
+        let preferences = Preferences(defaults: nil)
+        let model = NotesModel(directory: folder, notificationCenter: center, preferences: preferences)
+        model.text = "four words in here"
+        #expect(model.counterText == "4 words")
+        preferences.values.notesOptions.counter = .characters
+        #expect(model.counterText == "18 characters")
+        preferences.values.notesOptions.counter = .nothing
+        #expect(model.counterText == nil)
+        model.stepTextSize(by: -1)
+        #expect(preferences.values.notesOptions.textSize == .standard)
+        model.stepTextSize(by: 5)
+        #expect(preferences.values.notesOptions.textSize == .larger)
     }
 }

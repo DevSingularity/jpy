@@ -9,28 +9,29 @@ struct ClipboardRow: View {
     let paster: Paster
     @State private var hovering = false
 
-    static let height: CGFloat = 40
+    private var isCompact: Bool { model.options.rows == .compact }
 
     var body: some View {
         HStack(spacing: 10) {
-            ClipboardIcon(item: item, model: model)
+            ClipboardIcon(item: item, model: model, side: isCompact ? 20 : 26)
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).font(.islandBody).foregroundStyle(Theme.primary).lineLimit(1)
-                Text(detail).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+                Text(item.title).font(.islandTitle).foregroundStyle(Theme.primary).lineLimit(1)
+                if !isCompact { Text(detail).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1) }
             }
             Spacer(minLength: 0)
+            if isCompact { Text(item.shortTime).font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize() }
             if item.isPinned {
                 Image(systemName: "pin.fill").font(.islandCaption).foregroundStyle(Theme.cyan)
             }
             if index < 9 { KeyCap("⌘\(index + 1)") }
         }
-        .padding(.horizontal, 8)
-        .frame(height: Self.height)
-        .background(isSelected ? Theme.raisedHover : hovering ? Theme.raised : .clear, in: .rect(cornerRadius: 10, style: .continuous))
+        .padding(.horizontal, 10)
+        .frame(height: isCompact ? 28 : 40)
+        .background(fill, in: .rect(cornerRadius: 10, style: .continuous))
         .overlay {
-            ClipboardPointer(item: item, model: model, press: { model.finder.select(at: index) }) { clicks, _ in
+            ClipboardPointer(item: item, model: model, press: { model.finder.showPreview(); model.finder.select(at: index) }) { clicks, _ in
                 if clicks == 2 { model.paste(item, with: paster) }
-            } menu: { _ in model.menu(for: item, paster: paster) }
+            } menu: { _ in model.menu(for: item, paster: paster, isInBrowser: true) }
         }
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
@@ -39,8 +40,10 @@ struct ClipboardRow: View {
         .accessibilityAction { model.paste(item, with: paster) }
         .accessibilityAction(named: item.isPinned ? "Unpin" : "Pin") { model.togglePin(item) }
         .accessibilityAction(named: "Delete") { model.delete(item) }
+        .accessibilityAction(named: "Actions") { model.finder.select(at: index); model.perform(.actions, with: paster) }
     }
 
+    private var fill: Color { isSelected ? Theme.raisedHover : hovering ? Theme.raised : .clear }
     private var detail: String { "\(item.source.name), \(item.shortTime)" }
 }
 

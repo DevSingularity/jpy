@@ -1,0 +1,115 @@
+import Foundation
+
+/// A page of settings, or one row on it.
+struct SettingsHit: Identifiable, Equatable {
+    let section: SettingsSection
+    /// As written on the page, which is how it is found there. nil for the page itself.
+    let row: String?
+    fileprivate let words: [String]
+
+    var id: String { "\(section)/\(row ?? "")" }
+    var title: String { row ?? section.title }
+}
+
+/// Every option by the title of its row. When you add or rename one, change it here too. `SettingsIndexTests` compares both.
+enum SettingsIndex {
+    static func hits(for query: String, limit: Int = 24) -> [SettingsHit] {
+        let wanted = SearchText(query)
+        let found = all.enumerated().compactMap { index, entry -> (hit: SettingsHit, score: Double, index: Int)? in
+            let title = entry.title.score(wanted)
+            // Loose letter matches on words the row does not show look like mistakes.
+            let words = entry.words.compactMap { $0.score(wanted) }.filter { $0 >= 0.7 }.max().map { $0 * 0.9 }
+            guard let score = [title, words].compactMap({ $0 }).max() else { return nil }
+            return (entry.hit, score, index)
+        }
+        return found.sorted { (-$0.score, $0.index) < (-$1.score, $1.index) }.prefix(limit).map(\.hit)
+    }
+
+    static var rows: [SettingsHit] { all.map(\.hit).filter { $0.row != nil } }
+
+    private static let all: [(hit: SettingsHit, title: SearchText, words: [SearchText])] = {
+        let sections = SettingsSection.main.map { SettingsHit(section: $0, row: nil, words: pages[$0] ?? []) }
+            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: [$0.summary, "Reset \($0.title)", "Undo", "In its own window", "Link"] + ($0.hue == nil ? [] : ["Colour"])) }
+        let rows = options.flatMap { section, rows in rows.map { SettingsHit(section: section, row: $0.0, words: $0.1.isEmpty ? [] : $0.1.components(separatedBy: ", ")) } }
+        return (sections + rows).map { ($0, SearchText($0.title), $0.words.map(SearchText.init)) }
+    }()
+
+    private static let pages: [SettingsSection: [String]] = [
+        .appearance: ["Look", "Theme", "Style", "Colour", "Original", "Mono", "Accent"],
+        .library: ["Add component", "Remove component", "Widgets"],
+        .pages: ["Arrange", "Order", "Header shortcuts", "While closed", "Beside the camera", "Bubble", "Halves", "Whole page"],
+        .setups: ["Profiles", "Work", "Recording", "Travel", "Export", "Import", "Share", "Save arrangement"],
+        .connections: ["Accounts", "Tokens", "GitHub", "Todoist", "Linear", "Reminders", "Google Calendar", "Subscribe to a calendar"],
+        .shortcuts: ["Hotkeys", "Keyboard", "Global keys"],
+        .alerts: ["Volume", "Brightness", "Overlay"],
+        .about: ["Version", "License", "Source code"],
+    ]
+
+    private static let options: [(SettingsSection, [(String, String)])] = [
+        (.general, [
+            ("Open at login", "Start, Launch, Startup"), ("Open on hover", "Pointer, Mouse"), ("Hover delay", "Speed, Wait"),
+            ("Hide in full screen", "Fullscreen, Video, Games"), ("Show on", "Every display, Monitor, External screen"),
+            ("Check for updates", "Version, New version, Release"), ("Check once a week", "Update, Automatic"),
+            ("Your data", "Folder, Show in Finder, Files"), ("Leaving jpy", "Uninstall, Delete, Erase everything, Remove"),
+        ]),
+        (.appearance, [
+            ("Colours", "Accent, Monochrome, Black and white"), ("White while closed", "Monochrome, Colour"), ("Letters", "Font, Typeface, Rounded"),
+            ("Surface", "Graphite, Black, External display"), ("Shape", "Floating, Pill, Corners, Notch"), ("Height", "Size, External display"),
+            ("Calm motion", "Animation, Bounce, Reduce motion"), ("Extra height", "Notch, Size"),
+        ]),
+        (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
+        (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
+        (.search, [
+            ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"),
+            ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("What you use", "Forget, Privacy, Habits"),
+            ("Import from Raycast", "Choose file, Snippets, Quicklinks"),
+        ]),
+        (.shortcuts, [
+            ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Paste one after another", ""),
+        ]),
+        (.alerts, [("Show hardware alerts", "Charging, Volume, Brightness"), ("Show volume and brightness", "Sound, Double, Twice"), ("Show when power is plugged in or out", "Charging, Battery, Connected"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission")]),
+        (.component(.calendar), [
+            ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Only in working hours", "Quiet, Weekend"),
+            ("Day strip", "Week, Monday, Sunday"), ("List", "Days ahead"), ("All-day events", ""), ("Declined events", ""), ("Add new events to", "Default calendar"), ("Sync accounts", "Refresh"),
+        ]),
+        (.component(.weather), [("Current place", "City, Location"), ("Add a place", "City"), ("Temperature", "Celsius, Fahrenheit, Unit")]),
+        (.component(.timer), [
+            ("Focus", "Pomodoro, Length"), ("Break", "Pomodoro, Length"), ("Long break", "Pomodoro, Rounds"), ("Long break length", ""), ("Start breaks by themselves", "Automatic"), ("Add preset", ""),
+            ("Sound", "Alarm, Ring"), ("Beside the camera", "While closed, End time"),
+        ]),
+        (.component(.tasks), [
+            ("Group by", ""), ("Sort by", "Priority, Due"), ("Overdue first", ""), ("Show what you finished today", "Done, Completed"), ("Add to", "Default list, Reminders"), ("Due, unless you type a date", "Tomorrow"),
+            ("Beside the camera", "While closed, Next task, Privacy"),
+        ]),
+        (.component(.clocks), [
+            ("Add a city", "Time zone, World clock"), ("City", "Home, Your name"), ("Short label", "Home, Abbreviation"), ("Has working hours", "Office hours"), ("Show AM and PM while closed", "12 hour"), ("Left of the camera", "While closed"), ("Right of the camera", "While closed"),
+            ("Time format", "12 hour, 24 hour"), ("Whole page opens with", "Planner"),
+        ]),
+        (.component(.notes), [("Text size", "Font"), ("Count", "Words, Characters"), ("Check spelling", ""), ("Show in Finder", "Files, Folder")]),
+        (.component(.countdown), [
+            ("Add a date", "Birthday, Holiday"), ("Say it the day before", "Reminder, Notification, Alert"), ("Count in", "Weeks, Weekdays"), ("Hours on the last day", ""), ("Order", "Sort"), ("Keep dates that are over", "Past"), ("Tile opens with", "Time passed"), ("Beside the camera", "While closed, Month, Year"),
+        ]),
+        (.component(.agents), [
+            ("First tool", "Codex, Claude Code"), ("Lead with", "Limits, Tokens"), ("Show even pace mark", ""), ("Show project names", "Privacy"), ("Turn limits orange at", "Warning"),
+            ("Warn about limits", "Notification, Alert"), ("Say when a session is done", "Notification, Finished"), ("Beside the camera", "While closed"),
+            ("Codex", "Show, Hide"), ("Claude Code", "Show, Hide"), ("Set up in Terminal", "Claude Code limits, Status line, Command"),
+        ]),
+        (.component(.prompter), [
+            ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),
+            ("Line spacing", ""), ("Highlight", "Word, Line"), ("Mirror the text", "Glass"), ("Hide from screen sharing", "Privacy, Recording"),
+        ]),
+        (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Open when a drag starts", "Drop"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),
+        (.component(.mirror), [("Camera", "Webcam"), ("Shape", "Circle"), ("Flip the picture", "Mirrored"), ("Zoom", ""), ("Light around the picture", "Ring light"), ("Put photos", "Shelf, Clipboard")]),
+        (.component(.clipboard), [
+            ("Keep a history", "Turn off, Privacy"), ("Play a sound when something is copied", ""), ("On the tile", "Pinned"), ("Rows", "Compact"), ("Add group", "Pinned groups"), ("Return", "Paste into the app in front, Copy, Accessibility"), ("Move used copies to the top", "Order, Sort"),
+            ("Paste without formatting", "Plain text, Formatting"), ("Keep copies for", "Days, Delete"), ("Keep at most", "Limit"), ("Clear history…", "Delete, Erase"), ("Add app", "Ignored apps, Passwords"),
+        ]),
+        (.component(.tools), [
+            ("Keep awake", "Caffeine, Sleep"), ("Pick a colour", "Colour picker, Eyedropper"), ("Mute the microphone", "Mic"), ("Eject disks", "Drives, USB"), ("Plain text", "Formatting, Clipboard"),
+            ("Usual length", "Keep awake, Caffeine"), ("Sound output", "Speakers, Headphones, Volume"), ("Keep the display on too", "Keep awake"), ("Stop on low battery", "Keep awake"), ("Copy colours as", "Colour format, Hex"),
+        ]),
+        (.component(.windows), [("Space between windows", "Gap, Margin"), ("Layouts on the tile", "Halves, Thirds, Quarters"), ("Left half", "Shortcut"), ("More layouts", "Shortcuts")]),
+        (.component(.devices), [("Low battery", "Warning"), ("Headphones connecting", "AirPods"), ("Beside the camera", "While closed")]),
+    ]
+}

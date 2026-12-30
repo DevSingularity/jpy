@@ -2,13 +2,22 @@ import Foundation
 
 /// The history on disk: one SQLite file, with images beside it. Calls run in order on one queue.
 final class ClipboardStore: @unchecked Sendable {
+    /// Written by a later jpy in a way this one cannot read. Nothing is changed.
+    struct TooNew: Error {}
+
+    private static let version = 1
     static let standardFolder = URL.applicationSupportDirectory.appending(path: "jpy/clipboard")
 
     private let folder: URL
     private let queue = DispatchQueue(label: "jpy.clipboard.store", qos: .userInitiated)
     private var opened: SQLiteDatabase?
-    /// Called on the store's queue when something could not be written.
-    var onFailure: (@Sendable () -> Void)?
+    /// Copies that are not written yet, to read them from.
+    private var unsaved: [String: ClipboardEntry] = [:]
+    /// Everything that is not written yet, in order. A full disk keeps it here until the next change.
+    private var waiting: [(SQLiteDatabase) throws -> Void] = []
+    private var isBehind = false
+    /// Called on the store's queue with false when copies stop being written, and with true once all of them are.
+    var onSaving: (@Sendable (Bool) -> Void)?
 
     init(folder: URL) { self.folder = folder }
 
@@ -20,7 +29,13 @@ final class ClipboardStore: @unchecked Sendable {
 
     func load() async throws -> [ClipboardItem] {
         try await withCheckedThrowingContinuation { continuation in
-            queue.async { continuation.resume(with: Result { try self.readItems() }) }
+            queue.async {
+                continuation.resume(with: Result {
+                    let items = try self.startingOver { try self.readItems() }
+                    try? self.removeLostImages(self.database())
+                    return items
+                })
+            }
         }
     }
 
@@ -36,20 +51,33 @@ final class ClipboardStore: @unchecked Sendable {
     // MARK: Writing
 
     func save(_ entries: [ClipboardEntry]) {
+        queue.async { for entry in entries { self.unsaved[entry.item.id] = entry } }
         write { database in
-            try database.transaction {
-                for entry in entries { try self.insert(entry, into: database) }
-            }
+            try database.transaction { for entry in entries { try self.insert(entry, into: database) } }
+            for entry in entries { self.unsaved[entry.item.id] = nil }
         }
     }
 
-    func setPinned(_ isPinned: Bool, id: String) {
-        write { try $0.run("UPDATE items SET pinned = ? WHERE id = ?", [.int(isPinned ? 1 : 0), .text(id)]) }
+    /// Waits for everything that is still being written.
+    func finish() { queue.sync { if isBehind { catchUp() } } }
+
+    func setPinned(_ isPinned: Bool, group: UUID?, id: String) {
+        write { try $0.run("UPDATE items SET pinned = ?, groupID = ? WHERE id = ?", [.int(isPinned ? 1 : 0), .text(group?.uuidString), .text(id)]) }
     }
 
-    func setFound(_ text: String, id: String) {
-        write { try $0.run("UPDATE items SET found = ? WHERE id = ?", [.text(text), .text(id)]) }
+    func setReading(_ reading: ClipboardImageReader.Reading, id: String) {
+        write { try $0.run("UPDATE items SET found = ?, code = ? WHERE id = ?", [.text(reading.text), .text(reading.code), .text(id)]) }
     }
+
+    func setName(_ name: String?, id: String) {
+        write { try $0.run("UPDATE items SET name = ? WHERE id = ?", [.text(name), .text(id)]) }
+    }
+
+    func setUsed(_ date: Date, id: String) {
+        write { try $0.run("UPDATE items SET used = ? WHERE id = ?", [.real(date.timeIntervalSinceReferenceDate), .text(id)]) }
+    }
+
+    func forgetUses() { write { try $0.run("UPDATE items SET used = NULL WHERE used IS NOT NULL") } }
 
     func delete(_ items: [ClipboardItem]) {
         write { database in
@@ -63,38 +91,67 @@ final class ClipboardStore: @unchecked Sendable {
     func clear(keepsPinned: Bool) {
         write { database in
             try database.run("DELETE FROM items" + (keepsPinned ? " WHERE pinned = 0" : ""))
-            let kept = Set(try database.query("SELECT image FROM items WHERE image IS NOT NULL") { $0.text(0) ?? "" })
-            let files = FileManager.default
-            for url in (try? files.contentsOfDirectory(at: self.images, includingPropertiesForKeys: nil)) ?? [] where !kept.contains(url.lastPathComponent) {
-                try? files.removeItem(at: url)
-            }
-            for url in (try? files.contentsOfDirectory(at: self.folder, includingPropertiesForKeys: nil)) ?? []
-            where url.lastPathComponent.hasPrefix("unreadable-") {
-                try? files.removeItem(at: url)
-            }
+            for url in self.setAside { try? FileManager.default.removeItem(at: url) }
+            try self.removeLostImages(database)
             try database.run("VACUUM")
         }
     }
 
     private func write(_ work: @escaping (SQLiteDatabase) throws -> Void) {
         queue.async {
-            do { try work(self.database()) } catch { self.onFailure?() }
+            self.waiting.append(work)
+            self.catchUp()
         }
     }
 
     // MARK: On the queue
 
+    private func catchUp() {
+        do {
+            let database = try database()
+            while let next = waiting.first {
+                try next(database)
+                waiting.removeFirst()
+            }
+            if isBehind { onSaving?(true) }
+            isBehind = false
+        } catch {
+            isBehind = true
+            onSaving?(false)
+        }
+    }
+
     private func database() throws -> SQLiteDatabase {
         if let opened { return opened }
         try prepareFolder()
-        do {
-            opened = try open()
-        } catch let error as SQLiteError where error.isUnreadable {
+        let database = try startingOver { try open() }
+        opened = database
+        return database
+    }
+
+    /// Damage can show when the file is opened, or only once the damaged part is read.
+    private func startingOver<T>(_ work: () throws -> T) throws -> T {
+        do { return try work() } catch let error as SQLiteError where error.isUnreadable {
+            opened = nil
             // Set aside rather than overwritten. Clearing the history removes it.
-            try FileManager.default.moveItem(at: file, to: folder.appending(path: "unreadable-\(UUID().uuidString).sqlite"))
-            opened = try open()
+            try FileManager.default.moveItem(at: file, to: folder.appending(path: Self.asidePrefix + "\(UUID().uuidString).sqlite"))
+            return try work()
         }
-        return opened!
+    }
+
+    private static let asidePrefix = "unreadable-"
+    private var setAside: [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix(Self.asidePrefix) }
+    }
+
+    /// Images a crash left without a copy. A history that was set aside may still name them.
+    private func removeLostImages(_ database: SQLiteDatabase) throws {
+        guard setAside.isEmpty else { return }
+        let kept = Set(try database.query("SELECT image FROM items WHERE image IS NOT NULL") { $0.text(0) ?? "" })
+        for url in (try? FileManager.default.contentsOfDirectory(at: images, includingPropertiesForKeys: nil)) ?? [] where !kept.contains(url.lastPathComponent) {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     private func prepareFolder() throws {
@@ -109,6 +166,10 @@ final class ClipboardStore: @unchecked Sendable {
 
     private func open() throws -> SQLiteDatabase {
         let database = try SQLiteDatabase(path: file.path)
+        // Raise it only for a change an older jpy cannot live with. New columns are none.
+        let version = try database.query("PRAGMA user_version") { $0.int(0) }.first ?? 0
+        guard version <= Self.version else { throw TooNew() }
+        if version < Self.version { try database.run("PRAGMA user_version = \(Self.version)") }
         // Overwrites deleted copies instead of leaving them in free pages.
         try database.run("PRAGMA secure_delete = ON")
         try database.run("""
@@ -118,6 +179,11 @@ final class ClipboardStore: @unchecked Sendable {
                 rich BLOB, richType TEXT, bundleID TEXT, sourceName TEXT NOT NULL, date REAL NOT NULL, pinned INTEGER NOT NULL
             )
             """)
+        // Added over time, so older histories lack some of them.
+        let columns = Set(try database.query("PRAGMA table_info(items)", [], { $0.text(1) }))
+        for (name, type) in [("groupID", "TEXT"), ("name", "TEXT"), ("code", "TEXT"), ("used", "REAL")] where !columns.contains(name) {
+            try database.run("ALTER TABLE items ADD COLUMN \(name) \(type)")
+        }
         try database.run("CREATE INDEX IF NOT EXISTS byDate ON items (date DESC)")
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         return database
@@ -127,8 +193,8 @@ final class ClipboardStore: @unchecked Sendable {
         let limit = ClipboardItem.excerptLength
         return try database().query("""
             SELECT id, kind, substr(text, 1, \(limit)), length(text) > \(limit), files, image, width, height, bytes, words, found,
-                   richType IS NOT NULL, bundleID, sourceName, date, pinned
-            FROM items ORDER BY date DESC
+                   richType IS NOT NULL, bundleID, sourceName, date, pinned, groupID, name, code, used
+            FROM items ORDER BY MAX(date, COALESCE(used, date)) DESC
             """) { row -> ClipboardItem? in
             guard let id = row.text(0), let kind = row.text(1).flatMap(ClipboardItem.Kind.init) else { return nil }
             let files = row.blob(4).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
@@ -140,34 +206,62 @@ final class ClipboardStore: @unchecked Sendable {
             (item.width, item.height, item.bytes, item.words) = (row.int(6), row.int(7), row.int(8), row.int(9))
             item.isRich = row.int(11) == 1
             item.isPinned = row.int(15) == 1
+            item.group = row.text(16).flatMap(UUID.init)
+            item.name = row.text(17)
+            item.code = row.text(18)
+            item.used = row.date(19)
             return item
         }.compactMap { $0 }
     }
 
     private func readPayload(_ item: ClipboardItem) -> ClipboardPayload {
+        if let entry = unsaved[item.id] { return entry.payload }
         if let image = item.image { return ClipboardPayload(image: try? Data(contentsOf: imageURL(image))) }
         let stored = try? database().query("SELECT text, richType, rich FROM items WHERE id = ?", [.text(item.id)]) { row in
-            ClipboardPayload(text: row.text(0) ?? "", rich: row.text(1).map { .init(type: $0, data: row.blob(2) ?? Data()) })
+            ClipboardPayload(text: row.text(0) ?? "", rich: Self.unpack(row.blob(2) ?? Data(), type: row.text(1)))
         }.first
         return stored ?? ClipboardPayload(text: item.text)
     }
 
+    private func size(of url: URL) -> Int? { try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+
     private func insert(_ entry: ClipboardEntry, into database: SQLiteDatabase) throws {
         let item = entry.item
-        if let name = item.image, let data = entry.payload.image, !FileManager.default.fileExists(atPath: imageURL(name).path) {
-            guard FileManager.default.createFile(atPath: imageURL(name).path, contents: data, attributes: [.posixPermissions: 0o600])
-            else { throw CocoaError(.fileWriteUnknown) }
+        if let name = item.image, let data = entry.payload.image, size(of: imageURL(name)) != data.count {
+            // Whole or not at all: a part of it would pass for the picture from then on.
+            try data.write(to: imageURL(name), options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: imageURL(name).path)
         }
         let files = item.files.isEmpty ? nil : String(decoding: try JSONEncoder().encode(item.files), as: UTF8.self)
         let text = item.kind == .link ? item.text : entry.payload.text
+        let rich = try Self.pack(entry.payload.rich)
         try database.run("""
-            INSERT INTO items (id, kind, text, files, image, width, height, bytes, words, found, rich, richType, bundleID, sourceName, date, pinned)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO items (id, kind, text, files, image, width, height, bytes, words, found, rich, richType, bundleID, sourceName, date, pinned, groupID, name, code, used)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET rich = excluded.rich, richType = excluded.richType, bundleID = excluded.bundleID,
-                sourceName = excluded.sourceName, date = excluded.date
+                sourceName = excluded.sourceName, date = excluded.date, used = excluded.used
             """, [.text(item.id), .text(item.kind.rawValue), .text(text), .text(files), .text(item.image),
                   .int(item.width), .int(item.height), .int(item.bytes), .int(item.words), .text(item.found),
-                  .blob(entry.payload.rich?.data), .text(entry.payload.rich?.type), .text(item.source.bundleID), .text(item.source.name),
-                  .real(item.date.timeIntervalSinceReferenceDate), .int(item.isPinned ? 1 : 0)])
+                  .blob(rich?.data), .text(rich?.type), .text(item.source.bundleID), .text(item.source.name),
+                  .real(item.date.timeIntervalSinceReferenceDate), .int(item.isPinned ? 1 : 0), .text(item.group?.uuidString),
+                  .text(item.name), .text(item.code), .real(item.used?.timeIntervalSinceReferenceDate)])
+    }
+
+    // MARK: Styled versions
+
+    /// Marks a cell that holds several versions. A single one is stored under its own type, as it always was.
+    private static let several = "several"
+
+    private static func pack(_ rich: [ClipboardPayload.Rich]) throws -> ClipboardPayload.Rich? {
+        guard rich.count > 1 else { return rich.first }
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        return .init(type: several, data: try encoder.encode(rich))
+    }
+
+    private static func unpack(_ data: Data, type: String?) -> [ClipboardPayload.Rich] {
+        guard let type else { return [] }
+        guard type == several else { return [.init(type: type, data: data)] }
+        return (try? PropertyListDecoder().decode([ClipboardPayload.Rich].self, from: data)) ?? []
     }
 }

@@ -3,11 +3,12 @@ import Foundation
 /// One place tasks come from.
 protocol TaskSource: Sendable {
     var id: ConnectorID { get }
-    /// Open tasks due on or before the day `now` falls on.
-    func today(now: Date, calendar: Calendar) async throws -> TaskList
+    /// Open tasks due by the end of today, and the lists tasks can be in.
+    func today(_ query: TaskQuery) async throws -> TaskList
     func complete(_ item: TaskItem) async throws
     func undoComplete(_ item: TaskItem) async throws
-    func add(_ draft: TaskDraft, to destination: TaskDestination, calendar: Calendar) async throws
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws
+    func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws
 }
 
 /// Never carries server text, so a token cannot reach the screen or a log.
@@ -35,7 +36,7 @@ enum TaskFailure: Error, Equatable {
         case .offline: "Could not reach \(source.title)."
         case .unreadable: "\(source.title) gave an unexpected answer."
         case .notFound: "\(source.title) no longer has this task."
-        case .noList: "Add a list in Reminders first."
+        case .noList: "That list is gone. Choose another one."
         case .rateLimited(let until):
             "\(source.title) asked for a pause until \(until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)))."
         case .server: "\(source.title) has a problem right now."

@@ -9,31 +9,26 @@ struct ClipboardSettings: View {
     @State private var canPaste = Paster.canPaste
     @State private var asksToClear = false
 
-    private static let shortcut = PreferenceValues().clipboardShortcut
-
-    init(model: ClipboardModel, preferences: Preferences) {
-        self.model = model
-        self.preferences = preferences
-    }
-
     var body: some View {
         Section {
-            Toggle(isOn: isOn) {
-                Text("Open with a shortcut")
-                if preferences.values.clipboardShortcut == Self.shortcut { Text("Shift Command V") }
+            Toggle(isOn: $preferences.values.clipboardOptions.keepsHistory) {
+                Text("Keep a history")
+                if !preferences.values.clipboardOptions.keepsHistory { Text("What you have stays until you clear it.") }
             }
             if model.isBlocked {
                 LabeledContent {
-                    Link("Open settings", destination: ClipboardAccess.settings)
+                    Link("Open System Settings", destination: ClipboardAccess.settings)
                 } label: {
                     Label("macOS blocks clipboard access", systemImage: "lock.fill")
-                    Text("Under Paste from Other Apps, set jpy to Allow.")
+                    Text("Allow jpy under Paste from Other Apps.")
                 }
             }
-        } header: { Text("Clipboard history") } footer: {
-            SectionNote(preferences.values.inUse.contains(.clipboard)
-                ? "Clipboard is on a page or in the header, so history is kept even without the shortcut."
-                : "Without the shortcut, jpy keeps no history.")
+        } footer: {
+            if preferences.values.running.contains(.clipboard) {
+                SectionNote("Set its shortcuts under Search.")
+            } else {
+                SectionNote("Starts once Clipboard is on a page or has a shortcut under Search.")
+            }
         }
         pasting
         keeping
@@ -45,46 +40,94 @@ struct ClipboardSettings: View {
             }
             addMenu
         } header: { Text("Ignored apps") } footer: {
-            SectionNote("Nothing copied in these apps is kept. Passwords that apps mark as private are always skipped.")
+            SectionNote("Copies from these apps are not kept. Passwords an app marks as private are never kept.")
         }
-        Section("Privacy") {
-            Text("Your history stays on this Mac, in a folder only your account can open. jpy does not encrypt it, leaves it out of backups and never sends it anywhere.")
-                .foregroundStyle(.secondary)
+        MoreSettings {
+            look
+            Section {} footer: {
+                SectionNote("Never sent or backed up. Not encrypted, but only your account can open the folder.")
+            }
         }
     }
 
-    private var isOn: Binding<Bool> {
-        Binding { preferences.values.clipboardShortcut != nil } set: { preferences.values.clipboardShortcut = $0 ? Self.shortcut : nil }
+    private var look: some View {
+        Group {
+            Section {
+                Picker("On the tile", selection: $preferences.values.clipboardOptions.tile) {
+                    Text("Recent copies").tag(ClipboardOptions.Shows.recent)
+                    Text("Pinned copies").tag(ClipboardOptions.Shows.pinned)
+                }
+                Picker("Rows", selection: $preferences.values.clipboardOptions.rows) {
+                    Text("Comfortable").tag(ClipboardOptions.Rows.comfortable)
+                    Text("Compact").tag(ClipboardOptions.Rows.compact)
+                }
+                Toggle(isOn: $preferences.values.clipboardOptions.movesUsed) {
+                    Text("Move used copies to the top")
+                    Text("Otherwise they keep the order you copied.")
+                }
+                Toggle(isOn: $preferences.values.clipboardOptions.pastesPlain) {
+                    Text("Paste without formatting")
+                    Text("Shift does the opposite.")
+                }
+                Toggle("Play a sound when something is copied", isOn: $preferences.values.clipboardOptions.playsSound)
+                    .disabled(!preferences.values.clipboardOptions.keepsHistory)
+            }
+            Section {
+                ForEach($preferences.values.clipboardOptions.groups) { $group in
+                    HStack {
+                        TextField("Name", text: $group.name, prompt: Text("Name")).labelsHidden()
+                        Button("Remove \(group.title)", systemImage: "minus.circle") {
+                            preferences.values.clipboardOptions.groups.removeAll { $0.id == group.id }
+                        }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    }
+                }
+                Button("Add group") { preferences.values.clipboardOptions.groups.append(ClipboardGroup(name: "")) }
+            } header: { Text("Pinned groups") } footer: {
+                SectionNote("Right-click a pinned copy, or press Command G in the history. Removing a group keeps its copies pinned.")
+            }
+        }
     }
 
     private var pasting: some View {
         Section {
-            Toggle(isOn: $preferences.values.pastesDirectly) {
-                Text("Paste into the app in front")
-                Text("Otherwise jpy copies, and you paste.")
+            Picker(selection: $preferences.values.pastesDirectly) {
+                Text("Pastes into the app in front").tag(true)
+                Text("Copies, and you paste").tag(false)
+            } label: {
+                Text("Return")
+                Text("Command Return does the other one.")
             }
-            if preferences.values.pastesDirectly {
+            if preferences.values.pastesDirectly || preferences.values.clipboardOptions.pasteNextShortcut != nil {
                 LabeledContent {
                     if !canPaste { Button("Allow") { requestAccessibility() } }
                 } label: {
                     Label {
-                        Text(canPaste ? "Accessibility is allowed" : "Needs Accessibility to press the keys for you")
+                        Text(canPaste ? "Accessibility is allowed" : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "Pasting needs Accessibility")
                     } icon: {
                         Image(systemName: canPaste ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .foregroundStyle(canPaste ? .green : .orange)
                     }
                 }
             }
-        } header: { Text("Pasting") }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in canPaste = Paster.canPaste }
     }
 
+    private var limit: Int { preferences.values.clipboardOptions.limit }
+
     private var keeping: some View {
         Section {
-            Picker("Keep copies", selection: $preferences.values.clipboardDays) {
-                ForEach([(7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"), (0, "Forever")], id: \.0) { Text($0.1).tag($0.0) }
-            }
-            .onChange(of: preferences.values.clipboardDays) { model.prune() }
+            ConfirmingPicker(title: "Keep copies for",
+                             options: [(7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"), (0, "Any time")],
+                             selection: $preferences.values.clipboardDays,
+                             removals: { model.expired(days: $0, limit: limit).count }, noun: ("older copy", "older copies"), verb: "Delete")
+                .onChange(of: preferences.values.clipboardDays) { model.prune() }
+            ConfirmingPicker(title: "Keep at most",
+                             options: [(100, "100 copies"), (500, "500 copies"), (1000, "1,000 copies"), (5000, "5,000 copies"), (0, "No limit")],
+                             selection: $preferences.values.clipboardOptions.limit,
+                             removals: { model.expired(days: preferences.values.clipboardDays, limit: $0).count }, noun: ("older copy", "older copies"), verb: "Delete")
+                .onChange(of: limit) { model.prune() }
             LabeledContent {
                 Button("Clear history…", role: .destructive) { asksToClear = true }.disabled(model.items.isEmpty)
             } label: {
@@ -97,8 +140,8 @@ struct ClipboardSettings: View {
                 }
                 Button("Clear everything", role: .destructive) { model.clear(keepsPinned: false) }
             } message: { Text("You cannot undo this.") }
-        } header: { Text("History") } footer: {
-            SectionNote("Pinned copies always stay. A shorter time removes older copies right away.")
+        } footer: {
+            SectionNote("Pinned copies always stay and never count.")
         }
     }
 
@@ -168,7 +211,7 @@ private struct IgnoredAppRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(nsImage: app.icon).resizable().frame(width: 22, height: 22).opacity(app.isInstalled ? 1 : 0.5)
+            Image(nsImage: app.icon).resizable().frame(width: 22, height: 22).opacity(app.isInstalled ? 1 : 0.5).accessibilityHidden(true)
             Text(app.name)
             if !app.isInstalled { Text("Not installed").foregroundStyle(.secondary) }
             Spacer()

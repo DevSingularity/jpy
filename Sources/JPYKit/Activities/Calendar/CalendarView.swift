@@ -5,8 +5,9 @@ struct CalendarView: View {
     let size: ActivitySize
 
     var body: some View {
-        Tile(glow: model.compact != nil && model.selectedDay == model.today ? Theme.red : nil) {
+        Tile(glow: model.isDueSoon && model.selectedDay == model.today ? Theme.red : nil) {
             switch model.access {
+            case nil: Color.clear
             case .granted where model.list?.sources.isEmpty == true:
                 Notice(symbol: "calendar", title: "No calendars", message: "Add an account or a calendar in Calendar.",
                        actionTitle: "Open Calendar", action: CalendarLinks.openCalendar)
@@ -23,17 +24,17 @@ private struct CalendarAccessNotice: View {
     var body: some View {
         switch model.access {
         case .restricted:
-            Notice(symbol: "calendar.badge.exclamationmark", title: "Calendar access is restricted", message: "This Mac's settings block it.",
-                   actionTitle: "Open settings", action: CalendarLinks.openPrivacySettings)
+            Notice(symbol: "lock.fill", title: "Calendar access is restricted", message: "A rule on this Mac blocks it.",
+                   actionTitle: "Open System Settings", action: CalendarLinks.openPrivacySettings)
         case .writeOnly where !model.requestFailed:
-            Notice(symbol: "calendar.badge.exclamationmark", title: "jpy can only add events", message: "Allow full access to see your day.",
+            Notice(symbol: "lock.fill", title: "jpy can only add events", message: "Allow full access to see your day.",
                    actionTitle: "Allow full access", action: model.requestAccess)
         case .notAsked where !model.requestFailed:
             Notice(symbol: "calendar", title: "See your day here", message: "Events are read on this Mac only.",
                    actionTitle: "Allow calendar access", action: model.requestAccess)
         default:
-            Notice(symbol: "calendar.badge.exclamationmark", title: "Calendar access is off", message: "Turn on full access for jpy in settings.",
-                   actionTitle: "Open settings", action: CalendarLinks.openPrivacySettings)
+            Notice(symbol: "lock.fill", title: "Calendar access is off", message: "Allow full access for jpy in System Settings.",
+                   actionTitle: "Open System Settings", action: CalendarLinks.openPrivacySettings)
         }
     }
 }
@@ -48,22 +49,25 @@ private struct CalendarDay: View {
         if size == .full {
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: 10) {
-                        number
-                        VStack(alignment: .leading, spacing: 1) {
-                            weekday
-                            month
-                        }
-                        .padding(.top, 5)
+                    HStack(spacing: 10) {
+                        month
                         Spacer(minLength: 0)
                         actions
                     }
-                    countdown.padding(.top, 4)
                     Spacer(minLength: 0)
-                    DayStripView(model: model, count: 7)
+                    // The strip says the day. While a month takes its place in the pane, the number does.
+                    if model.month == nil {
+                        countdown.padding(.bottom, 8)
+                        DayStripView(model: model, count: 7)
+                    } else {
+                        weekday
+                        number
+                        countdown
+                    }
                 }
-                .frame(width: 260)
-                pane(isWide: true)
+                .frame(width: 274)
+                .focusSection()
+                pane(isWide: true).focusSection()
             }
         } else {
             HStack(alignment: .top, spacing: 10) {
@@ -76,17 +80,27 @@ private struct CalendarDay: View {
                     actions
                 }
                 .frame(width: 84, alignment: .leading)
+                .focusSection()
                 VStack(spacing: 8) {
-                    if model.draft == nil { DayStripView(model: model, count: 5) }
-                    pane(isWide: false)
+                    if model.draft == nil, model.month == nil, model.opened == nil { DayStripView(model: model, count: 5).focusSection() }
+                    pane(isWide: false).focusSection()
                 }
+                .focusSection()
             }
         }
     }
 
     @ViewBuilder
     private func pane(isWide: Bool) -> some View {
-        if model.draft == nil { EventList(model: model, isWide: isWide) } else { EventComposer(model: model) }
+        if model.draft != nil {
+            EventComposer(model: model)
+        } else if let event = model.opened {
+            EventPane(model: model, event: event).id(event.id)
+        } else if model.month != nil {
+            MonthGrid(model: model)
+        } else {
+            EventList(model: model, isWide: isWide)
+        }
     }
 
     private var number: some View { Text(day, format: .dateTime.day()).font(.islandHero).frame(height: 40) }
@@ -94,16 +108,28 @@ private struct CalendarDay: View {
         Text(day, format: .dateTime.weekday(.wide)).font(.islandTitle).lineLimit(1).minimumScaleFactor(0.85)
     }
     private var month: some View {
-        Text(day, format: .dateTime.month(.wide)).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1)
+        Button(action: model.toggleMonth) {
+            HStack(spacing: 3) {
+                Text(day, format: .dateTime.month(.wide)).font(size == .full ? .islandValue : .islandBody).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(model.month == nil ? 0 : 180))
+            }
+            .foregroundStyle(size == .full ? Theme.primary : Theme.secondary)
+            .frame(height: size == .full ? 28 : 24)
+        }
+        .buttonStyle(ChipStyle(fill: .clear, radius: 6))
+        // Room to hit it, without pushing the lines around it apart.
+        .padding(.vertical, -4)
+        .help(model.month == nil ? "Pick a day in the month" : "Back to the day")
+        .accessibilityHint(model.month == nil ? "Shows the whole month" : "Hides the month")
     }
 
     /// How long until the next event today.
     @ViewBuilder
     private var countdown: some View {
         if day == model.today, let events = model.schedule(for: day)?.events {
-            let soon = NextEvent.text(for: events, at: model.now)
-            let next = NextEvent.upcoming(in: events, after: model.now).map { NextEvent.wait($0.start.timeIntervalSince(model.now)) }
-            if let text = soon ?? next {
+            let soon = NextEvent.due(in: events, at: model.now, notice: model.options.notice)
+            if let next = soon ?? NextEvent.upcoming(in: events, after: model.now) {
+                let text = NextEvent.wait(next.start.timeIntervalSince(model.now))
                 Text(text == "now" ? "Now" : "Next \(text)")
                     .font(.islandCaption)
                     .foregroundStyle(soon == nil ? Theme.secondary : Theme.primary)
@@ -122,7 +148,7 @@ private struct CalendarDay: View {
                     .background(Theme.raised, in: .circle)
             }
             if day != model.today {
-                Button { model.select(model.today) } label: { Text("Today").font(.islandCaption).fixedSize().padding(.horizontal, 9).frame(height: 28) }
+                Button { model.select(model.today) } label: { Text("Today").font(.islandBody).fixedSize().padding(.horizontal, 8).frame(height: 28) }
                     .buttonStyle(ChipStyle(radius: 14))
             }
         }
