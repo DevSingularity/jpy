@@ -463,6 +463,8 @@ private actor SlowFiles: FileFinder {
         model.run(try #require(model.selected), paster: paster)
         #expect(used == ["Studio Display"] && dismissals == 1)
         installed = false
+        model.opened()
+        model.query = "studio display"
         model.run(try #require(model.selected), paster: paster)
         #expect(model.failure == "macOS did not switch to Studio Display." && dismissals == 1)
     }
@@ -716,14 +718,52 @@ private actor SlowFiles: FileFinder {
         #expect(visited == ["file:///Files/Divorce%20lawyer.pdf"])
     }
 
-    @Test(arguments: [false, true]) func theWebIsSearchedOnceNoFileFits(_ neverAnswers: Bool) async throws {
+    @Test func theWebIsSearchedOnceNoFileFits() async throws {
         let finder = SlowFiles(), model = makeModel(links: QuickLink.standard, finder: finder)
-        if !neverAnswers { model.fileWait = .seconds(600) }
+        model.fileWait = .seconds(600)
         model.query = "weather lisbon"
         for _ in 0..<2 { model.run(model.selected!, paster: paster) }
-        if !neverAnswers { await finder.finish([]) }
+        await finder.finish([])
         try await eventually("the web") { !visited.isEmpty }
         try await Task.sleep(for: .milliseconds(100))
+        #expect(visited == ["https://www.google.com/search?q=weather%20lisbon"])
+    }
+
+    @Test func whileFilesAreUnknownTheWebWaitsForASecondReturn() async throws {
+        let model = makeModel(links: QuickLink.standard, finder: SlowFiles())
+        model.fileWait = .milliseconds(50)
+        model.confirmDelay = .zero
+        model.query = "divorce lawyer"
+        model.run(model.selected!, paster: paster)
+        try await eventually("asks") { model.question != nil || !visited.isEmpty }
+        #expect(visited.isEmpty && dismissals == 0)
+        #expect(model.question == "Still looking for files. Search the web?" && model.spoken(pastes: true).hasSuffix("Press Return again."))
+        #expect(model.rowTitle(model.selected!) == "Press Return again to search the web")
+        model.confirmDelay = .seconds(600)
+        model.run(model.selected!, paster: paster)
+        #expect(visited.isEmpty, "Return was pressed too soon to have read it")
+        model.confirmDelay = .zero
+        model.run(model.selected!, paster: paster)
+        #expect(visited == ["https://www.google.com/search?q=divorce%20lawyer"])
+    }
+
+    @Test(arguments: [true, false]) func theQuestionGoesOnceTheFilesAreKnown(_ isFound: Bool) async throws {
+        let finder = SlowFiles(), model = makeModel(links: QuickLink.standard, finder: finder)
+        model.fileWait = .milliseconds(50)
+        model.query = "divorce lawyer"
+        model.run(model.selected!, paster: paster)
+        try await eventually("asks") { model.question != nil }
+        await finder.finish(isFound ? [FileEntry(path: "/Files/Divorce lawyer.pdf")] : [])
+        try await eventually("answered") { model.question == nil }
+        #expect(visited.isEmpty && (model.selected?.file != nil) == isFound)
+        model.run(model.selected!, paster: paster)
+        #expect(visited == [isFound ? "file:///Files/Divorce%20lawyer.pdf" : "https://www.google.com/search?q=divorce%20lawyer"], "At once")
+    }
+
+    @Test func aWebRowThatIsClickedRunsAtOnce() {
+        let model = makeModel(links: QuickLink.standard, finder: SlowFiles())
+        model.query = "weather lisbon"
+        model.click(model.selected!, paster: paster)
         #expect(visited == ["https://www.google.com/search?q=weather%20lisbon"])
     }
 

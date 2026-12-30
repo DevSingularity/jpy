@@ -14,13 +14,13 @@ struct ToolsSettings: View {
         } footer: {
             SectionNote("Up to six. Half a page shows the first three.")
         }
-        Section("Keep awake") {
-            Picker("Usual length", selection: $preferences.values.toolsOptions.awakeSpan) {
-                ForEach(KeepAwake.Span.allCases, id: \.self) { Text($0.spoken).tag($0) }
-            }
-            Toggle("Keep the display on too", isOn: Binding { model.awake.keepsDisplayOn } set: { model.awake.setKeepsDisplayOn($0) })
-        }
         MoreSettings {
+            Section("Keep awake") {
+                Picker("Usual length", selection: $preferences.values.toolsOptions.awakeSpan) {
+                    ForEach(KeepAwake.Span.allCases, id: \.self) { Text($0.spoken).tag($0) }
+                }
+                Toggle("Keep the display on too", isOn: Binding { model.awake.keepsDisplayOn } set: { model.awake.setKeepsDisplayOn($0) })
+            }
             Section {
                 Picker(selection: $preferences.values.toolsOptions.batteryFloor) {
                     ForEach(ToolsOptions.batteryFloors, id: \.self) { Text($0 == 0 ? "Never" : "Below \($0)%").tag($0) }

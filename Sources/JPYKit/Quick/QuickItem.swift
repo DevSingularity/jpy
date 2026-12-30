@@ -221,6 +221,8 @@ struct QuickItem: Identifiable, Equatable {
     static let filePrefix = "file:"
     static let scriptPrefix = "script:"
     static let emojiPrefix = "emoji:"
+    /// The row that ends every search.
+    static let webID = "web"
 
     var content: Content
     /// Offered for whatever was typed, below the results or in place of them.
@@ -239,7 +241,7 @@ struct QuickItem: Identifiable, Equatable {
         case .task(let task, _): "task:\(task.id)"
         case .file(let file): Self.filePrefix + file.path
         case .picture(let item, _): "picture:\(item.id)"
-        case .link(let link, _): isFallback ? "web" : "link:\(link.id.uuidString)"
+        case .link(let link, _): isFallback ? Self.webID : "link:\(link.id.uuidString)"
         case .emoji(let emoji): Self.emojiPrefix + emoji.text
         case .script(let script): Self.scriptPrefix + script.path
         }

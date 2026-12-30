@@ -23,6 +23,7 @@ final class QuickBench {
         effects.clipboard = { [unowned self] in clipboard }
         effects.define = { [weak self] in self?.definitions[$0] }
         effects.copy = { [unowned self] in copied.append($0) }
+        effects.copyFile = { [unowned self] in copied.append("file \($0)") }
         let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: StubFiles())
         model.links = []
         model.perform = { _ in }

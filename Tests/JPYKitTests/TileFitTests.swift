@@ -49,7 +49,7 @@ import Testing
         services.preferences.values.pages = [Page(left: .calendar, right: nil), Page(left: .notes, right: nil)]
         for _ in 0..<2 {
             services.state.pageIndex = 0
-            services.calendar.writeNote(event.noteHeading(calendar: services.calendar.calendar, locale: Locale(identifier: "en_GB")))
+            services.calendar.startNote(for: event, locale: Locale(identifier: "en_GB"))
             #expect(services.currentPage.left == .notes && services.notes.text == "Design review, 11 March 2026\n" && services.notes.notes.count == 4)
         }
     }

@@ -135,8 +135,8 @@ extension Color.Resolved {
     }
 
     func isClose(to other: Color.Resolved) -> Bool {
-        let distance = [(red, other.red), (green, other.green), (blue, other.blue)].map { ($0.0 - $0.1) * ($0.0 - $0.1) }.reduce(0, +)
-        return distance < 0.08
+        let (red, green, blue) = (red - other.red, green - other.green, blue - other.blue)
+        return red * red + green * green + blue * blue < 0.08
     }
 }
 

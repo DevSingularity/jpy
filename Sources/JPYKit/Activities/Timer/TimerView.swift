@@ -30,7 +30,7 @@ struct TimerLayout<Hero: View, Middle: View, Controls: View>: View {
                 if size == .full {
                     // While time runs there is one thing to look at.
                     if model.mode == .timer, model.countdown.phase == .idle, let week = model.week { FocusWeekView(week: week).padding(.trailing, 20) }
-                    Segments(options: [(.timer, "Timer"), (.stopwatch, "Stopwatch")], selection: $model.mode)
+                    Segments(options: [(.timer, "Timer"), (.stopwatch, "Stopwatch")], selection: $model.mode, tint: ActivityID.timer.tint)
                 } else {
                     IconButton(symbol: ActivityID.timer.symbol, label: "Timer", tint: tint(.timer), isSelected: model.mode == .timer) { model.mode = .timer }
                     IconButton(symbol: "stopwatch.fill", label: "Stopwatch", tint: tint(.stopwatch), isSelected: model.mode == .stopwatch) {
@@ -45,7 +45,7 @@ struct TimerLayout<Hero: View, Middle: View, Controls: View>: View {
         }
     }
 
-    private func tint(_ mode: TimerModel.Mode) -> Color { model.mode == mode ? Theme.primary : Theme.secondary }
+    private func tint(_ mode: TimerModel.Mode) -> Color { model.mode == mode ? ActivityID.timer.tint : Theme.secondary }
 }
 
 struct MainButton: View {

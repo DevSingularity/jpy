@@ -12,9 +12,11 @@ struct SystemSettings: View {
 
     var body: some View {
         readingsSection
-        displaySection
         closedSection
-        warningsSection
+        MoreSettings {
+            displaySection
+            warningsSection
+        }
     }
 
     private var readingsSection: some View {
@@ -30,14 +32,14 @@ struct SystemSettings: View {
                     moveButton(resource, by: 1, disabled: index == options.ordered.count - 1)
                 }
             }
-            Picker("Open to", selection: Binding(get: { options.first }, set: { preferences.values.systemOptions.opensTo = $0 })) {
-                ForEach(options.readings) { Text($0.title).tag($0) }
-            }
         }
     }
 
     private var displaySection: some View {
         Section("Display") {
+            Picker("Open to", selection: Binding(get: { options.first }, set: { preferences.values.systemOptions.opensTo = $0 })) {
+                ForEach(options.readings) { Text($0.title).tag($0) }
+            }
             Picker("Refresh every", selection: $preferences.values.systemOptions.refresh) {
                 ForEach(SystemRefresh.allCases, id: \.self) { pace in
                     Text("\(pace.seconds) seconds").tag(pace)

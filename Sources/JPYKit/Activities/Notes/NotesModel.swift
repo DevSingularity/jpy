@@ -196,10 +196,11 @@ final class NotesModel: ActivityModel {
         cursor = 0
     }
 
-    /// Opens the note that starts with this heading, or a new one with the heading in it.
-    func open(heading: String) {
-        let title = Note(id: 0, text: heading).title
-        if let known = notes.first(where: { $0.state == .loaded && $0.title == title }) { return select(known.id) }
+    /// Opens the note that starts with this heading or one of the known ones, or a new one with the heading in it.
+    func open(heading: String, known: [String] = []) {
+        for title in (known + [heading]).map({ Note(id: 0, text: $0).title }) {
+            if let note = notes.first(where: { $0.state == .loaded && $0.title == title }) { return select(note.id) }
+        }
         add()
         text = heading + "\n"
         cursor = (text as NSString).length
