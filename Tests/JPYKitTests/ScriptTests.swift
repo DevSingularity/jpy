@@ -59,7 +59,7 @@ struct ScriptTests {
     }
 
     @Test(arguments: [
-        #"sleep 30 & print $! > "$CHILD_PID_FILE"; wait"#,
+        #"sleep 300 & print $! > "$CHILD_PID_FILE"; wait"#,
         #"/usr/bin/perl -MPOSIX -e 'POSIX::setsid() or die $!; open my $out, ">", $ENV{CHILD_PID_FILE} or die $!; print {$out} $$; close $out; sleep 30'; true"#,
     ])
     @MainActor func cancellationEndsTheCommandAndItsChild(_ command: String) async throws {
