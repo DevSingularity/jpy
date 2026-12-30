@@ -294,7 +294,6 @@ enum Renderer {
                 }
             }
         }
-        renderFeedback(to: folder)
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
         renderSetups(to: folder)
@@ -305,19 +304,6 @@ enum Renderer {
             navigation.section = section
             write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
-        }
-    }
-
-    /// Empty, written, and handed over to the browser.
-    private static func renderFeedback(to folder: URL) {
-        for name in ["empty", "written", "handed-over"] {
-            let store = FeedbackStore(folder: .temporaryDirectory.appending(path: "jpy-render-feedback")), pasteboard = NSPasteboard(name: .init("jpy-render"))
-            store.clear()
-            let model = FeedbackModel(store: store, world: .init(open: { _ in true }, pasteboard: { pasteboard }))
-            if name != "empty" { model.text = "The timer keeps ringing after I open the notch.\n\n1. Start one minute\n2. Wait until it rings\n3. Open the notch" }
-            if name == "handed-over" { model.openGitHub() }
-            write(FeedbackView(model: model) {}.environment(\.colorScheme, .dark), size: FeedbackView.size, to: folder.appending(path: "feedback-\(name).png"))
-            store.clear()
         }
     }
 
