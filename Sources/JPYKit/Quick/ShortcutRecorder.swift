@@ -8,6 +8,8 @@ struct ShortcutRecorder: View {
     @Binding var key: HotKey?
     let others: [(name: String, key: HotKey)]
     let isUnavailable: Bool
+    /// What to offer while another app has the shortcut.
+    var free: [HotKey] = []
     let pause: (Bool) -> Void
     /// Only one records at a time, or the first to stop would turn the shortcuts back on under the other.
     @MainActor private static var stopRunning: () -> Void = {}
@@ -35,6 +37,10 @@ struct ShortcutRecorder: View {
         } label: {
             Text(title)
             if let message { Caution(message) }
+            if offers, let key {
+                ShortcutOffers(title: title, free: free) { self.key = $0 }.padding(.vertical, 2)
+                Text(ShortcutOffers.wayBack(key)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .onDisappear(perform: stop)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
@@ -42,7 +48,11 @@ struct ShortcutRecorder: View {
 
     /// Two of jpy's own can clash too, after an update brings a new one or preferences come from another Mac.
     private var clash: String? { others.first { $0.key == key }.map { ShortcutProblem.usedByJPY($0.name).message } }
-    private var message: String? { problem?.message ?? clash ?? (isUnavailable && key != nil ? ShortcutProblem.usedByAnotherApp.message : nil) }
+    private var offers: Bool { problem == nil && clash == nil && isUnavailable && !free.isEmpty }
+    private var message: String? {
+        if offers, let key { return "\(ShortcutOffers.problem(key)) These are free:" }
+        return problem?.message ?? clash ?? (isUnavailable && key != nil ? ShortcutProblem.usedByAnotherApp.message : nil)
+    }
 
     private var face: some View {
         Text(isRecording ? (held.isEmpty ? "Press keys" : held.symbols) : key?.label ?? "Record")
@@ -95,6 +105,6 @@ struct ShortcutRecorder: View {
 extension ShortcutRecorder {
     init(_ action: HotKeyCenter.Action, title: String? = nil, quick: QuickModel, preferences: Bindable<Preferences>) {
         self.init(title: title ?? action.title, key: preferences.values[shortcut: action], others: preferences.wrappedValue.values.namedShortcuts(except: action),
-                  isUnavailable: quick.unavailableShortcuts.contains(action), pause: quick.pauseShortcuts)
+                  isUnavailable: quick.unavailableShortcuts.contains(action), free: quick.freeShortcuts[action] ?? [], pause: quick.pauseShortcuts)
     }
 }

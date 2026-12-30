@@ -2,7 +2,10 @@ import SwiftUI
 
 /// The first run, in four steps. Needs a window whose content reaches the top edge, see `WelcomeWindow`.
 struct WelcomeView: View {
-    static let size = CGSize(width: 640, height: 540)
+    static let size = CGSize(width: 720, height: 540)
+
+    /// The old step goes at once. Faded into each other, two pages of text are unreadable.
+    private static let step = AnyTransition.asymmetric(insertion: .opacity, removal: .identity)
 
     @State private var model: WelcomeModel
     @AccessibilityFocusState private var titleFocused: Bool
@@ -17,8 +20,8 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.step.opensIsland {
-                WelcomeIsland(stage: model.stage)
-                if model.step == .hello { Text("Sample data. Yours comes later.").font(.callout).foregroundStyle(.secondary).padding(.top, 6) }
+                WelcomeIsland(stage: model.stage).transition(Self.step)
+                if model.step == .hello { Text("Sample data. Yours comes later.").font(.callout).foregroundStyle(.secondary).padding(.top, 6).transition(Self.step) }
             } else {
                 Color.clear.frame(height: 24)
             }
@@ -32,7 +35,7 @@ struct WelcomeView: View {
             }
             .padding(.horizontal, 28)
             .id(model.step)
-            .transition(.opacity)
+            .transition(Self.step)
             footer
         }
         .frame(width: Self.size.width, height: Self.size.height)
