@@ -41,6 +41,6 @@ struct DataSettings: View {
     }
 
     static func eraseWarning(usesLimitScript: Bool) -> String {
-        (usesLimitScript ? "Claude Code's status line still runs jpy's script. Cancel, choose Copy undo in the Agents settings and run it first, because the undo is erased too.\n\n" : "") + "This erases your settings, focus times, notes, scripts, countdowns, shelf, clipboard history, feedback drafts, connected accounts and the backups jpy made before restoring. It also stops jpy from opening at login. Files the shelf only points to, and what the shelf saved in Pictures, jpy, stay where they are. You cannot undo this."
+        (usesLimitScript ? "Claude Code's status line still runs jpy's script. Cancel, choose Copy undo in the Agents settings and run it first, because the undo is erased too.\n\n" : "") + "This erases your settings, focus times, notes, scripts, countdowns, shelf, clipboard history, feedback drafts, connected accounts and the backups jpy made before restoring. It also stops jpy from opening at login. Files the shelf only points to, what the shelf saved in Pictures, jpy, and notes in a folder you chose stay where they are. You cannot undo this."
     }
 }

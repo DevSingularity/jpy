@@ -17,6 +17,35 @@ import Testing
         pasteboard.releaseGlobally()
     }
 
+    // MARK: After an update
+
+    /// The files as jpy 0.1 left them. Nobody asked for another folder, so not one byte moves.
+    @Test func whatWasThereBeforeTheUpdateIsThereAfterIt() throws {
+        let old = ["note.txt": "Groceries\r\n- [ ] milk\r\n", "notes/note-2.txt": "Standup, 10 March 2026\nAsk Ana", "notes/note-7.txt": "---\ntags: work\n---\nIdeas",
+                   "notes/last.json": #"{"note":2,"cursor":7}"#]
+        try FileManager.default.createDirectory(at: folder.appending(path: "notes"), withIntermediateDirectories: true)
+        for (name, text) in old { try Data(text.utf8).write(to: folder.appending(path: name)) }
+        func dates() throws -> [String: Date] {
+            try old.keys.filter { $0.hasSuffix("txt") }.reduce(into: [:]) { $0[$1] = try FileManager.default.attributesOfItem(atPath: folder.appending(path: $1).path)[.modificationDate] as? Date }
+        }
+        let before = try dates()
+
+        let preferences = Preferences(defaults: nil)
+        preferences.values = Preferences.decode(Data(#"{"notesOptions":{"textSize":"large","counter":"characters","checksSpelling":true}}"#.utf8))
+        let model = NotesModel(directory: folder, notificationCenter: center, preferences: preferences)
+        model.start()
+        model.setVisible(true)
+        #expect(model.notes.map(\.text) == ["note.txt", "notes/note-2.txt", "notes/note-7.txt"].map { old[$0]! })
+        #expect(model.selectedID == 2 && model.cursor == 7 && model.options.textSize == .large)
+        model.notes.map(\.id).forEach(model.select)
+        model.setVisible(false)
+        model.stop()
+
+        #expect(try dates() == before)
+        for (name, text) in old where name.hasSuffix("txt") { #expect(try Data(contentsOf: folder.appending(path: name)) == Data(text.utf8), "\(name)") }
+        #expect(Set(try FileManager.default.subpathsOfDirectory(atPath: folder.path)) == Set(old.keys).union(["notes"]))
+    }
+
     @Test func countsWordsQuietly() {
         #expect(NoteStats.wordCount("") == 0)
         #expect(NoteStats.wordCount("   \n\t  ") == 0)
@@ -264,6 +293,8 @@ import Testing
         #expect(items.map(\.isDone) == [false, true])
         #expect((text as NSString).substring(with: items[1].mark) == "- [x]")
         #expect((text as NSString).substring(with: items[1].words) == "eggs")
+        #expect(NoteChecklist.items(in: "a - [ ] no\n- [ ]\n- [ ]no\n\t- [X] 👍 yes\r\n- [ ] ").map(\.words.length) == [6, 0])
+        #expect(NoteChecklist.items(in: "- [").isEmpty && NoteChecklist.items(in: "- [ ] a - [x] b").count == 1)
     }
 
     @Test func returnContinuesLists() {
