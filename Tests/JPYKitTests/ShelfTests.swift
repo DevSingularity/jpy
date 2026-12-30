@@ -387,6 +387,16 @@ import UniformTypeIdentifiers
         #expect(try ShelfMade.save(Data(), named: long + long, type: "png", in: self.made) != made)
     }
 
+    @Test func aFileThatIsAlreadyThereIsNeverReplaced() throws {
+        try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
+        let source = folder.appending(path: "notes.txt")
+        for name in ["notes.zip", "notes.png"] { try Data("mine".utf8).write(to: made.appending(path: name)) }
+        try Data("text".utf8).write(to: source)
+        #expect(try ShelfZip.archive([source], in: made).lastPathComponent == "notes 2.zip")
+        #expect(try ShelfMade.save(Data("new".utf8), named: "notes", type: "png", in: made).lastPathComponent == "notes 2.png")
+        for name in ["notes.zip", "notes.png"] { #expect(try Data(contentsOf: made.appending(path: name)) == Data("mine".utf8)) }
+    }
+
     @Test func aFolderKeepsItsWholeNameWhenZipped() throws {
         let release = folder.appending(path: "jpy v1.2")
         try FileManager.default.createDirectory(at: release, withIntermediateDirectories: true)

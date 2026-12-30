@@ -85,7 +85,7 @@ private struct ClipboardTileRow: View {
             Text(item.title).font(.islandBody).lineLimit(1)
             Spacer(minLength: 4)
             if isUsed {
-                Text(model.pastesDirectly ? "Pasted" : "Copied").font(.islandCaption).foregroundStyle(Theme.cyan)
+                Text(model.pastesDirectly ? "Pasted" : model.isHeldBack ? "Copied, ⌘V pastes" : "Copied").font(.islandCaption).foregroundStyle(Theme.cyan).fixedSize()
             } else if model.options.tile == .pinned, let group = model.groupName(of: item) {
                 Text(group).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1).frame(maxWidth: 90, alignment: .trailing)
             } else {

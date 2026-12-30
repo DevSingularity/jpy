@@ -34,7 +34,7 @@ extension PreferenceValues {
     /// No setup and no reset touches these, so nothing gets lost by switching.
     static let personal: Set<String> = [
         "places", "placeIndex", "weatherOptions.placeNames", "clocks", "clocksOptions.places", "clocksOptions.homeName", "clocksOptions.homeLabel", "clocksOptions.homeHours",
-        "clipboardDays", "clipboardIgnoredApps", "clipboardOptions.limit", "clipboardOptions.groups", "shelfOptions.clearsAfterDays",
+        "clipboardDays", "clipboardIgnoredApps", "clipboardOptions.limit", "clipboardOptions.groups", "clipboardOptions.pasteOffer", "shelfOptions.clearsAfterDays",
         "scriptCommand", "scriptOptions.commands", "scriptOptions.selectedID", "pullsRepositories", "pullsOptions.scope", "devicesOptions.names", "timerOptions.presets",
         "quickShortcut", "clipboardShortcut", "clipboardOptions.pasteNextShortcut", "actionShortcuts", "checksForUpdates", "windowsOptions.shortcuts", "standaloneOptions.shortcuts", "notchHeightAdjustment", "flatHeight",
         "setups", "activeSetup",
