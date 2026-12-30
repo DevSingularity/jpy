@@ -103,7 +103,7 @@ enum QuickCommand: Hashable {
     /// False for what only opens something.
     var acts: Bool {
         switch self {
-        case .open, .clipboard, .settings, .library, .feedback: false
+        case .open, .clipboard, .settings, .library, .feedback, .act(.today): false
         default: true
         }
     }
@@ -115,6 +115,7 @@ enum QuickCommand: Hashable {
         case .lockScreen: "Lock"
         case .window: "Move"
         case .act(.join): "Join"
+        case .act(.today): "Open"
         case .act: "Switch"
         case .setup: "Use"
         case .sleep: "Sleep"
@@ -212,6 +213,7 @@ struct QuickItem: Identifiable, Equatable {
         /// A copied image, by the line in it that was looked for.
         case picture(ClipboardItem, line: String)
         case script(SearchScript)
+        case note(NoteHit)
     }
 
     /// What VoiceOver says for a result.
@@ -244,6 +246,7 @@ struct QuickItem: Identifiable, Equatable {
         case .link(let link, _): isFallback ? Self.webID : "link:\(link.id.uuidString)"
         case .emoji(let emoji): Self.emojiPrefix + emoji.text
         case .script(let script): Self.scriptPrefix + script.path
+        case .note(let note): "note:\(note.url.path)"
         }
     }
 
@@ -259,6 +262,7 @@ struct QuickItem: Identifiable, Equatable {
         case .link(let link, let query): query.isEmpty ? link.name : link.isSearch ? "Search \(link.name) for “\(query)”" : "\(link.name) with “\(query)”"
         case .emoji(let emoji): emoji.name
         case .script(let script): script.title
+        case .note(let note): note.title
         case .event(let event): event.title
         case .task(let task, _): task.title
         }
@@ -275,6 +279,7 @@ struct QuickItem: Identifiable, Equatable {
         case .picture(let item, _): "\(item.source.name), \(item.shortTime)"
         case .link(let link, let query): query.isEmpty && !link.keyword.isEmpty ? link.keyword : nil
         case .emoji: nil
+        case .note(let note): note.line.isEmpty ? "Note" : note.line
         case .script(let script): script.package ?? URL(fileURLWithPath: script.path).deletingLastPathComponent().lastPathComponent
         case .event(let event): event.when
         case .task(let task, let due): due ?? task.source.title
@@ -290,7 +295,7 @@ struct QuickItem: Identifiable, Equatable {
         case .answer: "Copy"
         case .script: "Run"
         case .action(let action): action.verb
-        case .file, .link: "Open"
+        case .file, .link, .note: "Open"
         case .event(let event): event.joins ? "Join" : "Show in Calendar"
         case .task(let task, _): "Open in \(task.source.title)"
         }
@@ -302,7 +307,7 @@ struct QuickItem: Identifiable, Equatable {
         // What was copied is on the clipboard already.
         case .link(let link, _): link == .maps ? nil : link.isFile ? "Show in Finder" : "Copy address"
         case .command(.open(_, let place)): "Open \(place.other.phrase)"
-        case .command, .action, .task: nil
+        case .command, .action, .task, .note: nil
         case .event(let event): event.joins ? "Show in Calendar" : event.event.meeting == nil ? nil : "Join"
         case .snippet, .emoji, .picture: pastes ? "Copy" : nil
         case .answer: pastes ? "Paste" : nil
@@ -327,7 +332,7 @@ struct QuickItem: Identifiable, Equatable {
     /// Only things that will still be there next time.
     var isRemembered: Bool {
         switch content {
-        case .answer, .action, .event, .task, .command(.quit), .command(.restart), .command(.output), .command(.volume(.set)), .picture: false
+        case .answer, .action, .event, .task, .command(.quit), .command(.restart), .command(.output), .command(.volume(.set)), .picture, .note: false
         default: !isFallback
         }
     }

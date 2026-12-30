@@ -42,6 +42,7 @@ struct QuickPreview: View {
         case .script(let script):
             centred(title: model.question ?? script.title, note: model.question == nil ? model.result ?? script.summary ?? script.package ?? (script.path as NSString).abbreviatingWithTildeInPath : "Press Return again to run it.") { QuickIcon(item: item, size: 72) }
         case .snippet(let snippet): text(snippet)
+        case .note(let note): reading(note.title, note.excerpt)
         case .answer(let answer): result(answer)
         }
     }

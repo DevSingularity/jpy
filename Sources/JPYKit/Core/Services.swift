@@ -179,8 +179,13 @@ final class Services {
     @ObservationIgnored lazy var bring: (ActivityID) -> Void = { [weak self] in self?.present($0) }
 
     func writeNote(_ heading: String, known: [String]) {
+        showNotes { $0.open(heading: heading, known: known) }
+    }
+
+    /// Brings Notes on screen, ready to type in the note that `choose` opens.
+    func showNotes(_ choose: (NotesModel) -> Void) {
         visit(.notes)
-        notes.open(heading: heading, known: known)
+        choose(notes)
         let type: () -> Void = { [notes] in Task { await notes.takeKeyboard() } }
         if isShown(.notes) { type() } else { onAppear[.notes] = type }
         bring(.notes)
