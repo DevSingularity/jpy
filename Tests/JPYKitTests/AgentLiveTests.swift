@@ -4,7 +4,7 @@ import Testing
 @testable import JPYKit
 
 /// Runs the real script against a real socket, both in a temporary folder.
-@MainActor @Suite(.timeLimit(.minutes(1)))
+@MainActor @Suite(.timeLimit(.minutes(5)))
 struct AgentLiveTests {
     @MainActor private final class Stage {
         let helper = AgentHelper(folder: URL(fileURLWithPath: "/tmp/jpy-\(UUID().uuidString.prefix(8))"))
@@ -12,6 +12,8 @@ struct AgentLiveTests {
         var front: pid_t?
         var sounds = 0
         var shown = 0
+        /// How long the script itself ran. A busy test process can wait much longer for its turn.
+        private(set) var lasted = Duration.zero
         private(set) var live: AgentLive!
 
         init() {
@@ -37,8 +39,9 @@ struct AgentLiveTests {
             process.arguments = ["-c", helper.command(for: .claude).replacingOccurrences(of: " claude ", with: " \(tool) ")]
             process.standardInput = input
             process.standardOutput = output
-            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
-                process.terminationHandler = { _ in done.resume() }
+            lasted = try await withCheckedThrowingContinuation { (done: CheckedContinuation<Duration, any Error>) in
+                let start = ContinuousClock.now
+                process.terminationHandler = { _ in done.resume(returning: ContinuousClock.now - start) }
                 do {
                     try process.run()
                     DispatchQueue.global().async {
@@ -107,9 +110,8 @@ struct AgentLiveTests {
         try stage.helper.install()
         let listening = Self.listen(at: stage.helper.socket.path)
         defer { close(listening) }
-        let start = ContinuousClock.now
         #expect(try await stage.run(ask(String(repeating: "x", count: 500_000))) == "")
-        #expect(ContinuousClock.now - start < .seconds(25), "it gives up after three, plus whatever a busy Mac adds")
+        #expect(stage.lasted < .seconds(25), "it gives up after three, plus whatever a busy Mac adds")
     }
 
     @Test func goingToTheTerminalSettlesTheClosedNotch() async throws {
