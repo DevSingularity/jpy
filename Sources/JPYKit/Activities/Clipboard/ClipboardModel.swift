@@ -297,7 +297,7 @@ final class ClipboardModel: ActivityModel {
                 // Waits for the image to be written before reading it.
                 _ = await store.payload(for: item)
                 let url = store.imageURL(name)
-                let reading = await ClipboardImageReader.read(url, within: readingLimit)
+                let reading = await ClipboardImageReader.readApart(url, within: readingLimit, helper: ClipboardImageReader.helper)
                 guard !Task.isCancelled else { return }
                 store.setReading(reading, id: item.id)
                 // What took too long gets its next try at the next launch.

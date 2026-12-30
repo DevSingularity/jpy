@@ -6,7 +6,7 @@ import Vision
 /// Finds the text and the QR code in a picture.
 enum ClipboardImageReader {
     /// nil is what could not be read in time, and empty is nothing found.
-    struct Reading: Equatable, Sendable {
+    struct Reading: Codable, Equatable, Sendable {
         var text: String?
         var code: String?
     }
@@ -17,6 +17,40 @@ enum ClipboardImageReader {
     /// Vision can stall for minutes and does not always stop when told to. A thread of its own keeps that away from everything else,
     /// and one for all pictures keeps stalled ones from piling up.
     private static let queue = DispatchQueue(label: "jpy.clipboard.pictures", qos: .utility)
+
+    /// This program, once it is the app. Tests have none and read in place.
+    @MainActor static var helper: URL?
+    private static let option = "--read-picture"
+
+    /// macOS keeps 75 MB of models in a process that has read one picture, until it ends. So a second jpy reads it and is gone.
+    static func readApart(_ image: URL, within limit: DispatchTimeInterval, helper: URL?) async -> Reading {
+        guard let helper else { return await read(image, within: limit) }
+        return await withCheckedContinuation { done in
+            queue.async {
+                let process = Process(), pipe = Pipe()
+                process.executableURL = helper
+                process.arguments = [option, image.path]
+                process.qualityOfService = .utility
+                process.standardOutput = pipe
+                process.standardError = FileHandle.nullDevice
+                guard (try? process.run()) != nil else { return done.resume(returning: Reading()) }
+                let answer = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                done.resume(returning: (try? JSONDecoder().decode(Reading.self, from: answer)) ?? Reading())
+            }
+        }
+    }
+
+    /// The second jpy. Ends with its answer, and that also ends a picture Vision is stuck on.
+    static func answer(_ arguments: [String]) {
+        guard arguments.count == 2, arguments[0] == option else { return }
+        Task.detached {
+            let reading = await read(URL(filePath: arguments[1]), within: .seconds(120))
+            FileHandle.standardOutput.write((try? JSONEncoder().encode(reading)) ?? Data())
+            exit(0)
+        }
+        dispatchMain()
+    }
 
     static func read(_ image: URL, within limit: DispatchTimeInterval) async -> Reading {
         // The code first: it is quick, and it is what the picture is for.

@@ -3,6 +3,7 @@ import AppKit
 @testable import JPYKit
 
 let arguments = CommandLine.arguments
+ClipboardImageReader.answer(Array(arguments.dropFirst()))
 let folder = URL(fileURLWithPath: arguments[1]), mode = arguments[2]
 
 NSApplication.shared.setActivationPolicy(.accessory)
@@ -11,6 +12,7 @@ keepLinksInside()
 DispatchQueue.global().asyncAfter(deadline: .now() + (isRunner ? 600 : arguments.count > 3 ? 150 + Double(arguments[3])! : mode == "real-day" ? 400 : 150)) { print("STOP: took too long"); exit(4) }
 setvbuf(stdout, nil, _IOLBF, 0)
 MainActor.assumeIsolated {
+    ClipboardImageReader.helper = Bundle.main.executableURL
     let check = Check(isReal: mode.hasPrefix("real-"))
     Task { @MainActor in
         switch mode {

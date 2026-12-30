@@ -102,6 +102,17 @@ import Testing
         #expect(!Showroom.isOpen)
     }
 
+    /// The live check reads real pictures this way.
+    @Test func aPictureIsReadByAProcessThatEnds() async throws {
+        let folder = URL.temporaryDirectory.appending(path: "jpy-reader-\(UUID().uuidString)"), helper = folder.appending(path: "helper")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("#!/bin/sh\necho \"{\\\"text\\\":\\\"$1 $2\\\"}\"\n".utf8).write(to: helper)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
+        #expect(await ClipboardImageReader.readApart(URL(filePath: "/a b.png"), within: .seconds(9), helper: helper) == .init(text: "--read-picture /a b.png"))
+        #expect(await ClipboardImageReader.readApart(URL(filePath: "/a.png"), within: .seconds(9), helper: folder.appending(path: "gone")) == .init(), "tried again at the next launch")
+    }
+
     @Test func rowsOfAppsKeepOnlySmallIcons() async throws {
         let source = AppIcons.Source.type(.folder)
         let small = try #require(await AppIcons.load(source, .row)), large = try #require(await AppIcons.load(source, .preview))

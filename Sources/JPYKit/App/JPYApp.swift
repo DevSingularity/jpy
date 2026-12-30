@@ -8,6 +8,7 @@ public enum JPYApp {
 
     /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
+        ClipboardImageReader.answer(arguments)
         Task.detached(priority: .userInitiated, operation: wakeSystemServices)
         MainActor.assumeIsolated {
             let app = NSApplication.shared
@@ -30,6 +31,7 @@ public enum JPYApp {
                 guard report != nil else { return print("Run scripts/measure.sh. It uses an empty home folder.") }
             }
             Clipboard.isLive = true
+            ClipboardImageReader.helper = Bundle.main.executableURL
             let isDemo = arguments.contains("--demo")
             // Before anything is read, so what an older copy saves last is what this one starts with.
             if !isDemo, report == nil { SingleInstance.replaceOlder(with: .current) }
