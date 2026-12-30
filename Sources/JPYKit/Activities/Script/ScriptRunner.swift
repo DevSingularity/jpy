@@ -136,7 +136,8 @@ struct ScriptRunner: Sendable {
               posix_spawn_file_actions_adddup2(&actions, output, STDOUT_FILENO) == 0,
               posix_spawn_file_actions_adddup2(&actions, output, STDERR_FILENO) == 0 else { return nil }
 
-        var arguments = [strdup("/bin/zsh"), strdup("-lc"), strdup(command), nil]
+        // A login shell can load more commands from dotfiles. Run only the saved source.
+        var arguments = [strdup("/bin/zsh"), strdup("-f"), strdup("-lc"), strdup(command), nil]
         defer { arguments.forEach { free($0) } }
         guard arguments.dropLast().allSatisfy({ $0 != nil }) else { return nil }
         var entries = (environment ?? ProcessInfo.processInfo.environment).map { strdup("\($0.key)=\($0.value)") } + [nil]

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import JPYKit
 
@@ -7,7 +8,7 @@ struct PullsTests {
     @Test func searchesBothQueuesInOneRequestAndDecodesSignals() async throws {
         let transport = PullFixture(body: Self.success)
         let client = GitHubPulls(transport: transport)
-        let (result, reset) = try await client.fetch(token: "fixture", scope: PullScope("Acme, Team/Jpy"), hideDrafts: true, closed: nil)
+        let (result, reset) = try await client.fetch(token: "fixture", scope: PullScope("Acme, Team/Jpy"), closed: nil)
 
         let review = try #require(result.reviews.first)
         let own = try #require(result.mine.first)
@@ -26,7 +27,7 @@ struct PullsTests {
         let encoded = try #require(request.httpBody)
         let body = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         let variables = try #require(body["variables"] as? [String: String])
-        #expect(variables["reviewsQuery"] == "is:pr is:open review-requested:@me draft:false (org:acme OR user:acme OR repo:team/jpy)")
+        #expect(variables["reviewsQuery"] == "is:pr is:open review-requested:@me (org:acme OR user:acme OR repo:team/jpy)")
         #expect(variables["mineQuery"]?.contains("author:@me") == true)
         #expect((body["query"] as? String)?.contains("latestOpinionatedReviews") == true)
     }
@@ -34,7 +35,7 @@ struct PullsTests {
     @Test func closedQueryReadsOnlyTheChosenQueue() async throws {
         let transport = PullFixture(body: Self.success)
         let (result, _) = try await GitHubPulls(transport: transport)
-            .fetch(token: "fixture", scope: PullScope(""), hideDrafts: false, closed: .reviews)
+            .fetch(token: "fixture", scope: PullScope(""), closed: .reviews)
         #expect(result.reviews.count == 1 && result.mine.isEmpty)
         let requests = await transport.requests
         #expect(requests.count == 1)
@@ -49,7 +50,7 @@ struct PullsTests {
                                                        with: #""issueCount": 2, "pageInfo": { "hasNextPage": true, "endCursor": "cursor" }"#)
         let transport = PullFixture(bodies: [first, Self.success])
         let (result, _) = try await GitHubPulls(transport: transport)
-            .fetch(token: "fixture", scope: PullScope(""), hideDrafts: false, closed: nil)
+            .fetch(token: "fixture", scope: PullScope(""), closed: nil)
         #expect(result.reviews.count == 1 && result.mine.count == 1)
         let requests = await transport.requests
         #expect(requests.count == 2)
@@ -72,12 +73,31 @@ struct PullsTests {
         for (status, headers, body, expected) in cases {
             let client = GitHubPulls(transport: PullFixture(body: body, status: status, headers: headers))
             await #expect(throws: expected) {
-                try await client.fetch(token: "fixture", scope: PullScope(""), hideDrafts: false, closed: nil, now: now)
+                try await client.fetch(token: "fixture", scope: PullScope(""), closed: nil, now: now)
             }
         }
         let client = GitHubPulls(transport: PullFixture(error: URLError(.notConnectedToInternet)))
         await #expect(throws: PullFailure.offline) {
-            try await client.fetch(token: "fixture", scope: PullScope(""), hideDrafts: false, closed: nil, now: now)
+            try await client.fetch(token: "fixture", scope: PullScope(""), closed: nil, now: now)
+        }
+    }
+
+    @Test func aTokenThatCannotReadChecksStillShowsPullRequests() async throws {
+        let refused = Self.success
+            .replacingOccurrences(of: #""statusCheckRollup": { "state": "PENDING" }"#, with: #""statusCheckRollup": null"#)
+            .replacingOccurrences(of: #""data": {"#, with: """
+                "errors": [{ "type": "FORBIDDEN", "path": ["reviews", "nodes", 0, "statusCheckRollup"],
+                             "message": "Resource not accessible by personal access token" }],
+                "data": {
+                """)
+        let (result, _) = try await GitHubPulls(transport: PullFixture(body: refused))
+            .fetch(token: "fixture", scope: PullScope(""), closed: nil)
+        #expect(result.reviews.first?.checks == .hidden)
+        #expect(result.mine.first?.checks == .failing)
+
+        let other = refused.replacingOccurrences(of: #"0, "statusCheckRollup"]"#, with: #"0, "mergeable"]"#)
+        await #expect(throws: PullFailure.missingRights) {
+            try await GitHubPulls(transport: PullFixture(body: other)).fetch(token: "fixture", scope: PullScope(""), closed: nil)
         }
     }
 
@@ -90,7 +110,7 @@ struct PullsTests {
         #expect(model.scopeText == "studio/jpy")
         #expect(preferences.values.pullsOptions.hideBots)
         #expect(model.lists.mine.count == 1)
-        #expect(model.compact == nil)
+        #expect(model.compact?.text == "2")
 
         preferences.values.compactOrder = [.pulls]
         #expect(model.compact?.text == "2")
@@ -103,6 +123,20 @@ struct PullsTests {
         #expect(model.lists.reviews.isEmpty && model.lists.mine.isEmpty)
         #expect(model.compact == nil)
         #expect(!PullScope("team/repo is:closed").isValid)
+    }
+
+    @Test @MainActor func describesWorkingStatesAndTheSetupAction() {
+        let services = Screen.demoServices()
+        let size = CGSize(width: Theme.fullWidth, height: Theme.contentHeight)
+        let working = AccessibilityTree.read(PullsView(model: services.pulls, state: services.state, size: .full), size: size)
+        #expect(working.contains { $0.label == "Waiting for your review" && $0.value == "2" })
+        #expect(working.contains { $0.label.contains("Checks failing") && $0.label.contains("Merge conflicts") })
+        #expect(working.contains { $0.label.contains("2 approvals") })
+
+        let empty = PullsModel(connections: Connections(store: MemorySecretStore(), defaults: nil), preferences: Preferences(defaults: nil))
+        let setup = AccessibilityTree.read(PullsView(model: empty, state: services.state, size: .half),
+                                           size: CGSize(width: Theme.halfWidth, height: Theme.contentHeight))
+        #expect(setup.filter { $0.role == "AXButton" }.map(\.label) == ["Connect GitHub"])
     }
 
     @Test @MainActor func hidesAndCancelsANetworkRequestWithNoClosedOptIn() async throws {

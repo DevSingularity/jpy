@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SwiftUI
 import Testing
 @testable import JPYKit
 
@@ -38,6 +39,16 @@ struct ScriptTests {
     @Test func timesOut() async throws {
         let result = try #require(await ScriptRunner(timeout: .milliseconds(100), environment: Self.environment).run("sleep 30"))
         #expect(result.status == .timedOut)
+    }
+
+    @Test func runsTheSavedCommandWithoutSourcingAProfile() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try "print unexpected".write(to: folder.appending(path: ".zprofile"), atomically: false, encoding: .utf8)
+        let runner = ScriptRunner(environment: ["ZDOTDIR": folder.path, "PATH": "/usr/bin:/bin"])
+        let result = try #require(await runner.run("print expected"))
+        #expect(result.text == "expected")
     }
 
     @Test(arguments: [
@@ -84,6 +95,38 @@ struct ScriptTests {
         #expect(model.selection == nil)
     }
 
+    @Test @MainActor func commandsSurviveResetAndNeverTravelWithSetups() throws {
+        let sample = ScriptCommand(name: "Private", command: "printf 'private body'")
+        var values = PreferenceValues()
+        values.scriptOptions.commands = [sample]
+        values.scriptOptions.selectedID = sample.id
+        values.scriptOptions.minutes = 15
+        let exported = SetupFile(Setup(name: "Work", fields: values.fields))
+        #expect(exported.fields["scriptOptions.commands"] == nil)
+        #expect(exported.fields["scriptOptions.selectedID"] == nil)
+        #expect(exported.fields["scriptOptions.minutes"] as? Int == 15)
+        values.reset(.script)
+        #expect(values.scriptOptions.commands == [sample])
+        #expect(values.scriptOptions.selectedID == sample.id)
+        #expect(values.scriptOptions.minutes == nil)
+        #expect(ActivityID.script.link == nil)
+        #expect(ActivityID(link: try #require(URL(string: "jpy://open/script"))) == nil)
+    }
+
+    @Test @MainActor func describesOutputInTheComponentWindowAndOffersOneSetupAction() {
+        let services = Screen.demoServices()
+        TestWindows.refusesOtherProcesses
+        let window = StandaloneWindow(activity: .script, isPinned: false)
+        let shown = AccessibilityTree.read(StandaloneView(window: window, services: services), size: StandaloneView.size(isTall: false))
+        #expect(shown.contains { $0.label == "Copy output, Disk space" && $0.value == "68% used" })
+        #expect(shown.contains { $0.label == "Available" && $0.value == "152 GB" })
+
+        let empty = ScriptModel(preferences: Preferences(defaults: nil))
+        let setup = AccessibilityTree.read(ScriptView(model: empty, state: services.state, size: .half),
+                                           size: CGSize(width: Theme.halfWidth, height: Theme.contentHeight))
+        #expect(setup.filter { $0.role == "AXButton" }.map(\.label) == ["Choose a command"])
+    }
+
     @Test @MainActor func onlyRunsTheSavedSelectionWhenEligibleAndUpdatesCompact() async throws {
         let preferences = Preferences(defaults: nil)
         let model = ScriptModel(preferences: preferences, runner: ScriptRunner(environment: Self.environment))
@@ -120,5 +163,19 @@ struct ScriptTests {
         model.runAgain()
         #expect(model.output == .demo && !model.isRunning)
         #expect(model.compact?.progress == 0.68)
+    }
+
+    @Test @MainActor func optingOutOfTheClosedNotchStopsTheCommand() async throws {
+        let preferences = Preferences(defaults: MemoryDefaults())
+        preferences.values.pages = [Page(left: .script)]
+        preferences.values.compactOrder = [.script]
+        let model = ScriptModel(preferences: preferences, runner: ScriptRunner(environment: Self.environment))
+        defer { model.stop() }
+        model.save(ScriptCommand(name: "Wait", command: "sleep 30"))
+        model.start()
+        try await eventually("command started while closed") { model.isRunning }
+        preferences.values.compactOrder = []
+        try await eventually("command stopped after opting out") { !model.isRunning }
+        #expect(model.compact == nil && model.output == nil)
     }
 }

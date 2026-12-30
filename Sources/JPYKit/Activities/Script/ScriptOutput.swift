@@ -11,7 +11,15 @@ struct ScriptOutput: Equatable, Sendable {
             case .exited(0): "Ready"
             case .exited(let code): "Exit \(code)"
             case .timedOut: "Timed out"
-            case .failedToStart: "Couldn’t start"
+            case .failedToStart: "Could not start"
+            }
+        }
+
+        var compactTitle: String {
+            switch self {
+            case .timedOut: "Timeout"
+            case .failedToStart: "Failed"
+            case .exited: title
             }
         }
     }

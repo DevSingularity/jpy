@@ -5,7 +5,6 @@ struct PullsView: View {
     let state: NotchState
     let size: ActivitySize
     @State private var tab: Tab?
-    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Tab { case reviews, mine }
@@ -19,13 +18,15 @@ struct PullsView: View {
                     loading
                 } else if lists.reviews.isEmpty && lists.mine.isEmpty && !lists.moreReviews && !lists.moreMine {
                     Notice(symbol: "checkmark.circle", title: "All clear", message: "No open pull requests match your filters.")
+                } else if size == .full {
+                    wide(lists)
                 } else {
-                    dashboard(lists)
+                    half(lists)
                 }
             case .loading:
                 loading
             case .noToken:
-                Notice(symbol: ActivityID.pulls.symbol, title: "Connect GitHub", message: "Add a GitHub token in Settings under Connections.")
+                connectionNotice("See what waits for you", "Reviews, checks and your open pull requests.", action: "Connect GitHub")
             case .invalidScope:
                 Notice(symbol: "line.3.horizontal.decrease.circle", title: "Check repository names",
                        message: "Use an owner or an owner/repository name in Settings.")
@@ -39,162 +40,76 @@ struct PullsView: View {
         Notice(symbol: ActivityID.pulls.symbol, title: "Checking GitHub", message: "Looking for reviews and open pull requests.")
     }
 
-    private func dashboard(_ lists: PullLists) -> some View {
-        let selected = Binding {
-            tab ?? (lists.reviews.isEmpty ? Tab.mine : .reviews)
-        } set: { tab = $0 }
-        return content(lists, selected: selected)
-    }
-
-    private func content(_ lists: PullLists, selected: Binding<Tab>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 8) {
-                Text("\(lists.reviews.count)\(lists.moreReviews ? "+" : "")")
-                    .font(.islandHero)
-                    .foregroundStyle(ActivityID.pulls.tint)
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion ? nil : Theme.content, value: lists.reviews.count)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
-                    .accessibilityHidden(true)
-                Text("Waiting for your review")
+    private func wide(_ lists: PullLists) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Spacer(minLength: 0)
+                count(lists)
+                Text("Waiting for\nyour review")
                     .font(.islandTitle)
                     .foregroundStyle(Theme.secondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(width: 112, alignment: .leading)
+            PullList(items: lists.reviews, heading: "For review", empty: "No reviews waiting")
+            PullList(items: lists.mine, heading: "Mine", empty: "No open pull requests")
+        }
+    }
+
+    private func half(_ lists: PullLists) -> some View {
+        let selection = Binding<Tab> {
+            tab ?? (lists.reviews.isEmpty && !lists.moreReviews ? .mine : .reviews)
+        } set: { tab = $0 }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                count(lists)
+                Text("Waiting for\nyour review")
+                    .font(.islandBody)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(2)
-                    .accessibilityLabel("\(lists.reviews.count)\(lists.moreReviews ? " or more" : "") reviews waiting for you")
+                    .accessibilityHidden(true)
                 Spacer(minLength: 0)
-                if size == .half {
-                    Segments(options: [(.reviews, "Review"), (.mine, "Mine")], selection: selected, tint: ActivityID.pulls.tint)
-                }
+                Segments(options: [(.reviews, "Review"), (.mine, "Mine")], selection: selection, tint: ActivityID.pulls.tint)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .frame(height: 40)
-            if size == .full {
-                HStack(alignment: .top, spacing: 14) {
-                    list(lists.reviews, empty: "No reviews waiting", heading: "For review")
-                    list(lists.mine, empty: "No open pull requests", heading: "Mine")
-                }
-            } else {
-                list(selected.wrappedValue == .reviews ? lists.reviews : lists.mine,
-                     empty: selected.wrappedValue == .reviews ? "No reviews waiting" : "No open pull requests")
-            }
+            .frame(height: 42)
+            PullList(items: selection.wrappedValue == .reviews ? lists.reviews : lists.mine,
+                     empty: selection.wrappedValue == .reviews ? "No reviews waiting" : "No open pull requests")
         }
     }
 
-    private func list(_ items: [PullRequest], empty: String, heading: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            if let heading {
-                Text(heading).font(.islandCaption).foregroundStyle(Theme.secondary)
-            }
-            if items.isEmpty {
-                Text(empty).font(.islandBody).foregroundStyle(Theme.secondary).padding(.top, 5)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 3) {
-                        ForEach(items) { item in
-                            PullRow(item: item) {
-                                if let url = item.url { openURL(url) }
-                            }
-                        }
-                    }
-                }
-                .defaultScrollAnchor(.top)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+    private func count(_ lists: PullLists) -> some View {
+        let count = lists.reviews.count
+        let number = count >= 1_000 ? count.formatted(.number.notation(.compactName)) : String(count)
+        return Text(verbatim: number + (lists.moreReviews ? "+" : ""))
+            .font(size == .full ? .islandDisplay : .islandHero)
+            .foregroundStyle(ActivityID.pulls.tint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.58)
+            .contentTransition(.numericText())
+            .animation(reduceMotion ? nil : Theme.content, value: count)
+            .spoken("Waiting for your review", value: "\(count)\(lists.moreReviews ? " or more" : "")")
     }
 
-    private func failureNotice(_ failure: PullFailure) -> some View {
+    private func connectionNotice(_ title: String, _ message: String, action: String) -> Notice {
+        Notice(symbol: ActivityID.pulls.symbol, title: title, message: message,
+               actionTitle: action, action: model.openConnections)
+    }
+
+    private func failureNotice(_ failure: PullFailure) -> Notice {
         switch failure {
         case .badToken:
-            Notice(symbol: "key", title: "GitHub token rejected", message: "Replace the token in Settings under Connections.")
+            connectionNotice("Could not sign in to GitHub", "Replace your GitHub token in Connections.", action: "Open Connections")
         case .missingRights:
-            Notice(symbol: "lock", title: "GitHub access needed",
-                   message: "Check that the token can read the selected repositories, pull requests and checks.")
+            connectionNotice("GitHub access needed", "Check that your token can read pull requests and checks for those repositories.", action: "Open Connections")
         case .offline:
-            Notice(symbol: "wifi.slash", title: "You’re offline",
+            Notice(symbol: "wifi.slash", title: "Could not reach GitHub",
                    message: "Reviews will refresh when GitHub is reachable.")
         case .rateLimited(let until):
             Notice(symbol: "clock", title: "GitHub rate limit",
-                   message: "Next retry after \(until.formatted(date: .omitted, time: .shortened)).")
+                   message: "Next refresh after \(until.formatted(date: .omitted, time: .shortened)).")
         case .unavailable:
-            Notice(symbol: "exclamationmark.circle", title: "GitHub is unavailable", message: "Reviews will refresh automatically.")
+            Notice(symbol: "exclamationmark.circle", title: "Could not load pull requests", message: "Reviews will refresh automatically.")
         }
-    }
-}
-
-private struct PullRow: View {
-    let item: PullRequest
-    let open: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 7) {
-                Image(systemName: checkSymbol)
-                    .font(.islandBody)
-                    .foregroundStyle(checkTint)
-                    .frame(width: 13)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).font(.islandBody).foregroundStyle(Theme.primary).lineLimit(1)
-                    Text("\(item.repository) #\(item.number)").font(.islandCaption)
-                        .foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
-                }
-                Spacer(minLength: 0)
-                ForEach(badges, id: \.label) { badge in
-                    HStack(spacing: 2) {
-                        Image(systemName: badge.symbol)
-                        if let count = badge.count { Text(count, format: .number.notation(.compactName)).lineLimit(1) }
-                    }
-                    .font(.islandCaption)
-                    .foregroundStyle(badge.tint)
-                    .help(badge.label)
-                }
-            }
-            .padding(.horizontal, 5)
-            .frame(height: 30)
-            .background(hovering ? Theme.raisedHover : Theme.raised, in: .rect(cornerRadius: 6))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(([item.title, checkLabel] + badges.map(\.label)).joined(separator: " · "))
-        .accessibilityLabel(([item.title, item.repository, checkLabel] + badges.map(\.label)).joined(separator: ", "))
-    }
-
-    private var checkSymbol: String {
-        switch item.checks {
-        case .passing: "checkmark.circle.fill"
-        case .failing: "xmark.circle.fill"
-        case .running: "clock"
-        case .none: "minus.circle"
-        }
-    }
-
-    private var checkLabel: String {
-        switch item.checks {
-        case .passing: "Checks passing"
-        case .failing: "Checks failing"
-        case .running: "Checks running"
-        case .none: "No checks"
-        }
-    }
-
-    private var checkTint: Color {
-        switch item.checks {
-        case .passing: Theme.green
-        case .failing: Theme.red
-        case .running: Theme.yellow
-        case .none: Theme.secondary
-        }
-    }
-
-    private var badges: [(symbol: String, count: Int?, tint: Color, label: String)] {
-        var result: [(String, Int?, Color, String)] = []
-        if item.draft { result.append(("pencil.line", nil, Theme.secondary, "Draft")) }
-        if item.conflicts { result.append(("exclamationmark.triangle", nil, Theme.red, "Merge conflicts")) }
-        if item.approvals > 0 { result.append(("checkmark", item.approvals, Theme.green, "\(item.approvals) approvals")) }
-        if item.changes > 0 { result.append(("arrow.uturn.backward", item.changes, Theme.yellow, "\(item.changes) changes requested")) }
-        return result
     }
 }

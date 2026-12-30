@@ -35,7 +35,7 @@ extension PreferenceValues {
     static let personal: Set<String> = [
         "places", "placeIndex", "clocks", "clocksOptions.places", "clocksOptions.homeName", "clocksOptions.homeLabel", "clocksOptions.homeHours",
         "clipboardDays", "clipboardIgnoredApps", "clipboardOptions.limit", "clipboardOptions.groups", "shelfOptions.clearsAfterDays",
-        "scriptCommand", "pullsRepositories", "devicesOptions.names", "timerOptions.presets",
+        "scriptCommand", "scriptOptions.commands", "scriptOptions.selectedID", "pullsRepositories", "pullsOptions.scope", "devicesOptions.names", "timerOptions.presets",
         "quickShortcut", "clipboardShortcut", "clipboardOptions.pasteNextShortcut", "actionShortcuts", "checksForUpdates", "windowsOptions.shortcuts", "standaloneOptions.shortcuts", "notchHeightAdjustment", "flatHeight",
         "setups", "activeSetup",
     ]

@@ -17,7 +17,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Calendar | Next event, join the call, quick add | macOS Calendar, Google through macOS, calendar links |
 | Weather, Timer, Shelf, Agents, System, Mirror | First release | |
 | Tasks | Today's list, tick things off | Reminders, Todoist, Linear |
-| Pull requests, still being built | What waits for you, and whether checks pass | GitHub |
+| Pull requests | What waits for you, and whether checks pass | GitHub |
 | Clipboard | Recent copies, on this Mac only | |
 | Notes | Quick notes and checklists that are always there | |
 | Clocks | Other time zones, with a planner to find a time that suits both | |
@@ -26,7 +26,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Windows | Snap windows, the reason people buy window managers | |
 | Devices | Headphones, mouse and keyboard battery before they run out | |
 | Countdowns | Days until a launch, a trip or a birthday | |
-| Script, still being built | Shows the output of your own command | |
+| Script | Shows the output of your own command | |
 
 ## Make it yours
 
@@ -49,8 +49,6 @@ macOS already syncs Google accounts both ways, including invitations and repeati
 Requests on other notch apps shaped the defaults: a calm motion option, hiding in full screen, choosing the display, and low battery use.
 
 ## Later
-
-Pull requests and Script come first. Both are in the Library, but empty.
 
 Some things are finished or close to it, but wait on a branch of their own until they are tried on a real Mac. [PARKED.md](PARKED.md) says what could go wrong, how to try each one, and how to merge it:
 

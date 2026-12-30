@@ -17,7 +17,7 @@ struct ScriptSettings: View {
                     HStack {
                         Button("Edit command…") { draft = command }
                         Spacer()
-                        Button("Remove command") {
+                        Button("Delete command") {
                             if draft?.id == command.id { draft = nil }
                             model.remove(command.id)
                         }
@@ -50,7 +50,7 @@ struct ScriptSettings: View {
                 }
             }
             Toggle("Colour by exit status", isOn: $preferences.values.scriptOptions.colorsByExitStatus)
-            Picker("Closed notch shows", selection: $preferences.values.scriptOptions.closed) {
+            Picker("Beside the camera", selection: $preferences.values.scriptOptions.closed) {
                 ForEach(ScriptOptions.Closed.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Picker("When clicked", selection: $preferences.values.scriptOptions.click) {
@@ -59,7 +59,7 @@ struct ScriptSettings: View {
         } header: {
             Text("Output")
         } footer: {
-            SectionNote("Commands run while the tile is visible and while closed if enabled. Each run stops after 10 seconds and keeps up to 16 KB of output.")
+            SectionNote("Commands run while the tile is visible and while closed if enabled. They skip your shell profile, so use full paths for tools you installed. They stop after 10 seconds and keep up to 16 KB of output.")
         }
     }
 
@@ -75,6 +75,7 @@ struct ScriptSettings: View {
                 .font(.system(.body, design: .monospaced))
                 .frame(minHeight: 64, maxHeight: 96)
                 .accessibilityLabel("Shell command")
+                .onExitCommand { draft = nil }
             HStack {
                 Button("Cancel") { draft = nil }
                 Spacer()
@@ -99,7 +100,7 @@ struct ScriptSettings: View {
         ScriptCommand(name: "Git status", command: #"""
             # Set folder to your local repository.
             folder="$HOME"
-            git --no-optional-locks -C "$folder" status --short --branch
+            git --no-optional-locks -c core.fsmonitor=false -C "$folder" status --short --branch
             """#),
         ScriptCommand(name: "Battery health", command: #"pmset -g batt; system_profiler SPPowerDataType | grep -E 'Cycle Count:|Condition:|Maximum Capacity:'"#),
     ]

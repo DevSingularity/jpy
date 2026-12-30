@@ -2,7 +2,7 @@ import Foundation
 
 struct PullRequest: Identifiable, Equatable, Sendable {
     enum Checks: String, Sendable {
-        case passing, failing, running, none
+        case passing, failing, running, none, hidden
     }
 
     let id: String

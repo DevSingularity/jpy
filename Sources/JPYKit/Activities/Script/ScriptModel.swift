@@ -17,6 +17,7 @@ final class ScriptModel: ActivityModel {
     private static let legacyID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
     private let preferences: Preferences
     private let runner: ScriptRunner
+    @ObservationIgnored var openSettings: () -> Void = {}
     private var isDemo = false
     private var result: ScriptOutput?
     private var resultKey: CommandKey?
@@ -44,7 +45,9 @@ final class ScriptModel: ActivityModel {
     var commands: [ScriptCommand] {
         if let commands = options.commands { return commands }
         let source = preferences.values.scriptCommand
-        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return isDemo ? [ScriptCommand(id: Self.legacyID, name: "Disk space", command: "")] : []
+        }
         return [ScriptCommand(id: Self.legacyID, name: "Command", command: source)]
     }
 
@@ -64,17 +67,19 @@ final class ScriptModel: ActivityModel {
     var output: ScriptOutput? { isDemo || key == resultKey ? result : nil }
 
     var tint: Color {
-        guard let output, options.colorsByExitStatus else { return ActivityID.script.tint }
-        return output.status.succeeded ? Theme.green : Theme.red
+        guard let output, options.colorsByExitStatus, !output.status.succeeded else { return ActivityID.script.tint }
+        return Theme.red
     }
 
     var compact: CompactItem? {
-        guard preferences.values.showsWhileClosed(.script), let output else { return nil }
+        guard isDemo || preferences.values.showsWhileClosed(.script), let output else { return nil }
         let showsOutput = options.closed == .output && !output.hero.isEmpty
         let line = showsOutput ? output.hero : output.status.title
+        let compact = showsOutput ? short(line) : output.status.compactTitle
         let progress = showsOutput ? output.gauge : nil
-        return CompactItem(activity: .script, symbol: ActivityID.script.symbol, tint: tint, text: short(line),
-                           progress: progress, leading: progress == nil ? short(title) : nil)
+        return CompactItem(activity: .script, symbol: ActivityID.script.symbol, tint: tint, text: compact,
+                           progress: progress, leading: progress == nil ? short(title) : nil,
+                           spoken: "\(title), \(line)")
     }
 
     private func short(_ text: String) -> String {

@@ -22,6 +22,7 @@ final class PullsModel: ActivityModel {
     private(set) var fullLoaded = false
     private var current = PullLists()
     private var isDemo = false
+    @ObservationIgnored var openConnections: () -> Void = {}
     @ObservationIgnored private var active = false
     @ObservationIgnored private var visible = false
     @ObservationIgnored private var observer = UUID()
@@ -53,17 +54,20 @@ final class PullsModel: ActivityModel {
     var lists: PullLists { full.filtered(options, scope: scope) }
 
     var compact: CompactItem? {
-        guard preferences.values.showsWhileClosed(.pulls), status == .ready else { return nil }
+        guard isDemo || preferences.values.showsWhileClosed(.pulls), status == .ready else { return nil }
         let reviews = options.closed == .reviews
         let scope = scope
+        guard scope.isValid else { return nil }
         let options = options
         let items = reviews ? current.reviews : current.mine
         let count = items.lazy.filter { options.includes($0, in: scope) && (reviews || $0.checks == .failing) }.count
         let more = reviews ? current.moreReviews : current.moreMine
         guard count > 0 || more else { return nil }
+        let amount = "\(count)\(more ? " or more" : "")"
         return CompactItem(activity: .pulls, symbol: reviews ? ActivityID.pulls.symbol : "xmark.circle",
                            tint: reviews ? ActivityID.pulls.tint : Theme.red, text: "\(count)\(more ? "+" : "")",
-                           leading: reviews ? "Reviews" : "Checks")
+                           leading: reviews ? "Reviews" : "Checks", needsAttention: !reviews,
+                           spoken: reviews ? "\(amount) \(count == 1 && !more ? "review" : "reviews") waiting" : "\(amount) with failing checks")
     }
 
     func start() {
@@ -159,7 +163,7 @@ final class PullsModel: ActivityModel {
                 if plan.closed == nil { self.lastFullAttempt = self.lastAttempt }
                 if self.status == .noToken { self.status = .loading }
                 do {
-                    let (lists, reset) = try await self.client.fetch(token: token, scope: plan.scope, hideDrafts: false, closed: plan.closed)
+                    let (lists, reset) = try await self.client.fetch(token: token, scope: plan.scope, closed: plan.closed)
                     guard !Task.isCancelled, self.isCurrent(plan) else { return }
                     switch plan.closed {
                     case nil:

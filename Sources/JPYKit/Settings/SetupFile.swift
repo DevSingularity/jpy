@@ -45,6 +45,8 @@ struct SetupFile {
         "agentsOptions.lowLimitPercent": .within(0...100), "agentsOptions.warnsAboutLimits": .any, "agentsOptions.saysWhenDone": .any,
         "mirrorOptions.isFlipped": .any, "mirrorOptions.zoom": .within(MirrorOptions.zoomRange), "mirrorOptions.shape": .any, "mirrorOptions.hasLight": .any,
         "tasksOptions.grouping": .any, "tasksOptions.order": .any, "tasksOptions.overdueFirst": .any, "tasksOptions.showsDone": .any, "tasksOptions.defaultDue": .any,
+        "pullsOptions.hideDrafts": .any, "pullsOptions.hideBots": .any, "pullsOptions.order": .any, "pullsOptions.closed": .any,
+        "scriptOptions.minutes": .within(1...1440), "scriptOptions.colorsByExitStatus": .any, "scriptOptions.closed": .any, "scriptOptions.click": .any,
         "clipboardOptions.rows": .any, "clipboardOptions.tile": .any, "clipboardOptions.playsSound": .any, "clipboardOptions.pastesPlain": .any, "clipboardOptions.movesUsed": .any,
         "notesOptions.textSize": .any, "notesOptions.counter": .any, "notesOptions.checksSpelling": .any,
         "clocksOptions.timeFormat": .any, "clocksOptions.fullView": .any, "clocksOptions.closedShowsPeriod": .any,

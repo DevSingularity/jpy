@@ -12,8 +12,9 @@ struct GitHubPulls: Sendable {
 
     let transport: any TaskTransport
 
-    func fetch(token: String, scope: PullScope, hideDrafts: Bool, closed: PullsOptions.Closed?,
+    func fetch(token: String, scope: PullScope, closed: PullsOptions.Closed?,
                now: Date? = nil) async throws -> (PullLists, Date?) {
+        guard scope.isValid else { throw PullFailure.unavailable }
         let queues: [Queue] = switch closed {
         case .reviews: [.reviews]
         case .failures: [.mine]
@@ -28,13 +29,13 @@ struct GitHubPulls: Sendable {
             try Task.checkCancellation()
             let requested = queues.filter { cursors[$0] != nil }
             let response = try await send(token: token, queries: requested.map { queue in
-                (queue, "is:pr is:open \(queue.qualifier)" + (hideDrafts ? " draft:false" : "") + scope.search,
+                (queue, "is:pr is:open \(queue.qualifier)" + scope.search,
                  cursors[queue] ?? "")
             }, repositories: page == 0 && detail ? scope.names.filter { $0.contains("/") } : [], detail: detail,
                                           includeChecks: closed != .reviews, now: now)
             for queue in requested {
                 guard let result = response.data[queue.rawValue] else { throw PullFailure.unavailable }
-                let items = result.nodes.compactMap { $0?.item }
+                let items = result.nodes.compactMap { $0?.item(readsChecks: response.readsChecks) }
                 let more = result.pageInfo.hasNextPage
                 let next = more ? result.pageInfo.endCursor : nil
                 cursors[queue] = next == cursors[queue] ? nil : next
@@ -59,7 +60,7 @@ struct GitHubPulls: Sendable {
     }
 
     private func send(token: String, queries: [(Queue, String, String)], repositories: [String],
-                      detail: Bool, includeChecks: Bool, now: Date?) async throws -> (data: [String: SearchPage], reset: Date?) {
+                      detail: Bool, includeChecks: Bool, now: Date?) async throws -> (data: [String: SearchPage], reset: Date?, readsChecks: Bool) {
         var fields = ["viewer { login }"]
         var declarations: [String] = []
         var variables: [String: String] = [:]
@@ -124,11 +125,13 @@ struct GitHubPulls: Sendable {
         if isLimited { throw PullFailure.rateLimited(reset ?? receivedAt.addingTimeInterval(60)) }
 
         if response.statusCode == 401 { throw PullFailure.badToken }
-        if response.statusCode == 403 || errors.contains(where: \.isPermissionError) { throw PullFailure.missingRights }
-        guard (200..<300).contains(response.statusCode), errors.isEmpty, let data = envelope?.data, data.viewer != nil else {
+        // A fine-grained token may read pull requests but not their checks. GitHub then answers with everything else.
+        let blocking = envelope?.data?.viewer == nil ? errors : errors.filter { !$0.hidesOnlyChecks }
+        if response.statusCode == 403 || blocking.contains(where: \.isPermissionError) { throw PullFailure.missingRights }
+        guard (200..<300).contains(response.statusCode), blocking.isEmpty, let data = envelope?.data, data.viewer != nil else {
             throw PullFailure.unavailable
         }
-        return (try data.queues(requested: queries.map { $0.0.rawValue }), reset)
+        return (try data.queues(requested: queries.map { $0.0.rawValue }), reset, blocking.count == errors.count)
     }
 
     static func rateReset(_ response: HTTPURLResponse, now: Date) -> Date? {
@@ -159,8 +162,17 @@ private struct RequestBody: Encodable {
 
 private struct ResponseBody: Decodable {
     struct Problem: Decodable {
+        /// A field name, or nothing for a position in a list.
+        struct Step: Decodable {
+            let name: String?
+            init(from decoder: any Decoder) throws { name = try? decoder.singleValueContainer().decode(String.self) }
+        }
+
         let type: String?
         let message: String
+        let path: [Step]?
+
+        var hidesOnlyChecks: Bool { isPermissionError && path?.contains { $0.name == "statusCheckRollup" } == true }
 
         var isRateLimit: Bool {
             type == "RATE_LIMITED" || message.localizedCaseInsensitiveContains("rate limit")
@@ -226,13 +238,13 @@ private struct Node: Decodable {
     let createdAt: Date?
     let updatedAt: Date?
 
-    var item: PullRequest? {
+    func item(readsChecks: Bool) -> PullRequest? {
         guard let id, let number, let repository, let isDraft, let createdAt, let updatedAt else { return nil }
         let checks: PullRequest.Checks = switch statusCheckRollup?.state {
         case "SUCCESS": .passing
         case "FAILURE", "ERROR": .failing
         case "PENDING", "EXPECTED": .running
-        default: .none
+        default: readsChecks ? .none : .hidden
         }
         let states = latestOpinionatedReviews?.nodes.compactMap { $0?.state } ?? []
         let target = url.flatMap { $0.scheme == "https" && $0.host == "github.com" ? $0 : nil }

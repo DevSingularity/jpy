@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct ScriptView: View {
@@ -7,69 +6,41 @@ struct ScriptView: View {
     let size: ActivitySize
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
 
     var body: some View {
         Tile {
             if let output = model.output, !output.text.isEmpty {
                 dashboard(output)
             } else if let output = model.output {
-                Notice(symbol: output.status.succeeded ? ActivityID.script.symbol : "exclamationmark.circle",
-                       title: output.status.succeeded ? "No output" : output.status.title,
-                       message: "Check the saved command in Script settings.",
-                       actionTitle: "Run again", action: { model.runAgain() })
+                let succeeded = output.status.succeeded
+                Notice(symbol: succeeded ? ActivityID.script.symbol : "exclamationmark.circle",
+                       title: succeeded ? "No output" : output.status.title,
+                       message: "Check the saved command in Settings.",
+                       actionTitle: succeeded ? "Run again" : "Try again", action: model.runAgain)
             } else if model.isRunning {
                 Notice(symbol: ActivityID.script.symbol, title: "Running command", message: model.title)
             } else if model.selection != nil {
-                Notice(symbol: ActivityID.script.symbol, title: "Waiting for the next run",
-                       actionTitle: "Run now", action: { model.runAgain() })
+                Notice(symbol: ActivityID.script.symbol, title: "Waiting for the next run", actionTitle: "Run now", action: model.runAgain)
             } else {
-                Notice(symbol: ActivityID.script.symbol, title: "Add a command", message: "Choose an example or enter a shell command in Script settings.")
+                Notice(symbol: ActivityID.script.symbol, title: "Show what a command prints",
+                       message: "Choose a local example or enter your own shell command.",
+                       actionTitle: "Choose a command", action: model.openSettings)
             }
         }
     }
 
     private func dashboard(_ output: ScriptOutput) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Text(model.title)
-                    .font(.islandTitle)
-                    .foregroundStyle(Theme.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-                if model.isRunning || !output.status.succeeded {
-                    Text(model.isRunning ? "Running" : output.status.title)
-                        .font(.islandCaption)
-                        .foregroundStyle(model.isRunning ? Theme.secondary : model.tint)
-                        .layoutPriority(1)
-                }
-                actionButton(output)
-            }
-            .frame(height: 24)
-
-            Button { performAction(output) } label: {
-                Text(output.hero.isEmpty ? "Output" : output.hero)
-                    .font(.islandHero)
-                    .foregroundStyle(model.tint)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.48)
-                    .frame(height: 39)
-                    .contentTransition(output.gauge == nil ? .identity : .numericText())
-                    .animation(reduceMotion ? nil : Theme.content, value: output.hero)
-                    .help(output.hero)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canPerformAction(output))
-            .accessibilityHint(model.options.click.title)
+        let lines = output.details
+        return VStack(alignment: .leading, spacing: 4) {
+            headline(output)
             if let level = output.gauge {
                 LevelBar(level: level, tint: model.tint, height: 4)
             }
-            if !output.details.isEmpty || output.truncated {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(output.details.enumerated()), id: \.offset) { _, line in
+            if !lines.isEmpty || output.truncated {
+                FadingScroll {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                             detail(line)
                         }
                         if output.truncated {
@@ -80,6 +51,60 @@ struct ScriptView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func headline(_ output: ScriptOutput) -> some View {
+        let label = output.hero.isEmpty ? "Output" : output.hero
+        let action = action(for: output)
+        if let perform = action.perform {
+            Button(action: perform) { heading(output, label: label, symbol: action.symbol) }
+                .buttonStyle(BareButtonStyle())
+                .onHover { hovering = $0 }
+                .onKeyPress(.return) { perform(); return .handled }
+                .accessibilityLabel("\(model.options.click.title), \(model.title)")
+                .accessibilityValue(accessibleOutput(output, label: label))
+                .help(model.options.click.title)
+        } else {
+            heading(output, label: label, symbol: nil).spoken(model.title, value: accessibleOutput(output, label: label))
+        }
+    }
+
+    private func heading(_ output: ScriptOutput, label: String, symbol: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(model.title)
+                    .font(.islandTitle)
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                if model.isRunning || !output.status.succeeded {
+                    Text(model.isRunning ? "Running" : output.status.title)
+                        .font(.islandCaption)
+                        .foregroundStyle(model.isRunning ? Theme.secondary : model.tint)
+                        .fixedSize()
+                }
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.islandTitle)
+                        .foregroundStyle(hovering ? Theme.primary : Theme.secondary)
+                        .frame(width: 24, height: 24)
+                }
+            }
+            .frame(height: 24)
+
+            Text(label)
+                .font(.islandHero)
+                .foregroundStyle(model.tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+                .frame(height: 42)
+                .contentTransition(output.gauge == nil ? .identity : .numericText())
+                .animation(reduceMotion ? nil : Theme.content, value: label)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape([.interaction, .focusEffect], .rect(cornerRadius: 6))
     }
 
     private func detail(_ line: ScriptOutput.Line) -> some View {
@@ -97,40 +122,27 @@ struct ScriptView: View {
             }
         }
         .font(.islandBody)
+        .spoken(line.label, value: line.value ?? "")
         .help(line.value.map { "\(line.label) | \($0)" } ?? line.label)
     }
 
-    @ViewBuilder
-    private func actionButton(_ output: ScriptOutput) -> some View {
-        switch model.options.click {
-        case .copy:
-            IconButton(symbol: "doc.on.doc", label: "Copy output") { performAction(output) }
-        case .openLink:
-            IconButton(symbol: "arrow.up.right", label: "Open link in output") { performAction(output) }
-                .disabled(!canPerformAction(output))
-        case .runAgain:
-            IconButton(symbol: "arrow.clockwise", label: "Run again") { performAction(output) }
-                .disabled(!canPerformAction(output))
-        }
+    private func accessibleOutput(_ output: ScriptOutput, label: String) -> String {
+        output.status.succeeded ? label : "\(label), \(output.status.title)"
     }
 
-    private func canPerformAction(_ output: ScriptOutput) -> Bool {
-        switch model.options.click {
-        case .copy: true
-        case .openLink: output.firstLink != nil
-        case .runAgain: !model.isRunning
-        }
-    }
-
-    private func performAction(_ output: ScriptOutput) {
+    private func action(for output: ScriptOutput) -> (symbol: String, perform: (() -> Void)?) {
         switch model.options.click {
         case .copy:
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(output.text, forType: .string)
+            return ("doc.on.doc", {
+                guard Clipboard.isLive else { return }
+                Clipboard.write { $0.setString(output.text, forType: .string) }
+            })
         case .openLink:
-            if let url = output.firstLink { openURL(url) }
+            guard let url = output.firstLink else { return ("arrow.up.right", nil) }
+            return ("arrow.up.right", { openURL(url) })
         case .runAgain:
-            model.runAgain()
+            guard !model.isRunning else { return ("arrow.clockwise", nil) }
+            return ("arrow.clockwise", { model.runAgain() })
         }
     }
 }

@@ -22,7 +22,7 @@ struct PullsSettings: View {
             SectionNote("Enter owners or owner/repository names separated by commas. Leave blank for all repositories your GitHub token can read.")
         }
         Section {
-            Picker("Closed notch shows", selection: $preferences.values.pullsOptions.closed) {
+            Picker("Beside the camera", selection: $preferences.values.pullsOptions.closed) {
                 ForEach(PullsOptions.Closed.allCases, id: \.self) { Text($0.title).tag($0) }
             }
         } footer: {
