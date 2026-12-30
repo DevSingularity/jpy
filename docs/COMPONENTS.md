@@ -202,7 +202,7 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Search](images/search.jpg)
 
-Press ⌥Space in any app. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. Type : and a word for emoji and symbols, such as :heart. A file that can run something is shown in Finder instead of opened.
+Press ⌥Space in any app. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. Type : and a word for emoji and symbols, such as :heart. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard history asks for a second Return first. A file that can run something is shown in Finder instead of opened.
 
 **Options:** the shortcuts, your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things appear before you type.
 
