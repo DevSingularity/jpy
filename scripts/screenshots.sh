@@ -25,13 +25,13 @@ picture() {
     "$scenes/$1.png" --out "docs/images/$2.jpg" >/dev/null
 }
 
-picture page-1 open 1400 448
+picture page-1 open 1520 476
 picture closed-two closed 1000 112
 picture hud-volume alert 1000 112
 picture quick search 1400 864
-picture window-clocks window 1400 540
+picture window-clocks window 1360 540
 for component in "${solo[@]}"; do
-  picture "solo-$component" "$component" 1400 448
+  picture "solo-$component" "$component" 1520 476
 done
 picture clipboard clipboard 1400 864
 

@@ -55,7 +55,8 @@ struct AgentLimitPanel: View {
                        message: expired ? "New ones come with the next answer." : needsSetup && setUp != nil ? nil : "See Agents in Settings.",
                        actionTitle: needsSetup && setUp != nil ? "Set up" : nil, action: setUp)
             }
-            if let week = snapshot.limits.weekly {
+            // Half a page has room for the week only when it is the one that matters.
+            if let week = snapshot.limits.weekly, size == .full || options.hero == .tokens || fiveHour == nil || needsAttention(week) {
                 weekly(week)
             }
         }
@@ -65,23 +66,31 @@ struct AgentLimitPanel: View {
     private func limitHero(_ limit: AgentLimit) -> some View {
         let warning = limit.projectedRunout(at: snapshot.now, in: .fiveHour)
         let tint = options.isLow(limit) ? Theme.orange : Theme.violet
-        return VStack(alignment: .leading, spacing: 2) {
+        let reset = Text("Resets \(limit.resetsAt.formatted(date: .omitted, time: .shortened))")
+            .font(.islandCaption)
+            .foregroundStyle(Theme.secondary)
+            .lineLimit(1)
+            .help(fiveHourDetail(limit, warning: warning))
+        return VStack(alignment: .leading, spacing: 5) {
             Text(warning == nil ? "5-hour limit left" : (limit.remaining == 0 ? "5-hour limit reached" : "5h limit at risk"))
                 .font(.islandCaption)
                 .foregroundStyle(warning == nil ? Theme.secondary : Theme.primary)
                 .help(fiveHourDetail(limit, warning: warning))
-            Text(percent(limit))
-                .font(.islandHero)
-                .foregroundStyle(Theme.primary)
-                .padding(.vertical, -4)
-                .contentTransition(.numericText())
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(percent(limit))
+                    .font(.islandHero)
+                    .foregroundStyle(Theme.primary)
+                    .contentTransition(.numericText())
+                if size == .full {
+                    Spacer(minLength: 0)
+                    reset
+                }
+            }
+            .padding(.vertical, -6)
             paceBar(limit, tint: tint)
-            Text("Resets \(limit.resetsAt.formatted(date: .omitted, time: .shortened))")
-                .font(.islandCaption)
-                .foregroundStyle(Theme.secondary)
-                .lineLimit(1)
-                .help(fiveHourDetail(limit, warning: warning))
+            if size == .half { reset }
         }
+        .padding(.bottom, 3)
     }
 
     private func tokenLeadLimit(_ limit: AgentLimit) -> some View {
@@ -126,6 +135,10 @@ struct AgentLimitPanel: View {
             }
             .accessibilityLabel("5-hour limit remaining")
             .help(options.showsPace ? "The white mark shows how much would be left at an even pace." : "5-hour limit remaining")
+    }
+
+    private func needsAttention(_ week: AgentLimit) -> Bool {
+        options.isLow(week) || week.resetsSoonWithMostUnused(at: snapshot.now) || week.projectedRunout(at: snapshot.now, in: .weekly) != nil
     }
 
     private func weekly(_ limit: AgentLimit) -> some View {

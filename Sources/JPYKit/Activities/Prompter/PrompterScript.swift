@@ -7,12 +7,14 @@ struct PrompterScript: Codable, Equatable, Identifiable {
     var text = ""
     /// Target length in seconds. nil reads at the chosen speed.
     var length: Int?
+    /// The word the reader stopped at. nil starts from the top.
+    var place: Int?
 
     var name: String {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !title.isEmpty { return title }
         let line = ScriptText.withoutCues(String(text.prefix(400))).split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+            .map { ScriptText.heading(String($0)) ?? $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
         guard let line else { return "Untitled" }
         guard line.count > 32 else { return line }
         let cut = line.prefix(32)

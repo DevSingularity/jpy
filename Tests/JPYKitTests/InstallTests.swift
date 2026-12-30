@@ -101,6 +101,20 @@ import Testing
         #expect(try names(in: applications) == ["jpy.app"])
     }
 
+    @Test func theOldCopyComesBackWhenTheNewOneCannotTakeItsPlace() throws {
+        try app("0.1", at: applications)
+        var installer = try installer("0.2")
+        installer.moveToTrash = { [applications, trash] old in
+            let place = trash.appending(path: old.lastPathComponent)
+            try FileManager.default.moveItem(at: old, to: place)
+            for name in try FileManager.default.contentsOfDirectory(atPath: applications.path) { try FileManager.default.removeItem(at: applications.appending(path: name)) }
+            return place
+        }
+        #expect(throws: (any Error).self) { try installer.install(installer.plan) }
+        #expect(try version(of: installed) == "0.1")
+        #expect(try names(in: trash).isEmpty)
+    }
+
     @Test func asksOnceForEachVersion() {
         #expect(InstallOffer.isDue(isTemporary: true, version: "0.2", asked: nil))
         #expect(InstallOffer.isDue(isTemporary: true, version: "0.2", asked: "0.1"))
@@ -166,6 +180,20 @@ import Testing
         #expect(try Data(contentsOf: outside) == Data("mine".utf8))
         #expect(ConnectorID.allCases.allSatisfy { secrets.secret(for: $0) == nil })
         #expect(log == ["login", "defaults"])
+    }
+
+    /// jpy still runs while it says what is left, and a check for updates can end just then.
+    @Test func takesAlsoWhatWasSavedWhileItSpoke() throws {
+        let data = root.appending(path: "Library/jpy")
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        var saved = true, told: [String] = []
+        AppEraser(folders: [data], secrets: LockedSecrets(), removeLoginItem: {}, clearDefaults: { saved = false }).erase { left in
+            told = left
+            saved = true
+            try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        }
+        #expect(told.count == 1 && !saved)
+        #expect(!FileManager.default.fileExists(atPath: data.path))
     }
 
     @Test func namesWhatIsLeftAndCarriesOn() {
