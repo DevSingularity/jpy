@@ -293,6 +293,47 @@ import UniformTypeIdentifiers
         model.stop()
     }
 
+    /// After Stop, somebody puts the older file in the Trash. It has the name the shelf waits for, and jpy may have the only copy of the new one.
+    @Test func anOlderFileThatMovesIsNotTheCopy() async throws {
+        let preferences = Preferences(defaults: nil), target = folder.appending(path: "Target"), trash = folder.appending(path: ".Trash")
+        preferences.values.shelfOptions.keepsAfterDragOut = false
+        for place in [target, trash] { try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true) }
+        let older = target.appending(path: "Photo.txt")
+        try Data("older".utf8).write(to: older)
+        let model = ShelfModel(store: store, preferences: preferences, inbox: inbox)
+        model.start()
+        model.receive(Data("new".utf8), named: "Photo.txt")
+        model.add(files: [try makeFile("Marker.txt")])
+        // macOS reports the older file a moment after it was made.
+        try await Task.sleep(for: .seconds(1))
+        model.draggedOut(Set(model.items.map(\.id)), asksFirst: true, since: ShelfArrivals.now, in: folder.path)
+        try FileManager.default.moveItem(at: older, to: trash.appending(path: "Photo.txt"))
+        try await Task.sleep(for: .seconds(1))
+        try Data("x".utf8).write(to: target.appending(path: "Marker.txt"))
+        try await eventually("the real copy is seen") { !model.items.contains { $0.name == "Marker.txt" } }
+        #expect(model.items.map(\.name) == ["Photo.txt"])
+        model.stop()
+    }
+
+    /// The disk was full, has room again, and jpy quits before anybody opens the shelf.
+    @Test func quittingSavesWhatAFullDiskRefused() throws {
+        let model = ShelfModel(store: store, inbox: inbox)
+        model.start()
+        model.receive(Data("a".utf8), named: "First.txt")
+        let access = FileManager.default
+        try access.setAttributes([.posixPermissions: 0o500], ofItemAtPath: store.folder.path)
+        defer { try? access.setAttributes([.posixPermissions: 0o700], ofItemAtPath: store.folder.path) }
+        model.receive(Data("b".utf8), named: "Second.txt")
+        try #require(model.saveFailed && model.items.count == 2)
+        try access.setAttributes([.posixPermissions: 0o700], ofItemAtPath: store.folder.path)
+        inbox.post(name: NSApplication.willTerminateNotification, object: nil)
+
+        let next = ShelfModel(store: store, inbox: NotificationCenter())
+        next.start()
+        next.setVisible(true)
+        #expect(Set(next.items.map(\.name)) == ["First.txt", "Second.txt"] && received.count == 2)
+    }
+
     @Test(arguments: [("/b/Report.pdf", true), ("/b/report.PDF", true), ("/b/Report 2.pdf", true), ("/b/Report copy.pdf", true), ("/a/Report.pdf", false),
                       ("/b/Reports.pdf", false), ("/b/Report 2.txt", false), ("/b/.Report.pdf.swp", false)])
     func onlyACopyCountsAsArrived(path: String, expected: Bool) {
