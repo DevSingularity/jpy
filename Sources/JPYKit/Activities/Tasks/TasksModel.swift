@@ -483,9 +483,12 @@ final class TasksModel: ActivityModel {
         }
     }
 
+    /// Not in a list somebody else shared to look at only.
+    func canMove(_ item: TaskItem) -> Bool { item.canMove && places.first { $0.id == item.place }?.acceptsTasks != false }
+
     func move(_ item: TaskItem, to day: Date) {
         if demoSources == nil { now = clock() }
-        guard item.canMove, !isTicked(item), let due = item.due?.moved(to: day, now: now, calendar: calendar) else { return }
+        guard canMove(item), !isTicked(item), let due = item.due?.moved(to: day, now: now, calendar: calendar) else { return }
         var after = item
         after.due = due
         let name = Self.inSentence(TaskDue.day(due.date).label(at: now, calendar: calendar))
@@ -581,7 +584,7 @@ final class TasksModel: ActivityModel {
         if !send(text) {
             waiting.append(UnsentTask(text: text))
             fillField()
-            if inField?.text != text { show(Note(text: "Kept for after the task you are typing", isFailure: false)) }
+            if inField?.text != text { show(Note(text: "Saved. It comes after the task you are typing", isFailure: false)) }
         }
         keepUnsent()
     }

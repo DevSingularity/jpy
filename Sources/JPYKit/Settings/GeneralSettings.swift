@@ -36,7 +36,7 @@ struct GeneralMoreSettings: View {
         Section {
             Toggle(isOn: $preferences.values.calmMotion) {
                 Text("Calm motion")
-                Text("Opens without a bounce.")
+                Text("Opens faster and plainer.")
             }
             LabeledContent {
                 Stepper("\(Int(preferences.values.notchHeightAdjustment)) pt", value: $preferences.values.notchHeightAdjustment, in: -6...12)

@@ -18,7 +18,7 @@ struct WindowsView: View {
     private var permission: some View {
         if AccessMemory.shared.isForgotten {
             Notice(symbol: "lock.fill", title: "Accessibility access is off", message: AccessMemory.explanation,
-                   actionTitle: "Open settings") { openURL(AccessMemory.settingsPage) }
+                   actionTitle: "Open System Settings") { openURL(AccessMemory.settingsPage) }
         } else {
             firstQuestion
         }

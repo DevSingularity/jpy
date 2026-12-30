@@ -85,7 +85,7 @@ private struct TaskMessages: View {
                 if problem.needsToken, problem.canRetry, let open = model.openConnections {
                     MessageButton(title: "Connections", symbol: isWide ? nil : "link", action: open)
                 } else if problem.canRetry {
-                    MessageButton(title: "Retry", symbol: isWide ? nil : "arrow.clockwise") { model.retry(problem.id) }
+                    MessageButton(title: "Try again", symbol: isWide ? nil : "arrow.clockwise") { model.retry(problem.id) }
                 }
             }
         }

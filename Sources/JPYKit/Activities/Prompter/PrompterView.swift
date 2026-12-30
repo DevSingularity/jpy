@@ -73,7 +73,7 @@ private struct VoiceNotice: View {
             Text(problem.message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
             HStack(spacing: 6) {
                 if let url = problem.settingsURL {
-                    Button("Open Settings") { openURL(url); model.dismissVoiceProblem() }.buttonStyle(IslandButtonStyle())
+                    Button("Open System Settings") { openURL(url); model.dismissVoiceProblem() }.buttonStyle(IslandButtonStyle())
                 } else {
                     Button("Try again") { model.dismissVoiceProblem(); model.toggle(holding: state) }.buttonStyle(IslandButtonStyle())
                 }

@@ -156,7 +156,7 @@ final class Services {
 
     var visibleHUD: HUDEvent? {
         guard let event = hud.current else { return nil }
-        return event.kind == .power || event.kind == .limit || preferences.values.showsHUD ? event : nil
+        return [.power, .limit, .paste].contains(event.kind) || preferences.values.showsHUD ? event : nil
     }
 
     var compactItems: [CompactItem] {

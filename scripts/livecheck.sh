@@ -1,5 +1,5 @@
 #!/bin/bash
-# Drives the real notch windows without a person, far outside every display. Not part of the tests.
+# Drives the real notch, component windows and Search without a person, far outside every display. Not part of the tests.
 # Usage: scripts/livecheck.sh            what it does, about 100 seconds
 #        scripts/livecheck.sh --measure  processor, memory and opening, in a release build
 # Keyboard checks run only while the screen is locked, when no typing can be taken from you.
@@ -8,20 +8,22 @@ cd "$(dirname "$0")/.."
 source scripts/env.sh
 out=$(mktemp -d "${TMPDIR:-/tmp}/jpy-livecheck.XXXXXX")
 trap 'pkill -f "$out/livecheck" || true' EXIT
-modes=(behave); build=.build/debug
+modes=(behave windows search); build=.build/debug
 if [[ "${1:-}" == --measure ]]; then
-  modes=(nothing clocks timer open rounds); build=.build/live/release
+  modes=(nothing clocks timer open rounds memory); build=.build/live/release
   swift build -c release -Xswiftc -enable-testing --scratch-path .build/live 2>&1 | tail -1
 else
   swift build 2>&1 | tail -1
 fi
-swiftc -suppress-warnings -swift-version 5 -target "$(uname -m)-apple-macos14.0" -I "$build" scripts/livecheck/main.swift "$build/JPYKit.o" -o "$out/livecheck"
+swiftc -suppress-warnings -swift-version 5 -target "$(uname -m)-apple-macos14.0" -I "$build" scripts/livecheck/*.swift "$build/JPYKit.o" -o "$out/livecheck"
 # In a home of its own, so nothing real can be read or written.
-mkdir "$out/home"
-run() { HOME="$out/home" CFFIXED_USER_HOME="$out/home" "$out/livecheck" "$out" "$1"; }
+run() { mkdir -p "$out/$1/home"; HOME="$out/$1/home" CFFIXED_USER_HOME="$out/$1/home" "$out/livecheck" "$out/$1" "$1"; }
 pids=(); status=0
 # Alone, because the others would slow it down.
-[[ "${1:-}" == --measure ]] && run opening
+if [[ "${1:-}" == --measure ]]; then
+  for _ in 1 2 3; do run launch || status=$?; done
+  run opening || status=$?
+fi
 for mode in "${modes[@]}"; do run "$mode" & pids+=($!); done
 for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
 echo "Pictures: $out"

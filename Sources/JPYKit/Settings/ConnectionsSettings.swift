@@ -44,7 +44,7 @@ private struct ConnectorRow: View {
     private var action: some View {
         switch connector.method {
         case .system:
-            Button("Open settings") { openURL(systemPane) }
+            Button("Open System Settings") { openURL(systemPane) }
         case .link:
             Button(isEditing ? "Cancel" : "Add") { toggleEditor() }
         case .token:

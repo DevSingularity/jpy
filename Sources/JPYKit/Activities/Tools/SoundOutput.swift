@@ -32,7 +32,7 @@ final class SoundOutput {
     init(outputs: any AudioOutputs = CoreAudioOutputs()) { self.outputs = outputs }
 
     var others: [OutputDevice] { devices.filter { $0 != current } }
-    var name: String { refused.map { "Can’t use \($0.name)" } ?? current?.name ?? "No output" }
+    var name: String { refused.map { "Cannot use \($0.name)" } ?? current?.name ?? "No output" }
 
     /// Listens only while something shows the state.
     func setVisible(_ visible: Bool) {

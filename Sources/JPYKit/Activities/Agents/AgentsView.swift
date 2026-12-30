@@ -31,7 +31,7 @@ struct AgentsView: View {
         .onChange(of: options.hero) { _, _ in selected = nil }
     }
 
-    private var reading: some View { Notice(symbol: "terminal", title: "Reading local activity") }
+    private var reading: some View { Notice(symbol: "terminal", title: "Reading activity") }
 
     @ViewBuilder
     private func usage(_ snapshot: AgentSnapshot, of tool: AgentTool) -> some View {
@@ -39,9 +39,9 @@ struct AgentsView: View {
         case .loading:
             reading
         case .missing:
-            Notice(symbol: "terminal", title: "\(tool.title) not detected", message: "Install the CLI and start a session.")
+            Notice(symbol: "terminal", title: "\(tool.title) not found", message: "Install it and start a session.")
         case .unreadable:
-            Notice(symbol: "exclamationmark.circle", title: "Can’t read activity", message: "Check access to the local session folder.")
+            Notice(symbol: "exclamationmark.circle", title: "Could not read activity", message: "Check that jpy may open its session folder.")
         case .ready:
             HStack(alignment: .top, spacing: size == .full ? 26 : 16) {
                 AgentLimitPanel(snapshot: snapshot, options: model.options, size: size, setUp: tool == .claude ? model.openSettings : nil)

@@ -43,8 +43,34 @@ extension CalendarEvent {
     }
 }
 
+extension CalendarEvent {
+    /// The time, with the date when it is not all on the day that is shown beside it.
+    func when(seenFrom day: Date, calendar: Calendar, locale: Locale = .current) -> String {
+        func date(_ date: Date) -> String {
+            date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
+        }
+        func time(_ date: Date) -> String {
+            date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+        }
+        // An end at midnight belongs to the day before.
+        let last = max(start, end - 1)
+        guard calendar.isDate(start, inSameDayAs: last) else {
+            return isAllDay ? "\(date(start)) to \(date(last))" : "\(date(start)), \(time(start)) to \(date(end)), \(time(end))"
+        }
+        let text = DaySchedule(day: start, events: [self], calendar: calendar).timeText(for: self, locale: locale, timeZone: calendar.timeZone)
+        return calendar.isDate(start, inSameDayAs: day) ? text : "\(date(start)), \(text)"
+    }
+}
+
 /// Notes as people meant them. Some calendars store HTML.
 enum EventNotes {
+    /// The start of a very long note, up to a whole word, as half a link would open another page.
+    static func cut(_ text: String) -> String {
+        let start = text.prefix(4000)
+        guard start.endIndex < text.endIndex else { return text }
+        return (start.lastIndex(where: \.isWhitespace).map { start[...$0] } ?? start) + "…"
+    }
+
     static func plain(_ text: String) -> String {
         var text = text
         if text.contains(#/<(?:br|p|a|b|i|u|ul|ol|li|div|span|html)\b[^>]*>/#.ignoresCase()) {
@@ -55,6 +81,8 @@ enum EventNotes {
             text = text.replacing(#/<li\b[^>]*>/#.ignoresCase(), with: "\n- ")
                 .replacing(#/<br\b[^>]*>|</(?:p|div|ul|ol)>/#.ignoresCase(), with: "\n")
                 .replacing(#/</?[a-z][^>]*>/#.ignoresCase(), with: "")
+                // A tag that a cut left open.
+                .replacing(#/</?[a-z][^>]*…$/#.ignoresCase(), with: "…")
             for (code, character) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
                 text = text.replacing(code, with: character)
             }

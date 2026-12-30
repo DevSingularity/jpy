@@ -84,7 +84,7 @@ struct PrompterControls: View {
         .buttonStyle(ChipStyle(fill: .clear, radius: 13))
         .help(model.isTooFast ? "Too fast to say. Change the speed or length" : "Change the speed or length")
         .accessibilityLabel("Speed and length")
-        .accessibilityValue("\(Int(model.speed.rounded())) words per minute\(model.isTooFast ? ", too fast to say" : "")")
+        .accessibilityValue("\(Int(model.speed.rounded())) words a minute\(model.isTooFast ? ", too fast to say" : "")")
         if steps {
             IconButton(symbol: "plus", label: "Faster") { model.changeSpeed(by: Pace.step) }
                 .disabled(model.speed >= Pace.speeds.upperBound)
@@ -97,7 +97,7 @@ struct PrompterControls: View {
         case .preparing: "Cancel"
         case .counting: "Skip the count"
         case .playing: "Pause"
-        case .peeking: "Carry on"
+        case .peeking: "Resume"
         }
     }
 

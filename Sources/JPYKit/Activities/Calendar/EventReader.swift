@@ -17,7 +17,7 @@ actor EventReader: EventReading {
 
     enum Failure: LocalizedError {
         case noCalendar
-        var errorDescription: String? { "No calendar takes new events. Choose one in settings." }
+        var errorDescription: String? { "No calendar takes new events. Choose one in Settings." }
     }
 
     nonisolated var access: CalendarAccess {
@@ -58,7 +58,7 @@ actor EventReader: EventReading {
                                  isDeclined: event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } == true,
                                  calendarID: calendar.calendarIdentifier, color: Self.color(of: calendar),
                                  meeting: MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]),
-                                 place: event.location, notes: event.notes.map { String($0.prefix(4000)) }, guests: event.attendees?.compactMap(Self.guest) ?? [])
+                                 place: event.location, notes: event.notes.map(EventNotes.cut), guests: event.attendees?.compactMap(Self.guest) ?? [])
         }
     }
 

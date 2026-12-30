@@ -4,7 +4,10 @@ enum ShelfZip {
     struct Failure: Error {}
 
     static func name(for files: [URL]) -> String {
-        files.count == 1 ? files[0].deletingPathExtension().lastPathComponent : "Archive"
+        guard files.count == 1 else { return "Archive" }
+        // "jpy v1.2" is a whole name when it is a folder.
+        let isFolder = (try? files[0].resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        return (isFolder ? files[0] : files[0].deletingPathExtension()).lastPathComponent
     }
 
     /// "a.txt", "a.txt" becomes "a.txt", "a 2.txt", so two files with one name both survive.

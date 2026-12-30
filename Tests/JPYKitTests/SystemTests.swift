@@ -143,14 +143,16 @@ import Testing
         let app = "/TestRunner.app"
         let processClockStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let processBefore = try #require(SystemSampler.process(pid: pid, app: app))
+        let processClockStarted = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let first = SystemSampler.capture()
         try await Task.sleep(for: .seconds(2))
         let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         // Make the process time measurable independently of background work.
         while clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpuStart < 80_000_000 {}
         let second = SystemSampler.capture()
+        let processClockEnding = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let processAfter = try #require(SystemSampler.process(pid: pid, app: app))
-        let processSeconds = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - processClockStart) / 1e9
+        let processClockEnd = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let seconds = try #require(second.time.interval(since: first.time))
         #expect(seconds >= 2)
         guard case .cpu(let cpu) = second.reading(for: .cpu, since: first),
@@ -166,7 +168,9 @@ import Testing
         let processCPU = try #require(processAfter.value(for: .cpu, since: processBefore, seconds: seconds,
                                                         secondsPerTick: SystemSampler.secondsPerTick))
         #expect(processCPU > 0 && processCPU < Double(ProcessInfo.processInfo.processorCount))
-        #expect(abs(processCPU * seconds - processSeconds) < 0.06)
+        // Other tests use the processor between two readings, so the truth lies between the closest and the widest pair.
+        let least = Double(processClockEnding - processClockStarted) / 1e9, most = Double(processClockEnd - processClockStart) / 1e9
+        #expect((least - 0.03...most + 0.03).contains(processCPU * seconds))
         #expect(processAfter.footprint > 0)
         let firstInterfaces = try #require(first.interfaces)
         let secondInterfaces = try #require(second.interfaces)
