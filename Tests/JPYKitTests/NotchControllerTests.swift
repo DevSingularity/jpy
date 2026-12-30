@@ -213,6 +213,47 @@ import Testing
         controller.close()
     }
 
+    @Test func quittingGivesEscapeBack() {
+        let app = AppDelegate(isDemo: true, services: services)
+        app.notch = controller
+        controller.open()
+        #expect(controller.takesEscape)
+        // Before the wait for a task on its way, which hides the panel and takes up to four seconds.
+        _ = app.applicationShouldTerminate(NSApplication.shared)
+        #expect(!controller.takesEscape && !controller.isWatching)
+        controller.close()
+    }
+
+    /// The look after closing over a full screen app came for an island that was gone, and put it on the screen again.
+    @Test func anUnpluggedIslandIsLeftAlone() async throws {
+        let gone = try island(2)
+        controller.fill([2])
+        controller.show(on: gone)
+        desk.displays.removeLast()
+        controller.placeIslands()
+        #expect(gone.place.showsOnlyAlerts)
+        controller.fill([])
+        try await Task.sleep(for: .seconds(Theme.settle + 1))
+        #expect(gone.place.showsOnlyAlerts, "Nothing arranges it any more")
+    }
+
+    @Test func theVolumeKeysAreLeftToMacOSWhereNoAlertCanShow() throws {
+        let hardware = services.hardware
+        hardware.canBeSeen = { [controller] in !controller.alertDisplays.isEmpty }
+        #expect(hardware.takes(.volumeUp) && hardware.takes(.brightnessDown))
+        controller.fill([1])
+        #expect(hardware.takes(.mute), "The other display still shows it")
+        controller.fill([1, 2])
+        #expect(!hardware.takes(.volumeUp) && !hardware.takes(.mute) && !hardware.takes(.brightnessUp))
+        controller.fill([2])
+        controller.show(on: try island(1))
+        #expect(!hardware.takes(.volumeUp), "An open panel shows no alerts")
+        controller.close()
+        #expect(hardware.takes(.volumeUp))
+        services.preferences.values.hudOptions.volume = false
+        #expect(!hardware.takes(.volumeUp) && hardware.takes(.brightnessUp))
+    }
+
     @Test func escapeLeavesAnOpenFormBeforeThePanel() throws {
         controller.openShown(on: try island(1))
         services.state.solo = .calendar
