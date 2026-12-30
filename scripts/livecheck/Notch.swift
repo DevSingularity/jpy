@@ -312,7 +312,7 @@ extension Check {
     }
 
     private func closedForms() async {
-        services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 2)
+        services.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 2)
         // Until it settles, the window has room for what was there before too.
         await wait(0.8)
         expectInPlace("an alert widens the closed island")

@@ -52,7 +52,7 @@ extension Check {
             window.contentView = host
             expect("a sheet is open", await until { window.attachedSheet != nil } != nil)
         case "quit-welcome": show(WelcomeWindow.make(WelcomeView(model: WelcomeModel(services: services)) {})); await wait(0.5)
-        case "quit-alert": services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 5); await wait(0.3)
+        case "quit-alert": services.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 5); await wait(0.3)
         case "quit-timer": services.timer.startFocus(); await wait(0.3)
         default: expect("\(mode) is known", false)
         }
