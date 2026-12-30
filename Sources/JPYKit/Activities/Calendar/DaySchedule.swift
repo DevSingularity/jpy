@@ -13,6 +13,15 @@ enum DayStrip {
         (0..<count).compactMap { shift(day, by: $0 - count / 2, calendar: calendar) }
     }
 
+    /// The whole weeks that `day`'s month touches.
+    static func month(of day: Date, firstWeekday: Int, calendar: Calendar) -> [[Date]] {
+        guard let month = calendar.dateInterval(of: .month, for: day), let count = calendar.range(of: .day, in: .month, for: day)?.count else { return [] }
+        let lead = (calendar.component(.weekday, from: month.start) - firstWeekday + 7) % 7
+        return stride(from: 0, to: lead + count, by: 7).map { week in
+            (0..<7).compactMap { shift(month.start, by: week + $0 - lead, calendar: calendar) }
+        }
+    }
+
     static func shift(_ day: Date, by days: Int, calendar: Calendar) -> Date? {
         calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: day)).map(calendar.startOfDay)
     }

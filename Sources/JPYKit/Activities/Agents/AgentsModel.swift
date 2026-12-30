@@ -49,25 +49,6 @@ final class AgentsModel: ActivityModel {
         return live.compact ?? compactData.item(options: options, now: now)
     }
 
-    var limitRunouts: [AgentTool: [AgentLimitWindow: Date]] {
-        guard demo || samplingMode != nil else { return [:] }
-        return options.orderedTools.reduce(into: [:]) { result, tool in
-            let limits = compactData.limits[tool]
-            let dates = AgentLimitWindow.allCases.reduce(into: [AgentLimitWindow: Date]()) { dates, window in
-                dates[window] = limits?[window]?.projectedRunout(at: now, in: window)
-            }
-            if !dates.isEmpty { result[tool] = dates }
-        }
-    }
-
-    var weeklyResetsWithUnusedLimit: [AgentTool: Date] {
-        guard demo || samplingMode != nil else { return [:] }
-        return options.orderedTools.reduce(into: [:]) { result, tool in
-            guard let week = compactData.limits[tool]?.weekly, week.resetsSoonWithMostUnused(at: now) else { return }
-            result[tool] = week.resetsAt
-        }
-    }
-
     func start() {
         guard !running, !demo else { return }
         running = true
@@ -141,9 +122,7 @@ final class AgentsModel: ActivityModel {
         }
 
         if reader == nil {
-            let paths = AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser,
-                                         environment: ProcessInfo.processInfo.environment)
-            reader = AgentsReader(paths: paths)
+            reader = AgentsReader(paths: .standard)
         }
         guard let reader else { return }
 

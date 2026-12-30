@@ -30,13 +30,14 @@ enum UpdateFailure: Error, Equatable {
 struct ReleaseFeed: Sendable {
     var send: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
-    static let live: ReleaseFeed = {
+    static let live = ReleaseFeed { try await session.data(for: $0) }
+
+    private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = 15
-        let session = URLSession(configuration: configuration)
-        return ReleaseFeed { try await session.data(for: $0) }
+        return URLSession(configuration: configuration)
     }()
 
     static let request: URLRequest = {
@@ -69,9 +70,19 @@ struct ReleaseFeed: Sendable {
         response.value(forHTTPHeaderField: "X-RateLimit-Reset").flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:))
     }
 
+    /// One pass. A pattern would look through the rest again for each comment that never ends.
+    private static func withoutComments(_ text: String) -> String {
+        var result = "", rest = text[...]
+        while let start = rest.range(of: "<!--"), let end = rest[start.upperBound...].range(of: "-->") {
+            result += rest[..<start.lowerBound]
+            rest = rest[end.upperBound...]
+        }
+        return result + rest
+    }
+
     /// Markdown without its marks. Links keep their words and lose their address.
     static func plain(_ markdown: String) -> String {
-        let text = markdown.replacing(#/\r\n/#, with: "\n").replacing(#/<!--[\s\S]*?-->/#, with: "").replacing(#/(?m)^#{1,6}\s+/#, with: "")
+        let text = withoutComments(String(markdown.prefix(20_000))).replacing(#/\r\n/#, with: "\n").replacing(#/(?m)^#{1,6}\s+/#, with: "")
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         let words = (try? AttributedString(markdown: text, options: options)).map { String($0.characters) } ?? text
         return String(words.trimmingCharacters(in: .whitespacesAndNewlines).prefix(5000))

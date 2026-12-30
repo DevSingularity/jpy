@@ -5,12 +5,9 @@ import Foundation
 struct DisplayArea: Equatable, Sendable {
     var frame: CGRect
     var usable: CGRect
+}
 
-    init(frame: CGRect, usable: CGRect) {
-        self.frame = frame
-        self.usable = usable
-    }
-
+extension DisplayArea {
     /// From AppKit rects, whose y grows upwards from the bottom of the main display.
     init(frame: CGRect, visible: CGRect, safeTop: CGFloat, mainHeight: CGFloat) {
         func flip(_ rect: CGRect) -> CGRect { CGRect(x: rect.minX, y: mainHeight - rect.maxY, width: rect.width, height: rect.height) }

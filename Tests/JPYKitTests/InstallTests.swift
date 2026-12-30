@@ -101,6 +101,20 @@ import Testing
         #expect(try names(in: applications) == ["jpy.app"])
     }
 
+    @Test func theOldCopyComesBackWhenTheNewOneCannotTakeItsPlace() throws {
+        try app("0.1", at: applications)
+        var installer = try installer("0.2")
+        installer.moveToTrash = { [applications, trash] old in
+            let place = trash.appending(path: old.lastPathComponent)
+            try FileManager.default.moveItem(at: old, to: place)
+            for name in try FileManager.default.contentsOfDirectory(atPath: applications.path) { try FileManager.default.removeItem(at: applications.appending(path: name)) }
+            return place
+        }
+        #expect(throws: (any Error).self) { try installer.install(installer.plan) }
+        #expect(try version(of: installed) == "0.1")
+        #expect(try names(in: trash).isEmpty)
+    }
+
     @Test func asksOnceForEachVersion() {
         #expect(InstallOffer.isDue(isTemporary: true, version: "0.2", asked: nil))
         #expect(InstallOffer.isDue(isTemporary: true, version: "0.2", asked: "0.1"))
@@ -124,6 +138,34 @@ import Testing
         #expect(SingleInstance.replacedPid(["jpy", "--takes-over"]) == nil)
     }
 
+    @Test(arguments: [("0.1.0", "0.2.0", true), ("0.2.0-beta.1", "0.2.0", true), ("0.2.0", "0.2.0", false), ("0.3.0", "0.2.0", false)])
+    func aNewerCopyTakesThePlaceOfAnOlderOne(open: String, starting: String, replaces: Bool) {
+        let defaults = MemoryDefaults()
+        var log: [String] = []
+        /// Saves a moment after it was asked, as the real one does.
+        func copy(staysOpen: Bool = false) -> SingleInstance.Other {
+            var left = 3
+            return .init { log.append("quit") } isGone: {
+                left -= 1
+                if left == 0, !staysOpen { log.append("saved") }
+                return left <= 0 && !staysOpen
+            }
+        }
+        let version = AppVersion(starting)
+        func start(_ others: [pid_t: SingleInstance.Other]) { SingleInstance.replaceOlder(with: version, defaults: defaults, patience: 9, pause: {}) { others[$0] } }
+
+        start([900: copy()])
+        #expect(log.isEmpty, "It did not say its version")
+        SingleInstance.remember(pid: 900, version: AppVersion(open), in: defaults)
+        start([901: copy()])
+        #expect(log.isEmpty, "The one that said it is gone")
+        start([901: copy(), 900: copy()])
+        #expect(log == (replaces ? ["quit", "saved"] : []))
+        log = []
+        start([900: copy(staysOpen: true)])
+        #expect(log == (replaces ? ["quit"] : []))
+    }
+
     // MARK: Lost access
 
     @Test func tellsAForgottenAnswerFromANo() {
@@ -132,9 +174,7 @@ import Testing
         #expect(AccessMemory.remembered("a", build: "a", isTrusted: false) == nil)
         #expect(AccessMemory.remembered(nil, build: "b", isTrusted: false) == nil)
 
-        let name = "jpy-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = MemoryDefaults()
         let memory = AccessMemory()
         memory.refresh(defaults: defaults, build: "a", isTrusted: true)
         #expect(!memory.isForgotten)
@@ -189,6 +229,20 @@ import Testing
         #expect(eraser.erase() == ["jpy’s lines in \(files[1].url.path)"])
         #expect(try files.map { try Data(contentsOf: $0.url) } == [own, odd, own])
         #expect(try FileManager.default.contentsOfDirectory(atPath: home.path).sorted() == ["good.json", "odd.json", "own.json"])
+        #expect(!FileManager.default.fileExists(atPath: data.path))
+    }
+
+    /// jpy still runs while it says what is left, and a check for updates can end just then.
+    @Test func takesAlsoWhatWasSavedWhileItSpoke() throws {
+        let data = root.appending(path: "Library/jpy")
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        var saved = true, told: [String] = []
+        AppEraser(folders: [data], secrets: LockedSecrets(), removeLoginItem: {}, clearDefaults: { saved = false }).erase { left in
+            told = left
+            saved = true
+            try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        }
+        #expect(told.count == 1 && !saved)
         #expect(!FileManager.default.fileExists(atPath: data.path))
     }
 

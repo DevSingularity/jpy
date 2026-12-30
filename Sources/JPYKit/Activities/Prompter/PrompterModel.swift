@@ -21,6 +21,8 @@ final class PrompterModel: ActivityModel {
     /// The next word to read when the voice sets the pace. nil when time does.
     private(set) var cursor: Int?
     private(set) var isPointing = false
+    private(set) var take: Take?
+    private(set) var isOnScreen = false
     private(set) var voiceProblem: VoiceProblem?
     private(set) var importFailure: String?
     /// The text before a rewrite was used.
@@ -41,6 +43,8 @@ final class PrompterModel: ActivityModel {
     @ObservationIgnored private var follower = VoiceFollower(words: [])
     @ObservationIgnored private var frozen: Date?
     @ObservationIgnored private var isVisible = true
+    /// The next play is a new start, so it counts down.
+    @ObservationIgnored private var isFresh = true
     @ObservationIgnored private var frame = (width: 480.0, fontSize: 28.0)
     @ObservationIgnored private weak var held: NotchState?
     @ObservationIgnored private weak var state: NotchState?
@@ -74,6 +78,12 @@ final class PrompterModel: ActivityModel {
     var hasScript: Bool { layout.words > 0 }
     var hasText: Bool { !script.isBlank }
     var isAtEnd: Bool { layout.length > 0 && playback.position >= layout.length }
+    /// Shown at the end, until the reader goes somewhere else in the script.
+    var finished: Take? { phase == .paused && isAtEnd && hasScript ? take.flatMap { $0.seconds >= 1 ? $0 : nil } : nil }
+    /// Page Up and Page Down belong to the app in front unless there is something to read here.
+    var wantsClicker: Bool { options.usesClicker && isOnScreen && hasScript && pane == .reading }
+    /// Named parts, worth a menu.
+    var hasParts: Bool { layout.parts.count > 1 && layout.parts[0].title != nil }
     /// Rewrite tools stay hidden in sample data and on Macs without the model.
     var canRewrite: Bool { rewrite.isAvailable && hasText }
     /// The controls make way for the text while it moves.
@@ -96,7 +106,10 @@ final class PrompterModel: ActivityModel {
     func start() {
         guard quitObserver == nil else { return }
         quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.archive.flush() }
+            MainActor.assumeIsolated {
+                self?.keepPlace()
+                self?.archive.flush()
+            }
         }
         // The size used to live outside the options.
         if let size = defaults?.string(forKey: Self.sizeKey).flatMap(PrompterOptions.TextSize.init) {
@@ -105,6 +118,7 @@ final class PrompterModel: ActivityModel {
         }
         archive.loadIfNeeded()
         relayout()
+        restorePlace()
     }
 
     func stop() {
@@ -116,7 +130,7 @@ final class PrompterModel: ActivityModel {
     }
 
     func setVisible(_ visible: Bool) {
-        isVisible = visible
+        (isVisible, isOnScreen) = (visible, visible)
         syncHold()
         guard !visible else { return }
         pause()
@@ -147,25 +161,88 @@ final class PrompterModel: ActivityModel {
         listening?.cancel()
         listening = nil
         playback.pause(at: clock())
+        noteSkips()
+        take?.pause(at: currentWord(at: playback.position), clock())
         if phase != .paused { phase = .paused }
+        keepPlace()
     }
 
-    func restart() {
+    /// Ready to read a part again from its first word. Asked again there, it goes one part further back.
+    func retake() {
         pause()
-        rewind()
+        back()
+    }
+
+    /// Back to the start of the part, or of the one before when it has only just begun. Keeps reading.
+    func back() {
+        guard hasScript else { return }
+        let word = currentWord(at: position(at: clock()))
+        guard let index = layout.part(at: min(word, layout.words - 1)) else { return }
+        let start = layout.parts[index].word
+        // While the text moves nobody hits the first word exactly.
+        let hasJustBegun = word - start <= (phase == .playing ? 5 : 0)
+        go(to: hasJustBegun && index > 0 ? layout.parts[index - 1].word : start)
+    }
+
+    /// Starts the script, then goes to the next part each time.
+    func next(holding state: NotchState) {
+        switch phase {
+        case .preparing: break
+        case .paused where isAtEnd: break
+        case .paused, .counting, .peeking: toggle(holding: state)
+        case .playing:
+            guard let index = layout.part(at: currentWord(at: position(at: clock()))), index + 1 < layout.parts.count else { return }
+            go(to: layout.parts[index + 1].word)
+        }
+    }
+
+    /// Goes to a word, reading or not.
+    func go(to word: Int) {
+        guard hasScript else { return }
+        jump(to: word == 0 ? 0 : layout.position(ofWord: Double(word)), word: word)
+        isFresh = true
+    }
+
+    /// To the first stretch that was left out, where it is marked.
+    func showSkipped() {
+        if let first = take?.skipped.first { reveal(first.lowerBound) }
+    }
+
+    private func reveal(_ word: Int) {
+        playback.move(to: layout.readingPosition(ofWord: word), at: clock())
+        cursor = nil
+        isFresh = true
     }
 
     /// Moves by a number of lines, back or forward, without stopping.
     func move(by lines: Double) {
         guard hasScript else { return }
-        playback.move(to: position(at: Date()) + lines, at: clock())
-        if listening != nil {
-            follower.move(to: lineStart)
-            cursor = follower.word
-        } else {
-            cursor = nil
-        }
-        if phase == .playing { scheduleEnd() }
+        jump(to: position(at: Date()) + lines)
+        isFresh = playback.position == 0
+    }
+
+    /// The voice carries on from there too.
+    private func jump(to position: Double, word: Int? = nil) {
+        let reached = currentWord(at: self.position(at: clock()))
+        noteSkips()
+        playback.move(to: position, at: clock())
+        follow(from: word ?? lineStart)
+        guard phase == .playing else { return }
+        take?.pause(at: reached, clock())
+        take?.play(from: currentWord(at: playback.position), at: clock())
+        scheduleEnd()
+    }
+
+    private func follow(from word: Int) {
+        guard listening != nil else { return cursor = nil }
+        follower.move(to: word)
+        cursor = follower.word
+    }
+
+    private func noteSkips() {
+        guard listening != nil || cursor != nil else { return }
+        for words in follower.skipped where take?.skipped.contains(words) == false { take?.skipped.append(words) }
+        take?.skipped.sort { $0.lowerBound < $1.lowerBound }
     }
 
     /// Changes the speed everyone uses. A script with a target length keeps its own.
@@ -190,6 +267,7 @@ final class PrompterModel: ActivityModel {
         if isInside, phase == .playing, options.pausesOnHover {
             run?.cancel()
             playback.pause(at: clock())
+            take?.pause(at: currentWord(at: playback.position), clock())
             phase = .peeking
         } else if !isInside, phase == .peeking {
             play()
@@ -205,11 +283,23 @@ final class PrompterModel: ActivityModel {
 
     private func rewind() {
         cursor = nil
+        take = nil
+        isFresh = true
         playback.move(to: 0, at: clock())
     }
 
+    private func keepPlace() {
+        guard frozen == nil else { return }
+        let word = isAtEnd ? 0 : currentWord(at: playback.position), place = word > 0 ? word : nil
+        if script.place != place { archive.library.selected.place = place }
+    }
+
+    private func restorePlace() {
+        if let place = script.place, place < layout.words { go(to: place) }
+    }
+
     private func begin() {
-        if options.countdown > 0, playback.position == 0 { count() } else { play() }
+        if options.countdown > 0, isFresh { count() } else { play() }
     }
 
     private func count() {
@@ -227,7 +317,10 @@ final class PrompterModel: ActivityModel {
 
     private func play() {
         phase = .playing
-        isPointing = false
+        (isPointing, isFresh) = (false, false)
+        let word = currentWord(at: position(at: clock()))
+        if take == nil { take = Take(from: word) }
+        take?.play(from: word, at: clock())
         syncRate()
         playback.play(at: clock())
         if listening != nil { showPlace() }
@@ -452,11 +545,12 @@ final class PrompterModel: ActivityModel {
         rewind()
         relayout()
         rewind()
+        restorePlace()
     }
 
     private func textChanged() {
         replaced = nil
-        cursor = nil
+        (cursor, take) = (nil, nil)
         relayout()
     }
 
@@ -498,12 +592,31 @@ final class PrompterModel: ActivityModel {
 
     // MARK: Demo
 
+    /// As it looks while the text moves.
+    func showDemoReading() { phase = .playing }
+
+    /// The end of a take that ran long and left a stretch out.
+    func showDemoTake() {
+        preferences.values.prompterOptions.followsVoice = true
+        archive.library.selected.length = 30
+        var take = Take(from: 0)
+        take.play(from: 0, at: clock())
+        take.pause(at: layout.words, clock() + 38)
+        take.skipped = [21..<33]
+        self.take = take
+        cursor = nil
+        playback.move(to: layout.length, at: clock())
+    }
+
     func loadDemo() {
         frozen = Date(timeIntervalSinceReferenceDate: 800_000_000)
         let text = """
+        # Welcome
         Thanks for joining. Today I want to show you something small that changed how I work.
         [look up] Every day we look at the top of the screen a hundred times, and nothing ever happens there.
+        # The idea
         So we asked a simple question. What if the notch was the most useful part of your Mac?
+        # Demo
         Let me show you what that looks like, starting with the thing I use most.
         """
         archive.loadDemo(ScriptLibrary(PrompterScript(title: "Launch talk", text: text)))

@@ -12,7 +12,7 @@ struct AwakeTile: View {
                     .lineLimit(1)
                     .contentTransition(.numericText(countsDown: true))
                     .animation(Theme.content, value: awake.timeLeft)
-                    .help(awake.wasRefused ? "macOS did not allow it. Try again." : awake.stoppedByBattery ? "Below the level set in settings" : "")
+                    .help(awake.wasRefused ? "macOS did not allow it. Try again." : awake.stoppedByBattery ? "Below the battery level set in Settings" : "")
                 Spacer(minLength: 0)
                 AwakeSwitch(awake: awake, usual: usual)
             }
@@ -34,8 +34,8 @@ struct AwakeTile: View {
             .padding(.leading, -4)
             .accessibilityLabel("Keep the display on")
             .accessibilityAddTraits(awake.keepsDisplayOn ? .isSelected : [])
-            HStack(spacing: 5) {
-                SpanChips(awake: awake, usual: usual, width: 34)
+            HStack(spacing: 3) {
+                SpanChips(awake: awake, usual: usual, width: 32)
                 ReasonMenu(awake: awake, offersDisplay: false)
             }
             .padding(.top, 6)

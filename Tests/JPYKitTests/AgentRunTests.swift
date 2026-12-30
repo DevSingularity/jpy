@@ -167,7 +167,7 @@ struct AgentRunTests {
     }
 
     @Test @MainActor func olderSavedOptionsStillLoad() throws {
-        let defaults = try #require(UserDefaults(suiteName: "jpy-agents-\(UUID().uuidString)"))
+        let defaults = MemoryDefaults()
         defaults.set(Data(#"{"agentsOptions":{"tools":["claude"],"compact":"both","hero":"tokens","lowLimitPercent":5}}"#.utf8), forKey: Preferences.key)
         let options = Preferences(defaults: defaults).values.agentsOptions
         #expect(options.tools == [.claude] && options.compact == .both && options.hero == .tokens && !options.saysWhenDone)

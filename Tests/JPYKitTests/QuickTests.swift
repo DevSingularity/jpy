@@ -152,13 +152,12 @@ private let german = Locale(identifier: "de_DE")
         #expect(QuickAction.parse("add task Call Sam tomorrow") == .task("Call Sam tomorrow"))
         #expect(QuickAction.parse("note Buy milk") == .note("Buy milk"))
         #expect(QuickAction.parse("stop timer") == .stopTimer)
-        #expect(QuickAction.parse("focus") == .focus)
         #expect(QuickAction.parse("keep awake") == .awake(.endless))
         #expect(QuickAction.parse("awake for 2 hours") == .awake(.twoHours))
     }
 
     @Test func leavesOtherWordsAlone() {
-        for text in ["", "timer", "timer 0", "timer 99h", "timer ten", "timer .", "egg timer", "task", "note ", "notes", "awake 7m", "focus mode"] {
+        for text in ["", "timer", "timer 0", "timer 99h", "timer ten", "timer .", "egg timer", "task", "note ", "notes", "awake 7m", "focus mode", "focus"] {
             #expect(QuickAction.parse(text) == nil, "\(text)")
         }
     }
@@ -257,7 +256,8 @@ private actor StubFiles: FileFinder {
 @MainActor @Suite final class QuickTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-quick-\(UUID().uuidString)")
     private var opened: [String] = [], shown: [String] = [], copied: [String] = [], commands: [QuickCommand] = [], visited: [String] = [], actions: [QuickAction] = []
-    private var dismissals = 0, locks = 0
+    private var dismissals = 0, locks = 0, sleeps = 0, emptied = 0, looks = 0
+    private var quits: [String] = []
     private var installed = true
     private let preferences = Preferences(defaults: nil)
     private lazy var paster = Paster(preferences: preferences) { [unowned self] in dismissals += 1 }
@@ -268,12 +268,74 @@ private actor StubFiles: FileFinder {
                            finder: any FileFinder = StubFiles()) -> QuickModel {
         let effects = QuickEffects(exists: { [unowned self] _ in installed }, isRisky: RiskyFile.isRisky, openApp: { [unowned self] in opened.append($0) },
                                    showInFinder: { [unowned self] in shown.append($0) }, open: { [unowned self] in visited.append($0.absoluteString) },
-                                   lockScreen: { [unowned self] in locks += 1; return installed }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
+                                   lockScreen: { [unowned self] in locks += 1; return installed }, sleep: { [unowned self] in sleeps += 1; return installed },
+                                   runningApps: { [unowned self] in looks += 1; return ["Safari", "Slack"].map { AppEntry(name: $0, path: "/Apps/\($0).app", version: nil) } },
+                                   quit: { [unowned self] in quits.append("\($0.name) \($1)") }, emptyClipboard: { [unowned self] in emptied += 1 }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
         let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: finder)
         model.links = links
         model.setApps(apps.map { AppEntry(name: $0, path: "/Apps/\($0).app", version: nil) })
         model.perform = { [unowned self] in commands.append($0) }
         return model
+    }
+
+    @Test func quitsAndRestartsOnlyAfterASecondReturn() throws {
+        let model = makeModel()
+        model.query = "safari"
+        #expect(model.items.map(\.title) == ["Safari"] && looks == 0, "The name alone means opening it")
+        model.query = "quit"
+        #expect(Set(model.items.map(\.title)).isSuperset(of: ["Quit Safari", "Quit Slack"]))
+        model.query = "quit saf"
+        #expect(model.items.map(\.title) == ["Quit Safari"] && looks == 1)
+        model.run(model.selected!, paster: paster)
+        #expect(quits.isEmpty && dismissals == 0 && model.question == "Quit Safari?" && model.spokenSelection.hasSuffix("Press Return again."))
+        model.run(model.selected!, paster: paster)
+        #expect(quits.isEmpty, "The second click of a double click")
+        model.query = "restart saf"
+        #expect(model.question == nil)
+        model.confirmDelay = .zero
+        model.run(model.selected!, paster: paster)
+        model.select(model.selectedID!)
+        model.run(model.selected!, paster: paster)
+        #expect(quits == ["Safari true"] && dismissals == 1)
+        model.query = "quit slack"
+        for _ in 0..<2 { model.run(model.selected!, paster: paster) }
+        #expect(quits.last == "Slack false")
+        #expect(!model.hasUsage, "Never offered before typing")
+    }
+
+    @Test func aNumberedCommandShowsItsConfirmationBeforeItCanRun() throws {
+        let model = makeModel()
+        model.query = "quit"
+        let other = try #require(model.numbered.first { $0.id != model.selectedID })
+        guard case .command(.quit(let app)) = other.content else { Issue.record("Expected a numbered Quit command"); return }
+        model.confirmDelay = .zero
+        model.run(other, paster: paster)
+        #expect(model.selectedID == other.id && model.question != nil)
+        #expect(quits.isEmpty)
+        model.run(try #require(model.selected), paster: paster)
+        #expect(quits == ["\(app.name) false"])
+    }
+
+    @Test func sleepsAtOnceAndEmptiesTheClipboardAfterAsking() {
+        let model = makeModel()
+        model.confirmDelay = .zero
+        model.query = "sleep"
+        #expect(model.selected?.title == "Put this Mac to sleep")
+        model.run(model.selected!, paster: paster)
+        #expect(sleeps == 1 && dismissals == 1)
+        model.query = "clear clipboard"
+        #expect(model.selected?.title == "Empty the clipboard")
+        model.run(model.selected!, paster: paster)
+        #expect(emptied == 0)
+        // Moving away and back is a new question.
+        model.query = "empty clip"
+        #expect(model.question == nil)
+        for _ in 0..<2 { model.run(model.selected!, paster: paster) }
+        #expect(emptied == 1 && dismissals == 2)
+        installed = false
+        model.query = "sleep"
+        model.run(model.selected!, paster: paster)
+        #expect(model.failure != nil && dismissals == 2)
     }
 
     @Test func opensRevealsAndLearns() throws {
@@ -318,7 +380,7 @@ private actor StubFiles: FileFinder {
         model.run(model.selected!, secondary: true, paster: paster)
         #expect(commands == [.window(.leftHalf)])
         model.query = "saf"
-        #expect(model.items.map(\.title) == ["Safari"])
+        #expect(model.items.first?.title == "Safari", "Before a command with these initials")
         model.query = "calendar"
         #expect(model.items.prefix(2).map(\.title) == ["Calendar", "Open Calendar"])
         model.perform = nil
@@ -369,7 +431,7 @@ private actor StubFiles: FileFinder {
         let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
         #expect(file.load() == model.options)
         let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
-        #expect(old.order == [.snippets, .answers, .apps, .commands, .files, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
         #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
     }
 
@@ -615,6 +677,8 @@ private actor StubFiles: FileFinder {
     }
 
     @Test func fieldKeysReachSearch() throws {
+        // The field asks it for the current event.
+        _ = NSApplication.shared
         var keys: [QuickKey] = [], text = ""
         let coordinator = QuickSearchField(text: .init { text } set: { text = $0 }, placeholder: "") { keys.append($0) }.makeCoordinator()
         let field = NSTextField(), editor = NSTextView()

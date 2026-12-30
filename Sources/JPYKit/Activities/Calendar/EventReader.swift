@@ -2,7 +2,8 @@ import EventKit
 import SwiftUI
 
 protocol EventReading: Sendable {
-    var access: CalendarAccess { get }
+    /// macOS can take a moment to answer.
+    func access() async -> CalendarAccess
     func requestAccess() async
     func calendars() async -> CalendarList
     func events(in interval: DateInterval) async -> [CalendarEvent]
@@ -17,10 +18,10 @@ actor EventReader: EventReading {
 
     enum Failure: LocalizedError {
         case noCalendar
-        var errorDescription: String? { "No calendar takes new events. Choose one in settings." }
+        var errorDescription: String? { "No calendar takes new events. Choose one in Settings." }
     }
 
-    nonisolated var access: CalendarAccess {
+    func access() -> CalendarAccess {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .notDetermined: .notAsked
         case .restricted: .restricted
@@ -49,16 +50,42 @@ actor EventReader: EventReading {
 
     func events(in interval: DateInterval) -> [CalendarEvent] {
         let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: nil)
-        return store.events(matching: predicate).compactMap { event in
-            guard let calendar = event.calendar, let start = event.startDate, let end = event.endDate, event.status != .canceled
-            else { return nil }
-            let title = event.title ?? ""
-            return CalendarEvent(item: event.calendarItemIdentifier, title: title.isEmpty ? "Untitled event" : title,
-                                 start: start, end: end, isAllDay: event.isAllDay, isRepeating: event.hasRecurrenceRules,
-                                 isDeclined: event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } == true,
-                                 calendarID: calendar.calendarIdentifier, color: Self.color(of: calendar),
-                                 meeting: MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]))
+        return store.events(matching: predicate).compactMap(Self.event)
+    }
+
+    /// nil for one that was cancelled.
+    static func event(_ event: EKEvent) -> CalendarEvent? {
+        guard let calendar = event.calendar, let start = event.startDate, let end = event.endDate, event.status != .canceled
+        else { return nil }
+        let title = event.title ?? "", isInSeries = event.hasRecurrenceRules || event.isDetached
+        let mine = event.attendees?.first(where: \.isCurrentUser)
+        let answer = answer(mine?.participantStatus, isOrganizer: event.organizer?.isCurrentUser == true)
+        return CalendarEvent(item: event.calendarItemIdentifier, title: title.isEmpty ? "Untitled event" : title,
+                             start: start, end: end, isAllDay: event.isAllDay, isRepeating: isInSeries, isDeclined: answer == .no,
+                             calendarID: calendar.calendarIdentifier, color: color(of: calendar),
+                             meeting: MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]),
+                             place: event.location, notes: event.notes.map(EventNotes.cut), guests: event.attendees?.compactMap(guest) ?? [],
+                             answer: answer, isFree: event.availability == .free, zone: event.isAllDay ? nil : event.timeZone,
+                             occurrence: isInSeries ? event.occurrenceDate : nil, uid: event.calendarItemExternalIdentifier)
+    }
+
+    /// nil when there was nothing to answer.
+    static func answer(_ status: EKParticipantStatus?, isOrganizer: Bool) -> EventGuest.Answer? {
+        switch status {
+        case nil: nil
+        case .accepted, .completed, .inProcess: .yes
+        case .tentative: .maybe
+        case .declined: .no
+        default: isOrganizer ? nil : EventGuest.Answer.none
         }
+    }
+
+    private static func guest(_ person: EKParticipant) -> EventGuest? {
+        // Rooms are already in the place.
+        guard person.participantType != .room, person.participantType != .resource else { return nil }
+        let address = person.url.scheme?.lowercased() == "mailto" ? String(person.url.absoluteString.dropFirst("mailto:".count)) : nil
+        guard let name = person.isCurrentUser ? "You" : person.name ?? address else { return nil }
+        return EventGuest(name: name, answer: answer(person.participantStatus, isOrganizer: false) ?? .none)
     }
 
     func add(_ new: NewEvent, to calendarID: String?) throws {

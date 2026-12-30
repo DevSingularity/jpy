@@ -4,11 +4,16 @@ import Testing
 
 @Suite struct WelcomeTests {
     @Test func onlyNewPeopleSeeIt() {
-        #expect(Welcome.isDue(hasSeen: false, savedPreferences: nil))
+        #expect(Welcome.isDue(hasSeen: nil, savedPreferences: nil))
         #expect(!Welcome.isDue(hasSeen: true, savedPreferences: nil))
-        #expect(!Welcome.isDue(hasSeen: false, savedPreferences: Preferences.encode(PreferenceValues())))
+        #expect(!Welcome.isDue(hasSeen: nil, savedPreferences: Preferences.encode(PreferenceValues())))
         // Even unreadable preferences belong to someone who was here before.
-        #expect(!Welcome.isDue(hasSeen: false, savedPreferences: Data()))
+        #expect(!Welcome.isDue(hasSeen: nil, savedPreferences: Data()))
+    }
+
+    @Test func whoeverQuitsHalfwaySeesItAgain() {
+        #expect(Welcome.isDue(hasSeen: false, savedPreferences: Preferences.encode(PreferenceValues())))
+        #expect(Welcome.isDue(hasSeen: false, savedPreferences: nil))
     }
 
     @Test func theDeveloperTheCallerAndTheStudentGetTheirTools() throws {
@@ -204,6 +209,37 @@ import Testing
         #expect(asked == [.calendar])
         #expect(model.statuses == [.calendar: .granted])
         #expect(model.asking == nil)
+    }
+
+    @Test func refusingAccessibilityLeadsToSystemSettings() async {
+        let model = makeModel(WelcomeAccess { _ in .notAsked } request: { _ in })
+        model.set(.windows, true, for: .code)
+        model.set(.calendar, true, for: .day)
+        model.go(to: .permissions)
+        #expect(model.statuses == [.accessibility: .notAsked, .calendar: .notAsked])
+        await model.ask(for: .accessibility)
+        await model.ask(for: .calendar)
+        #expect(model.statuses == [.accessibility: .denied, .calendar: .notAsked])
+    }
+
+    @Test func copiesAreKeptOnlyOnceSomebodyWasTold() {
+        let model = makeModel(), clipboard = model.services.clipboard
+        clipboard.isWaiting = true
+        [WelcomeStep.choose, .permissions].forEach(model.go)
+        #expect(clipboard.isWaiting)
+        model.go(to: .open)
+        model.leave()
+        #expect(!clipboard.isWaiting && clipboard.options.keepsHistory)
+    }
+
+    @Test func closingEarlyKeepsNoCopiesUnlessClipboardWasPicked() {
+        for picks in [false, true] {
+            let model = makeModel(), clipboard = model.services.clipboard
+            clipboard.isWaiting = true
+            if picks { model.set(.clipboard, true, for: .clipboard) }
+            model.leave()
+            #expect(!clipboard.isWaiting && clipboard.options.keepsHistory == picks)
+        }
     }
 
     @Test func gesturesCountOnlyOnTheLastStep() {

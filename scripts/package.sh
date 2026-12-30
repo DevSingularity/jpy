@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/jpy.app. Set UNIVERSAL=1 for arm64 and x86_64 (needs Xcode), DMG=1 for a disk image.
+# Builds dist/jpy.app. Set UNIVERSAL=1 for arm64 and x86_64, DMG=1 for a disk image.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
@@ -13,6 +13,8 @@ app=dist/jpy.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist/jpy.iconset
 cp "$bin/jpy" "$app/Contents/MacOS/jpy"
+# Names of local symbols are more than half of the file, and only a debugger reads them.
+strip -x "$app/Contents/MacOS/jpy"
 sed "s/__VERSION__/$version/g" Support/Info.plist > "$app/Contents/Info.plist"
 "$bin/jpy" --icon dist/jpy.iconset
 iconutil -c icns dist/jpy.iconset -o "$app/Contents/Resources/jpy.icns"

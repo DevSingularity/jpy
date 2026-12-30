@@ -43,7 +43,6 @@ import Testing
         let relaunched = NotesModel(directory: nested, notificationCenter: center)
         relaunched.start()
         #expect(relaunched.text == "First line\nSecond line")
-        #expect(relaunched.wordCount == 4)
     }
 
     @Test func debouncesAutosave() async throws {
@@ -267,6 +266,41 @@ import Testing
 
     @Test(arguments: ["12 * 3", "a =", "=", "x = 4", "12 =", "4 / 0 =", "12 * 3 = 36", "let x ="]) func leavesOtherLinesAlone(_ line: String) {
         #expect(NoteSum.answer(to: line, locale: Locale(identifier: "en_US")) == nil)
+    }
+
+    /// A wrong answer is worse than none, as Return writes it down.
+    @Test(arguments: ["4 nights * 120 + 80 =", "100 euros - 4 * 12 =", "4 nights x 120 + 80 =", "1e5 + 3 =", "v2 + 3 =", "1:30 + 2 =", "abc1+79="])
+    func answersOnlyWhatItReadsWhole(_ line: String) {
+        #expect(NoteSum.answer(to: line, locale: Locale(identifier: "en_US")) == nil)
+    }
+
+    @Test func undoTakesBackOnlyTheAnswer() {
+        final class Undo: NSObject, NSTextViewDelegate {
+            let manager = UndoManager()
+            func undoManager(for view: NSTextView) -> UndoManager? { manager }
+        }
+        let view = NoteTextView.make(), undo = Undo()
+        view.allowsUndo = true
+        view.delegate = undo
+        // Every key is an event of its own.
+        undo.manager.groupsByEvent = false
+        func press(_ key: () -> Void) {
+            undo.manager.beginUndoGrouping()
+            key()
+            undo.manager.endUndoGrouping()
+        }
+        for character in "12 * 3 =" { press { view.insertText(String(character), replacementRange: view.selectedRange()) } }
+        view.styleChecklists()
+        press { view.insertNewline(nil) }
+        #expect(view.string == "12 * 3 = 36\n")
+        undo.manager.undo()
+        #expect(view.string == "12 * 3 =")
+    }
+
+    @Test func windowsLineEndsStayLines() {
+        #expect(NoteChecklist.toggled("Milk\r\n\r\nOats") == "- [ ] Milk\r\n\r\n- [ ] Oats")
+        #expect(NoteChecklist.toggled("- [ ] Milk\r\n\r\n- [x] Oats") == "Milk\r\n\r\nOats")
+        #expect(NoteChecklist.items(in: "- [ ] Milk\r\n- [x] Oats").map(\.words.length) == [4, 4])
     }
 
     @Test func returnAndTabKeepTheAnswer() {

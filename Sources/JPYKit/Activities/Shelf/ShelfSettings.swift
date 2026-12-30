@@ -19,7 +19,7 @@ struct ShelfSettings: View {
                 }
             }
         } footer: {
-            SectionNote("Your files stay where they are. Only copies jpy keeps for itself are deleted, never pictures in the jpy folder in Pictures.")
+            SectionNote("Your files stay where they are. Only copies jpy keeps for itself are deleted, never zips or pictures in the jpy folder in Pictures.")
         }
         MoreSettings {
             Section {

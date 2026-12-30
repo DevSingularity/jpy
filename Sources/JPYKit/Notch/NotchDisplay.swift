@@ -11,9 +11,10 @@ struct NotchDisplay: Equatable, Identifiable {
     var axis: CGFloat { (housing?.midX ?? frame.midX).rounded() }
 
     func metrics(_ values: PreferenceValues) -> NotchMetrics {
-        guard let housing else { return NotchMetrics(notchWidth: 180, height: values.flatHeight, hasNotch: false) }
+        let letters = values.appearanceOptions.letters
+        guard let housing else { return NotchMetrics(notchWidth: 180, height: values.flatHeight, hasNotch: false, isFloating: values.appearanceOptions.outline == .floating, letters: letters) }
         // Even, so both sides end on a whole point, and a little wider than the camera so no gap shows.
-        return NotchMetrics(notchWidth: ((housing.width + 1) / 2).rounded(.up) * 2, height: max(20, housing.height + values.notchHeightAdjustment), hasNotch: true)
+        return NotchMetrics(notchWidth: ((housing.width + 1) / 2).rounded(.up) * 2, height: max(20, housing.height + values.notchHeightAdjustment), hasNotch: true, letters: letters)
     }
 }
 

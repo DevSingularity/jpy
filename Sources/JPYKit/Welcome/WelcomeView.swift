@@ -9,10 +9,6 @@ struct WelcomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let finish: () -> Void
 
-    init(services: Services, finish: @escaping () -> Void) {
-        self.init(model: WelcomeModel(services: services), finish: finish)
-    }
-
     init(model: WelcomeModel, finish: @escaping () -> Void) {
         _model = State(initialValue: model)
         self.finish = finish
@@ -20,10 +16,19 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WelcomeIsland(stage: model.stage)
+            if model.step.opensIsland {
+                WelcomeIsland(stage: model.stage)
+                if model.step == .hello { Text("Sample data. Yours comes later.").font(.callout).foregroundStyle(.secondary).padding(.top, 6) }
+            } else {
+                Color.clear.frame(height: 24)
+            }
             VStack(spacing: 0) {
-                heading
-                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if model.step == .hello {
+                    heading.frame(maxHeight: .infinity)
+                } else {
+                    heading
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             .padding(.horizontal, 28)
             .id(model.step)
@@ -41,7 +46,7 @@ struct WelcomeView: View {
     private var heading: some View {
         VStack(spacing: 4) {
             if model.step == .hello {
-                AppIcon().scaleEffect(72.0 / 1024).frame(width: 72, height: 72).padding(.top, 34).padding(.bottom, 10).accessibilityHidden(true)
+                AppIcon().scaleEffect(72.0 / 1024).frame(width: 72, height: 72).padding(.bottom, 10).accessibilityHidden(true)
             }
             Text(title)
                 .font(model.step == .hello ? .largeTitle.weight(.semibold) : .title2.weight(.semibold))
@@ -56,7 +61,7 @@ struct WelcomeView: View {
     @ViewBuilder
     private var content: some View {
         switch model.step {
-        case .hello: Color.clear
+        case .hello: EmptyView()
         case .choose: WelcomeChoices(model: model)
         case .permissions: WelcomePermissions(model: model)
         case .open: WelcomeGestures(model: model)
@@ -75,7 +80,7 @@ struct WelcomeView: View {
     private var subtitle: String {
         switch model.step {
         case .hello: "It turns the notch into a place for the things you check all day."
-        case .choose: "Pick any. You can change it all later, and the Library in Settings has more."
+        case .choose: "Pick any, or keep the pages above. What is in them is sample data."
         case .permissions: model.permissions.isEmpty ? "What you picked works without permissions." : "All of it is optional, and you can allow it later."
         case .open: model.services.state.metrics.hasNotch ? "Try it now on the notch at the top of your screen." : "Try it now on the black island at the top of your screen."
         }
@@ -89,8 +94,8 @@ struct WelcomeView: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(model.step.previous == nil)
                 Spacer()
-                Button("Skip setup", action: finish)
-                    .help("Keeps what you chose so far")
+                // The last step says what is on and where Quit is, so nobody skips past it.
+                if let next = model.step.next, next != .open { Button("Skip") { move(to: .open) }.help("Keeps what you chose so far") }
                 Button(model.step.next == nil ? "Done" : "Continue") { model.step.next == nil ? finish() : move(to: model.step.next) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
@@ -127,7 +132,7 @@ private struct WelcomeIsland: View {
             .frame(width: WelcomeView.size.width, height: isOpen ? open.height * scale : 56, alignment: .top)
             .animation(reduceMotion ? nil : isOpen ? Theme.open : Theme.close, value: isOpen)
             .allowsHitTesting(false)
-            .spoken(isOpen ? "Preview of the open island" : "Preview of the closed island",
+            .spoken(isOpen ? "Preview of the open notch" : "Preview of the closed notch",
                     value: isOpen ? shown : stage.compactItems.map(\.activity.title).formatted())
     }
 

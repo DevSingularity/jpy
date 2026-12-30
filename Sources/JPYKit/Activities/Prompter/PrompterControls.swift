@@ -15,7 +15,7 @@ struct PrompterControls: View {
             HStack(spacing: isFull ? 4 : 0) {
                 ScriptMenu(model: model, state: state)
                 IconButton(symbol: "pencil", label: "Edit script") { model.isEditing = true }
-                IconButton(symbol: "arrow.counterclockwise", label: "Back to the start", action: model.restart)
+                IconButton(symbol: "arrow.counterclockwise", label: model.layout.parts.count > 1 ? "Read this part again" : "Back to the start", action: model.retake)
                 if isFull {
                     IconButton(symbol: "textformat.size", label: "Text size", action: model.cycleTextSize)
                         .accessibilityValue(model.options.textSize.rawValue)
@@ -84,7 +84,7 @@ struct PrompterControls: View {
         .buttonStyle(ChipStyle(fill: .clear, radius: 13))
         .help(model.isTooFast ? "Too fast to say. Change the speed or length" : "Change the speed or length")
         .accessibilityLabel("Speed and length")
-        .accessibilityValue("\(Int(model.speed.rounded())) words per minute\(model.isTooFast ? ", too fast to say" : "")")
+        .accessibilityValue("\(Int(model.speed.rounded())) words a minute\(model.isTooFast ? ", too fast to say" : "")")
         if steps {
             IconButton(symbol: "plus", label: "Faster") { model.changeSpeed(by: Pace.step) }
                 .disabled(model.speed >= Pace.speeds.upperBound)
@@ -97,7 +97,7 @@ struct PrompterControls: View {
         case .preparing: "Cancel"
         case .counting: "Skip the count"
         case .playing: "Pause"
-        case .peeking: "Carry on"
+        case .peeking: "Resume"
         }
     }
 
@@ -134,8 +134,8 @@ private extension PrompterControls {
     }
 }
 
-/// Hidden controls take no clicks, so a press on the moving text always pauses it.
+/// Hidden controls take no clicks and no focus, so a press on the moving text always pauses it.
 private struct Shown: ViewModifier {
     let isShown: Bool
-    func body(content: Content) -> some View { content.opacity(isShown ? 1 : 0).allowsHitTesting(isShown) }
+    func body(content: Content) -> some View { content.opacity(isShown ? 1 : 0).allowsHitTesting(isShown).disabled(!isShown) }
 }

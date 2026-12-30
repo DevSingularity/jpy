@@ -12,17 +12,22 @@ struct ClipboardEmptyNotice: View {
     var body: some View {
         if model.isBlocked {
             Notice(symbol: "lock.fill", title: "Clipboard access is off",
-                   message: "Allow jpy under Paste from Other Apps in privacy settings.",
-                   actionTitle: "Open settings") { openURL(ClipboardAccess.settings) }
+                   message: "Allow jpy under Paste from Other Apps in System Settings.",
+                   actionTitle: "Open System Settings") { openURL(ClipboardAccess.settings) }
         } else if !model.options.keepsHistory {
             Notice(symbol: "pause.fill", title: "History is off", message: "Nothing you copy is kept.",
                    actionTitle: "Turn on", action: model.turnOn)
+        } else if model.isWaiting {
+            Notice(symbol: "doc.on.clipboard.fill", title: "Nothing is kept yet", message: "The last step of Welcome asks you first.")
         } else {
             switch model.status {
             case .loading: Notice(symbol: "doc.on.clipboard.fill", title: "Loading copies")
             case .failed:
                 Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read your copies",
                        message: "Check that this Mac has free space.", actionTitle: "Try again") { model.start() }
+            case .tooNew:
+                Notice(symbol: "exclamationmark.triangle.fill", title: "These copies need a newer jpy",
+                       message: "They are safe, and show again once jpy is updated.")
             case .ready where model.wasTooLarge:
                 Notice(symbol: "exclamationmark.triangle.fill", title: "That copy is too large to keep",
                        message: "It is still on the clipboard until you copy something else.")

@@ -33,13 +33,14 @@ struct ComponentSettings: View {
                         if let replaced = preferences.values.replacedWhileClosed(by: activity) { Text("Takes the place of \(replaced.title).") }
                     }
                 }
+                ComponentColour(activity: activity, preferences: preferences)
                 TypedExamples(activity: activity, shortcut: preferences.values.quickShortcut)
             } header: { Text("Where it shows") }
             services.options(for: activity)
             StandaloneSettings(activity: activity, quick: services.quick, preferences: preferences)
             Section {} footer: {
                 Button("Reset to defaults", action: reset)
-                    .disabled(preferences.values.customized(activity).isEmpty)
+                    .disabled(!isChanged)
                     .help("What you added yourself stays, such as names and places.")
                     .accessibilityLabel("Reset \(activity.title) to its defaults")
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -48,8 +49,12 @@ struct ComponentSettings: View {
         .formStyle(.grouped)
     }
 
+    private var isChanged: Bool { !preferences.values.customized(activity).isEmpty || preferences.values.appearanceOptions.componentColours[activity] != nil }
+
     private func reset() {
-        navigation.perform("\(activity.title) is back to its defaults. What you added is still here.", on: preferences, touching: activity.owns) { $0.reset(activity) }
+        navigation.perform("\(activity.title) is back to its defaults. What you added is still here.", on: preferences, touching: { activity.owns($0) || $0 == "appearanceOptions.ownColours" }) {
+            $0.reset(activity)
+        }
     }
 
     private var isOnPage: Binding<Bool> {
@@ -82,7 +87,8 @@ private struct ComponentPreview: View {
     }
 
     private func tile(scale: CGFloat) -> some View {
-        services.view(for: activity, size: size)
+        // Views with the same id stop ViewThatFits with a crash. A stack keeps an id inside a component to itself.
+        ZStack { services.view(for: activity, size: size) }
             .foregroundStyle(Theme.primary)
             .environment(\.colorScheme, .dark)
             .frame(width: width, height: Theme.contentHeight)

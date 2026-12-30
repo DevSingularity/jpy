@@ -4,15 +4,11 @@ struct MirrorView: View {
     let model: MirrorModel
     let size: ActivitySize
     @State private var hovering = false
+    @FocusState private var hasFocus: Bool
     @Environment(\.openURL) private var openURL
 
-    init(model: MirrorModel, size: ActivitySize) {
-        self.model = model
-        self.size = size
-    }
-
     /// Feedback has to be seen even after the pointer moved on.
-    private var showsControls: Bool { hovering || model.photo != .idle }
+    private var showsControls: Bool { hovering || hasFocus || model.photo != .idle }
 
     var body: some View {
         if model.phase == .live {
@@ -22,7 +18,7 @@ struct MirrorView: View {
                         .accessibilityElement()
                         .accessibilityLabel("Camera picture")
                 } controls: {
-                    MirrorControls(model: model, size: size)
+                    MirrorControls(model: model, size: size).focused($hasFocus)
                 }
             }
             .contentShape(.rect)
@@ -43,11 +39,11 @@ struct MirrorView: View {
             Notice(symbol: "pause.fill", title: "Camera paused", message: "The picture returns when the camera is free.",
                    actionTitle: "Stop", action: model.turnOff)
         case .denied:
-            Notice(symbol: "lock.fill", title: "Camera access is off", message: "Allow jpy under Camera in privacy settings.",
-                   actionTitle: "Open settings", action: openPrivacySettings)
+            Notice(symbol: "lock.fill", title: "Camera access is off", message: "Allow jpy under Camera in System Settings.",
+                   actionTitle: "Open System Settings", action: openPrivacySettings)
         case .restricted:
             Notice(symbol: "lock.fill", title: "Camera access is restricted", message: "A rule on this Mac blocks it.",
-                   actionTitle: "Open settings", action: openPrivacySettings)
+                   actionTitle: "Open System Settings", action: openPrivacySettings)
         case .problem(let problem):
             Notice(symbol: "video.slash.fill", title: problem.title, message: problem.message,
                    actionTitle: "Try again", action: model.turnOn)

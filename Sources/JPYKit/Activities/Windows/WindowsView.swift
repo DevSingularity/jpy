@@ -5,6 +5,7 @@ struct WindowsView: View {
     let state: NotchState
     let size: ActivitySize
     @State private var hovered: WindowAction?
+    @FocusState private var focused: WindowAction?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -17,7 +18,10 @@ struct WindowsView: View {
     private var permission: some View {
         if AccessMemory.shared.isForgotten {
             Notice(symbol: "lock.fill", title: "Accessibility access is off", message: AccessMemory.explanation,
-                   actionTitle: "Open settings") { openURL(AccessMemory.settingsPage) }
+                   actionTitle: "Open System Settings") { openURL(AccessMemory.settingsPage) }
+        } else if model.hasAsked {
+            Notice(symbol: "lock.fill", title: "Accessibility access is off", message: "Turn on jpy under Accessibility in System Settings.",
+                   actionTitle: "Open System Settings") { openURL(AccessMemory.settingsPage) }
         } else {
             firstQuestion
         }
@@ -42,11 +46,13 @@ struct WindowsView: View {
                                 model.perform(action)
                             }
                             .disabled(!model.isAvailable(action))
+                            .focused($focused, equals: action)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .arrowKeys(through: grid.flatMap { $0 }, columns: grid[0].count, focus: $focused)
         }
     }
 

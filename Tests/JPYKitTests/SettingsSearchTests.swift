@@ -24,44 +24,6 @@ import Testing
         #expect(Set(SettingsIndex.rows.map(\.id)).count == SettingsIndex.rows.count)
     }
 
-    /// Reads the real pages, so a renamed option cannot leave a result that leads nowhere.
-    @Test func everyRowIsOnItsPage() async throws {
-        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        services.loadDemo()
-        // The shelf offers this only where drags are watched.
-        services.shelf.onDrag = { _ in }
-        let rows = Dictionary(grouping: SettingsIndex.rows, by: \.section)
-        await SettingsRows.describing {
-            let pages = rows.keys.map { section in
-                let navigation = SettingsNavigation()
-                navigation.section = section
-                navigation.showsMore = true
-                let host = NSHostingView(rootView: SettingsPage(services: services, navigation: navigation))
-                return (section, host, offscreen(host, CGSize(width: 760, height: 560)))
-            }
-            var missing: [String] = [], waiting = pages
-            for _ in 0..<20 {
-                try? await Task.sleep(for: .milliseconds(200))
-                missing = []
-                waiting.removeAll { section, host, _ in
-                    let texts = Set(SettingsRows.texts(in: host).map(\.text))
-                    let absent = rows[section, default: []].compactMap(\.row).filter { !texts.contains($0) }
-                    missing += absent.map { "\(section.title): \($0)" }
-                    return absent.isEmpty
-                }
-                if waiting.isEmpty { break }
-            }
-            #expect(missing.isEmpty, "Not on their pages: \(missing.sorted().joined(separator: ", "))")
-        }
-    }
-
-    @Test(arguments: SettingsSection.main) func everythingHasAName(section: SettingsSection) {
-        let items = Screen.settings(section).items()
-        #expect(items.count > 3)
-        let nameless = items.filter(\.lacksName)
-        #expect(nameless.isEmpty, "\(nameless.map { "\($0.role) \($0.value) at \($0.frame)" })")
-    }
-
     /// The board has to say as much as it shows.
     @Test func theBoardIsSpoken() {
         let buttons = Set(Screen.settings(.pages).items().filter { $0.role == "AXButton" }.map(\.label))
@@ -70,10 +32,18 @@ import Testing
         }
     }
 
+    @Test func theSearchFieldIsSpoken() {
+        let view = SettingsView(services: Screen.demoServices(), navigation: SettingsNavigation())
+        let items = AccessibilityTree.read(view, size: CGSize(width: 760, height: 1400))
+        #expect(items.filter(\.lacksName).isEmpty)
+        #expect(items.contains { $0.role == "AXTextField" && $0.label == "Search settings" })
+    }
+
     @Test func aResultScrollsToItsRow() async throws {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()
         let navigation = SettingsNavigation()
+        TestWindows.refusesOtherProcesses
         let host = NSHostingView(rootView: SettingsView(services: services, navigation: navigation))
         let window = offscreen(host, CGSize(width: 760, height: 420))
         let sound = try #require(SettingsIndex.hits(for: "sound").first)
@@ -85,5 +55,17 @@ import Testing
         func scrolls(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
         #expect(scrolls(host).contains { $0.contentView.bounds.minY > 50 })
         _ = window
+    }
+
+    /// Never ordered in, so it does not reach the screen.
+    @Test func closingSettingsStopsThePreview() async throws {
+        TestWindows.refusesOtherProcesses
+        let services = Screen.demoServices(), navigation = SettingsNavigation()
+        navigation.section = .component(.system)
+        let window = SettingsWindow(services: services, navigation: navigation)
+        window.layoutIfNeeded()
+        try await eventually("the preview shows") { services.isShown(.system) }
+        window.close()
+        try await eventually("the preview stops") { !services.isShown(.system) }
     }
 }

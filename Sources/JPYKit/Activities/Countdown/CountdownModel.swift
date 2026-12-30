@@ -75,7 +75,6 @@ final class CountdownModel: ActivityModel {
     var today: WallDay { WallDay(now, in: zone) }
     var locale: Locale { isDemo ? Locale(identifier: "en_US") : .current }
     var shown: [CountdownItem] { CountdownItem.arranged(items, today: today, options: options) }
-    var fileURL: URL { store.url }
 
     private var calendar: Calendar {
         var calendar = isDemo ? Calendar(identifier: .gregorian) : .current
@@ -121,13 +120,13 @@ final class CountdownModel: ActivityModel {
     private func compactItem(_ item: CountdownItem) -> CompactItem {
         let isEmoji = CountdownIcon.isEmoji(item.icon)
         return CompactItem(activity: .countdown, symbol: isEmoji ? ActivityID.countdown.symbol : item.icon, tint: item.tint.color,
-                           text: count(item).short, leading: isEmoji ? item.icon : nil)
+                           text: count(item).short, leading: isEmoji ? item.icon : nil, spoken: "\(item.title), \(count(item).text)")
     }
 
     private func passedItem(_ unit: TimePassed.Unit) -> CompactItem {
         let passed = passed(unit)
         return CompactItem(activity: .countdown, symbol: ActivityID.countdown.symbol, tint: ActivityID.countdown.tint,
-                           text: passed.percent, progress: passed.fraction)
+                           text: passed.percent, progress: passed.fraction, spoken: "\(passed.percent) of the \(unit == .month ? "month" : "year") has passed")
     }
 
     // MARK: Changing
@@ -145,6 +144,8 @@ final class CountdownModel: ActivityModel {
     /// Returns false when a name or a date is still missing.
     @discardableResult
     func commit(_ draft: CountdownDraft) -> Bool {
+        // Settings can be the first to touch the list. Saving without loading would lose what was there.
+        load()
         guard loadError == nil, let item = draft.item(today: today, locale: locale) else { return false }
         if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item } else { items.append(item) }
         save()
@@ -203,7 +204,7 @@ final class CountdownModel: ActivityModel {
         }
     }
 
-    private func load() {
+    func load() {
         guard !hasLoaded, !isDemo else { return }
         hasLoaded = true
         switch store.load() {

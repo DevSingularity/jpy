@@ -2,11 +2,17 @@ import AppKit
 import SwiftUI
 
 struct ConnectionsSettings: View {
-    let connections: Connections
+    let services: Services
 
     var body: some View {
         Section {
-            ForEach(ConnectorID.allCases) { ConnectorRow(connector: $0, connections: connections) }
+            ForEach(ConnectorID.allCases) { connector in
+                if connector == .googleCalendar {
+                    GoogleGuide(model: services.calendar, preferences: services.preferences)
+                } else {
+                    ConnectorRow(connector: connector, connections: services.connections)
+                }
+            }
         } footer: {
             SectionNote("Tokens stay in your Keychain and go only to their own service.")
         }
@@ -44,7 +50,7 @@ private struct ConnectorRow: View {
     private var action: some View {
         switch connector.method {
         case .system:
-            Button("Open settings") { openURL(systemPane) }
+            Button("Open System Settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders")!) }
         case .link:
             Button(isEditing ? "Cancel" : "Add") { toggleEditor() }
         case .token:
@@ -80,12 +86,6 @@ private struct ConnectorRow: View {
     }
 
     private var trimmed: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private var systemPane: URL {
-        connector == .reminders
-            ? URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders")!
-            : URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension")!
-    }
 
     private func toggleEditor() {
         isEditing.toggle()

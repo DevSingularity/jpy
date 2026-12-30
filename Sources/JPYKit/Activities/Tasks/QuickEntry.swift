@@ -87,8 +87,7 @@ struct QuickEntry {
               let day = Int(["st", "nd", "rd", "th"].first(where: dayWord.hasSuffix).map { String(dayWord.dropLast($0.count)) } ?? dayWord), (1...31).contains(day)
         else { return nil }
         // Month names are Gregorian, whatever calendar this Mac shows.
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = self.calendar.timeZone
+        let calendar = Calendar.gregorian(in: self.calendar.timeZone)
         let year = calendar.component(.year, from: now)
         let today = calendar.startOfDay(for: now)
         return (year...year + 1).lazy.compactMap { year -> Date? in

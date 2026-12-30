@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Every component in a few quiet rows. The arrow keys move in it.
 struct QuickGrid: View {
-    static let columns = 7
+    static let columns = 6
 
     let items: [QuickItem]
     let selectedID: String?

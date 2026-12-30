@@ -16,7 +16,7 @@ struct DayScale: Equatable {
 
 /// One day of your time. The thumb sits where the pointer is, a quarter of an hour at a time.
 struct DayScrubber: View {
-    static let height: CGFloat = 22
+    static let height: CGFloat = 24
 
     let model: ClocksModel
     @State private var isHovering = false
@@ -48,22 +48,24 @@ struct DayScrubber: View {
             )
         }
         .frame(height: Self.height)
+        // Before the focus, or VoiceOver is not told that it is here.
+        .accessibilityElement()
+        .accessibilityLabel("Time to compare")
+        .accessibilityValue("\(model.dayLabel), \(model.localEntry.spokenTime)")
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityAdjustableAction { model.step(byMinutes: $0 == .increment ? ClockMath.step : -ClockMath.step) }
+        .accessibilityAction(named: "Mark this hour as free or not") { model.toggleFreeHour() }
         .focusable()
         .focused($isFocused)
         .focusEffectDisabled()
         .onKeyPress(.leftArrow) { model.step(byMinutes: -ClockMath.step); return .handled }
         .onKeyPress(.rightArrow) { model.step(byMinutes: ClockMath.step); return .handled }
-        .onKeyPress(.space) { model.toggleFreeHour(); return .handled }
+        .onKeyPress(.space, phases: .down) { _ in model.toggleFreeHour(); return .handled }
         .help("Drag to move every clock. With the keyboard, use the arrows, and space to mark an hour as free.")
-        .accessibilityElement()
-        .accessibilityLabel("Time to compare")
-        .accessibilityValue("\(model.dayLabel), \(model.localEntry.spokenTime)")
-        .accessibilityAdjustableAction { model.step(byMinutes: $0 == .increment ? ClockMath.step : -ClockMath.step) }
-        .accessibilityAction(named: "Mark this hour as free or not") { model.toggleFreeHour() }
     }
 
     private func marks(in scale: DayScale) -> [HourMarks.Mark] {
-        let calendar = ClockMath.calendar(model.localTimeZone)
+        let calendar = Calendar.gregorian(in: model.localTimeZone)
         return [3, 6, 9, 12, 15, 18, 21].compactMap { hour in
             guard let date = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: scale.window.start) else { return nil }
             let title = model.uses24Hour ? "\(hour)" : "\(hour % 12 == 0 ? 12 : hour % 12) \(hour < 12 ? "AM" : "PM")"
@@ -100,7 +102,7 @@ struct DayStepper: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            step("chevron.left", "Previous day", -1).disabled(!model.canGoBack).opacity(model.canGoBack ? 1 : 0.4)
+            step("chevron.left", "Previous day", -1).disabled(!model.canGoBack)
             Button(action: model.resetToNow) {
                 Text(model.dayLabel)
                     .font(.islandTitle)
@@ -133,11 +135,11 @@ private struct StepButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(isHovering ? Theme.primary : Theme.secondary)
-                .frame(width: 22, height: 22)
+                .frame(width: 24, height: 24)
                 .background(isHovering ? Theme.raisedHover : .clear, in: .circle)
-                .contentShape(.circle)
+                .contentShape([.interaction, .focusEffect], .circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle())
         .buttonRepeatBehavior(.enabled)
         .onHover { isHovering = $0 }
         .help(label)

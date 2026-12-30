@@ -4,25 +4,29 @@ import SwiftUI
 struct TaskListPane: View {
     let model: TasksModel
     let isWide: Bool
+    @FocusState private var focused: TaskFocus?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let groups = model.groups
+        let groups = model.groups, ids = groups.flatMap(\.items).map(\.id)
         VStack(spacing: 4) {
             if groups.isEmpty {
                 AllDone(hasProblems: !model.problems.isEmpty)
             } else {
-                FadingScroll {
+                ScrollViewReader { proxy in FadingScroll {
                     VStack(spacing: isWide ? 0 : 2) {
                         ForEach(groups) { group in
                             if let title = group.title { GroupHeader(title: title, source: group.source).padding(.top, group.id == groups.first?.id ? 0 : 4) }
                             ForEach(group.items) { item in
-                                TaskRow(model: model, item: item, isDone: group.isDone || model.isTicked(item), showsSource: group.source == nil, isWide: isWide)
+                                TaskRow(model: model, item: item, isDone: group.isDone || model.isTicked(item), showsSource: group.source == nil, isWide: isWide, focus: $focused)
                                     .transition(.opacity)
                             }
                         }
                     }
                 }
+                // Straight down the column the focus is in.
+                .arrowKeys(through: ids.map { TaskFocus(id: $0, part: focused?.part ?? .check) }, focus: $focused)
+                .onChange(of: focused) { if let focused { proxy.scrollTo(focused.id) } } }
             }
             TaskMessages(model: model, isWide: isWide)
         }
@@ -70,7 +74,9 @@ private struct TaskMessages: View {
 
     var body: some View {
         if let note = model.note {
-            MessageLine(text: note.text, isFailure: note.isFailure)
+            MessageLine(text: note.text, isFailure: note.isFailure) {
+                if note.move != nil { MessageButton(title: "Undo", action: model.undoMove) }
+            }
         } else if model.canUndo {
             MessageLine(text: "Completed") { MessageButton(title: "Undo", action: model.undoLast) }
         }
@@ -79,7 +85,7 @@ private struct TaskMessages: View {
                 if problem.needsToken, problem.canRetry, let open = model.openConnections {
                     MessageButton(title: "Connections", symbol: isWide ? nil : "link", action: open)
                 } else if problem.canRetry {
-                    MessageButton(title: "Retry", symbol: isWide ? nil : "arrow.clockwise") { model.retry(problem.id) }
+                    MessageButton(title: "Try again", symbol: isWide ? nil : "arrow.clockwise") { model.retry(problem.id) }
                 }
             }
         }

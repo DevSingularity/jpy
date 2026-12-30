@@ -23,16 +23,26 @@ final class NotchPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown { lastClick = event.timestamp }
+        guard event.type == .leftMouseDown || event.type == .leftMouseUp else { return super.sendEvent(event) }
+        lastClick = ProcessInfo.processInfo.systemUptime
         super.sendEvent(event)
+        // Counted from the end, or a busy Mac uses the time up.
+        lastClick = ProcessInfo.processInfo.systemUptime
+        // Only now, because AppKit is still deciding about the keyboard while it handles the click.
+        guard !isKeyWindow, isVisible, let view = firstResponder as? NSView, view.window === self,
+              view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else { return }
+        makeKey()
     }
 
     /// A button that opens a text field moves the focus there just after the click. A tile that takes the focus by itself gets no keys.
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let done = super.makeFirstResponder(responder)
-        if done, !isKeyWindow, responder is NSView, ProcessInfo.processInfo.systemUptime - lastClick < 0.5 { makeKey() }
+        if done, !isKeyWindow, responder is NSView, ProcessInfo.processInfo.systemUptime - lastClick < 2 { makeKey() }
         return done
     }
+
+    /// The focus moves once more while the panel closes, and must not take the keyboard back.
+    func forgetClick() { lastClick = -.infinity }
 
     var isTyping: Bool { isKeyWindow && firstResponder is NSTextView }
 }
@@ -41,7 +51,7 @@ final class NotchPanel: NSPanel {
 @MainActor
 final class Island {
     let place: IslandPlace
-    let panel = NotchPanel()
+    private(set) var panel = NotchPanel()
     private(set) var display: NotchDisplay
     private let host: IslandHost
     private var wanted = CGRect.zero
@@ -59,6 +69,9 @@ final class Island {
         panel.contentView = container
         place.onLayout = { [weak self] in self?.fit($0) }
     }
+
+    /// Freed on another thread while AppKit lays it out, a window ends the app. The queue holds it until the main thread is done.
+    deinit { DispatchQueue.main.async { [panel] in _ = panel } }
 
     func update(display: NotchDisplay, metrics: NotchMetrics, layout: () -> NotchLayout) {
         if place.metrics != metrics { place.metrics = metrics }
@@ -90,6 +103,13 @@ final class Island {
         host.frame = CGRect(x: axis - reach - frame.minX, y: 0, width: reach * 2, height: frame.height)
     }
 
+    func hideFromCapture(_ hides: Bool) {
+        panel.hideFromCapture(hides) {
+            panel = NotchPanel()
+            return panel
+        }
+    }
+
     func remove() {
         shrinkTask?.cancel()
         panel.orderOut(nil)
@@ -97,6 +117,7 @@ final class Island {
 
     /// Hands the keyboard back to the app in front.
     func releaseKeyboard() {
+        panel.forgetClick()
         guard panel.isKeyWindow else { return }
         panel.orderOut(nil)
         panel.orderFrontRegardless()
@@ -113,6 +134,8 @@ final class Island {
 private final class IslandHost: NSHostingView<NotchRootView> {
     /// The panel is rarely the key window, and its buttons must still work on the first click.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// SwiftUI asks for the keyboard on every click as soon as anything on the page can have the focus. The panel gives it to what was clicked instead.
+    override var needsPanelToBecomeKey: Bool { false }
 }
 
 private final class IslandContainer: NSView {

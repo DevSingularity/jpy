@@ -12,7 +12,9 @@ struct AgentsView: View {
     var body: some View {
         let options = model.options
         let tools = options.orderedTools
-        let pane = selected ?? (options.hero == .sessions || !model.live.waiting.isEmpty ? .recent : .tool(tools[0]))
+        // With only Claude Code on this Mac, nobody should land on "Codex not found".
+        let first = tools.first { model.snapshots[$0]?.availability != .missing } ?? tools[0]
+        let pane = selected ?? (options.hero == .sessions || !model.live.waiting.isEmpty ? .recent : .tool(first))
 
         Tile {
             VStack(spacing: 8) {
@@ -34,7 +36,7 @@ struct AgentsView: View {
         .onChange(of: options.hero) { _, _ in selected = nil }
     }
 
-    private var reading: some View { Notice(symbol: "terminal", title: "Reading local activity") }
+    private var reading: some View { Notice(symbol: "terminal", title: "Reading activity") }
 
     @ViewBuilder
     private func usage(_ snapshot: AgentSnapshot, of tool: AgentTool) -> some View {
@@ -42,9 +44,10 @@ struct AgentsView: View {
         case .loading:
             reading
         case .missing:
-            Notice(symbol: "terminal", title: "\(tool.title) not detected", message: "Install the CLI and start a session.")
+            Notice(symbol: "terminal", title: "\(tool.title) not found", message: "Install it and start a session,\nor choose what shows here.",
+                   actionTitle: model.openSettings == nil ? nil : "Customize", action: model.openSettings)
         case .unreadable:
-            Notice(symbol: "exclamationmark.circle", title: "Can’t read activity", message: "Check access to the local session folder.")
+            Notice(symbol: "exclamationmark.circle", title: "Could not read activity", message: "Check that jpy may open its session folder.")
         case .ready:
             HStack(alignment: .top, spacing: size == .full ? 26 : 16) {
                 AgentLimitPanel(snapshot: snapshot, options: model.options, size: size, setUp: tool == .claude ? model.openSettings : nil)
@@ -83,18 +86,13 @@ struct AgentsView: View {
         let verb = working ? session.verb.rawValue : "Idle"
         let project = model.options.showsProject ? session.project : nil
         let description = [verb, project].compactMap { $0 }.joined(separator: " · ")
-        return VStack(alignment: .trailing, spacing: 0) {
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(working ? Theme.violet : Theme.tertiary)
-                    .frame(width: 5, height: 5)
-                Text(size == .half ? verb : description)
-                    .truncationMode(.middle)
-                    .foregroundStyle(working ? Theme.primary : Theme.secondary)
-            }
-            if size == .half, let project {
-                Text(project).truncationMode(.middle).foregroundStyle(Theme.secondary)
-            }
+        return HStack(spacing: 5) {
+            Circle()
+                .fill(working ? Theme.violet : Theme.tertiary)
+                .frame(width: 5, height: 5)
+            Text(size == .half ? verb : description)
+                .truncationMode(.middle)
+                .foregroundStyle(working ? Theme.primary : Theme.secondary)
         }
         .font(.islandCaption)
         .lineLimit(1)

@@ -52,27 +52,31 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    var tint: Color {
+    /// The one it came with. nil for those that are white by design.
+    var hue: Hue? {
         switch self {
-        case .calendar: Theme.red
-        case .weather: Theme.cyan
-        case .timer: Theme.orange
-        case .shelf: Theme.blue
-        case .agents: Theme.violet
-        case .system: Theme.green
-        case .mirror, .prompter: Theme.primary
-        case .tasks: Theme.blue
-        case .pulls: Theme.green
-        case .clipboard: Theme.cyan
-        case .notes: Theme.yellow
-        case .clocks: Theme.violet
-        case .tools: Theme.orange
-        case .windows: Theme.blue
-        case .script: Theme.brand
-        case .devices: Theme.green
-        case .countdown: Theme.yellow
+        case .calendar: .red
+        case .weather: .cyan
+        case .timer: .orange
+        case .shelf: .blue
+        case .agents: .violet
+        case .system: .green
+        case .mirror, .prompter: nil
+        case .tasks: .blue
+        case .pulls: .green
+        case .clipboard: .cyan
+        case .notes: .yellow
+        case .clocks: .violet
+        case .tools: .orange
+        case .windows: .blue
+        case .script: .brand
+        case .devices: .green
+        case .countdown: .yellow
         }
     }
+
+    /// The same everywhere, also outside the component. `Theme` has the rules.
+    var tint: Color { hue == nil ? Theme.primary : Color(Signal(kind: .identity(self))) }
 }
 
 extension ActivityID {
@@ -93,7 +97,7 @@ extension ActivityID {
         switch self {
         case .calendar: "Your week, the next event and a button to join the call."
         case .weather: "Now and the coming hours, for any city."
-        case .timer: "Timer, stopwatch and focus sessions that stay in sight."
+        case .timer: "Timer, stopwatch and focus rounds that stay in sight."
         case .shelf: "Park files, links and text, then drag them out."
         case .agents: "Codex and Claude Code limits and daily tokens."
         case .system: "What uses your CPU, memory, energy, disk and network."
@@ -154,6 +158,10 @@ struct CompactItem: Equatable {
     var leading: String?
     /// Set when this one needs the person now, such as an agent waiting for an answer.
     var needsAttention = false
+    /// For VoiceOver, in place of `leading` and `text`, where those are too short to follow.
+    var spoken: String?
+
+    var spokenText: String { spoken ?? [leading, text].compactMap { $0 }.joined(separator: ", ") }
 }
 
 @MainActor
@@ -168,8 +176,11 @@ protocol ActivityModel: AnyObject {
     func setVisible(_ visible: Bool)
     /// Fills the model with fixed sample data. No timers, network, disk or permissions.
     func loadDemo()
+    /// One step back with Escape, out of a form or a message. False when there is nothing to leave.
+    func escape() -> Bool
 }
 
 extension ActivityModel {
+    func escape() -> Bool { false }
     func stop() { setVisible(false) }
 }

@@ -86,17 +86,26 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
     }
 }
 
-/// Never touches disk.
-private final class MemoryDefaults: UserDefaults {
-    var stored: [String: Any] = [:]
-    override func object(forKey key: String) -> Any? { stored[key] }
-    override func data(forKey key: String) -> Data? { stored[key] as? Data }
-    override func set(_ value: Any?, forKey key: String) { stored[key] = value }
-    override func set(_ value: Bool, forKey key: String) { stored[key] = value }
-}
-
 @MainActor @Suite struct ToolsTests {
     // MARK: Keep awake
+
+    @Test func anotherSetupDoesNotLetTheMacSleep() {
+        let preferences = Preferences(defaults: nil), power = FakePower()
+        (preferences.values.pages, preferences.values.pinned, preferences.values.compactOrder) = ([], [.tools], [])
+        preferences.values.clipboardShortcut = nil
+        let awake = KeepAwake(power: power, battery: FakeBattery(nil), running: FakeApps(), defaults: nil)
+        let tools = ToolsModel(awake: awake, colors: ColorPicker(defaults: nil, sample: { _ in }, write: { _ in }),
+                               microphone: Microphone(inputs: FakeInputs(nil), defaults: nil), preferences: preferences)
+        let services = Services(preferences: preferences, tools: tools)
+        services.syncRunning()
+        awake.turnOn(.twoHours)
+        preferences.values.pinned = []
+        services.syncRunning()
+        #expect(power.live.count == 1 && awake.session != nil)
+        awake.turnOff()
+        services.leave(.tools)
+        #expect(!services.isVisiting(.tools))
+    }
 
     @Test func onlyOneAssertionLives() {
         let power = FakePower(), awake = KeepAwake(power: power, defaults: nil)
@@ -197,7 +206,7 @@ private final class MemoryDefaults: UserDefaults {
         #expect(outputs.current == 1 && output.name == "Speakers")
         outputs.refuses = true
         output.select(output.others[0])
-        #expect(output.current?.name == "Speakers" && output.name == "Can’t use Buds")
+        #expect(output.current?.name == "Speakers" && output.name == "Cannot use Buds")
         // Changed elsewhere.
         outputs.current = 2
         #expect(output.name == "Buds")

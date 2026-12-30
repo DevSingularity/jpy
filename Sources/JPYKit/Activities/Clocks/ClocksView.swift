@@ -45,7 +45,9 @@ struct WorkDot: View {
 
     var body: some View {
         Circle()
-            .fill(entry.isWorkingHours ? Theme.violet : Theme.track)
+            .fill(entry.isWorkingHours ? Theme.violet : .clear)
+            // Full or empty, so it does not take colour to tell them apart.
+            .strokeBorder(entry.isWorkingHours ? Theme.violet : Theme.secondary, lineWidth: 1)
             .frame(width: 6, height: 6)
             .help(entry.isWorkingHours ? "Working hours" : "Outside working hours")
             .accessibilityLabel(entry.isWorkingHours ? "Working hours" : "Outside working hours")

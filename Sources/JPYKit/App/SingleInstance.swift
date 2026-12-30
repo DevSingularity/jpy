@@ -1,6 +1,6 @@
 import AppKit
 
-/// Two copies would both watch the clipboard and draw on the notch, so the one that started first stays.
+/// Two copies would both watch the clipboard and draw on the notch, so the one that started first stays, unless the other is newer.
 enum SingleInstance {
     struct Copy: Equatable {
         var pid: pid_t
@@ -34,11 +34,73 @@ enum SingleInstance {
         return apps.first { $0.processIdentifier == first?.pid }
     }
 
-    /// Opening an app that already runs asks it to show itself.
-    @MainActor static func handOver(to app: NSRunningApplication) {
+    /// Opening an app that already runs asks it to show itself. Links go to it instead.
+    @MainActor static func handOver(to app: NSRunningApplication, links: [URL]) {
+        guard links.isEmpty else {
+            LinkRelay.pass(on: links)
+            return NSApp.terminate(nil)
+        }
         guard let url = app.bundleURL else { return NSApp.terminate(nil) }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, _ in
             Task { @MainActor in NSApp.terminate(nil) }
+        }
+    }
+}
+
+/// Lets a newer jpy take the place of an older one that is still open, instead of handing over to it.
+extension SingleInstance {
+    private struct Record: Codable { var pid: pid_t; var version: AppVersion }
+
+    /// Another copy, as far as taking its place goes.
+    struct Other {
+        /// The usual Quit, so it saves first.
+        var quit: () -> Void
+        var isGone: () -> Bool
+    }
+
+    static let recordKey = "openCopy"
+
+    /// Each copy says which version it is, because an app replaced while it is open no longer has its own Info.plist.
+    static func remember(pid: pid_t = getpid(), version: AppVersion? = .current, in defaults: UserDefaults = .standard) {
+        guard let version else { return }
+        defaults.set(try? JSONEncoder().encode(Record(pid: pid, version: version)), forKey: recordKey)
+    }
+
+    /// Asks an older copy to quit and waits. One that stays, or did not say its version, is left alone.
+    static func replaceOlder(with version: AppVersion?, defaults: UserDefaults = .standard, patience: Int = 200, pause: () -> Void = { usleep(50_000) },
+                             find: (pid_t) -> Other? = running) {
+        guard let version, let record = defaults.data(forKey: recordKey).flatMap({ try? JSONDecoder().decode(Record.self, from: $0) }),
+              record.version < version, let old = find(record.pid) else { return }
+        old.quit()
+        for _ in 0..<patience where !old.isGone() { pause() }
+    }
+
+    /// The number may belong to another app by now.
+    private static func running(_ pid: pid_t) -> Other? {
+        guard pid != getpid(), let id = Bundle.main.bundleIdentifier, let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == id else { return nil }
+        return Other { app.terminate() } isGone: { kill(pid, 0) != 0 && errno == ESRCH }
+    }
+}
+
+/// Carries links from a second copy to the first. Any app may send one, the same as any app may open one,
+/// so what arrives gets the same strict reading.
+@MainActor
+final class LinkRelay {
+    nonisolated static let name = Notification.Name("dev.devsingularity.jpy.link")
+    private let observer: NSObjectProtocol
+
+    init(name: Notification.Name = LinkRelay.name, receive: @escaping @MainActor (URL) -> Void) {
+        observer = DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { note in
+            let link = (note.object as? String).flatMap(URL.init(string:))
+            MainActor.assumeIsolated { if let link { receive(link) } }
+        }
+    }
+
+    deinit { DistributedNotificationCenter.default().removeObserver(observer) }
+
+    static func pass(on links: [URL], name: Notification.Name = LinkRelay.name) {
+        for link in links.compactMap({ ActivityID(link: $0)?.link }) {
+            DistributedNotificationCenter.default().postNotificationName(name, object: link.absoluteString, userInfo: nil, deliverImmediately: true)
         }
     }
 }

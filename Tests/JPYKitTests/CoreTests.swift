@@ -24,9 +24,7 @@ import Testing
     }
 
     @MainActor @Test func changesAreWrittenOnceAndOnQuit() async throws {
-        let name = "jpy-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = MemoryDefaults()
         let preferences = Preferences(defaults: defaults)
         preferences.values.hoverDelay = 0.4
         #expect(defaults.data(forKey: Preferences.key) == nil)
@@ -40,6 +38,15 @@ import Testing
         let values = Preferences.decode(Data(#"{"hoverDelay":0.5,"display":"projector"}"#.utf8))
         #expect(values.hoverDelay == 0.5)
         #expect(values.display == .notch)
+    }
+
+    @Test func anUnknownOptionKeepsOtherOptionsInTheSameComponent() {
+        let values = Preferences.decode(Data(#"{"notesOptions":{"textSize":"futureSize","counter":"characters","checksSpelling":true}}"#.utf8))
+        #expect(values.notesOptions.textSize == .standard)
+        #expect(values.notesOptions.counter == .characters)
+        #expect(values.notesOptions.checksSpelling)
+        let names = Preferences.decode(Data(#"{"clocksOptions":{"homeName":"Mum's","timeFormat":"decimal"}}"#.utf8))
+        #expect(names.clocksOptions.homeName == "Mum's", "What a person typed cannot be chosen again.")
     }
 
     @Test func absurdNumbersOnlyLoseThemselves() {
@@ -187,13 +194,33 @@ import Testing
         #expect(CalendarLink("file:///etc/passwd") == nil)
     }
 
-    @MainActor @Test func powerAlertsHaveTheirOwnSwitch() {
-        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        services.preferences.values.showsHUD = false
+    @MainActor @Test func onlyVolumeAndBrightnessWaitForReplacingTheirs() {
         for (name, event) in HardwareMonitor.demoEvents {
+            let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+            #expect(!services.preferences.values.showsLevels)
             services.hud.show(event)
-            #expect((services.visibleHUD != nil) == (name == "power"))
+            #expect((services.visibleHUD != nil) == !["volume", "brightness"].contains(name), "\(name)")
         }
+    }
+
+    @Test func volumeAndBrightnessComeWithReplacingTheirs() throws {
+        var values = PreferenceValues()
+        #expect(values.showsHUD && values.showsChargingHUD && !values.showsLevels)
+        values.showsHUD = false
+        values.replacesSystemAlerts = true
+        #expect(values.showsLevels && values.replacesSystemAlerts)
+        values.hudOptions.showsLevels = false
+        #expect(!values.replacesSystemAlerts)
+        #expect(Preferences.decode(Preferences.encode(values)) == values)
+    }
+
+    @Test(arguments: [true, false]) func olderPreferencesKeepTheirVolumeAlerts(wereOn: Bool) throws {
+        var values = PreferenceValues()
+        values.showsHUD = wereOn
+        var saved = try #require(Preferences.object(values))
+        saved["hudOptions"] = [String: Any]()
+        #expect(Preferences.decode(try JSONSerialization.data(withJSONObject: saved)).showsLevels == wereOn)
+        #expect(!Preferences.decode(Preferences.encode(PreferenceValues())).showsLevels)
     }
 
     @MainActor @Test func swipingWorksAfterPagesAreRemoved() {

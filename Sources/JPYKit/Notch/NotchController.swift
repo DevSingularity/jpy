@@ -13,23 +13,20 @@ final class NotchController {
     /// Until then no window reaches the screen.
     private var isStarted = false
 
-    private var hover = HoverIntent()
-    private var hoverTask: Task<Void, Never>?
-    private var hoverDeadline: TimeInterval?
-    private var watcher: Timer?
+    private let hover = HoverDelay()
+    private let outside = OutsideWatch()
     private var pointerHasEntered = false
     private var holds = HoldCount()
     private var isMenuOpen = false
     private var swipe = SwipeTracker()
     private var eventMonitor: Any?
-    /// Clicks elsewhere matter only while open.
-    private var clickMonitor: Any?
     private var choiceWatch: ChoiceWatch<Choices>?
     private var fullscreen: FullscreenWatch?
     private var filled: Set<CGDirectDisplayID> = []
     private var hideTasks: [CGDirectDisplayID: Task<Void, Never>] = [:]
     /// Outlives the script by the time it takes to fade.
     private var hidesFromCapture = false
+    private var privacy: ChoiceWatch<Bool>?
     private var revealTask: Task<Void, Never>?
     private var closedAt: TimeInterval = -.infinity
     private var recovery: Task<Void, Never>?
@@ -42,10 +39,13 @@ final class NotchController {
         var hidesInFullscreen: Bool
         var notchHeightAdjustment: Double
         var flatHeight: Double
+        var letters: AppearanceOptions.Letters
+        var outline: AppearanceOptions.Outline
 
         init(_ values: PreferenceValues) {
             (display, hidesInFullscreen) = (values.display, values.hidesInFullscreen)
             (notchHeightAdjustment, flatHeight) = (values.notchHeightAdjustment, values.flatHeight)
+            (letters, outline) = (values.appearanceOptions.letters, values.appearanceOptions.outline)
         }
     }
 
@@ -61,8 +61,9 @@ final class NotchController {
     func start() {
         isStarted = true
         choiceWatch = ChoiceWatch { [services] in Choices(services.preferences.values) } onChange: { [weak self] in self?.apply($0) }
-        trackPrivacy()
+        privacy = ChoiceWatch { [services] in services.hidesFromCapture } onChange: { [weak self] in self?.scriptIsShown($0) }
         followTheMac()
+        rehearse()
         services.shelf.onDrag = { [weak self] started in
             guard let self else { return }
             guard started else { return closeIfPointerOutside() }
@@ -71,6 +72,19 @@ final class NotchController {
         }
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
+        }
+    }
+
+    /// The first drawing of the panel has much to set up. Done once ahead, out of sight, nobody waits for it.
+    private func rehearse() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, state.phase == .closed, closedAt == -.infinity, let primary else { return }
+            let panel = PanelView(services: services, metrics: primary.place.metrics, openSettings: { _ in }, close: {}, isRehearsal: true)
+            let renderer = ImageRenderer(content: panel.appearance(services.preferences.values.appearanceOptions, hasCamera: primary.place.metrics.hasNotch).environment(\.colorScheme, .dark))
+            // Symbols and letters are prepared for one sharpness only.
+            renderer.scale = primary.panel.backingScaleFactor
+            _ = renderer.cgImage
         }
     }
 
@@ -108,7 +122,7 @@ final class NotchController {
         // Opened on purpose over a fullscreen app, the panel has to be allowed there.
         island.panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle,
                                            hides && !(isFilled && isOpen(on: island)) ? .fullScreenNone : .fullScreenAuxiliary]
-        island.panel.sharingType = hidesFromCapture ? .none : .readOnly
+        if hidesFromCapture { island.hideFromCapture(true) }
         if isFilled, !isOpen(on: island) {
             island.panel.orderOut(nil)
         } else {
@@ -200,9 +214,9 @@ final class NotchController {
     // MARK: Opening and closing
 
     /// Asked for from the menu or by a component. It takes the keyboard, so Escape closes it.
-    func open() {
+    func open(takingKeyboard: Bool = true) {
         show(on: island(for: nil))
-        openIsland.map(takeKeyboard)
+        if takingKeyboard { openIsland.map(takeKeyboard) }
     }
 
     /// Shows a keyboard-first screen, or closes it when it is already up.
@@ -228,7 +242,7 @@ final class NotchController {
             close()
             state.tall = tall
         }
-        endHover()
+        hover.end()
         if let solo { state.solo = solo }
         guard state.phase == .closed else { return }
         // A view still fading out gives its hold back in a moment, so that one is not forgotten.
@@ -240,30 +254,19 @@ final class NotchController {
         state.phase = .open
         hideTasks[island.display.id]?.cancel()
         arrange(island)
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closeIfPointerOutside() }
-        }
-        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.watchPointer() }
-        }
-        timer.tolerance = 0.05
-        RunLoop.main.add(timer, forMode: .common)
-        watcher = timer
+        outside.start(onClick: { [weak self] in self?.closeIfPointerOutside() }, onTick: { [weak self] in self?.watchPointer() })
     }
 
     func close() {
         guard state.phase == .open else { return }
         let island = openIsland
-        watcher?.invalidate()
-        watcher = nil
-        clickMonitor.map(NSEvent.removeMonitor)
-        clickMonitor = nil
+        outside.stop()
         closedAt = ProcessInfo.processInfo.systemUptime
         state.phase = .closed
         state.solo = nil
         state.tall = nil
         state.isDropTarget = false
-        endHover()
+        hover.end()
         guard let island else { return }
         // Closing with Escape while the pointer rests on the island must not open it again.
         if isReaching(for: island) { hover.block() }
@@ -281,36 +284,23 @@ final class NotchController {
     }
 
     /// True while the pointer or clicks outside are being followed.
-    var isWatching: Bool { watcher != nil || clickMonitor != nil }
+    var isWatching: Bool { outside.isRunning }
 
     // MARK: Hover
 
     /// Follows the pointer only while it moves on the closed island. A resting pointer costs nothing.
     func pointerMoved(on island: Island) {
         guard state.phase == .closed, services.preferences.values.opensOnHover else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        let deadline = hover.move(to: pointer.location(), at: now, isInside: isReaching(for: island),
-                                  isDragging: pointer.isPressed() || pointer.hasJustDropped(), delay: services.preferences.values.hoverDelay)
-        guard deadline != hoverDeadline else { return }
-        hoverTask?.cancel()
-        hoverDeadline = deadline
-        guard let deadline else { return }
-        hoverTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, deadline - now)))
-            guard !Task.isCancelled, let self, state.phase == .closed, !pointer.isPressed(), isReaching(for: island) else { return }
+        hover.move(to: pointer.location(), isInside: isReaching(for: island), isDragging: pointer.isPressed() || pointer.hasJustDropped(),
+                   delay: services.preferences.values.hoverDelay) { [weak self] in
+            guard let self, state.phase == .closed, !pointer.isPressed(), isReaching(for: island) else { return }
             openShown(on: island, at: pointer.location())
         }
     }
 
     /// Taking the window away and back for the keyboard can look like leaving.
     func pointerLeft(_ island: Island) {
-        if !isReaching(for: island) { endHover() }
-    }
-
-    private func endHover() {
-        hoverTask?.cancel()
-        (hoverTask, hoverDeadline) = (nil, nil)
-        hover = HoverIntent()
+        if !isReaching(for: island) { hover.end() }
     }
 
     private func isReaching(for island: Island) -> Bool {
@@ -358,7 +348,7 @@ final class NotchController {
             guard event.keyCode == 53, isOpen, (window.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
             if state.tall == .quick, services.quick.escape() { return true }
             if state.tall == .clipboard, services.clipboard.finder.escape() { return true }
-            if state.tall == nil, services.countdown.escape() || services.prompter.escape() { return true }
+            if state.tall == nil, services.escape() { return true }
             close()
             return true
         }
@@ -374,10 +364,10 @@ final class NotchController {
     }
 
     func dragEntered(on island: Island? = nil) {
-        state.isDropTarget = true
-        show(on: island ?? self.island(for: nil), solo: .shelf)
         // Search and the clipboard cover the shelf.
         state.tall = nil
+        show(on: island ?? self.island(for: nil), solo: .shelf)
+        state.isDropTarget = true
     }
 
     func dragExited() { state.isDropTarget = false }
@@ -388,10 +378,7 @@ final class NotchController {
     }
 
     /// Recordings skip the panel while a script is on it, where the capture tool honours this.
-    private func trackPrivacy() {
-        let hides = withObservationTracking { services.hidesFromCapture } onChange: { [weak self] in
-            Task { @MainActor in self?.trackPrivacy() }
-        }
+    private func scriptIsShown(_ hides: Bool) {
         revealTask?.cancel()
         guard !hides, hidesFromCapture else { return setHidesFromCapture(hides) }
         revealTask = Task { [weak self] in
@@ -402,6 +389,6 @@ final class NotchController {
 
     private func setHidesFromCapture(_ hides: Bool) {
         hidesFromCapture = hides
-        islands.values.forEach { $0.panel.sharingType = hides ? .none : .readOnly }
+        islands.values.forEach { $0.hideFromCapture(hides) }
     }
 }

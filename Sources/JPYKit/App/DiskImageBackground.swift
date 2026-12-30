@@ -9,9 +9,10 @@ struct DiskImageBackground: View {
             // Finder writes the names in black or white, depending on the Mac. Both are readable on this grey.
             Color(hex: 0x7A8791)
             Image(systemName: "arrow.right").font(.system(size: 38, weight: .semibold)).position(x: 300, y: 160)
-            Text("First time: open jpy, click Done, then Open Anyway in System Settings, Privacy & Security.")
+            Text("Drag jpy to Applications and open it there. macOS refuses the first time.\nClick Done, then Open Anyway in System Settings, Privacy & Security.")
+                .multilineTextAlignment(.center)
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .position(x: 300, y: 335)
+                .position(x: 300, y: 325)
         }
         .foregroundStyle(.black)
         .frame(width: Self.size.width, height: Self.size.height)

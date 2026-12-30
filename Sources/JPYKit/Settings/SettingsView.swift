@@ -36,12 +36,13 @@ struct SettingsPage: View {
                 GeneralSettings(preferences: preferences)
                 UpdateSettings(model: services.updates, preferences: preferences, isDemo: services.isDemo)
                 DataSettings(services: services)
-                MoreSettings { GeneralMoreSettings(preferences: preferences) }
             }
             .formStyle(.grouped)
+        case .appearance: AppearanceSettings(preferences: preferences, navigation: navigation)
         case .library: LibraryView(preferences: preferences, navigation: navigation)
-        case .connections: Form { ConnectionsSettings(connections: services.connections) }.formStyle(.grouped)
-        case .search: Form { QuickSettings(model: services.quick, preferences: preferences) }.formStyle(.grouped)
+        case .connections: Form { ConnectionsSettings(services: services) }.formStyle(.grouped)
+        case .search: Form { QuickSettings(model: services.quick) }.formStyle(.grouped)
+        case .shortcuts: Form { ShortcutsSettings(quick: services.quick, preferences: preferences) }.formStyle(.grouped)
         case .pages: PagesView(preferences: preferences, navigation: navigation)
         case .setups: SetupsView(preferences: preferences, navigation: navigation)
         case .alerts: Form { HUDSettings(monitor: services.hardware, preferences: preferences) }.formStyle(.grouped)

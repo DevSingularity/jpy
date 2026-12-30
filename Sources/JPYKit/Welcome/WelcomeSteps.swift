@@ -156,9 +156,9 @@ struct WelcomePermissions: View {
                 .disabled(model.asking != nil)
                 .accessibilityLabel("Allow \(permission.title)")
         case .denied:
-            Button("Open settings") { openURL(permission.settingsPage) }
+            Button("Open System Settings") { openURL(permission.settingsPage) }
                 .help("macOS asks only once. Turn it on in System Settings.")
-                .accessibilityLabel("Open settings for \(permission.title)")
+                .accessibilityLabel("Open System Settings for \(permission.title)")
         }
     }
 }
@@ -171,14 +171,41 @@ struct WelcomeGestures: View {
     var body: some View {
         VStack(spacing: 12) {
             gestures.fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 2) {
-                LoginToggle(item: model.login).toggleStyle(.checkbox)
-                Text("Without it, jpy stays closed after a restart.").font(.callout).foregroundStyle(.secondary).padding(.leading, 20)
+            VStack(alignment: .leading, spacing: 10) {
+                if values.running.contains(.clipboard) { copies }
+                VStack(alignment: .leading, spacing: 2) {
+                    LoginToggle(item: model.login).toggleStyle(.checkbox)
+                    note("Without it, jpy stays closed after a restart.")
+                }
+                Text("Settings and Quit are under the jpy icon in the menu bar. No icon there? Open jpy again and Settings opens.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 12)
             Spacer(minLength: 0)
         }
+    }
+
+    private var copies: some View {
+        @Bindable var preferences = model.services.preferences
+        return VStack(alignment: .leading, spacing: 2) {
+            Toggle("Keep what I copy", isOn: $preferences.values.clipboardOptions.keepsHistory).toggleStyle(.checkbox)
+            if model.services.clipboard.isBlocked {
+                HStack(spacing: 6) {
+                    note("macOS blocks it. Allow jpy under Paste from Other Apps.")
+                    Link("Open System Settings", destination: ClipboardAccess.settings).font(.callout)
+                }
+            } else {
+                note("For \(values.clipboardDays) days, on this Mac only. What password managers mark as private is left out.")
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View { Text(text).font(.callout).foregroundStyle(.secondary).padding(.leading, 20) }
+
+    private func isTaken(_ gesture: WelcomeGesture) -> Bool {
+        let taken = model.services.quick.unavailableShortcuts
+        return gesture == .search && taken.contains(.quick) || gesture == .clipboard && taken.contains(.clipboard)
     }
 
     private var gestures: some View {
@@ -225,9 +252,10 @@ struct WelcomeGestures: View {
     }
 
     private func detail(_ gesture: WelcomeGesture) -> String {
-        switch gesture {
+        if isTaken(gesture) { return "Another app uses these keys. Choose others in Settings, Search." }
+        return switch gesture {
         case .open: values.opensOnHover ? "Or click it, or swipe down on it with two fingers." : "Or swipe down on it with two fingers."
-        case .pages: "Two fingers on the open island change the page."
+        case .pages: "Two fingers on the open notch change the page."
         case .customize: "Change what it shows, or remove it."
         case .search: "Apps, sums, files and commands, from any app."
         case .clipboard: "Everything you copied lately, from any app."

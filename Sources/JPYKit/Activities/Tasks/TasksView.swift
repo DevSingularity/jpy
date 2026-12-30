@@ -106,7 +106,8 @@ private struct FullTasks: View {
                 TaskEntry(model: model, askForAccess: askForAccess)
             }
             .frame(width: 212, alignment: .leading)
-            TaskListPane(model: model, isWide: true)
+            .focusSection()
+            TaskListPane(model: model, isWide: true).focusSection()
         }
     }
 }
@@ -114,7 +115,7 @@ private struct FullTasks: View {
 private struct HalfTasks: View {
     let model: TasksModel
     let askForAccess: () -> Void
-    @State private var isAdding = false
+    private var isAdding: Bool { model.isAdding }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -122,9 +123,10 @@ private struct HalfTasks: View {
                 TaskCount(count: model.openItems.count)
                 TaskSummary(model: model)
                 Spacer(minLength: 0)
-                AddButton(isOpen: isAdding) { isAdding.toggle() }
+                AddButton(isOpen: isAdding) { model.isAdding.toggle() }
             }
             .frame(width: 66, alignment: .leading)
+            .focusSection()
             if isAdding {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("New task").font(.islandTitle)
@@ -137,10 +139,11 @@ private struct HalfTasks: View {
                     TaskEntry(model: model, takesFocus: true, askForAccess: askForAccess)
                 }
             } else {
-                TaskListPane(model: model, isWide: false)
+                TaskListPane(model: model, isWide: false).focusSection()
             }
         }
-        .onAppear { isAdding = !model.entryText.isEmpty }
+        .onAppear { model.isAdding = !model.entryText.isEmpty }
+        .onDisappear { model.isAdding = false }
     }
 }
 

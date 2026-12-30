@@ -3,6 +3,15 @@ import Testing
 @testable import JPYKit
 
 @Suite struct AgentsTests {
+    @Test func knowsWhetherAnybodyCodesHere() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "jpy-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let paths = AgentPaths.local(home: home, environment: [:])
+        #expect(!paths.isUsed)
+        try FileManager.default.createDirectory(at: paths.claude, withIntermediateDirectories: true)
+        #expect(paths.isUsed)
+    }
+
     @Test func claudeUsesLastReportForMessageAndRequestAcrossNestedLogs() async throws {
         let fixture = try AgentFixture()
         defer { fixture.remove() }
@@ -226,16 +235,10 @@ import Testing
         #expect(!fast.resetsSoonWithMostUnused(at: mid))
     }
 
-    @Test @MainActor func demoExposesForecastDatesAndHonorsVisibility() {
+    @Test @MainActor func demoHonorsVisibility() {
         let preferences = Preferences(defaults: nil)
         let model = AgentsModel(preferences: preferences)
         model.loadDemo()
-        #expect(model.limitRunouts[.claude]?[.fiveHour] != nil)
-        #expect(model.weeklyResetsWithUnusedLimit[.claude] != nil)
-        #expect(model.limitRunouts[.codex] == nil)
-        model.options.setShown(.claude, false)
-        #expect(model.limitRunouts.isEmpty)
-        #expect(model.weeklyResetsWithUnusedLimit.isEmpty)
         preferences.values.setShowsWhileClosed(.agents, false)
         #expect(model.compact == nil)
         #expect(model.samplingMode == nil)

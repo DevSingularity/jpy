@@ -1,11 +1,11 @@
 import Foundation
 
 enum Welcome {
-    /// Store true under this key once the window closes, however it closes.
+    /// False from the moment the window opens, true once it closes. Quitting halfway leaves it false.
     static let seenKey = "hasSeenWelcome"
 
-    /// Only for someone new. Saved preferences mean jpy was here before, even from a version without a welcome.
-    static func isDue(hasSeen: Bool, savedPreferences: Data?) -> Bool { !hasSeen && savedPreferences == nil }
+    /// For someone new, or someone who quit halfway. Saved preferences alone mean jpy was here before, even from a version without a welcome.
+    static func isDue(hasSeen: Bool?, savedPreferences: Data?) -> Bool { hasSeen.map { !$0 } ?? (savedPreferences == nil) }
 }
 
 enum WelcomeStep: Int, CaseIterable, Identifiable {
@@ -30,7 +30,7 @@ enum WelcomeNeed: String, CaseIterable, Identifiable {
         case .calls: "Join calls on time"
         case .zones: "Work with people in other time zones"
         case .focus: "Study or focus"
-        case .code: "Code with agents"
+        case .code: "Code with Codex or Claude Code"
         case .camera: "Speak on camera"
         case .clipboard: "Replace my clipboard manager"
         case .mac: "Keep an eye on my Mac"
@@ -43,10 +43,10 @@ enum WelcomeNeed: String, CaseIterable, Identifiable {
         case .calls: [.calendar, .tools, .mirror]
         case .zones: [.clocks]
         case .focus: [.timer, .tasks, .notes]
-        case .code: [.agents, .clipboard, .windows]
+        case .code: [.agents, .pulls, .clipboard, .windows]
         case .camera: [.prompter, .mirror]
         case .clipboard: [.clipboard, .shelf, .notes]
-        case .mac: [.system, .devices, .tools, .windows]
+        case .mac: [.system, .devices, .tools, .windows, .script]
         }
     }
 }

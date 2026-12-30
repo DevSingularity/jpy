@@ -29,6 +29,11 @@ struct AgentPaths: Sendable {
         )
     }
 
+    static var standard: Self { local(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment) }
+
+    /// Whether Codex or Claude Code ever kept a session here.
+    var isUsed: Bool { AgentTool.allCases.contains { FileManager.default.fileExists(atPath: self[$0].path) } }
+
     subscript(tool: AgentTool) -> URL { tool == .codex ? codex : claude }
 
     /// Where each tool documents hooks for all projects.

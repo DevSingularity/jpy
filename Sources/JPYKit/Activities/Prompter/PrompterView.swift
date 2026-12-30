@@ -73,7 +73,7 @@ private struct VoiceNotice: View {
             Text(problem.message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
             HStack(spacing: 6) {
                 if let url = problem.settingsURL {
-                    Button("Open Settings") { openURL(url); model.dismissVoiceProblem() }.buttonStyle(IslandButtonStyle())
+                    Button("Open System Settings") { openURL(url); model.dismissVoiceProblem() }.buttonStyle(IslandButtonStyle())
                 } else {
                     Button("Try again") { model.dismissVoiceProblem(); model.toggle(holding: state) }.buttonStyle(IslandButtonStyle())
                 }
@@ -92,15 +92,54 @@ private struct PrompterStage: View {
 
     var body: some View {
         let options = model.options
-        VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
             ScriptReader(model: model, state: state, width: options.columnWidth.points(isFull: isFull),
                          fontSize: options.textSize.points(isFull: isFull), spacing: options.lineSpacing.factor)
+                .overlay(alignment: .top) {
+                    if let take = model.finished { TakeNotice(model: model, take: take).frame(height: ReadingPlace.height) }
+                }
             PrompterControls(model: model, state: state, isFull: isFull)
                 .frame(height: 32)
                 .padding(.horizontal, isFull ? Theme.margin : 10)
                 .padding(.bottom, 10)
         }
         .onHover { model.point($0) }
+    }
+}
+
+/// How it went, in the place of the text that is over.
+private struct TakeNotice: View {
+    let model: PrompterModel
+    let take: Take
+
+    private var seconds: Int { Int(take.seconds.rounded()) }
+    private var speed: Int { Int((take.speed(upTo: model.layout.words) / 5).rounded()) * 5 }
+    private var detail: String {
+        [Take.compared(seconds, to: model.script.length), model.options.followsVoice && speed > 0 ? "About \(speed) words a minute" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+    /// The speed is only used to say how long a script takes, so it is worth getting right.
+    private var isNewSpeed: Bool {
+        model.options.followsVoice && model.script.length == nil && Pace.speeds.contains(Double(speed)) && abs(Double(speed) - model.speed) >= 5
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("Read in \(TimerFormat.clock(seconds))").font(.islandValue)
+            if !detail.isEmpty { Text(detail).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1) }
+            HStack(spacing: 6) {
+                if !take.skipped.isEmpty {
+                    Button(take.skipped.count == 1 ? "Show what you skipped" : "Show \(take.skipped.count) skipped parts", action: model.showSkipped)
+                        .buttonStyle(IslandButtonStyle())
+                }
+                if isNewSpeed {
+                    Button("Use \(speed) wpm") { model.setSpeed(Double(speed)) }.buttonStyle(IslandButtonStyle())
+                        .help("Reading times will use your own speed")
+                }
+            }
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

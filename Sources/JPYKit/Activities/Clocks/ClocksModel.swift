@@ -134,7 +134,7 @@ final class ClocksModel: ActivityModel {
 
     func stepDay(_ days: Int) {
         guard days > 0 || canGoBack,
-              let moved = ClockMath.calendar(localTimeZone).date(byAdding: .day, value: days, to: targetDate) else { return }
+              let moved = Calendar.gregorian(in: localTimeZone).date(byAdding: .day, value: days, to: targetDate) else { return }
         pickedDate = ClockMath.snap(moved, in: ClockMath.day(of: moved, in: localTimeZone))
     }
 
@@ -221,6 +221,12 @@ final class ClocksModel: ActivityModel {
     var searchResults: [ClockZoneOption] { ClockZones.search(searchQuery, excluding: Set(places.map(\.id))) }
 
     func previewTime(for option: ClockZoneOption) -> String { format.time(targetDate, in: option.place.timeZone) }
+
+    func escape() -> Bool {
+        guard isAdding else { return false }
+        cancelAdding()
+        return true
+    }
 
     func beginAdding() {
         searchQuery = ""

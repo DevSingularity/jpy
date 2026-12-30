@@ -83,6 +83,8 @@ struct PreferenceValues: Codable, Equatable {
     var pastesDirectly = true
     var quickShortcut: HotKey? = HotKey(keyCode: 49, modifiers: [.option])
     var clipboardShortcut: HotKey? = HotKey(keyCode: 9, modifiers: [.command, .shift])
+    /// Empty until someone records one.
+    var actionShortcuts: [GlobalAction: HotKey] = [:]
     /// Words per minute.
     var prompterSpeed = 130.0
     var scriptCommand = ""
@@ -110,6 +112,7 @@ struct PreferenceValues: Codable, Equatable {
     var devicesOptions = DevicesOptions()
     var countdownOptions = CountdownOptions()
     var standaloneOptions = StandaloneOptions()
+    var appearanceOptions = AppearanceOptions()
 
     var setups: [Setup] = []
     var activeSetup: UUID?
@@ -227,11 +230,21 @@ final class Preferences {
         guard let data, let base = object(fallback),
               let saved = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]).map(withoutUnknownComponents)
         else { return fallback }
-        // One unreadable value only loses itself.
-        var values = values(from: overlay(saved, on: base))
-            ?? values(from: overlay(saved.filter { self.values(from: overlay([$0.key: $0.value], on: base)) != nil }, on: base))
-            ?? fallback
+        // One unreadable value only loses itself, also inside a component's options.
+        func isReadable(_ part: [String: Any]) -> Bool { self.values(from: overlay(part, on: base)) != nil }
+        func readable() -> [String: Any] {
+            saved.reduce(into: [:]) { result, entry in
+                if isReadable([entry.key: entry.value]) {
+                    result[entry.key] = entry.value
+                } else if let options = entry.value as? [String: Any] {
+                    result[entry.key] = options.filter { isReadable([entry.key: [$0.key: $0.value]]) }
+                }
+            }
+        }
+        var values = values(from: overlay(saved, on: base)) ?? values(from: overlay(readable(), on: base)) ?? fallback
         if values.pages.isEmpty { values.pages = fallback.pages }
+        // Saved before this option existed, when volume and brightness always came with the rest.
+        if saved["showsHUD"] != nil, (saved["hudOptions"] as? [String: Any])?["showsLevels"] == nil { values.hudOptions.showsLevels = true }
         return values
     }
 

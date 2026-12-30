@@ -82,7 +82,7 @@ private struct PersonLabel: View {
     var isChoice = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: -3) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 3) {
                 Text(name).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
                 if isChoice {
@@ -90,7 +90,7 @@ private struct PersonLabel: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                ClockTime(entry: entry, font: .islandValue)
+                ClockTime(entry: entry)
                 if let day = entry.otherDay {
                     Text(day).font(.islandCaption).foregroundStyle(Theme.violet).fixedSize()
                 }
@@ -106,12 +106,14 @@ private struct ThemLabel: View {
     let model: ClocksModel
     let state: NotchState
     let them: ClockPlace
+    @State private var anchor = MenuSpot()
 
     var body: some View {
         let label = PersonLabel(name: them.displayName, entry: model.entry(for: them), isChoice: model.places.count > 1)
         if model.places.count > 1 {
             Button(action: choose) { label.contentShape(.rect) }
                 .buttonStyle(.plain)
+                .background { MenuSpotView(anchor: anchor) }
                 .help("Compare with someone else")
                 .accessibilityHint("Compare with someone else")
         } else {
@@ -123,9 +125,7 @@ private struct ThemLabel: View {
     private func choose() {
         let places = model.places
         let chooser = MenuChooser(titles: places.map(\.displayName), selected: places.firstIndex(of: them))
-        state.holds += 1
-        defer { state.holds -= 1 }
-        if let index = chooser.run() { model.options.plannerPlace = places[index].id }
+        if let index = chooser.run(below: anchor, holding: state) { model.options.plannerPlace = places[index].id }
     }
 }
 
@@ -146,8 +146,8 @@ private final class MenuChooser: NSObject {
     }
 
     /// Returns once the menu has closed.
-    func run() -> Int? {
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    func run(below anchor: MenuSpot, holding state: NotchState) -> Int? {
+        anchor.open(menu, holding: state)
         return choice
     }
 

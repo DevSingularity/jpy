@@ -1,6 +1,6 @@
 import Foundation
 
-enum SystemResource: String, CaseIterable, Identifiable, Sendable {
+enum SystemResource: String, CaseIterable, Codable, Identifiable, Sendable {
     case cpu, memory, energy, disk, network
 
     var id: Self { self }
@@ -30,10 +30,10 @@ struct SystemSampleTime: Sendable {
     let continuous: Double
     let awake: Double
 
-    func interval(since previous: Self) -> Double? {
+    func interval(since previous: Self, maximum: Double = 4.5) -> Double? {
         let elapsed = continuous - previous.continuous
         let awakeElapsed = awake - previous.awake
-        guard elapsed > 0, elapsed <= 4.5, awakeElapsed > 0,
+        guard elapsed > 0, elapsed <= maximum, awakeElapsed > 0,
               abs(elapsed - awakeElapsed) < 0.25 else { return nil }
         return elapsed
     }
@@ -91,7 +91,7 @@ struct SystemMemory: Sendable {
         case 1: "Pressure normal"
         case 2: "Pressure high"
         case 4: "Pressure critical"
-        default: "Pressure unavailable"
+        default: "Pressure unknown"
         }
     }
 }
@@ -112,17 +112,38 @@ enum BatteryPower: Equatable, Sendable {
     }
 }
 
+struct BatteryHealth: Sendable {
+    let capacity: Double?
+    let cycles: Int?
+
+    init(nominalCapacity: Int?, designCapacity: Int?, cycleCount: Int?) {
+        if let nominalCapacity, let designCapacity, nominalCapacity > 0, designCapacity > 0 {
+            capacity = min(1, Double(nominalCapacity) / Double(designCapacity))
+        } else {
+            capacity = nil
+        }
+        cycles = cycleCount.flatMap { $0 >= 0 ? $0 : nil }
+    }
+
+    var label: String? {
+        let parts = [capacity.map { "\(SystemValueText.percent($0).label) health" },
+                     cycles.map { "\($0.formatted()) \($0 == 1 ? "cycle" : "cycles")" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
 struct SystemEnergy: Sendable {
     let battery: BatteryPower
     let thermal: ProcessInfo.ThermalState
+    var health: BatteryHealth?
 
     var thermalLabel: String {
         switch thermal {
-        case .nominal: "Thermal normal"
-        case .fair: "Thermal fair"
-        case .serious: "Thermal serious"
-        case .critical: "Thermal critical"
-        @unknown default: "Thermal state unavailable"
+        case .nominal: "Not hot"
+        case .fair: "A little warm"
+        case .serious: "Hot, may slow down"
+        case .critical: "Too hot, slowed down"
+        @unknown default: "Heat unknown"
         }
     }
 }
@@ -167,8 +188,13 @@ enum SystemReading: Sendable {
     case cpu(CPULoad)
     case memory(SystemMemory)
     case energy(SystemEnergy)
-    case disk(SystemRate)
+    case disk(SystemRate, freeSpace: UInt64? = nil)
     case network(SystemRate)
+
+    var displayValue: Double? {
+        if case .memory(let memory) = self { return memory.used }
+        return graphValue
+    }
 
     var graphValue: Double? {
         switch self {
@@ -176,7 +202,7 @@ enum SystemReading: Sendable {
         case .memory(let memory): memory.used / Double(memory.total)
         case .energy(let energy):
             if case .measured(let draw, _) = energy.battery { draw } else { nil }
-        case .disk(let rates), .network(let rates): rates.total
+        case .disk(let rates, _), .network(let rates): rates.total
         case .loading, .waitingForBaseline, .unavailable: nil
         }
     }
@@ -231,18 +257,25 @@ struct SystemValueText: Equatable {
     }
 
     static func bytes(_ bytes: Double, perSecond: Bool = false) -> Self {
-        let units = ["B", "KB", "MB", "GB", "TB", "PB"]
-        var value = bytes
+        scaled(bytes, units: ["B", "KB", "MB", "GB", "TB", "PB"], suffix: perSecond ? "/s" : "")
+    }
+
+    static func bitsPerSecond(_ bits: Double) -> Self {
+        scaled(bits, units: ["b", "kb", "Mb", "Gb", "Tb", "Pb"], suffix: "/s")
+    }
+
+    private static func scaled(_ amount: Double, units: [String], suffix: String) -> Self {
+        var value = amount
         var index = 0
         while value >= 999.5 && index < units.count - 1 {
             value /= 1000
             index += 1
         }
-        return scale(value, unit: units[index] + (perSecond ? "/s" : ""))
+        return scale(value, unit: units[index] + suffix)
     }
 
     private static func scale(_ value: Double, unit: String) -> Self {
-        Self(number: value.formatted(.number.precision(.fractionLength(value < 10 && value > 0 ? 1 : 0))),
+        Self(number: value.formatted(.number.precision(.fractionLength(value < 10 && value > 0 ? 0...1 : 0...0))),
              unit: unit)
     }
 }

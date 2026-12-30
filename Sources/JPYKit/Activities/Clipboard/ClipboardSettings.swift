@@ -9,11 +9,6 @@ struct ClipboardSettings: View {
     @State private var canPaste = Paster.canPaste
     @State private var asksToClear = false
 
-    init(model: ClipboardModel, preferences: Preferences) {
-        self.model = model
-        self.preferences = preferences
-    }
-
     var body: some View {
         Section {
             Toggle(isOn: $preferences.values.clipboardOptions.keepsHistory) {
@@ -22,7 +17,7 @@ struct ClipboardSettings: View {
             }
             if model.isBlocked {
                 LabeledContent {
-                    Link("Open settings", destination: ClipboardAccess.settings)
+                    Link("Open System Settings", destination: ClipboardAccess.settings)
                 } label: {
                     Label("macOS blocks clipboard access", systemImage: "lock.fill")
                     Text("Allow jpy under Paste from Other Apps.")
@@ -30,9 +25,9 @@ struct ClipboardSettings: View {
             }
         } footer: {
             if preferences.values.running.contains(.clipboard) {
-                SectionNote("Its shortcuts are under Search, also one that pastes copies one after another.")
+                SectionNote("Set its shortcuts under Shortcuts.")
             } else {
-                SectionNote("Starts once Clipboard is on a page or has a shortcut under Search.")
+                SectionNote("Starts once Clipboard is on a page or has a shortcut under Shortcuts.")
             }
         }
         pasting
@@ -45,7 +40,7 @@ struct ClipboardSettings: View {
             }
             addMenu
         } header: { Text("Ignored apps") } footer: {
-            SectionNote("Nothing copied there is kept. Marked passwords never are, in any app.")
+            SectionNote("Copies from these apps are not kept. Passwords an app marks as private are never kept.")
         }
         MoreSettings {
             look
@@ -71,7 +66,7 @@ struct ClipboardSettings: View {
                     Text("Otherwise they keep the order you copied.")
                 }
                 Toggle(isOn: $preferences.values.clipboardOptions.pastesPlain) {
-                    Text("Paste without styling")
+                    Text("Paste without formatting")
                     Text("Shift does the opposite.")
                 }
                 Toggle("Play a sound when something is copied", isOn: $preferences.values.clipboardOptions.playsSound)
@@ -126,12 +121,12 @@ struct ClipboardSettings: View {
             ConfirmingPicker(title: "Keep copies for",
                              options: [(7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"), (0, "Any time")],
                              selection: $preferences.values.clipboardDays,
-                             removals: { model.expired(days: $0, limit: limit).count }, noun: ("older copy", "older copies"))
+                             removals: { model.expired(days: $0, limit: limit).count }, noun: ("older copy", "older copies"), verb: "Delete")
                 .onChange(of: preferences.values.clipboardDays) { model.prune() }
             ConfirmingPicker(title: "Keep at most",
                              options: [(100, "100 copies"), (500, "500 copies"), (1000, "1,000 copies"), (5000, "5,000 copies"), (0, "No limit")],
                              selection: $preferences.values.clipboardOptions.limit,
-                             removals: { model.expired(days: preferences.values.clipboardDays, limit: $0).count }, noun: ("older copy", "older copies"))
+                             removals: { model.expired(days: preferences.values.clipboardDays, limit: $0).count }, noun: ("older copy", "older copies"), verb: "Delete")
                 .onChange(of: limit) { model.prune() }
             LabeledContent {
                 Button("Clear history…", role: .destructive) { asksToClear = true }.disabled(model.items.isEmpty)

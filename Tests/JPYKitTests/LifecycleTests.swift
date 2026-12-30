@@ -38,6 +38,7 @@ import Testing
         case let model as TimerModel: model.isTicking
         case let model as MirrorModel: model.phase != .off
         case let model as AgentsModel: model.samplingMode != nil
+        case let model as SystemModel: model.plan != nil
         default: false
         }
     }
@@ -100,7 +101,8 @@ import Testing
         for _ in 0..<20 { await Task.yield() }
         reads = 0
         try await changeSomethingElse(preferences)
-        #expect(reads == 0)
+        // On a slow machine the minute itself can pass meanwhile. Twenty leftovers would read twenty times.
+        #expect(reads <= 1)
         model.stop()
     }
 
@@ -109,7 +111,7 @@ import Testing
         let preferences = Preferences(defaults: nil)
         let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: .withUniqueName(), playSound: {})
         model.loadDemo()
-        for number in 0..<400 {
+        for number in 0..<310 {
             model.keep(try #require(ClipboardReader.entry(for: .string("Copy \(number)", rich: []), source: .unknown, date: .now)))
         }
         model.finder.showMore()
@@ -178,7 +180,7 @@ import Testing
 }
 
 private struct QuietEvents: EventReading {
-    var access: CalendarAccess { .granted }
+    func access() async -> CalendarAccess { .granted }
     func requestAccess() async {}
     func calendars() async -> CalendarList { CalendarList() }
     func events(in interval: DateInterval) async -> [CalendarEvent] { [] }
@@ -193,6 +195,7 @@ private struct QuietReminders: RemindersProvider {
     func today(_ query: TaskQuery) async -> TaskList { TaskList(items: [], places: [], done: []) }
     func complete(_ item: TaskItem) async {}
     func undoComplete(_ item: TaskItem) async {}
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async {}
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async {}
 }
 

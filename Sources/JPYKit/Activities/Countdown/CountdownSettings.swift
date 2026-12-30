@@ -25,6 +25,7 @@ struct CountdownSettings: View {
         } header: { Text("Dates") } footer: {
             SectionNote("Also \"Launch in 3 weeks\" or \"No sugar since 1 May\". A first emoji becomes the icon.")
         }
+        .onAppear { model.load() }
         Section {
             Picker("Count in", selection: options.style) {
                 Text("Days").tag(CountdownOptions.Style.days)
@@ -105,7 +106,7 @@ private struct ItemEditor: View {
             }
         } label: {
             HStack {
-                CountdownGlyph(icon: item.icon, tint: item.tint.color)
+                CountdownGlyph(icon: item.icon, tint: item.tint.color).accessibilityHidden(true)
                 VStack(alignment: .leading) {
                     Text(item.title).lineLimit(1)
                     Text("\(model.count(item).text), \(model.detail(item))").font(.callout).foregroundStyle(.secondary).lineLimit(1)

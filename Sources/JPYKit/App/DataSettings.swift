@@ -5,6 +5,7 @@ import SwiftUI
 struct DataSettings: View {
     let services: Services
     @State private var isAsking = false
+    @State private var usesLimitScript = false
 
     private let folder = NoteStore.defaultDirectory
 
@@ -17,7 +18,10 @@ struct DataSettings: View {
                 Text(verbatim: "~/Library/Application Support/jpy")
             }
             LabeledContent {
-                Button("Erase everything", role: .destructive) { isAsking = true }
+                Button("Erase everything", role: .destructive) {
+                    usesLimitScript = ClaudeLimitSetup.isInUse()
+                    isAsking = true
+                }
             } label: {
                 Text("Leaving jpy")
                 Text("Erase first, then drag jpy to the Trash.")
@@ -30,7 +34,7 @@ struct DataSettings: View {
             Button("Erase and quit", role: .destructive) { AppEraser.eraseAndQuit(services) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This erases your settings, focus times, notes, scripts, countdowns, shelf, clipboard history and connected accounts, takes jpy’s lines out of Claude Code and Codex, and stops jpy from opening at login. Files the shelf only points to, and pictures in Pictures, jpy, stay where they are. You cannot undo this.")
+            Text((usesLimitScript ? "Claude Code's status line still runs jpy's script. Cancel, choose Copy undo in the Agents settings and run it first, because the undo is erased too.\n\n" : "") + "This erases your settings, focus times, notes, scripts, countdowns, shelf, clipboard history and connected accounts, takes jpy’s lines out of Claude Code and Codex, and stops jpy from opening at login. Files the shelf only points to, and what the shelf saved in Pictures, jpy, stay where they are. You cannot undo this.")
         }
     }
 }

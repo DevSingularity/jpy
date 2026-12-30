@@ -2,13 +2,20 @@ import Foundation
 
 /// The history on disk: one SQLite file, with images beside it. Calls run in order on one queue.
 final class ClipboardStore: @unchecked Sendable {
+    /// Written by a later jpy in a way this one cannot read. Nothing is changed.
+    struct TooNew: Error {}
+
+    private static let version = 1
     static let standardFolder = URL.applicationSupportDirectory.appending(path: "jpy/clipboard")
 
     private let folder: URL
     private let queue = DispatchQueue(label: "jpy.clipboard.store", qos: .userInitiated)
     private var opened: SQLiteDatabase?
-    /// Copies that could not be written yet. They go along with the next save.
+    /// Copies that are not written yet, to read them from.
     private var unsaved: [String: ClipboardEntry] = [:]
+    /// Everything that is not written yet, in order. A full disk keeps it here until the next change.
+    private var waiting: [(SQLiteDatabase) throws -> Void] = []
+    private var isBehind = false
     /// Called on the store's queue with false when copies stop being written, and with true once all of them are.
     var onSaving: (@Sendable (Bool) -> Void)?
 
@@ -22,7 +29,13 @@ final class ClipboardStore: @unchecked Sendable {
 
     func load() async throws -> [ClipboardItem] {
         try await withCheckedThrowingContinuation { continuation in
-            queue.async { continuation.resume(with: Result { try self.readItems() }) }
+            queue.async {
+                continuation.resume(with: Result {
+                    let items = try self.startingOver { try self.readItems() }
+                    try? self.removeLostImages(self.database())
+                    return items
+                })
+            }
         }
     }
 
@@ -38,22 +51,15 @@ final class ClipboardStore: @unchecked Sendable {
     // MARK: Writing
 
     func save(_ entries: [ClipboardEntry]) {
-        queue.async {
-            let hadUnsaved = !self.unsaved.isEmpty
-            for entry in entries { self.unsaved[entry.item.id] = entry }
-            do {
-                let database = try self.database()
-                try database.transaction {
-                    for entry in self.unsaved.values { try self.insert(entry, into: database) }
-                }
-                self.unsaved = [:]
-                if hadUnsaved { self.onSaving?(true) }
-            } catch { self.onSaving?(false) }
+        queue.async { for entry in entries { self.unsaved[entry.item.id] = entry } }
+        write { database in
+            try database.transaction { for entry in entries { try self.insert(entry, into: database) } }
+            for entry in entries { self.unsaved[entry.item.id] = nil }
         }
     }
 
     /// Waits for everything that is still being written.
-    func finish() { queue.sync {} }
+    func finish() { queue.sync { if isBehind { catchUp() } } }
 
     func setPinned(_ isPinned: Bool, group: UUID?, id: String) {
         write { try $0.run("UPDATE items SET pinned = ?, groupID = ? WHERE id = ?", [.int(isPinned ? 1 : 0), .text(group?.uuidString), .text(id)]) }
@@ -75,7 +81,6 @@ final class ClipboardStore: @unchecked Sendable {
 
     func delete(_ items: [ClipboardItem]) {
         write { database in
-            for item in items { self.unsaved[item.id] = nil }
             try database.transaction {
                 for item in items { try database.run("DELETE FROM items WHERE id = ?", [.text(item.id)]) }
             }
@@ -83,42 +88,76 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
+    /// Reads the copies for undo and deletes them. Both are in line at once, so quitting right after cannot bring them back.
+    func take(_ items: [ClipboardItem], _ taken: @escaping @Sendable ([ClipboardEntry]) -> Void) {
+        queue.async { taken(items.map { ClipboardEntry(item: $0, payload: self.readPayload($0)) }) }
+        delete(items)
+    }
+
     func clear(keepsPinned: Bool) {
         write { database in
-            self.unsaved = self.unsaved.filter { keepsPinned && $0.value.item.isPinned }
             try database.run("DELETE FROM items" + (keepsPinned ? " WHERE pinned = 0" : ""))
-            let kept = Set(try database.query("SELECT image FROM items WHERE image IS NOT NULL") { $0.text(0) ?? "" })
-            let files = FileManager.default
-            for url in (try? files.contentsOfDirectory(at: self.images, includingPropertiesForKeys: nil)) ?? [] where !kept.contains(url.lastPathComponent) {
-                try? files.removeItem(at: url)
-            }
-            for url in (try? files.contentsOfDirectory(at: self.folder, includingPropertiesForKeys: nil)) ?? []
-            where url.lastPathComponent.hasPrefix("unreadable-") {
-                try? files.removeItem(at: url)
-            }
+            for url in self.setAside { try? FileManager.default.removeItem(at: url) }
+            try self.removeLostImages(database)
             try database.run("VACUUM")
         }
     }
 
     private func write(_ work: @escaping (SQLiteDatabase) throws -> Void) {
         queue.async {
-            do { try work(self.database()) } catch { self.onSaving?(false) }
+            self.waiting.append(work)
+            self.catchUp()
         }
     }
 
     // MARK: On the queue
 
+    private func catchUp() {
+        do {
+            let database = try database()
+            while let next = waiting.first {
+                try next(database)
+                waiting.removeFirst()
+            }
+            if isBehind { onSaving?(true) }
+            isBehind = false
+        } catch {
+            isBehind = true
+            onSaving?(false)
+        }
+    }
+
     private func database() throws -> SQLiteDatabase {
         if let opened { return opened }
         try prepareFolder()
-        do {
-            opened = try open()
-        } catch let error as SQLiteError where error.isUnreadable {
+        let database = try startingOver { try open() }
+        opened = database
+        return database
+    }
+
+    /// Damage can show when the file is opened, or only once the damaged part is read.
+    private func startingOver<T>(_ work: () throws -> T) throws -> T {
+        do { return try work() } catch let error as SQLiteError where error.isUnreadable {
+            opened = nil
             // Set aside rather than overwritten. Clearing the history removes it.
-            try FileManager.default.moveItem(at: file, to: folder.appending(path: "unreadable-\(UUID().uuidString).sqlite"))
-            opened = try open()
+            try FileManager.default.moveItem(at: file, to: folder.appending(path: Self.asidePrefix + "\(UUID().uuidString).sqlite"))
+            return try work()
         }
-        return opened!
+    }
+
+    private static let asidePrefix = "unreadable-"
+    private var setAside: [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix(Self.asidePrefix) }
+    }
+
+    /// Images a crash left without a copy. A history that was set aside may still name them.
+    private func removeLostImages(_ database: SQLiteDatabase) throws {
+        guard setAside.isEmpty else { return }
+        let kept = Set(try database.query("SELECT image FROM items WHERE image IS NOT NULL") { $0.text(0) ?? "" })
+        for url in (try? FileManager.default.contentsOfDirectory(at: images, includingPropertiesForKeys: nil)) ?? [] where !kept.contains(url.lastPathComponent) {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     private func prepareFolder() throws {
@@ -133,6 +172,10 @@ final class ClipboardStore: @unchecked Sendable {
 
     private func open() throws -> SQLiteDatabase {
         let database = try SQLiteDatabase(path: file.path)
+        // Raise it only for a change an older jpy cannot live with. New columns are none.
+        let version = try database.query("PRAGMA user_version") { $0.int(0) }.first ?? 0
+        guard version <= Self.version else { throw TooNew() }
+        if version < Self.version { try database.run("PRAGMA user_version = \(Self.version)") }
         // Overwrites deleted copies instead of leaving them in free pages.
         try database.run("PRAGMA secure_delete = ON")
         try database.run("""
@@ -186,11 +229,14 @@ final class ClipboardStore: @unchecked Sendable {
         return stored ?? ClipboardPayload(text: item.text)
     }
 
+    private func size(of url: URL) -> Int? { try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+
     private func insert(_ entry: ClipboardEntry, into database: SQLiteDatabase) throws {
         let item = entry.item
-        if let name = item.image, let data = entry.payload.image, !FileManager.default.fileExists(atPath: imageURL(name).path) {
-            guard FileManager.default.createFile(atPath: imageURL(name).path, contents: data, attributes: [.posixPermissions: 0o600])
-            else { throw CocoaError(.fileWriteUnknown) }
+        if let name = item.image, let data = entry.payload.image, size(of: imageURL(name)) != data.count {
+            // Whole or not at all: a part of it would pass for the picture from then on.
+            try data.write(to: imageURL(name), options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: imageURL(name).path)
         }
         let files = item.files.isEmpty ? nil : String(decoding: try JSONEncoder().encode(item.files), as: UTF8.self)
         let text = item.kind == .link ? item.text : entry.payload.text

@@ -14,6 +14,7 @@ import Testing
     private let controller: NotchController
 
     init() {
+        TestWindows.refusesOtherProcesses
         services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.preferences.values.display = .every
         controller = NotchController(services: services, connected: { [desk] in desk.displays }) { _ in }
@@ -50,6 +51,15 @@ import Testing
         controller.dragEntered()
         #expect(services.state.tall == nil && services.state.solo == .shelf)
         controller.close()
+    }
+
+    @Test func changingDisplaysDuringADropKeepsTheDropTarget() throws {
+        let laptop = try island(1), monitor = try island(2)
+        controller.show(on: laptop)
+        defer { controller.close() }
+        controller.dragEntered(on: monitor)
+        #expect(controller.isOpen(on: monitor))
+        #expect(services.state.solo == .shelf && services.state.isDropTarget)
     }
 
     @Test func onlyOneDisplayOpensAndTheOthersStayClosed() throws {

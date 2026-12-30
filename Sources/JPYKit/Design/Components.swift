@@ -87,8 +87,8 @@ struct IconButton: View {
                 .frame(width: 28, height: 28)
                 .background(isFilled ? tint : (hovering ? Theme.raisedHover : .clear), in: .circle)
                 .contentShape([.interaction, .focusEffect], .circle)
-                // A checkmark would otherwise be read as "selected".
-                .accessibilityHidden(true)
+                // A checkmark would otherwise be read as "selected". Hiding it would hide the keyboard focus too.
+                .accessibilityRemoveTraits(.isSelected)
         }
         .buttonStyle(BareButtonStyle())
         .onHover { hovering = $0 }

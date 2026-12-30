@@ -2,13 +2,6 @@ import Foundation
 import Testing
 @testable import JPYKit
 
-/// Never touches disk.
-private final class MemoryDefaults: UserDefaults {
-    var stored: [String: Data] = [:]
-    override func data(forKey key: String) -> Data? { stored[key] }
-    override func set(_ value: Any?, forKey key: String) { stored[key] = value as? Data }
-}
-
 @Suite struct TimerTests {
     let t0 = Date(timeIntervalSinceReferenceDate: 1_000_000)
 
@@ -254,6 +247,13 @@ private final class MemoryDefaults: UserDefaults {
         let last = WallDay(2026, 3, 10)!.adding(99)
         #expect((0..<100).filter { log.seconds(on: last.adding(-$0)) == 60 } == Array(0..<90))
         #expect(try JSONDecoder().decode(FocusLog.self, from: JSONEncoder().encode(log)) == log)
+    }
+
+    @Test func aClockSetWrongForAMomentErasesNothing() {
+        var log = FocusLog()
+        log.add(from: at("2026-03-10T08:00:00Z"), to: at("2026-03-10T09:00:00Z"), in: .gmt)
+        log.add(from: at("2031-01-01T08:00:00Z"), to: at("2031-01-01T08:01:00Z"), in: .gmt)
+        #expect(log.seconds(on: WallDay(2026, 3, 10)!) == 3600)
     }
 
     @Test func aWeekStartsWhereTheCalendarSays() {

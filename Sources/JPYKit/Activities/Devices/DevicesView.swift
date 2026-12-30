@@ -33,7 +33,7 @@ struct DevicesView: View {
 
     @ViewBuilder
     private func devices(_ hero: Device, _ level: Int, _ others: [Device]) -> some View {
-        let heroView = DeviceHero(device: hero, level: level, name: model.options.name(of: hero), warnBelow: warnBelow, timeLeft: model.timeLeft(hero))
+        let heroView = DeviceHero(device: hero, level: level, name: model.options.name(of: hero), warnBelow: warnBelow, timeLeft: model.timeLeft(hero), isWide: size == .full)
         if others.isEmpty {
             heroView
         } else if size == .half {
@@ -59,7 +59,7 @@ struct DevicesView: View {
                 Text("\(more) more on a whole page").font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: size == .full ? .leading : .topLeading)
     }
 
     @ViewBuilder
@@ -71,13 +71,13 @@ struct DevicesView: View {
             Notice(symbol: ActivityID.devices.symbol, title: "Looking for devices")
         case .off:
             Notice(symbol: ActivityID.devices.symbol, title: "Bluetooth is off", message: "Turn it on to see your devices.",
-                   actionTitle: "Open settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!) }
+                   actionTitle: "Open System Settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!) }
         case .unauthorized:
-            Notice(symbol: "lock.fill", title: "Bluetooth access is off", message: "Allow jpy under Bluetooth in privacy settings.",
-                   actionTitle: "Open settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!) }
+            Notice(symbol: "lock.fill", title: "Bluetooth access is off", message: "Allow jpy under Bluetooth in System Settings.",
+                   actionTitle: "Open System Settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!) }
         case .on:
             if model.devices.contains(where: \.isConnected) {
-                Notice(symbol: ActivityID.devices.symbol, title: "Your devices are hidden", message: "Choose what shows in settings.")
+                Notice(symbol: ActivityID.devices.symbol, title: "Your devices are hidden", message: "Choose what shows in Settings.")
             } else {
                 Notice(symbol: ActivityID.devices.symbol, title: "Nothing connected", message: "Headphones, mice and keyboards show up here.")
             }
