@@ -288,7 +288,10 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         finder.update(loaded)
         // Processor time, so other work on the machine does not count.
         let before = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-        for query in ["r", "re", "ref", "ref 6", "ref 69993"] { finder.query = query }
+        for query in ["r", "re", "ref", "ref 6", "ref 69993"] {
+            finder.query = query
+            finder.finish()
+        }
         let typing = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - before)
         #expect(finder.results.map(\.text).contains { $0.hasSuffix("Ref 69993") })
         // Five keystrokes in a debug build.
@@ -309,11 +312,39 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         #expect(finder.filter == .links && finder.results.count == 1)
         finder.stepFilter(by: -2)
         finder.query = "new"
+        #expect(finder.results.count == 3, "The last answer stays until the new one is there")
+        finder.finish()
         #expect(finder.selected?.text == "new")
         #expect(finder.escape() && finder.query.isEmpty)
         #expect(!finder.escape())
         finder.reset()
         #expect(finder.selected?.text == "new")
+    }
+
+    @Test func aSearchNeverHoldsUpAKeyAndReturnWaitsForIt() async {
+        let finder = ClipboardFinder()
+        finder.update((0..<20).map { entry("copy \($0)").item })
+        finder.query = "copy 19"
+        #expect(finder.selected?.text == "copy 0")
+        await finder.settled()
+        #expect(finder.selected?.text == "copy 19" && finder.rows.count == 1 && finder.slots.count == 7, "Old rows wait unseen")
+        finder.query = "copy 1"
+        finder.query = "copy 12"
+        finder.finish()
+        #expect(finder.selected?.text == "copy 12")
+        await finder.settled()
+        finder.query = "nothing"
+        await finder.settled()
+        #expect(finder.selected == nil && finder.rows.isEmpty && !finder.slots.isEmpty)
+        // A copy that arrives meanwhile does not keep the old place.
+        finder.query = ""
+        finder.move(by: 5)
+        finder.query = "copy 1"
+        finder.update((0..<21).map { entry("copy \($0)").item })
+        await finder.settled()
+        #expect(finder.index == 0)
+        finder.update([])
+        #expect(finder.slots.isEmpty, "Nothing deleted stays behind")
     }
 
     @Test func historyFromBeforeGroupsStillLoads() async throws {

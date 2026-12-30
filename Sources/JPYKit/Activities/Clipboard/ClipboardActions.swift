@@ -86,6 +86,7 @@ extension ClipboardModel {
     /// Runs one key or button of the history.
     func perform(_ command: ClipboardCommand, with paster: Paster) {
         message = nil
+        finder.finish()
         switch finder.pane {
         case .preview: browse(command, paster)
         case .actions: choose(command, paster)

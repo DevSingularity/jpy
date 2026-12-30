@@ -11,6 +11,10 @@ struct QuickEffects {
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// False when macOS does not offer it.
     var lockScreen: () -> Bool = ScreenLock.lock
+    var sleep: () -> Bool = MacControl.sleep
+    var runningApps: () -> [AppEntry] = MacControl.runningApps
+    var quit: (AppEntry, _ reopens: Bool) -> Void = { MacControl.quit($0, reopens: $1) }
+    var emptyClipboard: () -> Void = { Clipboard.write { _ in } }
     var clipboard: () -> String? = { read(Clipboard.general) }
     var copy: (String) -> Void = { write($0, to: Clipboard.general) }
 
@@ -34,6 +38,7 @@ final class QuickModel {
         didSet {
             guard query != oldValue else { return }
             failure = nil
+            asked = nil
             hasChosen = false
             refresh()
             findFiles()
@@ -42,6 +47,8 @@ final class QuickModel {
     private(set) var sections: [QuickSection] = []
     private(set) var selectedID: String?
     private(set) var isLoading = false
+    /// The result that waits for a second Return, and since when.
+    private var asked: (id: String, time: ContinuousClock.Instant)?
     /// Why the last action did not work.
     private(set) var failure: String?
     private(set) var snippets: [Snippet] = []
@@ -77,6 +84,7 @@ final class QuickModel {
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
 
     @ObservationIgnored private let preferences: Preferences
+    @ObservationIgnored var confirmDelay = Duration.milliseconds(400)
     @ObservationIgnored private let effects: QuickEffects
     @ObservationIgnored private let finder: any FileFinder
     @ObservationIgnored private var linkFile: JSONFile<[QuickLink]>?
@@ -91,6 +99,8 @@ final class QuickModel {
     @ObservationIgnored private var agenda = QuickAgenda()
     @ObservationIgnored private var agendaLoad: Task<Void, Never>?
     @ObservationIgnored private var fileSearch: Task<Void, Never>?
+    /// Looked up when somebody first types "quit", once per visit.
+    @ObservationIgnored private var running: [AppEntry]?
     /// True once someone picks a row, so late results never move the highlight.
     @ObservationIgnored private var hasChosen = false
 
@@ -147,6 +157,8 @@ final class QuickModel {
     func opened() {
         guard !isDemo else { return }
         failure = nil
+        asked = nil
+        running = nil
         query = ""
         refresh()
         rescan()
@@ -228,11 +240,18 @@ final class QuickModel {
 
     var items: [QuickItem] { sections.flatMap(\.items) }
     /// Said aloud when the choice changes: the result, or why there is none.
-    var spokenSelection: String { selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
+    var spokenSelection: String { question.map { "\($0) Press Return again." } ?? selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
     var selected: QuickItem? { items.first { $0.id == selectedID } }
+
+    /// Set while the selected result waits for a second Return.
+    var question: String? {
+        guard let asked, asked.id == selectedID, case .command(let command)? = selected?.content else { return nil }
+        return command.question
+    }
 
     func select(_ id: String) {
         hasChosen = true
+        if id != asked?.id { asked = nil }
         selectedID = id
     }
 
@@ -241,6 +260,7 @@ final class QuickModel {
         guard !items.isEmpty else { return }
         let index = items.firstIndex { $0.id == selectedID } ?? 0
         hasChosen = true
+        asked = nil
         selectedID = items[direction.target(from: index, grid: sections.first { $0.isGrid }?.items.count ?? 0, count: items.count)].id
     }
 
@@ -251,9 +271,16 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, usage: usage, options: options, hasCommands: perform != nil,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, running: { [self] in runningApps() }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse,
                      place: preferences.values.place, now: now)
+    }
+
+    private func runningApps() -> [AppEntry] {
+        if isDemo { return ["Mail", "Notes"].map { AppEntry(name: $0, path: "/System/Applications/\($0).app", version: nil) } }
+        let found = running ?? effects.runningApps()
+        running = found
+        return found
     }
 
     private func refresh(keepingSelection: Bool = false) {
@@ -286,6 +313,11 @@ final class QuickModel {
 
     func run(_ item: QuickItem, secondary: Bool = false, paster: Paster) {
         guard !secondary || secondaryTitle(item, pastes: true) != nil else { return }
+        if case .command(let command) = item.content, command.question != nil {
+            // The second click of a double click is not an answer.
+            guard let asked, asked.id == item.id else { return self.asked = (item.id, .now) }
+            guard asked.time.duration(to: .now) > confirmDelay else { return }
+        }
         if isDemo { return paster.dismiss() }
         switch item.content {
         case .app(let app) where !effects.exists(app.path):
@@ -310,6 +342,18 @@ final class QuickModel {
         case .command(.lockScreen):
             guard effects.lockScreen() else { return failure = "macOS did not lock the screen. Press Control Command Q." }
             paster.dismiss()
+        case .command(.sleep):
+            guard effects.sleep() else { return failure = "macOS did not sleep. Use the Apple menu." }
+            paster.dismiss()
+        case .command(.emptyClipboard):
+            effects.emptyClipboard()
+            paster.dismiss()
+        case .command(.quit(let app)):
+            paster.dismiss()
+            effects.quit(app, false)
+        case .command(.restart(let app)):
+            paster.dismiss()
+            effects.quit(app, true)
         case .command(.open(let activity, let place)): perform?(.open(activity, secondary ? place.other : place))
         case .command(let command): perform?(command)
         case .action(let action): act?(action)

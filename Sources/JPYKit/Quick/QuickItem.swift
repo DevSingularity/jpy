@@ -3,8 +3,9 @@ import Foundation
 /// What Search asks the rest of jpy to do.
 enum QuickCommand: Hashable {
     case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, lockScreen, window(WindowAction), act(GlobalAction), setup(Setup.ID, name: String)
+    case sleep, emptyClipboard, quit(AppEntry), restart(AppEntry)
 
-    static let all: [QuickCommand] = [.clipboard, .settings, .library, .lockScreen] + GlobalAction.allCases.map(QuickCommand.act)
+    static let all: [QuickCommand] = [.clipboard, .settings, .library, .lockScreen, .sleep, .emptyClipboard] + GlobalAction.allCases.map(QuickCommand.act)
         + ActivityID.allCases.map { .open($0) }
         + WindowAction.allCases.map(QuickCommand.window)
 
@@ -18,6 +19,10 @@ enum QuickCommand: Hashable {
         case .window(let action): "window.\(action.rawValue)"
         case .act(let action): "act.\(action.rawValue)"
         case .setup(let id, _): "setup.\(id.uuidString)"
+        case .sleep: "sleep"
+        case .emptyClipboard: "emptyClipboard"
+        case .quit(let app): "quit.\(app.path)"
+        case .restart(let app): "restart.\(app.path)"
         }
     }
 
@@ -35,6 +40,10 @@ enum QuickCommand: Hashable {
         case .window(let action): action.title
         case .act(let action): action.title
         case .setup(_, let name): "Use \(name)"
+        case .sleep: "Put this Mac to sleep"
+        case .emptyClipboard: "Empty the clipboard"
+        case .quit(let app): "Quit \(app.name)"
+        case .restart(let app): "Restart \(app.name)"
         }
     }
 
@@ -42,7 +51,9 @@ enum QuickCommand: Hashable {
         switch self {
         case .open(_, let place): place == .notch ? "In the notch" : "In a window"
         case .window: "Front window"
-        case .lockScreen: "Mac"
+        case .lockScreen, .sleep: "Mac"
+        case .emptyClipboard: "Clipboard"
+        case .quit, .restart: "Running app"
         case .act(let action): action.activity.title
         case .setup: "Setup"
         default: "jpy"
@@ -59,7 +70,43 @@ enum QuickCommand: Hashable {
         case .window(let action): action.summary
         case .act(let action): action.summary
         case .setup: "Changes your pages and options to this setup. The one you leave remembers how it was."
+        case .sleep: "Sleeps at once, also while Tools keeps it awake. Nothing is closed."
+        case .emptyClipboard: "What you copied last can no longer be pasted. Your history stays."
+        case .quit: "It asks you first if something is not saved."
+        case .restart: "Quits it, then opens it again. It asks you first if something is not saved."
         }
+    }
+
+    /// What to confirm before it ends or deletes something. nil for the rest.
+    var question: String? {
+        switch self {
+        case .emptyClipboard, .quit, .restart: "\(title)?"
+        default: nil
+        }
+    }
+
+    var verb: String {
+        switch self {
+        case .open(_, let place): "Open \(place.phrase)"
+        case .clipboard, .settings, .library: "Open"
+        case .lockScreen: "Lock"
+        case .window: "Move"
+        case .act(.join): "Join"
+        case .act: "Switch"
+        case .setup: "Use"
+        case .sleep: "Sleep"
+        case .emptyClipboard: "Empty"
+        case .quit: "Quit"
+        case .restart: "Restart"
+        }
+    }
+
+    /// Only for an app that runs, and only once the verb is typed, so an app's own name still means opening it.
+    static func forApps(_ key: String, _ apps: () -> [AppEntry]) -> [(command: QuickCommand, app: AppEntry, rest: String)] {
+        let words = key.split(separator: " ", maxSplits: 1).map(String.init)
+        guard let verb = words.first, ["quit", "close", "restart", "relaunch"].contains(verb) else { return [] }
+        let quits = verb == "quit" || verb == "close"
+        return apps().map { (quits ? .quit($0) : .restart($0), $0, words.count > 1 ? words[1] : "") }
     }
 
     var symbol: String {
@@ -72,6 +119,10 @@ enum QuickCommand: Hashable {
         case .window: ActivityID.windows.symbol
         case .act(let action): action.symbol
         case .setup: SettingsSection.setups.symbol
+        case .sleep: "moon.fill"
+        case .emptyClipboard: "clipboard"
+        case .quit: "xmark"
+        case .restart: "arrow.clockwise"
         }
     }
 
@@ -82,7 +133,9 @@ enum QuickCommand: Hashable {
         case .clipboard: ["Paste history", "Copied"]
         case .settings: ["Preferences"]
         case .library: ["Add component"]
-        case .lockScreen: ["Sleep"]
+        case .lockScreen, .quit, .restart: []
+        case .sleep: ["Sleep"]
+        case .emptyClipboard: ["Clear clipboard"]
         case .window(let action): ["Window \(action.title)", "Snap \(action.title)"] + action.aliases
         case .act(let action): action.aliases
         case .setup(_, let name): [name, "Setup \(name)", "Switch to \(name)"]
@@ -90,7 +143,7 @@ enum QuickCommand: Hashable {
     }
 }
 
-struct AppEntry: Equatable, Sendable {
+struct AppEntry: Hashable, Sendable {
     var name: String
     var path: String
     var version: String?
@@ -177,13 +230,8 @@ struct QuickItem: Identifiable, Equatable {
     /// `pastes` is false when jpy can only copy.
     func primaryTitle(pastes: Bool) -> String {
         switch content {
-        case .command(.open(_, let place)): "Open \(place.phrase)"
-        case .app, .command(.clipboard), .command(.settings), .command(.library): "Open"
-        case .command(.lockScreen): "Lock"
-        case .command(.window): "Move"
-        case .command(.act(.join)): "Join"
-        case .command(.act): "Switch"
-        case .command(.setup): "Use"
+        case .command(let command): command.verb
+        case .app: "Open"
         case .snippet, .emoji: pastes ? "Paste" : "Copy"
         case .answer: "Copy"
         case .action(let action): action.verb
@@ -212,7 +260,7 @@ struct QuickItem: Identifiable, Equatable {
     /// Only things that will still be there next time.
     var isRemembered: Bool {
         switch content {
-        case .answer, .action, .event, .task: false
+        case .answer, .action, .event, .task, .command(.quit), .command(.restart): false
         default: !isFallback
         }
     }
