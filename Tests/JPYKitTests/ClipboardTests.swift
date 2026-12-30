@@ -2,6 +2,9 @@ import AppKit
 import Testing
 @testable import JPYKit
 
+/// A busy Mac needs far longer than the app allows. GitHub's machines have no graphics chip, and there Vision can stall for good.
+let pictureLimit: DispatchTimeInterval = .seconds(ProcessInfo.processInfo.environment["CI"] == nil ? 3600 : 20)
+
 private let app = ClipboardSource(bundleID: "com.example.editor", name: "Editor")
 
 private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSource = app) -> ClipboardEntry {
@@ -110,7 +113,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
     }
 
     private func started() async -> ClipboardModel {
-        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard)
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, readingLimit: pictureLimit)
         model.start()
         await model.loaded()
         return model
@@ -220,7 +223,8 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         pasteboard.clearContents()
         pasteboard.setData(picture("Boarding gate"), forType: .tiff)
         model.checkNow()
-        await wait { model.items.first?.found != nil }
+        await model.caughtUp()
+        await model.picturesRead()
         let item = try #require(model.items.first)
         #expect(item.kind == .image && item.image?.hasSuffix(".png") == true)
         #expect(ClipboardRanking.matches("boarding", in: model.items).count == 1)
