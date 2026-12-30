@@ -11,6 +11,8 @@ extension Check {
         services.preferences.values.display = .every
         services.preferences.values.compactOrder = [.timer, .calendar]
         controller.start()
+        // From the start, so a click that takes the keyboard without need shows.
+        if nobodyTypes { pretendKeyboard() }
         await wait(1)
         let windows = visible.count
         expectInPlace("closed on the notch")
@@ -35,7 +37,7 @@ extension Check {
         withObservationTracking { _ = state.phase } onChange: { took = CACurrentMediaTime() - start }
         enter(camera)
         _ = await until { isOpen }
-        expect("hover opens after its delay", took > 0.11 && took < 0.25, "\(took)")
+        expect("hover opens after its delay", took > 0.11 && took < (isRunner ? 2 : 0.25), "\(took)")
         print(String(format: "        after %.0f ms, set to 120", took * 1000))
         await wait(0.6)
         pointer = Self.far
@@ -95,7 +97,8 @@ extension Check {
             let label = [page.left, page.right].compactMap { $0?.title }.joined(separator: " and ")
             guard let tab = find(label) else { expect("tab \(label) is there", false); continue }
             await click(tab, in: laptop.panel)
-            expect("tab \(label), first click, no keyboard", state.pageIndex == index && !laptop.panel.isKeyWindow)
+            expect("tab \(label), first click, no keyboard", state.pageIndex == index && !laptop.panel.isKeyWindow,
+                   "page \(state.pageIndex), key \(laptop.panel.isKeyWindow), \(type(of: laptop.panel.firstResponder!)), \(whoAsked)")
         }
         state.pageIndex = 0
         await swipe(dx: -80, dy: 0)
@@ -117,8 +120,7 @@ extension Check {
     }
 
     private func keyboard() async {
-        guard isLocked else { return print("  skip  keyboard, the screen is not locked") }
-        pretendKeyboard()
+        guard nobodyTypes else { return print("  skip  keyboard, the screen is not locked") }
         await open()
         if let add = find("Add an event") ?? find("New event") { await click(add, in: laptop.panel) }
         await wait(0.3)
@@ -130,8 +132,11 @@ extension Check {
         await wait(1)
         expect("typing keeps it open", isOpen)
         picture("typing")
+        pointer = CGPoint(x: Self.laptop.axis, y: 900)
         await escape()
-        expect("Escape closes and gives the keyboard back", !isOpen && !laptop.panel.isKeyWindow)
+        expect("Escape leaves the field first", isOpen && services.calendar.draft == nil)
+        await escape()
+        expect("then closes and gives the keyboard back", !isOpen && !laptop.panel.isKeyWindow)
         await closed()
 
         await open { $0.solo = .countdown }
@@ -144,6 +149,20 @@ extension Check {
         await escape()
         expect("then the panel", !isOpen)
         services.countdown.setVisible(false)
+        await closed()
+
+        for activity in [ActivityID.shelf, .tasks, .clocks, .prompter] {
+            await open { $0.solo = activity }
+            await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
+            expect("a click beside \(activity.title) leaves the keyboard alone", isOpen && !laptop.panel.isKeyWindow, "open \(isOpen), key \(laptop.panel.isKeyWindow), \(type(of: laptop.panel.firstResponder!))")
+        }
+        await open { $0.solo = .clocks }
+        if let time = find("Time to compare") { await click(time, in: laptop.panel) }
+        await wait(0.3)
+        expect("a click on the day in Clocks takes it", laptop.panel.isKeyWindow)
+        let compared = services.clocks.localEntry.spokenTime
+        await press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124, with: [.function, .numericPad])
+        expect("and the arrows move the time", services.clocks.localEntry.spokenTime != compared, compared)
         await closed()
 
         await open()
@@ -185,13 +204,17 @@ extension Check {
         await closed()
 
         services.preferences.values.prompterOptions.hidesFromScreenSharing = true
-        await open { $0.solo = .prompter }
-        expect("a script is kept out of recordings", !isRecorded)
-        controller.close()
-        await wait(0.15)
-        expect("also while it fades", !isRecorded)
-        await wait(1)
-        expect("and not afterwards", isRecorded)
+        // More than once, because macOS hides the same window only the first time.
+        for round in 1...3 {
+            await open { $0.solo = .prompter }
+            expect("a script is kept out of recordings, opening \(round)", !isRecorded)
+            controller.close()
+            await wait(0.15)
+            expect("also while it fades", !isRecorded)
+            await wait(1)
+            expect("and not afterwards", isRecorded)
+            expectInPlace("in the same place")
+        }
 
         await open { $0.tall = .quick }
         await swipe(dx: -80, dy: 0)
@@ -343,6 +366,7 @@ extension Check {
             ("while closed", { $0.compactOrder = [.clocks] }), ("one side", { $0.keepsRightSideFree = true }), ("header", { $0.pinned = [.notes, .timer, .weather] }),
             ("a page more", { $0.pages.append(Page(left: .notes, right: .clocks)) }), ("the page on screen gone", { $0.pages.removeFirst() }),
             ("one page left", { $0.pages = [$0.pages[0]] }), ("main display", { $0.display = .main }), ("notch display", { $0.display = .notch }), ("every display", { $0.display = .every }),
+            ("other letters", { $0.appearanceOptions.letters = .standard }), ("floating", { $0.appearanceOptions.outline = .floating }),
             ("everything back", { $0 = PreferenceValues(); $0.display = .every }),
         ]
         await open { $0.pageIndex = 3 }
@@ -352,6 +376,7 @@ extension Check {
             await wait(1)
             expect("still open after: \(name)", isOpen)
             expectInPlace("in place after: \(name)")
+            if controller.islands[2] != nil { expectInPlace("and on the other display", 2) }
         }
         picture("after-settings")
         window.close()

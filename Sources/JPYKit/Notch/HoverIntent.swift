@@ -39,6 +39,57 @@ struct HoverIntent {
     }
 }
 
+/// Acts once the pointer has rested on the island. A resting pointer sends nothing, so the wait runs on its own.
+@MainActor
+final class HoverDelay {
+    private var intent = HoverIntent()
+    private var deadline: TimeInterval?
+    private var task: Task<Void, Never>?
+
+    func move(to point: CGPoint, isInside: Bool, isDragging: Bool, delay: TimeInterval, act: @escaping @MainActor () -> Void) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let next = intent.move(to: point, at: now, isInside: isInside, isDragging: isDragging, delay: delay)
+        guard next != deadline else { return }
+        task?.cancel()
+        deadline = next
+        guard let next else { return }
+        task = Task {
+            try? await Task.sleep(for: .seconds(max(0, next - now)))
+            if !Task.isCancelled { act() }
+        }
+    }
+
+    func block() { intent.block() }
+
+    func end() {
+        task?.cancel()
+        (task, deadline, intent) = (nil, nil, HoverIntent())
+    }
+}
+
+/// Follows clicks in other apps and the pointer, only while the panel is open.
+@MainActor
+final class OutsideWatch {
+    private var clicks: Any?
+    private var timer: Timer?
+
+    var isRunning: Bool { clicks != nil || timer != nil }
+
+    func start(onClick: @escaping @MainActor () -> Void, onTick: @escaping @MainActor () -> Void) {
+        clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in MainActor.assumeIsolated(onClick) }
+        let timer = Timer(timeInterval: 0.2, repeats: true) { _ in MainActor.assumeIsolated(onTick) }
+        timer.tolerance = 0.05
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func stop() {
+        clicks.map(NSEvent.removeMonitor)
+        timer?.invalidate()
+        (clicks, timer) = (nil, nil)
+    }
+}
+
 /// Counts what keeps the panel open now. A hold somebody forgot to give back does not count next time.
 struct HoldCount {
     private var forgotten = 0
