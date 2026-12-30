@@ -127,15 +127,22 @@ struct AudioOutput {
     func apply(_ key: MediaKey.Key, fine: Bool) -> Bool {
         guard !volumes.isEmpty, volumes.allSatisfy(isSettable), let state else { return false }
         if key == .mute { return setMute(!state.isMuted) }
+        let up = key == .volumeUp
+        return move(from: state, to: MediaKey.steppedLevel(state.level, up: up, fine: fine), unmutes: up)
+    }
 
+    func set(_ level: Double) -> Bool {
+        guard !volumes.isEmpty, volumes.allSatisfy(isSettable), let state else { return false }
+        return move(from: state, to: level, unmutes: level > 0)
+    }
+
+    private func move(from state: AudioState, to target: Double, unmutes: Bool) -> Bool {
         let old = volumes.compactMap { read($0, defaultValue: Float32.zero) }
         guard old.count == volumes.count else { return false }
-        let up = key == .volumeUp
-        let target = MediaKey.steppedLevel(state.level, up: up, fine: fine)
         let delta = Float32(target - state.level)
         let next = old.map { min(max($0 + delta, 0), 1) }
         guard writeAll(volumes, from: old, to: next) else { return false }
-        if up, state.isMuted, !setMute(false) {
+        if unmutes, state.isMuted, !setMute(false) {
             _ = writeAll(volumes, from: next, to: old)
             return false
         }

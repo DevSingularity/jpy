@@ -14,6 +14,10 @@ struct NotchRootView: View {
         isCalm ? .smooth(duration: 0.24) : .smooth(duration: isOpen ? 0.42 : 0.34)
     }
 
+    /// Out before the panel can be read, and in once it has faded, so the two never show through each other.
+    private static let closedContent = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.16)),
+                                                                removal: .opacity.animation(.easeOut(duration: 0.06)))
+
     var body: some View {
         let layout = services.layout(at: place)
         let isOpen = services.isOpen(at: place), metrics = place?.metrics ?? services.state.metrics
@@ -34,21 +38,22 @@ struct NotchRootView: View {
     }
 
     private func island(_ layout: NotchLayout, isOpen: Bool) -> some View {
-        let shape = NotchShape(flare: layout.flare, radius: layout.radius, isFloating: layout.isFloating), items = services.compactItems
+        let shape = NotchShape(flare: layout.flare, radius: layout.radius, isFloating: layout.isFloating), closed = services.whileClosed(at: place), items = closed.items
         return ZStack(alignment: .top) {
-            shape.fill(Theme.ink)
             if isOpen {
                 PanelView(services: services, metrics: place?.metrics ?? services.state.metrics, openSettings: openSettings, close: close)
                     .padding(.horizontal, layout.flare)
                     .transition(.opacity)
             } else {
-                ClosedIsland(services: services, layout: layout, items: items, open: open)
+                ClosedIsland(layout: layout, content: closed, open: open)
                     .padding(.horizontal, layout.flare)
                     .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
-                    .transition(.opacity)
+                    .transition(Self.closedContent)
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .top)
+        // Not in the stack: what leaves a stack is drawn at the bottom of it, so the panel would vanish behind the black at once.
+        .background { shape.fill(Theme.ink) }
         .clipShape(shape)
         // Behind the island, which swallows the bubble as it opens.
         .background(alignment: .topTrailing) {

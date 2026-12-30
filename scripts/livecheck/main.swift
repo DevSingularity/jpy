@@ -22,6 +22,12 @@ MainActor.assumeIsolated {
             await check.wait(1)
             pretendKeyboard()
             await check.mishaps()
+        case "fullscreen":
+            check.fill()
+            check.services.preferences.values.display = .every
+            check.controller.start()
+            await check.wait(1)
+            await check.fullscreen()
         case "windows": await check.windows()
         case "search": await check.search()
         case "rounds": await check.rounds()
@@ -33,7 +39,7 @@ MainActor.assumeIsolated {
         default: await check.idle(mode)
         }
         check.controller.close()
-        if ["behave", "windows", "search"].contains(mode) { print(mode + ": " + (check.failures == 0 ? "all good" : "\(check.failures) failed")) }
+        if ["behave", "fullscreen", "windows", "search"].contains(mode) { print(mode + ": " + (check.failures == 0 ? "all good" : "\(check.failures) failed")) }
         exit(check.failures == 0 ? 0 : 1)
     }
     NSApp.run()
