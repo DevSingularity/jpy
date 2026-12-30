@@ -186,6 +186,29 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(values["until"] == "2026-03-12T04:00:00Z")
     }
 
+    @Test func aListThatGoesOnSaysSo() async throws {
+        let transport = FakeTransport { request in
+            if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
+            let cursor = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "cursor" }?.value
+            let page = Int(cursor ?? "1") ?? 1
+            return .init(body: todoistPage([todoistTask(String(page))], next: String(page + 1)))
+        }
+        let list = try await TodoistSource(token: "fixture", transport: transport).today(query)
+        #expect(list.items.count == 5 && list.hasMore)
+        let short = FakeTransport(todoist(todoistTask("a")))
+        #expect(try await !TodoistSource(token: "fixture", transport: short).today(query).hasMore)
+        let linear = linearPage.replacing(#""hasNextPage":false"#, with: #""hasNextPage":true"#).replacing(#""endCursor":null"#, with: #""endCursor":"next""#)
+        #expect(try await LinearSource(token: "fixture", transport: FakeTransport { _ in .init(body: linear) }).today(query).hasMore)
+    }
+
+    @Test func aDayThatComesEveryFourYearsIsFound() throws {
+        var calendar = Calendar.gregorian(in: .gmt)
+        calendar.locale = Locale(identifier: "en_US")
+        let now = try #require(ISO8601DateFormatter().date(from: "2025-03-01T10:00:00Z")), leap = try #require(ISO8601DateFormatter().date(from: "2028-02-29T00:00:00Z"))
+        #expect(QuickEntry(now: now, calendar: calendar).parse("Book trip 29 February").due == .day(leap))
+        #expect(QuickEntry(now: now, calendar: calendar).parse("Book trip 30 February").due == nil)
+    }
+
     @Test func todoistReadsEveryPage() async throws {
         let transport = FakeTransport { request in
             if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
@@ -533,6 +556,21 @@ private let query = TaskQuery(now: noon, calendar: newYork)
                        _ transport: FakeTransport = FakeTransport(todoist()), _ preferences: Preferences? = nil, folder: URL? = nil) -> TasksModel {
         TasksModel(connections: connections, reminders: reminders, transport: transport, calendar: newYork,
                    clock: { [clock] in clock.now }, pause: { [gate] _ in await gate.wait() }, preferences: preferences, folder: folder)
+    }
+
+    @Test func oneSyncOfRemindersIsReadOnce() async throws {
+        let reminders = FakeReminders([reminder("Milk")])
+        let model = model(connections(), reminders)
+        model.start()
+        model.setVisible(true)
+        try await eventually("first read") { model.items.count == 1 }
+        for _ in 1...5 {
+            model.remindersChanged()
+            for _ in 1...5 { await Task.yield() }
+        }
+        gate.release()
+        try await eventually("read again") { reminders.all.count > 1 && model.loading.isEmpty }
+        #expect(reminders.all == ["today", "today"])
     }
 
     @Test func nothingHappensUntilShown() async throws {
@@ -924,6 +962,21 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         func sent() -> String { transport.requests.filter { $0.httpMethod == "POST" }.compactMap { addCommand($0)?.args.due?.date }.joined() }
         try await eventually("sent") { !sent().isEmpty }
         #expect(sent().contains("2026-03-14"))
+    }
+
+    @Test func moreTasksThanAreReadIsSaidOnScreen() async throws {
+        let transport = FakeTransport { request in
+            if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
+            let cursor = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "cursor" }?.value
+            let page = Int(cursor ?? "1") ?? 1
+            return .init(body: todoistPage([todoistTask(String(page))], next: String(page + 1)))
+        }
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        try await eventually("loaded") { model.items.count == 5 }
+        #expect(model.problems.map(\.text) == ["Todoist has more than these 5 tasks. The rest is only there."])
+        #expect(model.problems.allSatisfy { !$0.canRetry && !$0.needsToken } && model.phase == .ready)
     }
 
     @Test func anOpenListIsReadAgainOnceItIsOld() async throws {

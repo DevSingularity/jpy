@@ -92,6 +92,12 @@ import Testing
         #expect(parseNettop("unexpected output") == nil)
     }
 
+    @Test func aSlowReadingIsFollowedByAPause() {
+        let start = ContinuousClock.now
+        #expect(SystemSamplingPlan.nextLook(planned: start + .seconds(2), now: start + .milliseconds(30)) == start + .seconds(2))
+        #expect(SystemSamplingPlan.nextLook(planned: start + .seconds(2), now: start + .seconds(3)) == start + .seconds(3) + SystemSamplingPlan.firstPause)
+    }
+
     @Test func nettopSkipsNewAndReusedPIDs() {
         let app = "/A.app"
         func process(_ input: UInt64, start: UInt64 = 10) -> NettopProcess {

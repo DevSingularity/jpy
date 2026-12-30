@@ -27,7 +27,8 @@ struct LinearSource: TaskSource {
             }
             list.items += viewer.assignedIssues.nodes.filter { seen.insert($0.id).inserted }.map { $0.item(query.calendar) }
             cursor = viewer.assignedIssues.pageInfo.endCursor
-            guard viewer.assignedIssues.pageInfo.hasNextPage, cursor != nil else { break }
+            list.hasMore = viewer.assignedIssues.pageInfo.hasNextPage && cursor != nil
+            guard list.hasMore else { break }
         }
         return list
     }

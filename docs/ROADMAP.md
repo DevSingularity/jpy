@@ -26,7 +26,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Windows | Snap windows, the reason people buy window managers | |
 | Devices | Headphones, mouse and keyboard battery before they run out | |
 | Countdowns | Days until a launch, a trip or a birthday | |
-| Script | Shows the output of your own command | |
+| Script | Shows the output of your own commands as text or cards, and the progress of other programs | |
 
 ## Make it yours
 
