@@ -15,8 +15,7 @@ struct QuickRecorder: View {
         let key = model.shortcut(of: action)
         Tile {
             VStack(spacing: 0) {
-                QuickIcon(item: item, size: 40).frame(height: 56)
-                Text(held.isEmpty ? "Press the new keys" : held.symbols).font(.islandValue).padding(.top, 8)
+                Text(held.isEmpty ? "Press the new keys" : held.symbols).font(.islandValue)
                 Text(problem?.message ?? "They will run \(item.title) from any app.")
                     .font(.islandCaption)
                     .foregroundStyle(problem == nil ? Theme.secondary : Theme.orange)

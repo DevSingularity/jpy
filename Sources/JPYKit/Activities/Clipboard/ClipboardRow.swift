@@ -23,7 +23,9 @@ struct ClipboardRow: View {
             if item.isPinned {
                 Image(systemName: "pin.fill").font(.islandCaption).foregroundStyle(Theme.cyan)
             }
-            if index < 9 { KeyCap("⌘\(index + 1)") }
+            if model.finder.isMarking, isAmongChosen {
+                Image(systemName: "checkmark.circle.fill").font(.islandBody).foregroundStyle(Theme.cyan)
+            } else if index < 9 { KeyCap("⌘\(index + 1)") }
         }
         .padding(.horizontal, 10)
         .frame(height: isCompact ? 28 : 40)
@@ -44,7 +46,8 @@ struct ClipboardRow: View {
         .accessibilityAction(named: "Actions") { model.finder.select(at: index); model.perform(.actions, with: paster) }
     }
 
-    private var isChosen: Bool { isSelected || model.finder.chosenIDs.contains(item.id) }
+    private var isAmongChosen: Bool { model.finder.chosenIDs.contains(item.id) }
+    private var isChosen: Bool { isSelected || isAmongChosen }
 
     private func press(_ modifiers: NSEvent.ModifierFlags) {
         model.finder.showPreview()
@@ -53,7 +56,7 @@ struct ClipboardRow: View {
         else { model.finder.select(at: index) }
     }
 
-    private var fill: Color { isChosen ? Theme.raisedHover : hovering ? Theme.raised : .clear }
+    private var fill: Color { isSelected || isAmongChosen && !model.finder.isMarking ? Theme.raisedHover : hovering ? Theme.raised : .clear }
     private var detail: String { "\(item.source.name), \(item.shortTime)" }
 }
 

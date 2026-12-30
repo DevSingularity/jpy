@@ -21,7 +21,7 @@ struct ClipboardChosen: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(items.count) copies chosen")
+        .accessibilityLabel(items.count == 1 ? "1 copy chosen" : "\(items.count) copies chosen")
     }
 
     private func row(_ item: ClipboardItem, _ number: Int) -> some View {
@@ -37,6 +37,7 @@ struct ClipboardChosen: View {
     private func isLeftOut(_ item: ClipboardItem) -> Bool { !items.areFiles && item.kind == .image && item.found?.isEmpty != false }
 
     private var note: String {
+        if items.count == 1 { return "Go to another copy, also with a search, and press Command D to add it." }
         if items.areFiles { return "In the order you copied them, as files." }
         guard items.contains(where: { $0.kind == .image }) else { return "In the order you copied them, one per line, as plain text." }
         return "One per line, as plain text. Images give the words in them\(items.contains(where: isLeftOut) ? ", and those without any are left out." : ".")"

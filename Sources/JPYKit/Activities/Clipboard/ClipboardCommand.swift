@@ -24,6 +24,8 @@ enum ClipboardSpan: CaseIterable, Equatable {
 }
 
 enum ClipboardCommand: Equatable {
+    /// Command D: this one too, wherever the others are.
+    case mark
     case move(Int), extend(Int), pick(Int), filter(Int), escape, actions, undo
     /// Return, Command Return and Shift Return.
     case use, useOther, usePlain
@@ -48,6 +50,7 @@ enum ClipboardCommand: Equatable {
         } else {
             switch characters?.lowercased() {
             case "c": self = .copy
+            case "d": self = .mark
             case "e": self = .edit
             case "g": self = .group
             case "j": self = .forms

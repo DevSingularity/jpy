@@ -104,7 +104,12 @@ extension ClipboardModel {
     }
 
     private func browse(_ command: ClipboardCommand, _ paster: Paster) {
-        if finder.chosen.count > 1 {
+        if !finder.chosenIDs.isEmpty {
+            let only = finder.chosen.count == 1 ? finder.chosen.first : nil
+            switch command {
+            case .use, .usePlain, .useOther, .copy, .copyPlain: if let only { return run(command, on: only, with: paster) }
+            default: break
+            }
             switch command {
             case .use, .usePlain: return useChosen(presses: pastesDirectly, with: paster)
             case .useOther: return useChosen(presses: !pastesDirectly && canPaste, with: paster)
@@ -114,11 +119,12 @@ extension ClipboardModel {
             case .forms: return showForms()
             // These are for one copy.
             case .actions, .name, .snippet, .savePicture, .edit, .pin, .group, .open, .copyCode: return
-            case .move, .extend, .pick, .filter, .undo, .deleteRecent: break
+            case .mark, .move, .extend, .pick, .filter, .undo, .deleteRecent: break
             }
         }
         switch command {
         case .move(let offset): finder.move(by: offset)
+        case .mark: finder.mark()
         case .extend(let offset): finder.choose(to: finder.index + offset)
         case .filter(let offset): finder.stepFilter(by: offset)
         case .escape: if !finder.escape() { paster.dismiss() }
@@ -155,7 +161,7 @@ extension ClipboardModel {
     }
 
     private func showForms() {
-        guard let item = finder.selected else { return }
+        guard let item = finder.chosen.first ?? finder.selected else { return }
         guard finder.chosen.count > 1 || !ClipboardForm.all(for: item).isEmpty else { return message = "There is no other way to paste this" }
         finder.show(.forms, for: item)
     }
@@ -189,7 +195,7 @@ extension ClipboardModel {
         case .pin: togglePin(item)
         case .group: stepGroup(item)
         case .delete: delete(item)
-        case .move, .extend, .pick, .filter, .escape, .undo, .deleteRecent: break
+        case .mark, .move, .extend, .pick, .filter, .escape, .undo, .deleteRecent: break
         }
     }
 

@@ -65,8 +65,10 @@ final class ClipboardFinder {
     private(set) var slots: [Row] = []
     private static let screenful = 7
     private(set) var index = 0
-    /// Copies to use or delete together. Empty until a second one is chosen.
+    /// Copies to use or delete together. Empty until a second one is chosen, or the first one with Command D.
     private(set) var chosenIDs: Set<String> = []
+    /// Chosen one by one. They stay chosen while the arrows move on and while something else is looked for.
+    private(set) var isMarking = false
     /// Where a range started.
     @ObservationIgnored private var anchor: String?
     private(set) var pane = Pane.preview
@@ -86,7 +88,7 @@ final class ClipboardFinder {
     @ObservationIgnored private var search: (rank: @Sendable () -> Found, keepsSelection: Bool, task: Task<Void, Never>)?
 
     /// In the order they were copied, which is how they are pasted.
-    var chosen: [ClipboardItem] { chosenIDs.isEmpty ? [] : results.filter { chosenIDs.contains($0.id) }.sorted { $0.date < $1.date } }
+    var chosen: [ClipboardItem] { chosenIDs.isEmpty ? [] : (isMarking ? items : results).filter { chosenIDs.contains($0.id) }.sorted { $0.date < $1.date } }
 
     var isTyping: Bool { [.edit, .name, .snippet].contains(pane) }
     var selected: ClipboardItem? { results.indices.contains(index) ? results[index] : nil }
@@ -95,6 +97,7 @@ final class ClipboardFinder {
         self.items = items
         self.groups = groups
         ordered = [:]
+        if isMarking { keepChosen(among: items) }
         search(keepsSelection: true)
         if items.isEmpty { slots = [] }
     }
@@ -130,15 +133,30 @@ final class ClipboardFinder {
         return true
     }
 
-    func move(by offset: Int) { select(at: index + offset) }
+    func move(by offset: Int) { isMarking ? highlight(at: index + offset) : select(at: index + offset) }
 
-    func chooseNone() { (chosenIDs, anchor) = ([], nil) }
+    func chooseNone() { (chosenIDs, anchor, isMarking) = ([], nil, false) }
+
+    private func keepChosen(among items: [ClipboardItem]) {
+        chosenIDs.formIntersection(items.map(\.id))
+        if chosenIDs.count < (isMarking ? 1 : 2) { chooseNone() }
+    }
+
+    /// Adds the highlighted copy or takes it out again.
+    func mark() {
+        guard let id = selected?.id else { return }
+        isMarking = true
+        if chosenIDs.remove(id) == nil { chosenIDs.insert(id) }
+        anchor = id
+        if chosenIDs.isEmpty { chooseNone() }
+    }
 
     /// Everything from where it started up to here.
     func choose(to position: Int) {
         guard let start = anchor ?? selected?.id, let first = results.firstIndex(where: { $0.id == start }) else { return }
-        select(at: position)
-        chosenIDs = first == index ? [] : Set(results[min(first, index)...max(first, index)].map(\.id))
+        let marked = isMarking ? chosenIDs : []
+        highlight(at: position)
+        chosenIDs = first == index && marked.isEmpty ? [] : marked.union(results[min(first, index)...max(first, index)].map(\.id))
         anchor = start
     }
 
@@ -157,6 +175,10 @@ final class ClipboardFinder {
 
     func select(at position: Int) {
         chooseNone()
+        highlight(at: position)
+    }
+
+    private func highlight(at position: Int) {
         guard !results.isEmpty else { return }
         index = min(max(position, 0), results.count - 1)
         if index >= limit - 1 { showMore() }
@@ -216,8 +238,7 @@ final class ClipboardFinder {
     private func show(_ found: Found, isSearching: Bool, _ keepsSelection: Bool) {
         let previous = keepsSelection ? selected?.id : nil, items = found.items
         self.found = found
-        if keepsSelection { chosenIDs.formIntersection(items.map(\.id)) } else { chooseNone() }
-        if chosenIDs.count < 2 { chooseNone() }
+        if !isMarking { keepsSelection ? keepChosen(among: items) : chooseNone() }
         index = previous.flatMap { id in items.firstIndex { $0.id == id } } ?? (keepsSelection ? min(index, max(items.count - 1, 0)) : 0)
         limit = max(Self.pageSize, index + Self.pageSize / 2)
         rows = Self.rows(for: Array(items.prefix(limit)), groups: groups, isSearching: isSearching, isClose: found.isClose, now: .now)

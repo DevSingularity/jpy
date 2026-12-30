@@ -37,6 +37,25 @@ enum Renderer {
             // The browser starts afresh when it appears.
             Task { services.clipboard.finder.choose(to: services.clipboard.finder.index + 2) }
         }
+        for look in Look.allCases {
+            let scenes: [(String, @MainActor (ClipboardModel, Paster) -> Void)] = [
+                ("marked", { model, paster in [.mark, .move(2), .mark, .move(1)].forEach { model.perform($0, with: paster) } }),
+                ("forms", { model, paster in
+                    model.finder.filter = .colors
+                    model.perform(.forms, with: paster)
+                }),
+                ("joined", { model, paster in [.extend(2), .forms, .move(3)].forEach { model.perform($0, with: paster) } }),
+                ("close", { model, _ in model.finder.query = "turnaruond" }),
+            ]
+            for (name, change) in scenes {
+                island("clipboard-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .clipboard)
+                    let paster = Paster(preferences: services.preferences) {}
+                    Task { change(services.clipboard, paster) }
+                }
+            }
+        }
         island("clipboard-offer", height: 440) { services in
             (services.state.phase, services.state.tall) = (.open, .clipboard)
             services.clipboard.isTrusted = { false }
@@ -225,6 +244,21 @@ enum Renderer {
                     services.quick.selected.map { services.quick.run($0, paster: paster) }
                     services.quick.typed = "Maya"
                     if step == 1 { (1...2).forEach { _ in services.quick.fill(paster: paster) } }
+                }
+            }
+        }
+        for look in Look.allCases {
+            for name in ["actions", "keyword", "record", "close"] {
+                island("quick-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    let quick = services.quick
+                    services.preferences.values.searchHandles = [QuickHandle(id: "app:/System/Applications/Mail.app", name: "Mail", keyword: "m", shortcut: HotKey(keyCode: 46, modifiers: [.control, .option]))]
+                    quick.query = name == "close" ? "calendra" : "mail"
+                    guard name != "close", let mail = quick.selected else { return }
+                    quick.toggleActions()
+                    if name == "keyword" { quick.askForKeyword(mail) }
+                    if name == "record", let action = mail.shortcutAction { quick.pane = .recording(mail, action) }
                 }
             }
         }
