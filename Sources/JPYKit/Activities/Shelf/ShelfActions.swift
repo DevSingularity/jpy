@@ -18,6 +18,7 @@ final class ShelfActions: NSObject {
     private struct Holder { weak var state: NotchState? }
     private var picker: NSSharingServicePicker?
     private var draggedOut: Set<UUID> = []
+    private var dragBegan = ShelfArrivals.now
 
     init(model: ShelfModel) { self.model = model }
 
@@ -153,6 +154,7 @@ final class ShelfActions: NSObject {
             return dragItem
         }
         draggedOut = Set(items.map(\.id))
+        dragBegan = ShelfArrivals.now
         let session = view.beginDraggingSession(with: dragged, event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
     }
@@ -220,7 +222,7 @@ extension ShelfActions: NSDraggingSource {
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         // Empty when the drop was refused or cancelled.
-        if !operation.isEmpty { model.draggedOut(draggedOut) }
+        if !operation.isEmpty { model.draggedOut(draggedOut, asksFirst: ClickedApp.asksAboutCopies(at: screenPoint), since: dragBegan) }
         draggedOut = []
     }
 

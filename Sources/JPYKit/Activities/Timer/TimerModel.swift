@@ -27,6 +27,7 @@ final class TimerModel: ActivityModel {
 
     @ObservationIgnored let preferences: Preferences
     @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private let clock: @MainActor () -> Date
     @ObservationIgnored private var frozen: Date?
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var ending: Task<Void, Never>?
@@ -37,8 +38,9 @@ final class TimerModel: ActivityModel {
     @ObservationIgnored private var sound: NSSound?
     @ObservationIgnored private var watch: ChoiceWatch<[Bool]>?
 
-    init(preferences: Preferences, defaults: UserDefaults? = .standard) {
+    init(preferences: Preferences, defaults: UserDefaults? = .standard, clock: @escaping @MainActor () -> Date = { Date() }) {
         self.preferences = preferences
+        self.clock = clock
         self.defaults = defaults
     }
 
@@ -116,12 +118,12 @@ final class TimerModel: ActivityModel {
     }
 
     func macWillSleep() {
-        countFocus(until: Date())
+        countFocus(until: clock())
         countdown.uncounted = nil
     }
 
     func macDidWake() {
-        if countdown.isRunning, countdown.uncounted == nil { countdown.uncounted = Date() }
+        if countdown.isRunning, countdown.uncounted == nil { countdown.uncounted = clock() }
     }
 
     private func countFocus(until date: Date) {
@@ -130,7 +132,7 @@ final class TimerModel: ActivityModel {
 
     /// Ends and refreshes are planned from the old time, so plan them again.
     func clockChanged() {
-        if countdown.isRunning, countdown.remaining(at: Date()) == 0 { finish() } else { reschedule() }
+        if countdown.isRunning, countdown.remaining(at: clock()) == 0 { finish() } else { reschedule() }
     }
 
     func setVisible(_ visible: Bool) {
@@ -138,7 +140,7 @@ final class TimerModel: ActivityModel {
         if visible {
             announcesEnd = false
             hush?.cancel()
-            now = instant(Date())
+            now = instant(clock())
         }
         planRefresh()
     }
@@ -227,7 +229,7 @@ final class TimerModel: ActivityModel {
     private func change(_ edit: (inout Countdown, Date) -> Void) {
         announcesEnd = false
         sound?.stop()
-        let date = instant(Date())
+        let date = instant(clock())
         // A round that is cut short counts for as long as it lasted.
         countFocus(until: date)
         edit(&countdown, date)
@@ -237,12 +239,12 @@ final class TimerModel: ActivityModel {
     // MARK: Stopwatch
 
     func startStopwatch() {
-        stopwatch.start(at: instant(Date()))
+        stopwatch.start(at: instant(clock()))
         reschedule()
     }
 
     func pauseStopwatch() {
-        stopwatch.pause(at: instant(Date()))
+        stopwatch.pause(at: instant(clock()))
         reschedule()
     }
 
@@ -255,7 +257,7 @@ final class TimerModel: ActivityModel {
 
     private func reschedule() {
         ending?.cancel()
-        now = instant(Date())
+        now = instant(clock())
         planRefresh()
         guard frozen == nil else { return }
         if countdown.isRunning {
@@ -264,7 +266,7 @@ final class TimerModel: ActivityModel {
                 let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Timer running")
                 defer { ProcessInfo.processInfo.endActivity(activity) }
                 // Loops because a clock change can move the end after the sleep began.
-                while let left = self?.countdown.remaining(at: Date()), left > 0 {
+                while let left = self.map({ $0.countdown.remaining(at: $0.clock()) }), left > 0 {
                     try? await Task.sleep(for: .seconds(left), tolerance: .zero)
                     if Task.isCancelled { return }
                 }
@@ -280,13 +282,13 @@ final class TimerModel: ActivityModel {
         refresh?.cancel()
         refresh = nil
         guard frozen == nil, isVisible || preferences.values.showsWhileClosed(.timer) else { return }
-        now = Date()
+        now = clock()
         if countdown.isRunning || stopwatch.isRunning {
             refresh = Task { [weak self] in
                 while let wait = self?.untilNextSecond() {
                     try? await Task.sleep(for: .seconds(wait), tolerance: .milliseconds(20))
                     if Task.isCancelled { return }
-                    self?.now = Date()
+                    self.map { $0.now = $0.clock() }
                 }
             }
         }
@@ -295,7 +297,7 @@ final class TimerModel: ActivityModel {
     private func untilNextSecond() -> TimeInterval {
         // An end time stands still, so only the ring moves.
         if !isVisible, countdown.isRunning, options.closedText == .endTime { return 15 }
-        let date = Date()
+        let date = clock()
         return DisplayTick.wait(countdown.isRunning ? countdown.remaining(at: date) : -stopwatch.elapsed(at: date))
     }
 
@@ -306,7 +308,7 @@ final class TimerModel: ActivityModel {
         if startsBreakNow {
             // Not through `run`, which would cut the sound off.
             countdown.session = nextBreak
-            countdown.start(at: Date())
+            countdown.start(at: clock())
             return reschedule()
         }
         if !isVisible { announceEnd() }
@@ -322,11 +324,11 @@ final class TimerModel: ActivityModel {
     /// Not after the Mac slept through the end, since nobody is there for the break.
     private var startsBreakNow: Bool {
         guard options.startsBreaks, countdown.session?.isFocus == true, case .finished(let end) = countdown.phase else { return false }
-        return Date().timeIntervalSince(end) < Self.announcement
+        return clock().timeIntervalSince(end) < Self.announcement
     }
 
     private func finishIfDue() -> Bool {
-        let date = Date()
+        let date = clock()
         guard case .running(let end) = countdown.phase, end <= date else { return false }
         countFocus(until: date)
         _ = countdown.finishIfDue(at: date)
@@ -336,13 +338,15 @@ final class TimerModel: ActivityModel {
 
     private func announceEnd() {
         guard case .finished(let end) = countdown.phase else { return }
-        let left = Self.announcement - Date().timeIntervalSince(end)
-        guard left > 0 else { return }
+        let quiet = end + Self.announcement
+        guard clock() < quiet else { return }
         announcesEnd = true
         hush?.cancel()
         hush = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(left))
-            guard !Task.isCancelled else { return }
+            while let left = self.map({ quiet.timeIntervalSince($0.clock()) }), left > 0 {
+                try? await Task.sleep(for: .seconds(left))
+                if Task.isCancelled { return }
+            }
             self?.announcesEnd = false
         }
     }

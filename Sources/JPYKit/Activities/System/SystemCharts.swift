@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Shapes, not a Canvas. A Canvas draws on the graphics processor, which holds 40 MB for a second after every update.
 struct SystemAreaGraph: View {
     let history: [Double?]
     let peak: Double
@@ -8,42 +9,62 @@ struct SystemAreaGraph: View {
     var sampleCapacity = SystemSeries.capacity
 
     var body: some View {
-        Canvas { context, size in
-            let bottom = size.height - 2
-            let top = 2.0
-            let capacity = max(history.count, sampleCapacity)
-            let start = capacity - history.count
-            let dx = max(0, size.width - 4) / Double(capacity - 1)
-            var baseline = Path()
-            baseline.move(to: CGPoint(x: 0, y: bottom))
-            baseline.addLine(to: CGPoint(x: size.width, y: bottom))
-            context.stroke(baseline, with: .color(Theme.track))
-
-            for segment in history.enumerated().split(whereSeparator: { $0.element == nil }) {
-                let points = segment.compactMap { index, value in
-                    value.map {
-                        CGPoint(x: 2 + Double(start + index) * dx,
-                                y: bottom - (bottom - top) * min($0 / peak, 1))
-                    }
-                }
-                guard let first = points.first, let last = points.last else { continue }
-                if points.count == 1 {
-                    context.fill(Path(ellipseIn: CGRect(x: first.x - 2, y: first.y - 2, width: 4, height: 4)),
-                                 with: .color(tint))
-                } else {
-                    var line = Path()
-                    line.addLines(points)
-                    var area = line
-                    area.addLine(to: CGPoint(x: last.x, y: bottom))
-                    area.addLine(to: CGPoint(x: first.x, y: bottom))
-                    area.closeSubpath()
-                    let gradient = Gradient(colors: [tint.opacity(0.42), tint.opacity(0.04)]).colorSpace(.perceptual)
-                    context.fill(area, with: .style(.linearGradient(gradient, startPoint: .top, endPoint: .bottom)))
-                    context.stroke(line, with: .color(tint), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
-                }
-            }
+        let trend = SystemTrend(history: history, peak: peak, capacity: sampleCapacity)
+        ZStack(alignment: .bottom) {
+            Theme.track.frame(height: 1).padding(.bottom, 1.5)
+            trend.area.fill(.linearGradient(Gradient(colors: [tint.opacity(0.42), tint.opacity(0.04)]).colorSpace(.perceptual),
+                                            startPoint: .top, endPoint: .bottom))
+            trend.line.stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
         }
         .clipped()
+    }
+}
+
+/// The latest reading is always at the right edge. A missing one leaves a gap.
+struct SystemTrend {
+    let history: [Double?]
+    let peak: Double
+    let capacity: Int
+
+    private static let inset = 2.0
+
+    func segments(in size: CGSize) -> [[CGPoint]] {
+        let places = max(history.count, capacity), start = places - history.count
+        let step = max(0, size.width - Self.inset * 2) / Double(max(places - 1, 1))
+        let height = max(0, size.height - Self.inset * 2)
+        return history.enumerated().split { $0.element == nil }.map { segment in
+            let points = segment.compactMap { index, value in
+                value.map { CGPoint(x: Self.inset + Double(start + index) * step, y: Self.inset + height * (1 - min($0 / peak, 1))) }
+            }
+            // A reading covers the time since the one before, so one alone is a short line.
+            return points.count == 1 ? [CGPoint(x: max(Self.inset, points[0].x - step), y: points[0].y)] + points : points
+        }
+    }
+
+    var line: some Shape {
+        Outline { size in
+            var path = Path()
+            segments(in: size).forEach { path.addLines($0) }
+            return path
+        }
+    }
+
+    var area: some Shape {
+        Outline { size in
+            var path = Path()
+            for points in segments(in: size) {
+                let bottom = size.height - Self.inset
+                path.addLines(points + [CGPoint(x: points[points.count - 1].x, y: bottom), CGPoint(x: points[0].x, y: bottom)])
+                path.closeSubpath()
+            }
+            return path
+        }
+    }
+
+    /// The frame it gets, not the bounds of the path, so the gradient always spans the whole graph.
+    private struct Outline: Shape {
+        let make: @Sendable (CGSize) -> Path
+        func path(in rect: CGRect) -> Path { make(rect.size) }
     }
 }
 

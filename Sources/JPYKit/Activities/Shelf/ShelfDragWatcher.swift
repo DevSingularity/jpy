@@ -1,45 +1,109 @@
 import AppKit
 
-/// Notices a drag of files or links starting in any app. Works only while the option is on.
+/// When a drag of files or links from any app opens the shelf.
+enum ShelfOpening: String, Codable, CaseIterable, Identifiable {
+    case never, shaken, always
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .never: "Never"
+        case .shaken: "When shaken"
+        case .always: "Always"
+        }
+    }
+
+    /// This was a switch once, and off was how it came. Only turning it on was a choice.
+    init(from decoder: any Decoder) throws {
+        let value = try decoder.singleValueContainer()
+        if let wasOn = try? value.decode(Bool.self) {
+            self = wasOn ? .always : .shaken
+        } else if let opening = Self(rawValue: try value.decode(String.self)) {
+            self = opening
+        } else {
+            throw DecodingError.dataCorruptedError(in: value, debugDescription: "Unknown choice")
+        }
+    }
+}
+
+enum ShelfDrag: Equatable {
+    case started
+    case shaken(at: CGPoint)
+    /// Follows one of the others, once the button is up.
+    case ended
+}
+
+/// Notices drags of files and links in other apps. Nothing reaches it while no button is down.
 @MainActor
 final class ShelfDragWatcher {
-    private let onDrag: (Bool) -> Void
+    let opening: ShelfOpening
+    private let pasteboard: NSPasteboard
+    private let onDrag: (ShelfDrag) -> Void
     private var monitor: Any?
-    private var seen = NSPasteboard(name: .drag).changeCount
-    private var isDragging = false
+    /// How the pasteboard was before this press. nil once this press has nothing more to tell.
+    private var before: Int?
+    private var shake: ShakeDetector?
+    private var hasTold = false
 
-    init(onDrag: @escaping (Bool) -> Void) { self.onDrag = onDrag }
+    init(opening: ShelfOpening, pasteboard: NSPasteboard = NSPasteboard(name: .drag), onDrag: @escaping (ShelfDrag) -> Void) {
+        self.opening = opening
+        self.pasteboard = pasteboard
+        self.onDrag = onDrag
+    }
 
     func start() {
         guard monitor == nil else { return }
-        seen = NSPasteboard(name: .drag).changeCount
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] event in
-            let isUp = event.type == .leftMouseUp
-            MainActor.assumeIsolated { isUp ? self?.ended() : self?.moved() }
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            // Events from other apps carry their place on the screen.
+            let kind = event.type, point = event.locationInWindow, time = event.timestamp
+            MainActor.assumeIsolated {
+                switch kind {
+                case .leftMouseDown: self?.pressed()
+                case .leftMouseDragged: self?.moved(to: point, at: time)
+                default: self?.released()
+                }
+            }
         }
     }
 
     func stop() {
         monitor.map(NSEvent.removeMonitor)
         monitor = nil
-        isDragging = false
+        released()
     }
 
-    private func moved() {
-        guard !isDragging else { return }
-        let pasteboard = NSPasteboard(name: .drag)
-        // A drag of a window or a selection leaves this number alone.
-        guard pasteboard.changeCount != seen else { return }
-        seen = pasteboard.changeCount
-        guard Self.isWanted(pasteboard.types ?? []) else { return }
-        isDragging = true
-        onDrag(true)
+    func pressed() {
+        released()
+        before = pasteboard.changeCount
     }
 
-    private func ended() {
-        guard isDragging else { return }
-        isDragging = false
-        onDrag(false)
+    func moved(to point: CGPoint, at time: TimeInterval) {
+        if shake == nil {
+            // Moving a window or selecting text leaves the pasteboard alone.
+            guard let before, pasteboard.changeCount != before else { return }
+            self.before = nil
+            guard Self.isWanted(pasteboard.types ?? []) else { return }
+            if opening == .always { return tell(.started) }
+            shake = ShakeDetector()
+        }
+        if shake?.add(point, at: time) == true {
+            shake = nil
+            tell(.shaken(at: point))
+        }
+    }
+
+    func released() {
+        before = nil
+        shake = nil
+        guard hasTold else { return }
+        hasTold = false
+        onDrag(.ended)
+    }
+
+    private func tell(_ drag: ShelfDrag) {
+        hasTold = true
+        onDrag(drag)
     }
 
     /// Plain text is left out: people drag it inside documents all day.

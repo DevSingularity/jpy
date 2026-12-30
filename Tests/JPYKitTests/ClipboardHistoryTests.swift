@@ -69,7 +69,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
     private var paster: Paster { Paster(preferences: preferences) { [weak self] in self?.closed += 1 } }
 
     private func started() async -> ClipboardModel {
-        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, playSound: {})
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, readingLimit: pictureLimit, playSound: {})
         model.start()
         await model.loaded()
         return model
@@ -314,7 +314,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         pasteboard.clearContents()
         pasteboard.setData(picture(.png) { _ in code.draw(in: CGRect(x: 60, y: 60, width: 280, height: 280)) }, forType: .png)
         await model.caughtUp()
-        try await eventually("read") { model.items.first?.code != nil }
+        await model.picturesRead()
         // Vision stalls for minutes on some of GitHub's machines, which have no graphics chip. A Mac has no such excuse.
         if ProcessInfo.processInfo.environment["CI"] != nil, model.items.first?.code == "" { return print("Vision did not read the code on this machine") }
         #expect(model.items[0].code == address && model.items[0].address?.absoluteString == address)
@@ -513,7 +513,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         model.isTrusted = { true }
         copy("one ", "two ", "three ", on: model)
         let text = NSTextView(frame: CGRect(x: 0, y: 0, width: 200, height: 100)), pasteboard = pasteboard
-        let front = Paster.Front(canPaste: { true }, pasteboard: { pasteboard }, pressKeys: {
+        let front = Paster.Front(canPaste: { true }, pasteboard: { pasteboard }, isAccepted: { true }, pressKeys: {
             Task {
                 try? await Task.sleep(for: .milliseconds(50))
                 text.readSelection(from: pasteboard, type: .string)
@@ -525,6 +525,22 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         #expect(text.string == "three two one " && notices == ["Next: two", "Next: one", "Last one", "No older copies"], "\(text.string), \(notices)")
         #expect(model.items.count == 3, "Its own pastes are no new copies")
         model.stop()
+    }
+
+    /// macOS 27.3: allowed in general, and refused by this app at the last moment.
+    @Test func aRefusingAppGetsNoKeysAndNoLie() async throws {
+        let before = Paster.onlyCopied, pasteboard = pasteboard
+        defer { Paster.onlyCopied = before }
+        preferences.values.pastesDirectly = true
+        var pressed = 0, told = 0
+        let front = Paster.Front(canPaste: { true }, pasteboard: { pasteboard }, isAccepted: {
+            // Set here, because other tests share it.
+            Paster.onlyCopied = { told += 1 }
+            return false
+        }, pressKeys: { pressed += 1 })
+        Paster(preferences: preferences, front: front) {}.paste { $0.setString("mine", forType: .string) }
+        try await eventually("told") { told == 1 }
+        #expect(pressed == 0 && pasteboard.string(forType: .string) == "mine")
     }
 
     @Test func aNewCopyStartsTheSequenceOver() async {

@@ -37,7 +37,6 @@ struct SystemSnapshot: Sendable {
     let disks: [UInt64: SystemBytes]?
     let interfaces: [String: SystemBytes]?
     let processes: [Int32: SystemProcessCounters]
-    let incompleteApps: Bool
 
     func reading(for resource: SystemResource, since previous: Self?, maximumInterval: Double = 4.5) -> SystemReading {
         let seconds = previous.flatMap { time.interval(since: $0.time, maximum: maximumInterval) }
@@ -97,9 +96,9 @@ enum SystemSampler {
         let disks = resources.contains(.disk) ? diskCounters() : nil
         let free = expanded && resources.contains(.disk) ? freeDiskSpace() : nil
         let interfaces = resources.contains(.network) ? interfaceCounters() : nil
-        let (apps, incomplete) = includeApps && !Task.isCancelled ? processes() : ([:], false)
+        let apps = includeApps && !Task.isCancelled ? processes() : [:]
         return SystemSnapshot(time: time, cpu: cpu, memory: memory, energy: energy, freeDiskSpace: free,
-                              disks: disks, interfaces: interfaces, processes: apps, incompleteApps: incomplete)
+                              disks: disks, interfaces: interfaces, processes: apps)
     }
 
     private static func cpu() -> [CPUTicks]? {
@@ -240,27 +239,30 @@ enum SystemSampler {
     }
 
     static func appPath(pid: Int32) -> String? {
-        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
-        return outerAppPath(String(cString: path))
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4 * Int(MAXPATHLEN)) { path in
+            // Most processes are in no app, and making text of all their paths takes longer than reading them.
+            guard let start = path.baseAddress, proc_pidpath(pid, start, UInt32(path.count)) > 0, strcasestr(start, ".app/") != nil else { return nil }
+            return outerAppPath(String(cString: start))
+        }
     }
 
-    private static func processes() -> ([Int32: SystemProcessCounters], Bool) {
-        let count = proc_listallpids(nil, 0)
-        guard count > 0 else { return ([:], false) }
-        var pids = [Int32](repeating: 0, count: Int(count) + 64)
-        let actual = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
-        guard actual > 0 else { return ([:], false) }
+    /// Only this person's. macOS tells nothing about the others.
+    static func ownProcesses() -> [Int32] {
+        let size = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), nil, 0)
+        guard size > 0 else { return [] }
+        var pids = [Int32](repeating: 0, count: Int(size) / MemoryLayout<Int32>.stride + 64)
+        let read = pids.withUnsafeMutableBytes { proc_listpids(UInt32(PROC_UID_ONLY), getuid(), $0.baseAddress, Int32($0.count)) }
+        return pids.prefix(max(0, Int(read)) / MemoryLayout<Int32>.stride).filter { $0 > 0 }
+    }
+
+    private static func processes() -> [Int32: SystemProcessCounters] {
         var counters: [Int32: SystemProcessCounters] = [:]
-        var incomplete = false
-        for pid in pids.prefix(Int(actual)) where pid > 0 {
+        for pid in ownProcesses() {
             if Task.isCancelled { break }
             guard let app = appPath(pid: pid) else { continue }
-            errno = 0
             counters[pid] = process(pid: pid, app: app)
-            if counters[pid] == nil && (errno == EPERM || errno == EACCES) { incomplete = true }
         }
-        return (counters, incomplete)
+        return counters
     }
 
     static func process(pid: Int32, app: String) -> SystemProcessCounters? {

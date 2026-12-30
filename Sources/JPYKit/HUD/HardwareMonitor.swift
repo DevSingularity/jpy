@@ -6,7 +6,9 @@ import SwiftUI
 @MainActor @Observable
 final class HardwareMonitor {
     private(set) var battery: BatteryStatus?
-    private(set) var accessibilityGranted = false
+    private(set) var access = AppAccess.Reach.nothing
+    /// The keys belong to no app, so some apps are not enough.
+    var accessibilityGranted: Bool { access == .everyApp }
     private(set) var mediaKeyTapAvailable = false
     private(set) var isRunning = false
     private let hud: HUDCenter
@@ -131,18 +133,17 @@ final class HardwareMonitor {
         guard isRunning else { return }
         guard trustCheck == nil else { return }
         trustCheck = Task { [weak self] in
-            let granted = await Task.detached(priority: .utility) { AXIsProcessTrusted() }.value
+            let access = await Task.detached(priority: .utility) { AppAccess.system.reach }.value
             guard let self else { return }
             self.trustCheck = nil
-            if self.accessibilityGranted != granted { self.accessibilityGranted = granted }
+            if self.access != access { self.access = access }
             self.updateTap()
         }
     }
 
     func requestAccessibility() {
         guard isRunning else { return }
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        AppAccess.system.request()
         checkAccessibility()
     }
 
