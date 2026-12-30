@@ -127,7 +127,7 @@ private struct WelcomeIsland: View {
             .frame(width: WelcomeView.size.width, height: isOpen ? open.height * scale : 56, alignment: .top)
             .animation(reduceMotion ? nil : isOpen ? Theme.open : Theme.close, value: isOpen)
             .allowsHitTesting(false)
-            .spoken(isOpen ? "Preview of the open island" : "Preview of the closed island",
+            .spoken(isOpen ? "Preview of the open notch" : "Preview of the closed notch",
                     value: isOpen ? shown : stage.compactItems.map(\.activity.title).formatted())
     }
 

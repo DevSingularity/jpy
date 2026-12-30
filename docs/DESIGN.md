@@ -4,19 +4,38 @@ The notch is hardware. jpy should look like the hardware got bigger, not like a 
 
 ## Principles
 
-1. **Ink first.** The island itself is pure black, with no border, gradient, glow or shadow. Light lives only on the tiles inside it. It has to vanish into the camera housing.
-2. **One signal per activity.** Each activity owns one flat colour from `Theme`. Use it for live state and data, never as decoration. Everything else is white at three strengths.
+1. **Ink first.** The panel itself is pure black, with no border, gradient, glow or shadow. Light lives only on the tiles inside it. It has to vanish into the camera housing. Only a display without a camera may have graphite or a floating shape.
+2. **One signal per activity.** Each activity owns one flat colour from `Theme`, which people can change. Use it for live state and data, never as decoration. Everything else is white at three strengths.
 3. **Concentric corners.** Panel radius 34, margin 14, tile radius 20. Anything nested deeper keeps subtracting.
 4. **One big fact.** Each half tile has a single hero value readable in under a second. Support it with at most two quieter groups.
-5. **Closed is still useful.** The closed island shows a number, not a logo. A second running activity becomes a detached bubble.
+5. **Closed is still useful.** The closed notch shows a number, not a logo. A second running activity becomes a detached bubble.
 6. **Quick open, calm close.** Neither overshoots, and both can be interrupted. Opening uses `Theme.open`, closing uses `Theme.close`. Content only fades. Reduce Motion replaces both with a fade.
+
+## Words
+
+Ten words, always used the same way, in the app and in the docs.
+
+| Word | Means | Not |
+|---|---|---|
+| **Notch** | Where jpy lives, open or closed, also when it is drawn on a Mac without one. Only where that has to be explained, say "a small black island at the top of the screen" | island, bar |
+| **Component** | One thing you can add, such as Timer | widget, plugin, module |
+| **Page** | What you swipe between: one component, or two halves | tab, screen |
+| **While closed** | What shows beside the camera when jpy is not open | compact, collapsed |
+| **Settings** | jpy's own, always with a capital. The Mac's are **System Settings**, and a button that opens them says "Open System Settings" | preferences, privacy settings |
+| **Setup** | A saved arrangement with a name | profile, layout |
+| **Copy** | One thing in the clipboard history | clip, entry |
+| **Focus round** | One stretch of focus with its break. A session is only something Agents shows | focus session, pomodoro |
+| **Remove** | Takes something out of a place, and the thing itself stays. **Delete** means it is gone. **Erase** is only for everything at once | clear, for one thing |
+| **Try again** | The button after something failed. The text before it starts with "Could not" | retry, unavailable, failed to |
+
+Pomodoro, widget and the like may still be words Search understands.
 
 ## Notch or window
 
 The notch is for what stays in sight. A window is for what you need now. Every component works in both, from the same view.
 
 - A component that is not in the notch runs only while its window is open. A timer that is running and a Mac that is kept awake carry on after the window closes, because closing the window does not mean stop.
-- A window is one component on the island's black, with a header to pin and close it. It takes the keyboard without bringing jpy to the front.
+- A window is one component on the notch's black, with a header to pin and close it. It takes the keyboard without bringing jpy to the front.
 - Escape and a click elsewhere close it, unless it is pinned. Shelf, Teleprompter and Windows start pinned, because using them means clicking elsewhere.
 - Teleprompter opens at the top of the display, close to the camera. The rest open in the upper middle, and all of them stay where you put them.
 - Search, shortcuts, links and the button in the notch all open the same window. A link can only show a component. Script has no link, because showing it runs a command.
@@ -29,7 +48,7 @@ A gradient here is light on a surface, never decoration.
 - One source, straight above. Tiles use `Theme.surface` and the half-point `Theme.rim`.
 - One hue per gradient, changing in brightness. Neighbouring hues only where the data has them, such as a temperature range or the sky. Always `.colorSpace(.perceptual)`, so the middle never goes grey.
 - Allowed on: tile surfaces, data fills (`Theme.lit`), one corner glow behind a live hero (`Tile(glow:)`), and the weather sky.
-- Not allowed on text, icons, buttons or the island. No purple to blue, rainbow, blobs, or glow around things.
+- Not allowed on text, icons, buttons or the panel. No purple to blue, rainbow, blobs, or glow around things.
 - Text on a gradient keeps 4.5:1 at its worst point.
 
 ## Premium means
@@ -43,7 +62,7 @@ A gradient here is light on a surface, never decoration.
 
 ## Type
 
-SF Pro Rounded with tabular digits, through the `Font.island…` styles: hero 38, value 22, title 13, body 12, caption 11. Nothing smaller than 11 except the battery ring and page tabs. Sentence case.
+SF Pro Rounded with tabular digits, through the `Font.island…` styles (the code still says island in places): hero 38, value 22, title 13, body 12, caption 11. Nothing smaller than 11 except the battery ring and page tabs. Sentence case.
 
 ## Space
 
@@ -59,10 +78,25 @@ Every component has a page in Settings with a live preview, where it shows, and 
 
 - Options live in `XOptions` in the component's folder, saved as `preferences.values.xOptions`. Each one needs a default that suits most people. Dictionaries start empty.
 - Offer a choice only when people really differ: which things to show, in what order, in what unit, and what the closed notch says. Around three to seven options. Never offer a choice to avoid making a decision.
-- Layout stays ours. Options change content, not margins, fonts or colours, so no combination can look broken.
+- Layout stays ours. A component's options change content, not margins, fonts or colours, so no combination can look broken. How things look is chosen once, in Appearance.
 - The change shows in the preview at once. Nothing needs a restart or a save button.
 - Common choices are also reachable on the tile itself.
 - While closed, a component shows only what it is told to. If it is not in `compactOrder`, it does no work for the closed notch.
+
+## Appearance
+
+One page for all of jpy, with three finished looks to start from: Original, Mono and Accent. A look only fills in the choices below it.
+
+- Choices: colours (each its own, one for all, none), white while closed, letters, and for displays without a camera the surface and the shape. Sizes, spacing and motion are not looks.
+- Next to a camera jpy is black and notch shaped, whatever people choose.
+- Components take part by using `Theme` and `ActivityID.tint`, never a raw colour. Nothing else is needed, and no component has a case of its own.
+- `Theme` colours are looked up where they are drawn. Inside a component its own hue is its identity and follows the choice. Red and orange from elsewhere are warnings and stay. If the identity is given a warning's colour, that warning takes the other one.
+- Data keeps its colours: calendars, picked colours, app icons, and the colour someone gave a date.
+- Any colour is allowed. One that is too dark is lightened until it has 4.5:1 on the lightest part of a tile. `AppearanceTests` computes this for both surfaces.
+- AppKit does not know the environment. Text views get theirs with `setSignal(_:in:)`.
+- There is no translucent surface, because text on it depends on what is behind it.
+- Clock format and first weekday come from macOS.
+- Letters are rounded or standard. Monospaced ones are an eighth wider and cut off names in half tiles. Digits have equal widths anyway.
 
 ## Signature pieces
 
@@ -73,7 +107,6 @@ Every component has a page in Settings with a live preview, where it shows, and 
 - **Agents:** remaining limit as the hero, with daily bars.
 - **Shelf:** real thumbnails in a row, on the tile.
 - **Mirror:** the picture fills the tile.
-
 - **Clipboard and Search:** the panel grows to 372 points. Search field on top, list left, preview right, key hints along the bottom. Row anatomy never changes: icon, title, detail, shortcut. Before you type, Search is the launcher: a grid of every component, the last used first, and the last two other things under it.
 
 ## Mark

@@ -193,6 +193,7 @@ private struct QuietReminders: RemindersProvider {
     func today(_ query: TaskQuery) async -> TaskList { TaskList(items: [], places: [], done: []) }
     func complete(_ item: TaskItem) async {}
     func undoComplete(_ item: TaskItem) async {}
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async {}
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async {}
 }
 

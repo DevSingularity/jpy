@@ -30,8 +30,9 @@ struct FocusLog: Codable, Equatable {
             days[day, default: 0] += Int(stop.timeIntervalSince(start).rounded())
             start = stop
         }
-        let oldest = WallDay(end, in: zone).adding(1 - Self.daysKept)
-        self.days = days.filter { $0.key >= oldest && $0.value > 0 }
+        // The newest ones, not the ones near `end`: a clock set wrong for a moment would erase them all.
+        let kept = days.filter { $0.value > 0 }.sorted { $0.key > $1.key }.prefix(Self.daysKept)
+        self.days = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
     }
 }
 

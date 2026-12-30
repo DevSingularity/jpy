@@ -16,9 +16,10 @@ struct NotchRootView: View {
 
     var body: some View {
         let layout = services.layout(at: place)
-        let isOpen = services.isOpen(at: place)
+        let isOpen = services.isOpen(at: place), metrics = place?.metrics ?? services.state.metrics
 
         island(layout, isOpen: isOpen)
+            .padding(.top, layout.lift)
             .offset(x: layout.shift)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .animation(reduceMotion ? nil : Self.motion(isOpen: isOpen, isCalm: services.preferences.values.calmMotion), value: layout)
@@ -26,13 +27,14 @@ struct NotchRootView: View {
             .id(reduceMotion && isOpen)
             .transition(.opacity)
             .animation(reduceMotion ? Theme.content : nil, value: isOpen)
+            .appearance(services.preferences.values.appearanceOptions, hasCamera: metrics.hasNotch)
             .environment(\.colorScheme, .dark)
             .ignoresSafeArea()
             .onChange(of: layout) { place?.onLayout($1) }
     }
 
     private func island(_ layout: NotchLayout, isOpen: Bool) -> some View {
-        let shape = NotchShape(flare: layout.flare, radius: layout.radius), items = services.compactItems
+        let shape = NotchShape(flare: layout.flare, radius: layout.radius, isFloating: layout.isFloating), items = services.compactItems
         return ZStack(alignment: .top) {
             shape.fill(Theme.ink)
             if isOpen {
@@ -42,6 +44,7 @@ struct NotchRootView: View {
             } else {
                 closedContent(layout, items)
                     .padding(.horizontal, layout.flare)
+                    .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .transition(.opacity)
             }
         }
@@ -51,6 +54,7 @@ struct NotchRootView: View {
         .background(alignment: .topTrailing) {
             if layout.hasBubble, items.count > 1 {
                 CompactGlyph(item: items[1])
+                    .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .frame(width: layout.size.height, height: layout.size.height)
                     .background(Theme.ink, in: .circle)
                     .offset(x: layout.size.height + NotchLayout.bubbleGap)
@@ -68,10 +72,12 @@ struct NotchRootView: View {
         } else if let item = items.first {
             let offer = services.offer(in: items), isCall = offer != nil && item.activity == .calendar
             ClosedItemView(item: item, layout: layout)
+                .environment(\.component, item.activity)
                 .modifier(ClosedButton(label: items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
                 .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
                     if let offer {
                         OfferButton(offer: offer)
+                            .environment(\.component, item.activity)
                             .frame(width: NotchLayout.joinWidth, height: layout.size.height)
                             .offset(x: layout.isOneSided ? layout.wing - NotchLayout.joinWidth : 0)
                     }
@@ -174,7 +180,10 @@ private struct OfferButton: View {
 struct CompactGlyph: View {
     let item: CompactItem
 
-    var body: some View {
+    var body: some View { picture.environment(\.component, item.activity) }
+
+    @ViewBuilder
+    private var picture: some View {
         if let progress = item.progress {
             Ring(progress: progress, tint: item.tint).frame(width: 18, height: 18)
         } else {
@@ -190,6 +199,8 @@ struct PanelView: View {
     let metrics: NotchMetrics
     let openSettings: (SettingsSection) -> Void
     let close: () -> Void
+    /// Drawn where nobody sees it, so no component may wake up.
+    var isRehearsal = false
 
     private var state: NotchState { services.state }
 
@@ -236,7 +247,8 @@ struct PanelView: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, Theme.margin)
+        // Clear of the round corners at the top.
+        .padding(.horizontal, Theme.margin + (metrics.isFloating ? 10 : 0))
     }
 
     /// The component that has the panel to itself.
@@ -284,8 +296,8 @@ struct PanelView: View {
                     Button("Remove from jpy") { services.preferences.values.remove(activity) }
                 }
             }
-            .onAppear { services.viewAppeared(activity) }
-            .onDisappear { services.viewDisappeared(activity) }
+            .onAppear { if !isRehearsal { services.viewAppeared(activity) } }
+            .onDisappear { if !isRehearsal { services.viewDisappeared(activity) } }
     }
 }
 

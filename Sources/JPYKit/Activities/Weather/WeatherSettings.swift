@@ -43,7 +43,7 @@ struct WeatherSettings: View {
             case .idle: EmptyView()
             case .searching: Text("Searching…").foregroundStyle(.secondary)
             case .failed:
-                LabeledContent("Couldn’t search for places") {
+                LabeledContent("Could not search for places") {
                     Button("Try again") { searchAttempt += 1 }
                 }
             case .results(let results):

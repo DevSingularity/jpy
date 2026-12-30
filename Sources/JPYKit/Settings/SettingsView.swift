@@ -36,9 +36,9 @@ struct SettingsPage: View {
                 GeneralSettings(preferences: preferences)
                 UpdateSettings(model: services.updates, preferences: preferences, isDemo: services.isDemo)
                 DataSettings(services: services)
-                MoreSettings { GeneralMoreSettings(preferences: preferences) }
             }
             .formStyle(.grouped)
+        case .appearance: AppearanceSettings(preferences: preferences, navigation: navigation)
         case .library: LibraryView(preferences: preferences, navigation: navigation)
         case .connections: Form { ConnectionsSettings(connections: services.connections) }.formStyle(.grouped)
         case .search: Form { QuickSettings(model: services.quick, preferences: preferences) }.formStyle(.grouped)

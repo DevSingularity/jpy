@@ -18,9 +18,9 @@ enum ShelfPicture {
 
     struct Failure: Error {}
 
-    /// New pictures belong to the person, so they go where they can be found, and jpy never deletes them.
-    static let folder = URL.picturesDirectory.appending(path: "jpy", directoryHint: .isDirectory)
     static let smallSide = 1600
+    /// A small file can hold a picture that takes gigabytes once it is open.
+    static let mostPixels = 200_000_000
 
     /// A GIF would lose its movement, and a drawing has no pixels to change.
     static func canChange(_ url: URL) -> Bool {
@@ -34,25 +34,13 @@ enum ShelfPicture {
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int
         else { throw Failure() }
+        guard kind == .smaller || width <= mostPixels / max(height, 1) else { throw Failure() }
         let side = max(width, height)
         guard let image = source.picture(upTo: kind == .smaller ? min(side, smallSide) : side) else { throw Failure() }
         let isPNG = kind == .png || (kind == .smaller && UTType(filenameExtension: url.pathExtension) == .png)
         guard let data = try isPNG ? image.encoded(as: .png, quality: 1) : opaque(image).encoded(as: .jpeg, quality: 0.85) else { throw Failure() }
         let base = url.deletingPathExtension().lastPathComponent
-        return try write(data, named: base + (kind == .smaller ? " small" : ""), type: isPNG ? "png" : "jpg", in: folder)
-    }
-
-    /// Never replaces a file: the second "a.png" becomes "a 2.png".
-    static func write(_ data: Data, named base: String, type: String, in folder: URL) throws -> URL {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for number in 1...9999 {
-            let url = folder.appending(path: base + (number == 1 ? "" : " \(number)") + ".\(type)")
-            do {
-                try data.write(to: url, options: .withoutOverwriting)
-                return url
-            } catch CocoaError.fileWriteFileExists { continue }
-        }
-        throw Failure()
+        return try ShelfMade.save(data, named: base + (kind == .smaller ? " small" : ""), type: isPNG ? "png" : "jpg", in: folder)
     }
 
     /// JPEG has no see-through parts. White is what people expect behind them, not black.

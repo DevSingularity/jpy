@@ -46,13 +46,13 @@ enum NoteChecklist {
 
     /// Turns lines into things to tick, or back into plain lines when all of them already are.
     static func toggled(_ lines: String) -> String {
-        let all = lines.components(separatedBy: "\n"), full = all.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let all = lines.components(separatedBy: "\n"), full = all.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if full.isEmpty { return all.count == 1 ? lines + "- [ ] " : lines }
         let isList = full.allSatisfy { parts(of: $0).isItem }
         return all.map { line in
             let (indent, words, isItem) = parts(of: line)
             if isList { return isItem ? indent + words : line }
-            return isItem || line.trimmingCharacters(in: .whitespaces).isEmpty ? line : indent + "- [ ] " + words
+            return isItem || line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? line : indent + "- [ ] " + words
         }.joined(separator: "\n")
     }
 

@@ -249,6 +249,13 @@ import Testing
         #expect(try JSONDecoder().decode(FocusLog.self, from: JSONEncoder().encode(log)) == log)
     }
 
+    @Test func aClockSetWrongForAMomentErasesNothing() {
+        var log = FocusLog()
+        log.add(from: at("2026-03-10T08:00:00Z"), to: at("2026-03-10T09:00:00Z"), in: .gmt)
+        log.add(from: at("2031-01-01T08:00:00Z"), to: at("2031-01-01T08:01:00Z"), in: .gmt)
+        #expect(log.seconds(on: WallDay(2026, 3, 10)!) == 3600)
+    }
+
     @Test func aWeekStartsWhereTheCalendarSays() {
         var log = FocusLog()
         // Monday 9 March to Sunday 15 March. The Sunday before belongs to last week, or to this one.

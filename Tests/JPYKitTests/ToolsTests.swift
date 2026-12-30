@@ -188,7 +188,7 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
         #expect(outputs.current == 1 && output.name == "Speakers")
         outputs.refuses = true
         output.select(output.others[0])
-        #expect(output.current?.name == "Speakers" && output.name == "Can’t use Buds")
+        #expect(output.current?.name == "Speakers" && output.name == "Cannot use Buds")
         // Changed elsewhere.
         outputs.current = 2
         #expect(output.name == "Buds")

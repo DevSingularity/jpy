@@ -70,7 +70,9 @@ private struct TaskMessages: View {
 
     var body: some View {
         if let note = model.note {
-            MessageLine(text: note.text, isFailure: note.isFailure)
+            MessageLine(text: note.text, isFailure: note.isFailure) {
+                if note.move != nil { MessageButton(title: "Undo", action: model.undoMove) }
+            }
         } else if model.canUndo {
             MessageLine(text: "Completed") { MessageButton(title: "Undo", action: model.undoLast) }
         }
@@ -79,7 +81,7 @@ private struct TaskMessages: View {
                 if problem.needsToken, problem.canRetry, let open = model.openConnections {
                     MessageButton(title: "Connections", symbol: isWide ? nil : "link", action: open)
                 } else if problem.canRetry {
-                    MessageButton(title: "Retry", symbol: isWide ? nil : "arrow.clockwise") { model.retry(problem.id) }
+                    MessageButton(title: "Try again", symbol: isWide ? nil : "arrow.clockwise") { model.retry(problem.id) }
                 }
             }
         }
