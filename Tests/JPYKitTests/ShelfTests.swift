@@ -603,6 +603,18 @@ import UniformTypeIdentifiers
         #expect(!camera.isRunning && services.mirror.phase == .off)
     }
 
+    @Test func openingMirrorNeverAsksForTheCamera() async throws {
+        var questions = 0
+        let preferences = Preferences(defaults: nil)
+        let services = Services(preferences: preferences, mirror: model(.notDetermined, request: { questions += 1; return true }, preferences: preferences))
+        services.state.solo = .mirror
+        services.viewAppeared(.mirror)
+        #expect(services.mirror.phase == .off && services.mirror.asksFirst)
+        services.mirror.turnOn()
+        try await eventually("the camera starts") { camera.starts.count == 1 }
+        #expect(questions == 1)
+    }
+
     @Test func aStopBeatsALateStart() {
         let model = model()
         model.setVisible(true)

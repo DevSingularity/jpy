@@ -136,6 +136,15 @@ private let german = Locale(identifier: "de_DE")
         #expect(problem(kVK_Space, .option) == nil)
     }
 
+    @Test func offersOnlyFreeShortcuts() {
+        let space = HotKey(keyCode: 49, modifiers: .option)
+        func labels(taken: Set<String>, system: [HotKey] = []) -> [String] {
+            ShortcutRules.free(insteadOf: space, others: [("Notes window", HotKey(keyCode: 49, modifiers: [.control, .option, .command]))], system: system) { taken.contains($0.label) }.map(\.label)
+        }
+        #expect(labels(taken: []) == ["⌃⌥Space", "⌃⇧Space", "⌥⇧Space"])
+        #expect(labels(taken: ["⌃⇧Space"], system: [HotKey(keyCode: 49, modifiers: [.control, .option])]) == ["⌥⇧Space", "⌃⌥⇧Space"])
+    }
+
     @Test func namesKeysInMenuOrder() {
         #expect(HotKey(keyCode: 49, modifiers: [.command, .option, .shift, .control]).label == "⌃⌥⇧⌘Space")
         #expect(HotKey(keyCode: 122, modifiers: .option).label == "⌥F1")

@@ -144,7 +144,15 @@ final class MirrorModel: ActivityModel {
 
     // MARK: Turning on and off
 
-    /// The only place that may ask for camera access. Called by a click on Start, or by opening Mirror itself.
+    /// Until somebody answered macOS, opening Mirror asks nothing. Start does.
+    var asksFirst: Bool { !isDemo && access.status() == .notDetermined }
+
+    /// Mirror was opened by name.
+    func opened() {
+        if !asksFirst { turnOn() }
+    }
+
+    /// The only place that may ask for camera access, by a click on Start.
     func turnOn() {
         guard visibleViews > 0, phase != .starting, phase != .live else { return }
         attempt += 1

@@ -67,10 +67,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Another copy was here first, so it gets the links.
     private var isLeaving = false
     private var relay: LinkRelay?
+    private let quitWait = QuitWait()
 
-    init(isDemo: Bool, report: LaunchReport? = nil) {
+    init(isDemo: Bool, report: LaunchReport? = nil, services: Services? = nil) {
         self.report = report
-        services = Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
+        self.services = services ?? Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
         report?.mark("models made")
     }
 
@@ -147,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         if isLeaving { return LinkRelay.pass(on: urls) }
         guard waitingLinks == nil else { return waitingLinks! += urls }
+        quitWait.callOff()
         urls.compactMap(ActivityID.init(link:)).forEach { services.standalone.show($0) }
     }
 
@@ -180,8 +182,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         welcomeWindow = window
+        bringForward(window)
+    }
+
+    private func bringForward(_ window: NSWindow) {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Somebody may have changed the shortcut in the other app and come back.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if hotKeys?.unavailable.isEmpty == false { applyShortcuts() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -208,18 +219,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(AccessMemory.settingsPage) }
     }
 
-    /// A task on its way gets a moment to arrive.
+    /// A task on its way gets a moment to arrive. Out of sight, because for the person jpy has quit.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard services.tasks.prepareToQuit() else { return .terminateNow }
-        Task {
-            await services.tasks.settle(within: .seconds(4))
-            sender.reply(toApplicationShouldTerminate: true)
+        let panels: [NSWindow] = (notch?.islands.values.map(\.panel) ?? []) + services.standalone.open.values.map(\.panel)
+        let shown = (panels + [settingsWindow, welcomeWindow].compactMap { $0 }).filter(\.isVisible)
+        shown.forEach { $0.orderOut(nil) }
+        quitWait.begin { [services] in await services.tasks.settle(within: .seconds(4)) } answer: { quits in
+            if !quits { shown.forEach { $0.orderFrontRegardless() } }
+            sender.reply(toApplicationShouldTerminate: quits)
         }
         return .terminateLater
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        openSettings()
+        if quitWait.callOff() { return false }
+        // Without a Dock icon, this is the way back to a Welcome that went behind other windows.
+        if let welcomeWindow { bringForward(welcomeWindow) } else { openSettings() }
         return false
     }
 
@@ -237,6 +253,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let values = services.preferences.values
         for action in HotKeyCenter.Action.allCases { hotKeys.set(values.activeShortcut(action), for: action) }
         services.quick.unavailableShortcuts = hotKeys.unavailable
+        let system = hotKeys.unavailable.isEmpty ? [] : ShortcutRules.systemShortcuts()
+        services.quick.freeShortcuts = Dictionary(uniqueKeysWithValues: hotKeys.unavailable.compactMap { action in
+            values[shortcut: action].map { (action, ShortcutRules.free(insteadOf: $0, others: values.namedShortcuts(except: action), system: system, isTaken: ShortcutRules.isTaken)) }
+        })
         services.windows.unavailableShortcuts = Set(WindowAction.allCases.filter { hotKeys.unavailable.contains(.window($0)) })
     }
 

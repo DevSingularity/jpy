@@ -28,7 +28,7 @@ Your week, the next event, and a button to join its call. The button also shows 
 
 Click the month to see all of it and jump to a day. Click an event for its place, people and notes, with links you can open. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
 
-**Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which calendars to show, and where new events go.
+**Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
 
 **Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings. Settings, Connections walks you through it for Google and notices when it worked. An invitation you have not answered has a hollow mark. Answer opens it in Calendar, because macOS does not let jpy answer for you.
 
@@ -184,7 +184,7 @@ It reads your Mac only while you look at it. While closed, it reads just the one
 
 ![Mirror before the camera is started](images/mirror.jpg)
 
-A quick look at yourself before a call. Opening Mirror from the header or Search starts the camera, and leaving stops it. On a page it waits until you press Start. Take a photo if you like what you see.
+A quick look at yourself before a call. The first time, press Start and macOS asks for the camera. After that, opening Mirror from the header or Search starts it, and leaving stops it. On a page it always waits until you press Start. Take a photo if you like what you see.
 
 **Options:** which camera, the shape of the picture, flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
 
@@ -226,7 +226,7 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Search](images/search.jpg)
 
-Press ⌥Space in any app. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
 
 **Options:** your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
 

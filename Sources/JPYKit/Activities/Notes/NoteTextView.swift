@@ -146,8 +146,14 @@ final class NoteTextView: NSTextView {
         guard let layoutManager, let textContainer, let font, sum.end > 0 else { return }
         let glyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: sum.end - 1, length: 1), actualCharacterRange: nil)
         let last = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
-        NSAttributedString(string: sum.insertion, attributes: [.font: font, .foregroundColor: insertionPointColor ?? .white])
-            .draw(at: NSPoint(x: last.maxX + textContainerOrigin.x, y: last.minY + textContainerOrigin.y))
+        // An answer on a ticked line is as done as its words.
+        let isDone = items.contains { $0.isDone && NSMaxRange($0.words) == sum.end }
+        var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: isDone ? Strength.tertiary.nsColor : insertionPointColor ?? .white]
+        if isDone { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        // The cursor stands between the two and fills a plain space.
+        let gap: CGFloat = isDone ? 0 : 3
+        NSAttributedString(string: sum.insertion, attributes: attributes)
+            .draw(at: NSPoint(x: last.maxX + textContainerOrigin.x + gap, y: last.minY + textContainerOrigin.y))
     }
 
     override func insertNewline(_ sender: Any?) {

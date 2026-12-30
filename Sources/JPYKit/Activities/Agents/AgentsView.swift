@@ -158,8 +158,10 @@ private struct AgentUsageChart: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
         } else {
-            // An empty column cannot pass for a day without use.
+            // Hollow, so it cannot pass for a day without use, and low, so it cannot pass for the busiest one.
             RoundedRectangle(cornerRadius: 2).strokeBorder(isHovered ? Theme.primary : Theme.track, lineWidth: 1)
+                .frame(height: 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
     }
 

@@ -59,6 +59,7 @@ import Testing
         "devicesOptions.closedDevice": "identifiers", "devicesOptions.hidden": "identifiers", "devicesOptions.order": "identifiers", "mirrorOptions.camera": "identifiers",
         "clocksOptions.closedLeft": "places", "clocksOptions.closedRight": "places", "clocksOptions.plannerPlace": "places", "temperatureUnit": "places",
         "calendarOptions.keepsWorkingHours": "personal hours", "calendarOptions.workStart": "personal hours", "calendarOptions.workEnd": "personal hours",
+        "calendarOptions.callBrowser": "identifiers",
         "agentsOptions.showsProject": "privacy", "tasksOptions.closed": "privacy", "countdownOptions.closed": "privacy", "prompterOptions.hidesFromScreenSharing": "privacy",
         "clipboardOptions.keepsHistory": "privacy", "mirrorOptions.photos": "privacy",
         "pastesDirectly": "needs a permission", "replacesSystemHUD": "needs a permission", "prompterOptions.followsVoice": "needs a permission",

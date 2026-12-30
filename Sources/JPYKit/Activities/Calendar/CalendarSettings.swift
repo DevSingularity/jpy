@@ -4,6 +4,7 @@ import SwiftUI
 struct CalendarSettings: View {
     let model: CalendarModel
     @Bindable var preferences: Preferences
+    @State private var browsers: [CallBrowser] = []
 
     private var hasAccess: Bool { model.access == .granted }
 
@@ -11,8 +12,11 @@ struct CalendarSettings: View {
         if !hasAccess { access }
         closed.task { await model.watchAccounts() }
         tile
+        Section {
+            calls
+            if hasAccess, let list = model.list { destination(list) }
+        }
         if hasAccess, let list = model.list {
-            Section { destination(list) }
             if list.sources.isEmpty {
                 Section("Calendars") { Text("No calendars yet. Add one in Calendar.").foregroundStyle(.secondary) }
             }
@@ -96,6 +100,22 @@ struct CalendarSettings: View {
                 Text("Crossed out, and never announced.")
             }
         }
+    }
+
+    private var calls: some View {
+        Picker("Open calls in", selection: callBrowser) {
+            Text("Your usual browser").tag(String?.none)
+            Divider()
+            ForEach(browsers) { Text($0.name).tag(Optional($0.id)) }
+        }
+        .onAppear { browsers = model.browsers }
+    }
+
+    /// A chosen browser that is gone shows as the usual one, because that is where calls open then.
+    private var callBrowser: Binding<String?> {
+        Binding {
+            browsers.first { $0.id == options.wrappedValue.callBrowser }?.id
+        } set: { options.wrappedValue.callBrowser = $0 }
     }
 
     private func reach(_ days: Int) -> String {

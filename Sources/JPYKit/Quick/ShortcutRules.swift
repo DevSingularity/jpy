@@ -84,6 +84,13 @@ enum ShortcutRules {
         return isTaken(key) ? .usedByAnotherApp : nil
     }
 
+    /// Up to three with the same key that work right now. Option and Shift type a character on many keyboards, so that pair comes late.
+    static func free(insteadOf key: HotKey, others: [(name: String, key: HotKey)], system: [HotKey], isTaken: (HotKey) -> Bool) -> [HotKey] {
+        let choices: [NSEvent.ModifierFlags] = [[.control, .option], [.control, .shift], [.control, .option, .command], [.option, .shift], [.control, .option, .shift]]
+        return Array(choices.map { HotKey(keyCode: key.keyCode, modifiers: $0) }
+            .filter { $0 != key && problem($0, others: others, system: system, isTaken: isTaken) == nil }.prefix(3))
+    }
+
     /// Shortcuts macOS has switched on, such as Spotlight.
     static func systemShortcuts() -> [HotKey] {
         var list: Unmanaged<CFArray>?

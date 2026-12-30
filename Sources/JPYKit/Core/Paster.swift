@@ -6,7 +6,17 @@ struct Paster {
     /// jpy's own writes carry this type, so the clipboard history can skip them.
     static let ownType = NSPasteboard.PasteboardType("dev.devsingularity.jpy.own")
 
+    /// The app in front. Tests put a text view of their own there.
+    @MainActor
+    struct Front {
+        var canPaste: () -> Bool = { Paster.canPaste }
+        var pasteboard: () -> NSPasteboard = { Clipboard.general }
+        var isAccepted: () async -> Bool = { await AppAccess.system.isAccepted(by: NSWorkspace.shared.frontmostApplication?.processIdentifier) }
+        var pressKeys: () -> Void = Paster.pressCommandV
+    }
+
     let preferences: Preferences
+    var front = Front()
     /// Closes the panel, which hands the keyboard back to the front app.
     let dismiss: () -> Void
 
@@ -26,20 +36,24 @@ struct Paster {
     static var onlyCopied: () -> Void = {}
 
     func paste(_ write: (NSPasteboard) -> Void) {
-        Clipboard.write(isOwn: true, write)
+        Clipboard.write(to: front.pasteboard(), isOwn: true, write)
         dismiss()
         guard preferences.values.pastesDirectly else { return }
-        guard Self.canPaste else { return Self.onlyCopied() }
+        guard front.canPaste() else { return Self.onlyCopied() }
         Task {
             // The front app needs a moment to get key focus back.
             try? await Task.sleep(for: .milliseconds(80))
-            guard await AppAccess.system.isAccepted(by: NSWorkspace.shared.frontmostApplication?.processIdentifier) else { return Self.onlyCopied() }
-            let source = CGEventSource(stateID: .combinedSessionState)
-            for isDown in [true, false] {
-                let event = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: isDown)
-                event?.flags = .maskCommand
-                event?.post(tap: .cghidEventTap)
-            }
+            guard await front.isAccepted() else { return Self.onlyCopied() }
+            front.pressKeys()
+        }
+    }
+
+    private static func pressCommandV() {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        for isDown in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: isDown)
+            event?.flags = .maskCommand
+            event?.post(tap: .cghidEventTap)
         }
     }
 }

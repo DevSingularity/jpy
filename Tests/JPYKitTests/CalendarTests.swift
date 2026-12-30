@@ -217,13 +217,40 @@ import Testing
 
     @MainActor @Test func joiningEndsTheOffer() throws {
         var opened: [URL] = []
-        let model = CalendarModel(preferences: Preferences(defaults: nil), openCall: { opened.append($0.url) })
+        let model = CalendarModel(preferences: Preferences(defaults: nil), openCall: { link, _ in opened.append(link.url) })
         model.loadDemo()
         model.showDemoCall(minutesLate: 4)
         let call = try #require(model.startingCall)
         #expect(model.compact?.needsAttention == true)
         model.join(call)
         #expect(opened == [call.meeting?.url] && model.startingCall == nil && model.compact == nil)
+    }
+
+    @MainActor @Test func callsOpenInTheChosenBrowser() throws {
+        var browsers: [String?] = []
+        let preferences = Preferences(defaults: nil)
+        let model = CalendarModel(preferences: preferences, openCall: { browsers.append($1) })
+        model.loadDemo()
+        model.showDemoCall(minutesLate: 1)
+        let call = try #require(model.startingCall)
+        model.join(call)
+        preferences.values.calendarOptions.callBrowser = "com.example.browser"
+        model.join(call)
+        #expect(browsers == [nil, "com.example.browser"])
+    }
+
+    @Test func aBrowserThatIsGoneLeavesTheUsualOne() {
+        let browsers = CallBrowser.samples
+        #expect(CallBrowser.steps(for: nil, among: browsers) == [.usual])
+        #expect(CallBrowser.steps(for: "com.example.gone", among: browsers) == [.usual])
+        // Links that belong to an app go there first, whatever the browser.
+        #expect(CallBrowser.steps(for: browsers[1].id, among: browsers) == [.ownApp, .browser(browsers[1].url), .usual])
+        #expect(CallBrowser.list(browsers + browsers).map(\.name) == ["Firefox", "Google Chrome", "Safari"])
+    }
+
+    @MainActor @Test func onlyBrowsersAreOffered() {
+        let ids = CallBrowser.installed().map(\.id)
+        #expect(ids.contains("com.apple.Safari") && !ids.contains("com.apple.TextEdit"))
     }
 
     @Test func eventLinksNameTheOccurrence() {
@@ -422,7 +449,7 @@ import Testing
     }
 
     @MainActor @Test func aLookAtTomorrowsCallLeavesTodayAlone() throws {
-        let model = CalendarModel(preferences: Preferences(defaults: nil), openCall: { _ in })
+        let model = CalendarModel(preferences: Preferences(defaults: nil), openCall: { _, _ in })
         model.loadDemo()
         model.showDemoCall(minutesLate: 1)
         let call = try #require(model.startingCall)
@@ -506,6 +533,26 @@ import Testing
         await reader.set(.granted)
         model.setVisible(true)
         try await eventually("allowed in System Settings") { model.access == .granted }
+        model.stop()
+    }
+
+    /// The plus in the real tile, read and pressed as VoiceOver does.
+    @MainActor @Test(arguments: [CalendarAccess.notAsked, .writeOnly, .denied, .restricted, .granted]) func plusIsThereOnlyWithAccess(_ access: CalendarAccess) async throws {
+        let reader = CountingReader(events: []), model = CalendarModel(preferences: Preferences(defaults: nil), reader: reader)
+        await reader.set(access)
+        model.setVisible(true)
+        try await eventually("an answer") { model.access == access && (access != .granted || model.schedule(for: model.today) != nil) }
+        for size in [ActivitySize.half, .full] {
+            let labels = AccessibilityTree.read(CalendarView(model: model, size: size), size: CGSize(width: size == .half ? Theme.halfWidth : Theme.fullWidth, height: Theme.contentHeight)).map(\.label)
+            #expect(labels.contains("New event") == (access == .granted), "\(labels)")
+            let offer: String? = switch access {
+            case .granted: nil
+            case .notAsked: "Allow calendar access"
+            case .writeOnly: "Allow full access"
+            case .denied, .restricted: "Open System Settings"
+            }
+            if let offer { #expect(labels.contains(offer), "\(labels)") }
+        }
         model.stop()
     }
 
