@@ -98,7 +98,7 @@ extension NotesModel {
         }
         isListed = true
         let place = store.placeInFolder(), last = notes.first { $0.file?.url.path == place?.path }
-        (selectedID, cursor) = (last?.id ?? notes[0].id, last == nil ? 0 : place?.cursor ?? 0)
+        (selectedID, cursor) = (last?.id ?? notes[0].id, last == nil ? 0 : max(0, place?.cursor ?? 0))
         loadSelected()
         let acts = waiting
         waiting = []

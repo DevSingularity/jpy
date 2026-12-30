@@ -359,6 +359,20 @@ import Testing
         #expect(PlainTextEditor.place(of: 9, in: "milk\neggs", after: "tea") == 3 && PlainTextEditor.place(of: 4, in: "", after: "") == 0)
     }
 
+    @Test func aSavedPlaceBeforeTheStartOpensAtTheStart() async throws {
+        try write("Milk", "A.md")
+        let model = try await opened()
+        model.setVisible(false)
+        model.stop()
+        let place = try #require(FileManager.default.enumerator(at: own, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }.first { $0.lastPathComponent == "last-file.json" })
+        let saved = try String(contentsOf: place, encoding: .utf8)
+        #expect(saved.contains(#""cursor" : 0"#))
+        try Data(saved.replacing(#""cursor" : 0"#, with: #""cursor" : -5"#).utf8).write(to: place)
+        let next = try await opened()
+        #expect(next.text == "Milk" && next.cursor == 0)
+        next.stop()
+    }
+
     // MARK: Another folder
 
     @Test func choosingAFolderCopiesAndMovesNothing() async throws {
