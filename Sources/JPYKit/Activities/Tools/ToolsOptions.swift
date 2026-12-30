@@ -43,6 +43,8 @@ struct ToolsOptions: Codable, Equatable {
     var awakeSpan = KeepAwake.Span.hour
     /// Percent at which keep awake gives up. Zero means never.
     var batteryFloor = 10
+    /// Off for downloads and long renders, which go on while nobody is there.
+    var sleepsWhileLocked = false
 }
 
 extension ToolsOptions {

@@ -133,6 +133,8 @@ final class QuickModel {
 
     @ObservationIgnored let preferences: Preferences
     @ObservationIgnored var confirmDelay = Duration.milliseconds(400)
+    /// How long Return on the web row waits for files.
+    @ObservationIgnored var fileWait = Duration.milliseconds(600)
     @ObservationIgnored private let effects: QuickEffects
     @ObservationIgnored private let finder: any FileFinder
     @ObservationIgnored private var linkFile: JSONFile<[QuickLink]>?
@@ -148,9 +150,11 @@ final class QuickModel {
     @ObservationIgnored private var agendaLoad: Task<Void, Never>?
     @ObservationIgnored private var outputs: [OutputDevice] = []
     @ObservationIgnored private var pictures: [ClipboardItem] = []
+    /// Only while it is running.
     @ObservationIgnored private var fileSearch: Task<Void, Never>?
     @ObservationIgnored private var definition: QuickAnswer?
     @ObservationIgnored private var lookup: Task<Void, Never>?
+    @ObservationIgnored private var webSearch: Task<Void, Never>?
     /// Looked up when somebody first types "quit", once per visit.
     @ObservationIgnored private var running: [AppEntry]?
     /// True once someone picks a row, so late results never move the highlight.
@@ -362,6 +366,7 @@ final class QuickModel {
                 files = opened ? found + files.filter { old in !found.contains { $0.path == old.path } } : found
                 refresh(keepingSelection: hasChosen)
             }
+            self?.fileSearch = nil
         }
     }
 
@@ -512,6 +517,9 @@ final class QuickModel {
             return (filling, failure) = (next, nil)
         }
         if isDemo { return paster.dismiss() }
+        if case .link = item.content, item.isFallback, filled == nil, item.id == selectedID, !hasChosen, !secondary, let fileSearch, !fileSearch.isCancelled {
+            return searchWeb(item, after: fileSearch, paster: paster)
+        }
         let values = filled ?? known(item)
         switch item.content {
         case .app(let app) where !effects.exists(app.path):
@@ -591,6 +599,19 @@ final class QuickModel {
             if secondary { copy(emoji.text, paster) } else { paster.paste { $0.setString(emoji.text, forType: .string) } }
         case .answer(let answer):
             if secondary { paster.paste { $0.setString(answer.copy, forType: .string) } } else { copy(answer.copy, paster) }
+        }
+    }
+
+    /// Return is often faster than Spotlight, and the name of a file is nobody's business on the web.
+    /// When a file turns up it is chosen instead, and waits for a Return of its own.
+    private func searchWeb(_ item: QuickItem, after files: Task<Void, Never>, paster: Paster) {
+        webSearch?.cancel()
+        webSearch = Task {
+            let end = ContinuousClock.now + fileWait
+            while fileSearch == files, !files.isCancelled, .now < end { try? await Task.sleep(for: .milliseconds(10)) }
+            guard !Task.isCancelled, !files.isCancelled, selectedID == item.id else { return }
+            hasChosen = true
+            run(item, paster: paster)
         }
     }
 

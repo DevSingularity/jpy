@@ -17,7 +17,7 @@ struct ClosedIsland: View {
             if let landingTop {
                 Landing().frame(maxHeight: .infinity).padding(.top, landingTop).padding(.bottom, landingTop > 0 ? 4 : 0).transition(Self.swap)
             } else if let event = content.hud {
-                HUDView(event: event, wing: layout.wing).transition(Self.swap)
+                HUDView(event: event, height: layout.size.height).transition(Self.swap)
             } else if let item = content.items.first {
                 shown(item).id(item.activity).transition(Self.swap)
             } else {
@@ -96,16 +96,17 @@ private struct ClosedItemView: View {
                             .foregroundStyle(Theme.primary)
                             .lineLimit(1)
                             .contentTransition(.numericText())
+                            .fixedSize()
                             .padding(.leading, 8)
                     } else {
                         glyph
                     }
                 }
-                .frame(width: layout.wing, alignment: .leading)
-                Spacer(minLength: 0)
+                .side(.leading)
                 value
+                    .fixedSize()
                     .padding(.trailing, layout.hasJoin ? layout.joinWidth : 8)
-                    .frame(width: layout.wing, alignment: .trailing)
+                    .side(.trailing)
             }
         }
         .frame(height: layout.size.height)
@@ -120,6 +121,11 @@ private struct ClosedItemView: View {
             .lineLimit(1)
             .contentTransition(.numericText(countsDown: true))
     }
+}
+
+extension View {
+    /// One side of the closed notch. It keeps to its edge, so it travels with the shape and is never cut off by it.
+    func side(_ edge: Alignment) -> some View { frame(minWidth: 0, maxWidth: .infinity, alignment: edge) }
 }
 
 /// Answers over its whole frame, up to the edge of the screen.

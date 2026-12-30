@@ -14,6 +14,9 @@ struct NotchRootView: View {
         isCalm ? .smooth(duration: 0.24) : .smooth(duration: isOpen ? 0.42 : 0.34)
     }
 
+    /// Gone before what is shown while closed arrives.
+    private static let panelLight = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.16)))
+
     /// Out before the panel can be read, and in once it has faded, so the two never show through each other.
     private static let closedContent = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.16)),
                                                                 removal: .opacity.animation(.easeOut(duration: 0.06)))
@@ -30,7 +33,8 @@ struct NotchRootView: View {
             // Reduce Motion swaps one shape for the other in a fade, and nothing travels.
             .id(reduceMotion && isOpen)
             .transition(.opacity)
-            .animation(reduceMotion ? Theme.content : nil, value: isOpen)
+            // `Theme.content` is instant then, which is right for numbers and a flash for the panel.
+            .animation(reduceMotion ? .easeOut(duration: 0.18) : nil, value: isOpen)
             .appearance(services.preferences.values.appearanceOptions, hasCamera: metrics.hasNotch)
             .environment(\.colorScheme, .dark)
             .ignoresSafeArea()
@@ -44,10 +48,12 @@ struct NotchRootView: View {
             if isOpen {
                 PanelView(services: services, metrics: metrics, openSettings: openSettings, close: close)
                     .padding(.horizontal, layout.flare)
-                    .transition(.opacity)
+                    // Grows with the shape, on the same spring. At its final size the shape would cut through it on the way.
+                    .transition(reduceMotion ? .opacity : .scale(scale: (metrics.notchWidth + metrics.height * 2) / Theme.panelWidth, anchor: .top).combined(with: Self.panelLight))
             } else {
                 ClosedIsland(layout: layout, content: closed, landingTop: services.isLanding(at: place) ? (metrics.hasNotch ? metrics.height : 0) : nil, open: open)
                     .padding(.horizontal, layout.flare)
+                    .modifier(Stretch(width: layout.size.width))
                     .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .transition(Self.closedContent)
             }
@@ -64,10 +70,23 @@ struct NotchRootView: View {
                     .frame(width: layout.size.height, height: layout.size.height)
                     .background(Theme.ink, in: .circle)
                     .offset(x: layout.size.height + NotchLayout.bubbleGap)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.4, anchor: .leading).combined(with: .opacity))
+                    // Black all the way, as it comes out from behind the island.
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .offset(x: -layout.size.height - NotchLayout.bubbleGap)))
                     // Read out with the first one.
                     .accessibilityHidden(true)
             }
         }
     }
+}
+
+/// As wide as the shape on every frame. SwiftUI puts a new view where it will end up, and the shape would cut it off until it gets there.
+private struct Stretch: ViewModifier, Animatable {
+    var width: CGFloat
+
+    var animatableData: CGFloat {
+        get { width }
+        set { width = newValue }
+    }
+
+    func body(content: Content) -> some View { content.frame(width: width) }
 }

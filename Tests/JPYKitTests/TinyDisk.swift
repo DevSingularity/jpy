@@ -42,4 +42,10 @@ final class TinyDisk {
     }
 
     func makeRoom() throws { try FileManager.default.removeItem(at: filler) }
+
+    func makeRoom(bytes: UInt64) throws {
+        let file = try FileHandle(forWritingTo: filler)
+        defer { try? file.close() }
+        try file.truncate(atOffset: file.seekToEnd() - bytes)
+    }
 }

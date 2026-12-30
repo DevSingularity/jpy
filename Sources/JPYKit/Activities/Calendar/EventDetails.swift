@@ -32,10 +32,10 @@ extension CalendarEvent {
     /// A text to send to whoever is waiting.
     func lateText(minutes: Int) -> String { "I am running about \(minutes) minutes late for \(title). Sorry!" }
 
-    /// The first line of its note. With the date, so each week of a series has its own.
+    /// The first line of its note. With the date, so each day of a series has its own.
     func noteHeading(calendar: Calendar, locale: Locale = .current) -> String {
         let name = title.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(60)
-        return "\(name), \(start.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide)))"
+        return "\(name), \(start.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide).year()))"
     }
 
     /// Worth offering from an hour before the start until the end.
@@ -46,6 +46,11 @@ extension CalendarEvent {
         guard let place else { return nil }
         let line = place.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: ", ")
         return line.isEmpty || (!line.contains(" ") && line.contains("://")) ? nil : line
+    }
+
+    /// The part to walk to, without the street and the city.
+    var shortPlace: String? {
+        shownPlace.flatMap { $0.split(separator: ",").first }.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 

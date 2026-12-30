@@ -27,11 +27,10 @@ struct HUDPreview: View {
         Section("Preview") {
             if let selected {
                 let event = sample(selected)
-                let width: CGFloat = event.level == nil ? max(68, CGFloat(event.text.count) * 7 + 14) : 112
-                let shape = NotchShape(flare: 6, radius: 13)
-                HUDView(event: event, wing: width)
-                    .padding(.horizontal, 6)
-                    .frame(width: 108 + width * 2, height: 31)
+                let layout = NotchLayout.closed(.sample, items: [], hud: event), shape = NotchShape(flare: layout.flare, radius: layout.radius)
+                HUDView(event: event, height: layout.size.height)
+                    .padding(.horizontal, layout.flare)
+                    .frame(width: 108 + layout.wing * 2, height: layout.size.height)
                     .background(Theme.ink, in: shape)
                     .clipShape(shape)
                     .opacity(!hasPlayed || playback.current != nil ? 1 : 0)

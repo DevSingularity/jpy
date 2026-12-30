@@ -9,6 +9,7 @@ struct Paster {
     /// The app in front. Tests put a text view of their own there.
     @MainActor
     struct Front {
+        var app: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
         var canPaste: () -> Bool = { Paster.canPaste }
         var pasteboard: () -> NSPasteboard = { Clipboard.general }
         var isAccepted: () async -> Bool = { await AppAccess.system.isAccepted(by: NSWorkspace.shared.frontmostApplication?.processIdentifier) }
@@ -18,6 +19,8 @@ struct Paster {
 
     let preferences: Preferences
     var front = Front()
+    /// The app that was in front when somebody chose to paste. nil takes the one in front once the content is ready.
+    var aim: pid_t?
     /// Closes the panel, which hands the keyboard back to the front app.
     let dismiss: () -> Void
 
@@ -39,25 +42,39 @@ struct Paster {
     /// Says that Command V is still needed. Set once at launch.
     static var onlyCopied: () -> Void = {}
 
+    /// True once the keys were pressed. Otherwise the content is only on the pasteboard.
     /// `stepsBack` moves the caret back into what was pasted.
-    func paste(stepsBack: Int = 0, _ write: (NSPasteboard) -> Void) {
+    @discardableResult
+    func paste(stepsBack: Int = 0, _ write: (NSPasteboard) -> Void) -> Task<Bool, Never> {
+        let app = aim ?? front.app()
         Clipboard.write(to: front.pasteboard(), isOwn: true, write)
         dismiss()
-        guard preferences.values.pastesDirectly else { return }
-        guard front.canPaste() else { return Self.onlyCopied() }
-        Task {
+        guard preferences.values.pastesDirectly else { return Task { false } }
+        guard front.canPaste() else {
+            Self.onlyCopied()
+            return Task { false }
+        }
+        return Task {
             // The front app needs a moment to get key focus back.
             try? await Task.sleep(for: .milliseconds(80))
-            guard await front.isAccepted() else { return Self.onlyCopied() }
+            // Asking can take a second, and somebody may be in another app by then.
+            guard isInFront(app), await front.isAccepted(), isInFront(app) else {
+                Self.onlyCopied()
+                return false
+            }
             front.pressKeys()
             // Further than anybody writes behind a caret, and holding the left arrow that long would be felt.
-            guard (1...Self.longestStep).contains(stepsBack) else { return }
+            guard (1...Self.longestStep).contains(stepsBack) else { return true }
             try? await Task.sleep(for: .milliseconds(120))
-            front.stepBack(stepsBack)
+            if isInFront(app) { front.stepBack(stepsBack) }
+            return true
         }
     }
 
     private static let longestStep = 2000
+
+    /// jpy itself may give way to the app behind it.
+    private func isInFront(_ app: pid_t?) -> Bool { app == getpid() || front.app() == app }
 
     private static func pressCommandV() { press(9, .maskCommand) }
     private static func pressLeft(_ times: Int) { for _ in 0..<times { press(123, [.maskNumericPad, .maskSecondaryFn]) } }

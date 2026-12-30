@@ -397,6 +397,24 @@ import Testing
         #expect(!services.clocks.isTicking)
     }
 
+    /// Undo is the only way back to a file that jpy alone has.
+    @Test func thePinnedShelfKeepsItsUndoWhileTheDisplayIsOff() throws {
+        defer { clean() }
+        windows.show(.shelf)
+        try #require(windows.open[.shelf]?.isPinned == true)
+        let pasteboard = dropped("jpy")
+        defer { pasteboard.releaseGlobally() }
+        #expect(services.shelf.accept(pasteboard))
+        services.shelf.clear()
+        windows.rest(.displayOff)
+        windows.wake(.displayOff)
+        services.shelf.undoRemove()
+        #expect(services.shelf.items.count == 1)
+        services.shelf.clear()
+        windows.close(.shelf)
+        #expect(services.shelf.undoable == nil, "Closing it ends the undo as before")
+    }
+
     @Test func theCameraWaitsForItsButton() {
         defer { clean() }
         windows.show(.mirror)

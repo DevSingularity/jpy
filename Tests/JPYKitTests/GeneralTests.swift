@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 @testable import JPYKit
 
@@ -40,6 +41,49 @@ import Testing
         #expect(status.items == [.permission(.accessibility, .notAsked)] && asked.isEmpty, "looking asks nothing")
         await status.ask(for: .accessibility)
         #expect(status.items == [.permission(.accessibility, .denied)] && asked == [.accessibility])
+    }
+
+    @Test func copiesWithoutAPlaceInTheNotchStillMatter() {
+        var values = values()
+        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true) == [.copiesBlocked], "The shortcut keeps it running")
+        (values.clipboardShortcut, values.clipboardOptions.pasteNextShortcut) = (nil, nil)
+        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true).isEmpty)
+    }
+
+    @Test func tasksFromElsewhereDoNotNeedReminders() {
+        #expect(JPYStatus.items(for: values([.tasks]), status: { _ in .denied }, hasOtherTasks: true).isEmpty)
+        #expect(JPYStatus.items(for: values([.tasks]), status: { _ in .denied }) == [.permission(.reminders, .denied)])
+    }
+
+    @Test func aTokenThatIsRefusedIsNotFine() {
+        #expect(JPYStatus.items(for: values([.tasks]), status: { _ in .granted }, refused: [.todoist]) == [.refused(.todoist)])
+    }
+
+    /// Somebody turns a permission off in System Settings while this page is open beside it.
+    @Test func itNoticesWhatIsTakenAwayAndStopsLookingOnceClosed() async throws {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        services.preferences.values = values([.windows])
+        var answer = WelcomePermission.Status.granted, looks = 0
+        let page = Form { GeneralSettings(services: services, navigation: SettingsNavigation(), access: WelcomeAccess { _ in looks += 1; return answer } request: { _ in }) }
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 540, height: 400), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: page.formStyle(.grouped))
+        window.contentView?.layoutSubtreeIfNeeded()
+        AccessibilityTree.wake()
+        func says(_ text: String) -> Bool {
+            RunLoop.main.run(until: .now)
+            return AccessibilityTree.items(in: window.contentView!).contains { $0.label.contains(text) || $0.value.contains(text) }
+        }
+        try await eventually("all is fine") { says("Everything works") }
+        answer = .denied
+        try await eventually("it notices") { says("1 thing needs you") }
+        // As the Settings window does when it closes.
+        window.contentView = nil
+        try await Task.sleep(for: .milliseconds(100))
+        let before = looks
+        try await Task.sleep(for: .seconds(1.6))
+        #expect(looks == before)
     }
 
     @Test(arguments: ["permissions", "backup", "move to another mac", "report a bug", "restore"])
@@ -113,6 +157,45 @@ import Testing
         #expect(defaults.data(forKey: "preferences") == Data("old".utf8))
     }
 
+    /// The files so far took the space that putting the old ones back would need.
+    @Test func aDiskThatFillsUpHalfwayLosesNothing() throws {
+        for number in 2...33 { try write(String(repeating: "\(number)", count: 50_000), "notes/note-\(number).txt", in: mac) }
+        try write("tiny", "note.txt", in: mac)
+        let backup = try AppBackup(folder: mac, defaults: MemoryDefaults()), disk = try TinyDisk(), folder = disk.folder.appending(path: "jpy"), defaults = MemoryDefaults()
+        let mine = String(repeating: "mine ", count: 120_000)
+        defaults.stored = ["preferences": Data("old".utf8)]
+        try write(mine, "note.txt", in: folder)
+        try write("two", "notes/note-2.txt", in: folder)
+        #expect(throws: (any Error).self) { try backup.restore(to: folder, defaults: defaults) }
+        #expect(read("note.txt", in: folder) == mine && read("notes/note-2.txt", in: folder) == "two" && contents(folder.appending(path: "notes")) == ["note-2.txt"])
+        #expect(defaults.data(forKey: "preferences") == Data("old".utf8))
+        #expect(contents(folder).filter { $0.hasPrefix(".") }.isEmpty)
+    }
+
+    /// Saved, taken to a new Mac, and refused there would be the worst moment to find out.
+    @Test func whatCouldNotBeOpenedAgainIsNotSaved() throws {
+        try write(String(repeating: "0123456789", count: 5_100_000), "note.txt", in: mac)
+        let backup = try AppBackup(folder: mac, defaults: MemoryDefaults())
+        #expect(throws: AppBackup.Failure.tooLarge) { try backup.data }
+    }
+
+    @Test func aClosedNotesFolderIsNotTakenForAnEmptyOne() throws {
+        try write("two", "notes/note-2.txt", in: mac)
+        let notes = mac.appending(path: "notes").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: notes)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: notes) }
+        #expect(throws: AppBackup.Failure.unreadable("notes")) { try AppBackup(folder: self.mac, defaults: MemoryDefaults()) }
+    }
+
+    @Test func theFileIsNamedAfterTheDayHere() throws {
+        let morning = Calendar.current.startOfDay(for: .now)
+        for hour in [0.5, 23.5] {
+            let date = morning + hour * 3600, day = Calendar(identifier: .gregorian).dateComponents([.day], from: date).day!
+            let document = try BackupDocument(AppBackup(folder: mac, defaults: MemoryDefaults(), now: date))
+            #expect(document.fileName.hasSuffix(String(format: "-%02d", day)), "\(document.fileName)")
+        }
+    }
+
     @Test func aFileThatCannotBeReadStopsTheBackup() throws {
         try FileManager.default.createDirectory(at: mac.appending(path: "scripts.json"), withIntermediateDirectories: true)
         #expect(throws: AppBackup.Failure.unreadable("scripts.json")) { try AppBackup(folder: self.mac, defaults: MemoryDefaults()) }
@@ -134,5 +217,12 @@ import Testing
         #expect(try AppBackup(data, current: newer).app == newer)
         #expect(throws: AppBackup.Failure.tooNew) { try AppBackup(Data(#"{"format":"jpy-backup","version":2}"#.utf8)) }
         #expect(throws: AppBackup.Failure.notABackup) { try AppBackup(Data("{}".utf8)) }
+    }
+
+    /// Both lie in jpy's folder, and somebody may count on them.
+    @MainActor @Test(arguments: [false, true]) func theQuestionBeforeErasingNamesBackupsAndFeedback(usesLimitScript: Bool) {
+        let words = DataSettings.eraseWarning(usesLimitScript: usesLimitScript)
+        #expect(words.contains("backups jpy made before restoring") && words.contains("feedback drafts"))
+        #expect(words.contains("Copy undo") == usesLimitScript)
     }
 }

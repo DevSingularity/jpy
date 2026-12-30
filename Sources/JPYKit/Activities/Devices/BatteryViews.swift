@@ -58,6 +58,7 @@ struct DeviceHero: View {
                 Text("\(level)%")
                     .font(isWide && !hasParts ? .islandDisplay : .islandHero)
                     .contentTransition(.numericText())
+                    .opticalMargin("\(level)", size: isWide && !hasParts ? 56 : 38)
                     .animation(Theme.content, value: level)
                 if level < warnBelow { LowMark() }
             }

@@ -60,6 +60,13 @@ import Testing
         let event = LimitAlert(tool: .codex, reason: .runsOut, remaining: 0).event
         #expect(NotchLayout.closed(.sample, items: [], hud: event).wing < 90)
     }
+
+    /// Its width was once guessed from the number of letters, and "82%" got a third more room than it needs.
+    @Test(arguments: ["82%", "Connected", "Mic muted"]) func anAlertTakesTheRoomTheSameWordsTakeWhileClosed(text: String) {
+        let alert = HUDEvent(kind: .power, symbol: "bolt.fill", tint: Theme.green, text: text)
+        let item = CompactItem(activity: .devices, symbol: "bolt.fill", tint: Theme.green, text: text)
+        #expect(NotchLayout.closed(.sample, items: [], hud: alert).wing == NotchLayout.closed(.sample, items: [item], hud: nil).wing)
+    }
 }
 
 private extension HUDEvent {

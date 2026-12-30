@@ -11,8 +11,19 @@ struct PanelView: View {
 
     private var state: NotchState { services.state }
 
-    /// The old content leaves before the new one is readable, so the two never show through each other.
-    private static let swap = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.06)))
+    @State private var lastPage = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The old content leaves before the new one is readable, so the two never lie on top of each other, and soon enough that the panel never goes black.
+    private static let swap = arrival(from: 0)
+
+    private static func arrival(from x: CGFloat) -> AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.04)).combined(with: .offset(x: x).animation(.smooth(duration: 0.3))),
+                    removal: .opacity.animation(.easeOut(duration: 0.07)))
+    }
+
+    /// Pages lie side by side, so the next one comes a little from its own side.
+    private var turn: AnyTransition { reduceMotion ? Self.swap : Self.arrival(from: CGFloat((state.pageIndex - lastPage).signum()) * 16) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,11 +49,14 @@ struct PanelView: View {
             Color.clear.frame(width: metrics.hasNotch ? metrics.notchWidth : 0)
             HStack(spacing: 2) {
                 ForEach(services.preferences.values.pinned) { activity in
-                    IconButton(symbol: activity.outline, label: activity.title, tint: activity == state.solo ? activity.tint : Theme.secondary,
-                               isSelected: activity == state.solo && state.tall == nil) {
-                        state.solo = activity == state.solo && state.tall == nil ? nil : activity
+                    let isShown = activity == state.solo && state.tall == nil
+                    IconButton(symbol: activity.outline, label: activity.title, tint: isShown ? activity.tint : Theme.secondary) {
+                        state.solo = isShown ? nil : activity
                         state.tall = nil
                     }
+                    // Marked like the page tabs, which answer the same question.
+                    .background(isShown ? Theme.raisedHover : .clear, in: .circle)
+                    .accessibilityAddTraits(isShown ? .isSelected : [])
                 }
                 if let activity = fullActivity {
                     IconButton(symbol: "macwindow", label: "Open \(activity.title) in a window") { openWindow(activity) }
@@ -85,7 +99,8 @@ struct PanelView: View {
                 if let right = page.right { host(right, .half) }
             }
             .id(page.id)
-            .transition(Self.swap)
+            .transition(turn)
+            .onChange(of: state.pageIndex, initial: true) { lastPage = state.pageIndex }
         }
     }
 
@@ -150,7 +165,8 @@ private struct PageTab: View {
     var body: some View {
         Button(action: action) {
             symbols
-                .frame(height: 26)
+                .frame(minWidth: isSelected && activities.count == 1 ? 28 : nil)
+                .frame(height: 28)
                 .background(isSelected || hovering ? Theme.raisedHover : .clear, in: .capsule)
                 .contentShape([.interaction, .focusEffect], .capsule)
         }

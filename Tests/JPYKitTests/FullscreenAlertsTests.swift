@@ -35,6 +35,22 @@ import Testing
         #expect(island.panel.frame.contains(services.layout(at: island.place).windowFrame(on: Self.laptop)))
     }
 
+    /// Lunch with Sam at 12:30, with neither a place nor guests, stays quiet. The demo gives it a place here.
+    @Test func aMeetingInARoomComesBackToo() throws {
+        controller.fill([1])
+        services.calendar.showDemoMeeting(place: nil)
+        controller.alerts.look()
+        #expect(controller.alerts.shown.isEmpty, "A block of your own time interrupts nobody")
+        services.calendar.showDemoMeeting(place: "Studio 2, Harbour Street 14")
+        controller.alerts.look()
+        let shown = services.whileClosed(at: try place(1)), item = try #require(shown.items.first), offer = try #require(shown.offer)
+        #expect(controller.alerts.shown == [1] && item.text == "now" && item.leading == nil && offer.title == "Dismiss")
+        #expect(!item.spokenText.contains("Lunch") && !item.spokenText.contains("Studio"), "Others may see and hear it")
+        offer.action()
+        controller.alerts.look()
+        #expect(controller.alerts.shown.isEmpty && services.calendar.compact == nil)
+    }
+
     @Test func aMinuteAfterTheStartItHidesAgain() {
         controller.fill([1])
         services.calendar.showDemoCall(minutesLate: 1)
@@ -76,7 +92,7 @@ import Testing
         services.timer.showDemoEnd(of: .focus(minutes: 25))
         controller.fill([1])
         #expect(controller.alerts.shown.isEmpty && !controller.alerts.isLooking)
-        #expect(SettingsIndex.hits(for: "calls").contains { $0.row == "Except calls and timers" })
+        #expect(SettingsIndex.hits(for: "calls").contains { $0.row == "Except meetings and timers" })
         #expect(SetupFile.rules["showsAlertsInFullscreen"] != nil)
     }
 

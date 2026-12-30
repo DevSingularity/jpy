@@ -15,13 +15,18 @@ extension Services {
         return ClosedContent(hud: visibleHUD, items: items, offer: offer(in: items))
     }
 
-    /// The two things worth coming back for. Never the title, because others may see a full screen.
+    /// The few things worth coming back for. Never the title, because others may see a full screen.
     var fullscreenAlert: ClosedContent? {
         guard preferences.values.showsAlertsInFullscreen else { return nil }
         if let call = calendar.startingCall, abs(call.start.timeIntervalSince(calendar.now)) <= NextEvent.headsUp {
             let wait = call.start.timeIntervalSince(calendar.now)
             return ClosedContent(items: [CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: NextEvent.wait(wait), spoken: NextEvent.spokenWait(wait))],
                                  offer: ClosedOffer(title: "Join", label: "Join the call", tint: Theme.red) { [calendar] in calendar.join(call) })
+        }
+        if let meeting = calendar.startingMeeting {
+            let wait = meeting.start.timeIntervalSince(calendar.now)
+            return ClosedContent(items: [CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: NextEvent.wait(wait), spoken: "A meeting \(NextEvent.spokenWait(wait))")],
+                                 offer: ClosedOffer(title: "Dismiss", label: "Do not announce this meeting", tint: Theme.red, width: 62) { [calendar] in calendar.skip(meeting) })
         }
         guard timer.announcesEnd, preferences.values.showsWhileClosed(.timer) || isVisiting(.timer) else { return nil }
         return ClosedContent(items: [CompactItem(activity: .timer, symbol: "bell.fill", tint: Theme.orange, text: TimerFormat.clock(0), spoken: "Time is up")],

@@ -74,6 +74,7 @@ extension ClipboardModel {
         let items = finder.chosen
         guard !isDemo, !isPasting, !items.isEmpty else { return }
         isPasting = true
+        let pressing = paster.pressingPaste
         Task {
             var entries: [ClipboardEntry] = []
             for item in items {
@@ -86,7 +87,7 @@ extension ClipboardModel {
             catchUp()
             finder.chooseNone()
             let objects = ClipboardWriter.objects(together: entries, pictures: imageURL)
-            if presses { return paster.pressingPaste.paste { $0.writeObjects(objects) } }
+            if presses { return _ = pressing.paste { $0.writeObjects(objects) } }
             put { $0.writeObjects(objects) }
             onlyCopied()
             paster.dismiss()
@@ -101,6 +102,7 @@ extension ClipboardModel {
         let items = chosen.count > 1 ? chosen : [subject]
         let form = chosen.count > 1 ? nil : ClipboardForm.all(for: subject)[place].form
         isPasting = true
+        let pressing = paster.pressingPaste
         Task {
             var texts: [String] = []
             for item in items {
@@ -112,7 +114,7 @@ extension ClipboardModel {
             finder.showPreview()
             finder.chooseNone()
             let text = if let form { form.applied(to: texts[0], of: subject) ?? texts[0] } else { ClipboardJoin.allCases[place].joined(texts.filter { !$0.isEmpty }) }
-            if presses { return paster.pressingPaste.paste { $0.setString(text, forType: .string) } }
+            if presses { return _ = pressing.paste { $0.setString(text, forType: .string) } }
             put { $0.setString(text, forType: .string) }
             onlyCopied()
             paster.dismiss()

@@ -87,6 +87,10 @@ final class KeepAwake {
 
     /// Percent on battery below which it stops. Zero means never.
     @ObservationIgnored var batteryFloor = 0 { didSet { if batteryFloor != oldValue { watchBattery() } } }
+    /// A locked Mac may sleep. The session goes on once it is unlocked.
+    @ObservationIgnored var sleepsWhileLocked = false { didSet { if sleepsWhileLocked != oldValue { watchLock() } } }
+    @ObservationIgnored private var isLocked = false
+    @ObservationIgnored private var lockWatch: [NSObjectProtocol] = []
     /// Off, it sleeps straight through to the end.
     @ObservationIgnored var showsTime = false { didSet { if showsTime != oldValue, !isDemo { check() } } }
 
@@ -94,6 +98,8 @@ final class KeepAwake {
     @ObservationIgnored private let battery: any BatteryReading
     @ObservationIgnored private let running: any RunningApps
     @ObservationIgnored private let defaults: UserDefaults?
+    /// The one that hears when the Mac is locked.
+    @ObservationIgnored private let center: NotificationCenter
     @ObservationIgnored private var assertion: UInt32?
     @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -101,11 +107,13 @@ final class KeepAwake {
 
     static let displayKey = "tools.keepsDisplayOn"
 
-    init(power: any PowerAsserting = SystemPower(), battery: any BatteryReading = Battery(), running: any RunningApps = WorkspaceApps(), defaults: UserDefaults?) {
+    init(power: any PowerAsserting = SystemPower(), battery: any BatteryReading = Battery(), running: any RunningApps = WorkspaceApps(), defaults: UserDefaults?,
+         center: NotificationCenter = DistributedNotificationCenter.default()) {
         self.power = power
         self.battery = battery
         self.running = running
         self.defaults = defaults
+        self.center = center
         keepsDisplayOn = defaults?.object(forKey: Self.displayKey) as? Bool ?? false
     }
 
@@ -161,6 +169,38 @@ final class KeepAwake {
             running.stopListening()
         }
         watchBattery()
+        watchLock()
+    }
+
+    static let locked = Notification.Name("com.apple.screenIsLocked"), unlocked = Notification.Name("com.apple.screenIsUnlocked")
+
+    /// Listens only while a session could be paused.
+    private func watchLock() {
+        guard !isDemo else { return }
+        if sleepsWhileLocked, session != nil {
+            guard lockWatch.isEmpty else { return }
+            lockWatch = [Self.locked, Self.unlocked].map { name in
+                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.lockChanged(to: name == Self.locked) }
+                }
+            }
+        } else {
+            lockWatch.forEach(center.removeObserver)
+            lockWatch = []
+            lockChanged(to: false)
+        }
+    }
+
+    private func lockChanged(to locked: Bool) {
+        guard locked != isLocked else { return }
+        isLocked = locked
+        guard session != nil else { return }
+        if locked {
+            if let assertion { power.release(assertion) }
+            assertion = nil
+        } else if !renewAssertion() {
+            turnOff()
+        }
     }
 
     private func appsChanged() {
@@ -223,6 +263,7 @@ final class KeepAwake {
 
     /// Takes the new assertion before giving back the old one, so there is no gap.
     private func renewAssertion() -> Bool {
+        guard !isLocked else { return true }
         let new = power.create(keepsDisplayOn: keepsDisplayOn)
         wasRefused = new == nil
         guard let new else { return false }

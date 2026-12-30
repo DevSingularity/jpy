@@ -58,6 +58,12 @@ enum NextEvent {
             .min { (doubt($0), abs($0.start.timeIntervalSince(now))) < (doubt($1), abs($1.start.timeIntervalSince(now))) }
     }
 
+    /// Somebody or some place waits, and there is no call to join. A block of one's own time does not count.
+    static func startingMeeting(in events: [CalendarEvent], at now: Date) -> CalendarEvent? {
+        events.filter { counts($0) && $0.meeting == nil && ($0.shownPlace != nil || !$0.guests.isEmpty) && $0.end > now && abs($0.start.timeIntervalSince(now)) <= headsUp }
+            .min { (doubt($0), $0.start) < (doubt($1), $1.start) }
+    }
+
     /// When the closed notch next has something new to say. nil when nothing is coming.
     static func nextChange(in events: [CalendarEvent], after now: Date, notice: Int) -> Date? {
         if due(in: events, at: now, notice: notice) != nil || startingCall(in: events, at: now) != nil { return nextMinute(after: now) }
@@ -78,7 +84,7 @@ enum NextEvent {
     }
 
     /// Worth saying that it starts. Being at the office is not, nor is anything else that leaves the time free, unless there is a call.
-    private static func counts(_ event: CalendarEvent) -> Bool { isTimed(event) && (!event.isFree || event.meeting != nil) }
+    static func counts(_ event: CalendarEvent) -> Bool { isTimed(event) && (!event.isFree || event.meeting != nil) }
 
     /// When two overlap, the one the person said yes to comes first.
     private static func doubt(_ event: CalendarEvent) -> Int {

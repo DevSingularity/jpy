@@ -51,7 +51,7 @@ private final class FakeReminders: RemindersProvider, @unchecked Sendable {
     private var done: [TaskItem]
     private var log: [String] = []
     private let completeFails: Bool
-    private let moveFails: Bool
+    var moveFails: Bool
     private let places: [TaskPlace]
     /// Waits before it moves this task.
     var hold: (key: String, gate: Gate)?
@@ -686,6 +686,36 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         model.move(model.items, to: at(12))
         try await eventually("said") { model.note?.text.hasPrefix("Could not move 1 of 2.") == true }
         #expect(model.items.contains { $0.key == "a" } && model.note?.moves.map(\.after.key) == ["b"])
+        model.setVisible(false)
+    }
+
+    /// Each request can take fifteen seconds to give up.
+    @Test func aServiceThatIsGoneIsAskedOnceForTheWholeMove() async throws {
+        let transport = FakeTransport(todoist(todoistTask("a"), todoistTask("b"), todoistTask("c")))
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 3 }
+        transport.respond { _ in .init(error: URLError(.timedOut)) }
+        model.move(model.items, to: at(12))
+        try await eventually("said") { model.note?.text == "Could not move 3 of 3. Could not reach Todoist." }
+        #expect(transport.requests.filter { $0.url!.path().hasSuffix("/sync") }.count == 1 && model.items.count == 3)
+        model.setVisible(false)
+    }
+
+    @Test func anUndoThatDidNotArriveCanBePressedAgain() async throws {
+        let reminders = FakeReminders([reminder("a"), reminder("b")]), model = model(connections(), reminders)
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 2 }
+        model.move(model.items, to: at(12))
+        try await eventually("moved") { model.note?.text == "Moved 2 to tomorrow" }
+        reminders.moveFails = true
+        model.undoMove()
+        try await eventually("said") { model.note?.text.hasPrefix("Could not move 2 of 2 back.") == true }
+        #expect(model.items.isEmpty)
+        reminders.moveFails = false
+        model.undoMove()
+        try await eventually("back") { model.note?.text == "Moved back" }
+        #expect(model.items.map(\.key).sorted() == ["a", "b"] && model.items.allSatisfy { $0.due == .day(at(11)) })
         model.setVisible(false)
     }
 

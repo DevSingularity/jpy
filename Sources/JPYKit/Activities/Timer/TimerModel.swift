@@ -18,6 +18,10 @@ final class TimerModel: ActivityModel {
     private(set) var now = Date()
     /// The closed notch announces the end for a minute, or until the timer is seen.
     private(set) var announcesEnd = false
+    /// When it ended, if that was noticed too late for the sound and the announcement.
+    private(set) var missedEnd: Date?
+    /// Says that without a sound, once somebody can see it.
+    @ObservationIgnored var warn: (HUDEvent) -> Void = { _ in }
 
     static let presets = [1, 5, 10, 15, 25, 30, 60]
     static let fewPresets = [5, 15, 30]
@@ -37,9 +41,13 @@ final class TimerModel: ActivityModel {
     @ObservationIgnored private var clockObserver: NSObjectProtocol?
     @ObservationIgnored private var sleepObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var sound: NSSound?
+    /// Replaces the end sound in tests.
+    @ObservationIgnored private let ring: ((String) -> Void)?
     @ObservationIgnored private var watch: ChoiceWatch<[Bool]>?
 
-    init(preferences: Preferences, defaults: UserDefaults? = .standard, clock: @escaping @MainActor () -> Date = { Date() }) {
+    init(preferences: Preferences, defaults: UserDefaults? = .standard, clock: @escaping @MainActor () -> Date = { Date() },
+         ring: ((String) -> Void)? = nil) {
+        self.ring = ring
         self.preferences = preferences
         self.clock = clock
         self.defaults = defaults
@@ -91,8 +99,8 @@ final class TimerModel: ActivityModel {
             self.countdown = countdown
             isFocusing = countdown.session != nil
         }
-        // Ended while jpy was closed. Say so, but a late sound would only confuse.
-        if finishIfDue() { announceEnd() }
+        // Ended while jpy was closed.
+        finish()
         // Asleep when jpy last ran, or saved before focus was counted.
         macDidWake()
         reschedule()
@@ -254,6 +262,7 @@ final class TimerModel: ActivityModel {
 
     private func change(_ edit: (inout Countdown, Date) -> Void) {
         announcesEnd = false
+        missedEnd = nil
         sound?.stop()
         let date = instant(clock())
         // A round that is cut short counts for as long as it lasted.
@@ -328,8 +337,15 @@ final class TimerModel: ActivityModel {
     }
 
     private func finish() {
-        guard finishIfDue() else { return }
+        guard finishIfDue(), case .finished(let end) = countdown.phase else { return }
         reschedule()
+        // Asleep or not running at the end. A sound so late would only confuse.
+        guard clock().timeIntervalSince(end) <= Self.announcement else {
+            missedEnd = end
+            let name = countdown.session.map { $0.isFocus ? "Focus" : "Break" } ?? "Timer"
+            if !isVisible { warn(HUDEvent(kind: .limit, symbol: "bell.fill", tint: Theme.orange, level: nil, text: "Ended \(label(end))", leading: name)) }
+            return
+        }
         if preferences.values.timerSound { playEndSound() }
         if startsBreakNow {
             // Not through `run`, which would cut the sound off.
@@ -342,16 +358,19 @@ final class TimerModel: ActivityModel {
 
     func playEndSound() {
         guard frozen == nil else { return }
+        if let ring { return ring(options.endSound) }
         sound?.stop()
         sound = NSSound(named: options.endSound) ?? NSSound(named: "Glass")
         sound?.play()
     }
 
-    /// Not after the Mac slept through the end, since nobody is there for the break.
-    private var startsBreakNow: Bool {
-        guard options.startsBreaks, countdown.session?.isFocus == true, case .finished(let end) = countdown.phase else { return false }
-        return clock().timeIntervalSince(end) < Self.announcement
+    /// With the day unless it is today.
+    func label(_ date: Date) -> String {
+        Calendar.current.isDate(date, inSameDayAs: now) ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
     }
+
+    private var startsBreakNow: Bool { options.startsBreaks && countdown.session?.isFocus == true }
 
     private func finishIfDue() -> Bool {
         let date = clock()

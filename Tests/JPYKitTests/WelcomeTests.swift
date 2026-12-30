@@ -105,6 +105,10 @@ import Testing
         #expect(WelcomeGesture.performed(from: closed, to: Shot(isOpen: true, tall: .quick)) == .search)
         #expect(WelcomeGesture.performed(from: open, to: Shot(isOpen: true, tall: .clipboard)) == .clipboard)
         #expect(WelcomeGesture.performed(from: Shot(isOpen: true, tall: .quick), to: closed) == nil)
+        // The file opens it, so this is not opening by hand.
+        let file = Shot(isOpen: true, isDropping: true)
+        #expect(WelcomeGesture.performed(from: closed, to: file) == .files && WelcomeGesture.performed(from: open, to: file) == .files)
+        #expect(WelcomeGesture.performed(from: file, to: open) == nil)
     }
 
     @Test func leavesOutGesturesThatCannotWork() {
@@ -112,7 +116,7 @@ import Testing
         #expect(WelcomeGesture.available(in: values) == WelcomeGesture.allCases)
         values.pages = [Page(left: .timer, right: nil)]
         values.quickShortcut = nil
-        #expect(WelcomeGesture.available(in: values) == [.open, .customize, .clipboard])
+        #expect(WelcomeGesture.available(in: values) == [.open, .files, .clipboard])
     }
 }
 
@@ -247,12 +251,10 @@ import Testing
         model.islandChanged(from: .init(isOpen: false), to: .init(isOpen: true))
         #expect(model.done.isEmpty)
         model.go(to: .open)
-        model.menuOpened()
         #expect(model.done.isEmpty)
-        model.services.state.phase = .open
-        model.menuOpened()
         model.islandChanged(from: .init(isOpen: false), to: .init(isOpen: true))
-        #expect(model.done == [.customize, .open])
+        model.islandChanged(from: .init(isOpen: true), to: .init(isOpen: true, isDropping: true))
+        #expect(model.done == [.open, .files])
     }
 
     @Test func theIslandOpensOnlyWhereItIsShown() {

@@ -38,7 +38,7 @@ struct ScriptView: View {
                 LevelBar(level: level, tint: model.tint, height: 4)
             }
             if !lines.isEmpty || output.truncated {
-                FadingScroll {
+                FadingScroll(bleeds: true) {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                             detail(line)
@@ -89,10 +89,10 @@ struct ScriptView: View {
                     Image(systemName: symbol)
                         .font(.islandTitle)
                         .foregroundStyle(hovering ? Theme.primary : Theme.secondary)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 28, height: 28)
                 }
             }
-            .frame(height: 24)
+            .tileHeader()
 
             // A date or a sentence reads better small and whole than large and cut off.
             ViewThatFits(in: .horizontal) {

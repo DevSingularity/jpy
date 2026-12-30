@@ -513,7 +513,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         model.isTrusted = { true }
         copy("one ", "two ", "three ", on: model)
         let text = NSTextView(frame: CGRect(x: 0, y: 0, width: 200, height: 100)), pasteboard = pasteboard
-        let front = Paster.Front(canPaste: { true }, pasteboard: { pasteboard }, isAccepted: { true }, pressKeys: {
+        let front = Paster.Front(app: { 1 }, canPaste: { true }, pasteboard: { pasteboard }, isAccepted: { true }, pressKeys: {
             Task {
                 try? await Task.sleep(for: .milliseconds(50))
                 text.readSelection(from: pasteboard, type: .string)
@@ -533,7 +533,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         defer { Paster.onlyCopied = before }
         preferences.values.pastesDirectly = true
         var pressed = 0, told = 0
-        let front = Paster.Front(canPaste: { true }, pasteboard: { pasteboard }, isAccepted: {
+        let front = Paster.Front(app: { 1 }, canPaste: { true }, pasteboard: { pasteboard }, isAccepted: {
             // Set here, because other tests share it.
             Paster.onlyCopied = { told += 1 }
             return false
@@ -541,6 +541,64 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         Paster(preferences: preferences, front: front) {}.paste { $0.setString("mine", forType: .string) }
         try await eventually("told") { told == 1 }
         #expect(pressed == 0 && pasteboard.string(forType: .string) == "mine")
+    }
+
+    /// Somebody looks into another app while the copy loads, during the short wait before the keys, or while macOS is asked.
+    @Test(arguments: ["loading", "waiting", "asking"]) func anotherAppInFrontGetsNoKeys(moment: String) async throws {
+        let before = Paster.onlyCopied, pasteboard = pasteboard, model = await started()
+        defer { Paster.onlyCopied = before; model.stop() }
+        copy("mine", on: model)
+        var app: pid_t = 1, pressed = 0, ended = 0
+        let front = Paster.Front(app: { app }, canPaste: {
+            Paster.onlyCopied = { ended += 1 }
+            if moment == "waiting" { app = 2 }
+            return true
+        }, pasteboard: { pasteboard }, isAccepted: {
+            if moment == "asking" { app = 2 }
+            return true
+        }, pressKeys: { pressed += 1; ended += 1 })
+        model.press(try #require(model.items.first), plain: true, with: Paster(preferences: preferences, front: front) {})
+        if moment == "loading" { app = 2 }
+        try await eventually("an end") { ended == 1 }
+        #expect(pressed == 0 && pasteboard.string(forType: .string) == "mine")
+    }
+
+    /// Chosen in a window of jpy, which hands over to the app behind it.
+    @Test func jpyItselfMayGiveWay() async {
+        let pasteboard = pasteboard
+        var app = getpid(), pressed = 0
+        let front = Paster.Front(app: { app }, canPaste: { true }, pasteboard: { pasteboard }, isAccepted: { true }, pressKeys: { pressed += 1 })
+        preferences.values.pastesDirectly = true
+        let isPasted = await Paster(preferences: preferences, front: front) { app = 1 }.paste { $0.setString("mine", forType: .string) }.value
+        #expect(isPasted && pressed == 1)
+    }
+
+    @Test func aRefusedPasteInTheSequenceIsNotCalledPasted() async throws {
+        let before = Paster.onlyCopied, pasteboard = pasteboard, model = await started()
+        defer { Paster.onlyCopied = before; model.stop() }
+        model.isTrusted = { true }
+        copy("one", "two", on: model)
+        let front = Paster.Front(app: { 1 }, canPaste: { true }, pasteboard: { pasteboard }, isAccepted: { false }, pressKeys: {})
+        var notices: [HUDEvent] = []
+        var sequence = ClipboardSequence()
+        let first = sequence.step(through: model.items, now: .now), expected = try #require(first)
+        model.pasteNext(with: Paster(preferences: preferences, front: front) {}) { notices.append($0) }
+        try await eventually("told") { !notices.isEmpty }
+        #expect(notices == [expected.copied] && expected.copied != expected.notice)
+    }
+
+    /// The tile says "Pasted" for a click only when it does something.
+    @Test func aSecondQuickClickIsNotCalledPasted() async throws {
+        let model = await started()
+        copy("one", "two", on: model)
+        preferences.values.pastesDirectly = false
+        #expect(model.paste(model.items[0], with: paster))
+        #expect(!model.paste(model.items[1], with: paster), "The first is still on its way")
+        try await eventually("copied") { self.closed == 1 }
+        #expect(pasteboard.string(forType: .string) == "two")
+        #expect(model.paste(model.items[1], with: paster))
+        try await eventually("copied") { self.closed == 2 }
+        model.stop()
     }
 
     @Test func aNewCopyStartsTheSequenceOver() async {

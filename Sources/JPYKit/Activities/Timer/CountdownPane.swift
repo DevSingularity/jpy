@@ -33,6 +33,7 @@ struct CountdownPane: View {
         case .running, .paused:
             Text(TimerFormat.clock(secondsLeft))
                 .font(.islandHero)
+                .opticalMargin(TimerFormat.clock(secondsLeft))
                 .foregroundStyle(countdown.isRunning ? Theme.primary : Theme.secondary)
                 .contentTransition(.numericText(countsDown: true))
                 .animation(reduceMotion ? nil : Theme.content, value: secondsLeft)
@@ -74,8 +75,8 @@ struct CountdownPane: View {
             secondary
             MainButton(title: "Resume", symbol: "play.fill", size: size, action: model.resumeTimer)
         case .finished(let end):
-            if countdown.session == nil {
-                caption((size == .full ? "Ended " : "") + end.formatted(date: .omitted, time: .shortened))
+            if countdown.session == nil || model.missedEnd != nil {
+                caption((size == .full ? "Ended " : "") + model.label(end))
             } else {
                 FocusTotal(model: model, detail: size == .full ? .rounds : .none)
             }

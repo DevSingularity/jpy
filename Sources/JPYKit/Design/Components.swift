@@ -3,15 +3,12 @@ import SwiftUI
 /// Inset surface for one activity.
 struct Tile<Content: View>: View {
     var padding: CGFloat = Theme.margin
-    /// Tints the corner behind the hero when the activity is live.
-    var glow: Color?
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background { if let glow { Rectangle().fill(Theme.glow(glow)) } }
             .background(Theme.surface)
             .clipShape(.rect(cornerRadius: Theme.tileRadius, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous).strokeBorder(Theme.rim, lineWidth: 0.5) }
@@ -203,6 +200,9 @@ struct Notice: View {
 extension View {
     /// The top line of a tile. Its icons end on the tile's margin and every title sits at the same height.
     func tileHeader() -> some View { frame(height: 28).padding(.top, -6).padding(.trailing, -6) }
+
+    /// Digits are equally wide, so a 1 stands further in than what is above and below it. This brings it out to the margin.
+    func opticalMargin(_ number: String, size: CGFloat = 38) -> some View { offset(x: number.hasPrefix("1") ? -size * 0.065 : 0) }
 
     /// One line to type in, inside a tile.
     func tileField(isFocused: Bool) -> some View {
