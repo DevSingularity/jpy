@@ -198,6 +198,9 @@ extension Check {
                 turns.append(await frames.measure(for: 0.35, self) { services.select(page: 0) })
                 closes.append(await frames.measure(for: 0.6, self) { controller.close() })
             }
+            for (way, drawn) in [("opening", await Redraws.during { controller.openShown(on: laptop); await wait(0.6) }), ("closing", await Redraws.during { controller.close(); await wait(0.6) })] {
+                for again in drawn where again.times > 10 && !again.view.hasPrefix("_SwiftUI") { print("  drawn again while \(way) \(activity.title): \(again.view) \(again.times) times, waited \(Int(again.ms)) ms") }
+            }
             for (name, results) in [("open", opens), ("close", closes), ("turn", turns)] {
                 let best = results.min { $0.total < $1.total }!, moving = Array(best.passes.dropFirst())
                 print(String(format: "%@ %@ | first %.1f ms, %.0f M | then %d frames, middle %.1f ms, longest %.1f ms, %.0f M | late %d at 120 Hz, %d at 60 Hz", name, activity.title, best.first.ms, best.first.instructions,
