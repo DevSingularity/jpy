@@ -7,8 +7,12 @@ import Observation
 final class ProgressFolder {
     /// The one that began last comes first.
     private(set) var entries: [ProgramProgress] = []
-    /// Over a moment ago, for the closed notch.
+    /// What jpy just learned is over, for the closed notch.
     private(set) var justOver: ProgramProgress?
+    /// A moment after jpy learned of it. That can be later than the end itself, when the Mac is busy.
+    @ObservationIgnored private(set) var newsEnds = Date.distantPast
+    /// What ended longer ago is no news. It is only in the list.
+    private static let newsAge: TimeInterval = 60
     let folder: URL
     @ObservationIgnored private(set) var isOpen = false
     @ObservationIgnored private let moment: TimeInterval
@@ -73,8 +77,8 @@ final class ProgressFolder {
             }
             return entry
         }.sorted { $0.began > $1.began }
-        let ended = entries.first { $0.state != .running && known[$0.id]?.state ?? .running == .running && now.timeIntervalSince($0.saved) < moment }
-        if let ended { justOver = ended } else if let over = justOver, let same = entries.first(where: { $0.id == over.id }), same.state == .running { justOver = nil }
+        let ended = entries.first { $0.state != .running && known[$0.id]?.state ?? .running == .running && now.timeIntervalSince($0.saved) < Self.newsAge }
+        if let ended { (justOver, newsEnds) = (ended, now + moment) } else if let over = justOver, let same = entries.first(where: { $0.id == over.id }), same.state == .running { justOver = nil }
         if entries != self.entries { self.entries = entries }
         wait(now)
     }
@@ -82,13 +86,12 @@ final class ProgressFolder {
     /// Until the next one is over.
     private func wait(_ now: Date) {
         next?.cancel()
-        let shown = justOver.map { $0.saved.addingTimeInterval(moment) }
-        guard changes != nil, let due = (entries.map(\.ends) + [shown].compactMap { $0 }).min() else { return next = nil }
+        guard changes != nil, let due = (entries.map(\.ends) + (justOver == nil ? [] : [newsEnds])).min() else { return next = nil }
         next = Task { [weak self] in
             let left = max(0.1, due.timeIntervalSince(now))
             try? await Task.sleep(for: .seconds(left), tolerance: .seconds(left / 20))
             guard !Task.isCancelled, let self else { return }
-            if let over = justOver, Date.now >= over.saved.addingTimeInterval(moment) { justOver = nil }
+            if justOver != nil, .now >= newsEnds { justOver = nil }
             if entries.contains(where: { $0.ends <= .now }) { changes?.read() } else { wait(.now) }
         }
     }
