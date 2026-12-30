@@ -168,7 +168,11 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 
 **Options:** keep a history or not, recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Settings, Shortcuts has "Paste one after another", which has no keys until you record them. It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera. Without Accessibility each press puts the next copy ready, and you paste it with ⌘V.
 
-**Several at once:** ⇧↓ in the history chooses more copies, and so does a click with ⌘ or ⇧. Return pastes them in the order you copied them, one per line as plain text. Images and files go as files when no text is among them. ⌘⌫ deletes them all, and ⌘Z brings them back. ⌘S puts an image in the jpy folder in Pictures.
+**In another form:** ⌘J lists the other ways to paste a copy, with a preview of each. Text can go on one line, as a list, in capitals, small letters or title case, and JSON laid out or on one line. A link can go without its tracking, as a Markdown link or as only the site. A colour can go as Hex, RGB, HSL or SwiftUI, and a file as its name, its path or a path for Terminal. The copy itself stays as it was.
+
+**Search:** a word with a typing mistake still finds its copy. Those come under "Close to what you typed", and only when nothing matches exactly.
+
+**Several at once:** ⇧↓ in the history chooses more copies, and so does a click with ⌘ or ⇧. ⌘D chooses copies that are apart: press it on each one, and move or search in between. Return pastes them in the order you copied them, one per line as plain text. ⌘J joins them with commas, spaces or empty lines, or as a list, instead. Images and files go as files when no text is among them. ⌘⌫ deletes them all, and ⌘Z brings them back. ⌘S puts an image in the jpy folder in Pictures.
 
 **Accessibility:** Return needs it to paste. Without it, Return copies and says so beside the camera. The history offers once to turn it on, and pasting works as soon as you allow it.
 
@@ -234,15 +238,23 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Search](images/search.jpg)
 
-Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script", "dark mode" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "define" and a word looks it up in the dictionary of macOS, and "20% off 80" works out the price. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script", "dark mode" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+
+**Actions:** ⌘K on any result lists what you can do with it. There you can also give it a keyword of your own, or a shortcut that works in every app. Settings, Search lists them all.
+
+**Blanks:** a link or a snippet can have blanks, and Search asks for them one after the other. Write `{argument name="owner"}`, with `default="..."` for a usual answer or `options="low, high"` for a choice. A snippet can also hold `{date}`, `{time}`, `{clipboard}` and `{cursor}`, where the caret ends up. Dates can shift and have a format: `{date offset="+2d" format="yyyy-MM-dd"}`. A link can open a folder or a file, and in an app you name.
+
+**Typing mistakes:** when nothing matches, Search looks for what you probably meant, so "calender" finds Calendar. Words of up to four letters only allow two swapped letters.
+
+**Scripts:** add a folder in Settings, Search, Scripts, and Search lists the scripts in it that start with the header Raycast uses. It understands the title, the three modes, emoji icons, a description, up to three arguments, a confirmation and the folder to run in. A script runs only when you choose it, and it can do whatever you can do on this Mac, so add only folders you trust. Icons that are pictures are not shown, and a script that refreshes by itself runs only when you ask. To see a result all the time, use the Script component.
 
 Copy "Dinner with Ana Friday 7pm" or an address, open Search within five minutes, and a row offers Calendar or Maps. ⌘1 takes it. Calendar opens with the event filled in and saves nothing until you press Return. The row uses your clipboard history, so without a history there is none.
 
-**Options:** your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things and what fits a copy appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
+**Options:** your links and snippets, an import for both from Raycast, keywords and shortcuts, folders with scripts, which kinds of results to show and in what order, and whether recent things and what fits a copy appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
 
 **Needs:** nothing for most of it. A web link opens in your browser. What it learns about your habits stays on this Mac.
 
-**Coming from Raycast:** run Export Snippets or Export Quicklinks there, then choose the file in Settings, Search, Snippets. jpy shows how many it found before it adds any, skips the ones you already have, and opens nothing. Links to files, and links with more than one blank to fill in, are left out.
+**Coming from Raycast:** run Export Snippets or Export Quicklinks there, then choose the file in Settings, Search, Snippets. jpy shows how many it found before it adds any, skips the ones you already have, and opens nothing. Links to files and links with several blanks come along too. The `.rayconfig` file is locked and cannot be read. [How Search compares](SEARCH_COMPARED.md) says what you gain and what you lose.
 
 ## Alerts
 
