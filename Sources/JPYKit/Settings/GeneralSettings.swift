@@ -48,6 +48,10 @@ struct GeneralSettings: View {
             }
             Toggle("Hide in full screen", isOn: $preferences.values.hidesInFullscreen)
             Toggle("Except calls and timers", isOn: $preferences.values.showsAlertsInFullscreen).disabled(!preferences.values.hidesInFullscreen)
+            Toggle(isOn: $preferences.values.tucksAway) {
+                Text("Tuck away when empty")
+                Text("On a display without a camera, leaves a thin line at the top edge to point at.")
+            }
         } header: {
             Text("Displays")
         } footer: {

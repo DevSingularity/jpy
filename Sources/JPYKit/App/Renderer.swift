@@ -19,6 +19,13 @@ enum Renderer {
         island("closed-idle", height: 60) { $0.preferences.values.compactOrder = [] }
         island("closed-one", height: 60) { $0.preferences.values.compactOrder = [.timer] }
         island("closed-two", height: 60) { _ in }
+        // On a display without a camera, with nothing to show.
+        for look in Look.allCases {
+            island("closed-tucked-\(look.rawValue)", height: 60) {
+                ($0.preferences.values.compactOrder, $0.preferences.values.appearanceOptions) = ([], look.options)
+                $0.state.metrics = NotchMetrics(notchWidth: 180, height: 30, hasNotch: false, isFloating: look.options.outline == .floating, tucksAway: true)
+            }
+        }
         island("closed-landing", height: 90) { $0.state.landing = 1 }
         for activity in ActivityID.closedChoices {
             island("closed-\(activity.rawValue)", height: 60) { $0.preferences.values.compactOrder = [activity] }

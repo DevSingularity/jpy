@@ -74,6 +74,8 @@ struct PreferenceValues: Codable, Equatable {
     /// A call that starts and a timer that ended still show there.
     var showsAlertsInFullscreen = true
     var display = DisplayChoice.notch
+    /// Without a camera to hide, a closed notch with nothing to show leaves only a line at the edge.
+    var tucksAway = false
     /// The closed notch grows to the left only, away from menu bar icons.
     var keepsRightSideFree = false
     var focusMinutes = 25

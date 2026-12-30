@@ -33,7 +33,7 @@ struct SetupFile {
 
     /// Left out on purpose: names, places, commands, identifiers, shortcuts, privacy choices and anything that deletes.
     static let rules: [String: Rule] = [
-        "opensOnHover": .any, "hoverDelay": .within(0...1), "tapsTrackpad": .any, "growsForFiles": .any, "calmMotion": .any, "hidesInFullscreen": .any, "showsAlertsInFullscreen": .any, "display": .any, "keepsRightSideFree": .any,
+        "opensOnHover": .any, "hoverDelay": .within(0...1), "tapsTrackpad": .any, "growsForFiles": .any, "calmMotion": .any, "hidesInFullscreen": .any, "showsAlertsInFullscreen": .any, "display": .any, "keepsRightSideFree": .any, "tucksAway": .any,
         "showsHUD": .any, "hudOptions.showsLevels": .any, "showsChargingHUD": .any,
         "hudOptions.volume": .any, "hudOptions.brightness": .any, "hudOptions.keyboardLight": .any, "hudOptions.headphones": .any,
         "hudOptions.lowBattery": .any, "hudOptions.batteryThreshold": .within(5...50), "hudOptions.duration": .any, "hudOptions.style": .any,
