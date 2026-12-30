@@ -107,5 +107,10 @@ struct SystemSamplingPlan: Equatable, Sendable {
     /// Between the first two looks after opening. Much less and the processor's own counters are too coarse.
     static let firstPause = Duration.milliseconds(400)
 
+    /// A reading that took longer than the time between two would start the next one at once, again and again.
+    static func nextLook(planned: ContinuousClock.Instant, now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        max(planned, now + firstPause)
+    }
+
     var maximumInterval: Double { Double(seconds * 2) + 0.5 }
 }
