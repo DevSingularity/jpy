@@ -15,10 +15,12 @@ scripts/package.sh                    # dist/jpy.app
 scripts/screenshots.sh                # the pictures in docs/images
 scripts/livecheck.sh                  # drives the real notch off screen, about 100 seconds
 scripts/measure.sh                    # launch time, memory and size, best of ten
+scripts/speed.sh                      # fails when one of the five waits people notice most has grown, half a minute after the build
 scripts/release-check.sh 0.1.0        # what a release would contain, from clean clones, about 15 minutes
 ```
 
 After a macOS update, or a change in `Notch`, `Standalone` or `Quick`, run `scripts/livecheck.sh`. It drives the real windows far outside your displays.
+After a change in `Notch`, `Quick`, `Clipboard` or `Design`, run `scripts/speed.sh`. [docs/PERFORMANCE.md](docs/PERFORMANCE.md) says what it counts and what to do when it fails.
 `scripts/livecheck.sh --measure` prints what jpy costs: processor, wake-ups, memory, the time it takes to open, and a day of use in three minutes. It fails when one of them goes over its budget.
 Run `scripts/livecheck.sh --energy` after a change that adds a timer, an animation or something that reads. It measures each component closed, open, in a window and with the display off. `ONLY="real-open-timer real-window-timer"` measures only those. The numbers so far are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 

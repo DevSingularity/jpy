@@ -65,8 +65,10 @@ struct QuickView: View {
         HStack(spacing: 10) {
             Image(systemName: model.filling == nil ? "magnifyingglass" : "pencil").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
             let title = model.filling?.blank.title
-            QuickSearchField(text: $model.typed, placeholder: title.map { "\($0)\(model.filling?.blank.usual.map { $0.isEmpty ? "" : ", or \($0)" } ?? "")" } ?? "Search apps, files, sums and more", label: title ?? "Search", isSecret: model.filling?.blank.isSecret == true, onKey: handle)
+            let words = title.map { "\($0)\(model.filling?.blank.usual.map { $0.isEmpty ? "" : ", or \($0)" } ?? "")" } ?? "Search apps, files, sums and more"
+            QuickSearchField(text: $model.typed, placeholder: words, label: title ?? "Search", isSecret: model.filling?.blank.isSecret == true, onKey: handle)
                 .id(model.filling?.blank.isSecret == true)
+                .prompt(words, isShown: model.typed.isEmpty)
         }
         .padding(.horizontal, Theme.margin)
         .frame(height: 44)

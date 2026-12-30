@@ -57,6 +57,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
             return item
         }
         #expect(ClipboardRetention.expired(images, days: 90, now: .now, imageLimit: 250) == ["2", "3"])
+        #expect(ClipboardRetention.expired(images.reversed(), days: 90, now: .now, imageLimit: 250) == ["2", "3"], "Whatever the order")
     }
 
     @Test func ranksStartsAboveWordsAboveFragments() {

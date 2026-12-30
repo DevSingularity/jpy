@@ -9,7 +9,7 @@ final class ClipboardPictures {
 
     private let rows = NSCache<NSString, NSImage>()
     private let previews = NSCache<NSString, NSImage>()
-    private var appIcons: [String: NSImage] = [:]
+    private var appIcons: [String: NSImage?] = [:]
     /// Drawn sample pictures by item id.
     var samples: [String: NSImage] = [:]
 
@@ -29,9 +29,9 @@ final class ClipboardPictures {
     func appIcon(_ bundleID: String?) -> NSImage? {
         guard let bundleID else { return nil }
         if let icon = appIcons[bundleID] { return icon }
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
-        let icon = NSWorkspace.shared.icon(forFile: app.path)
-        appIcons[bundleID] = icon
+        // Kept too when there is none. A copy from an app that is gone would ask again with every drawing.
+        let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
+        appIcons.updateValue(icon, forKey: bundleID)
         return icon
     }
 

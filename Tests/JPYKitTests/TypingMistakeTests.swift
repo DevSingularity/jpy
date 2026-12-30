@@ -54,7 +54,7 @@ import Testing
     @Test(arguments: [true, false]) func aRealFileStandsAboveAGuess(_ keepsOrder: Bool) {
         var options = QuickOptions()
         options.keepsOrder = keepsOrder
-        let matcher = QuickMatcher(apps: [AppCandidate(AppEntry(name: "Safari", path: "/Apps/Safari.app"))], snippets: [], links: [], files: [FileEntry(path: "/Users/sam/build/Old safrai trip.txt")],
+        let matcher = QuickMatcher(apps: [AppCandidate(AppEntry(name: "Safari", path: "/Apps/Safari.app"))], snippets: [], links: [], files: [FileCandidate(FileEntry(path: "/Users/sam/build/Old safrai trip.txt"))],
                                    usage: QuickUsage(), options: options, hasCommands: false, acting: [], place: { _ in .notch }, now: .now)
         #expect(matcher.sections(for: "safrai").flatMap(\.items).map(\.title) == ["Old safrai trip.txt", "Safari"])
     }

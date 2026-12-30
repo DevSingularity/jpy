@@ -14,7 +14,7 @@ enum Film {
     }
 
     private static func open(_ services: Services) { services.state.phase = .open }
-    private static func close(_ services: Services) { (services.state.phase, services.state.solo, services.state.tall) = (.closed, nil, nil) }
+    private static func close(_ services: Services) { services.state.close() }
 
     private static let takes = [
         Take(name: "open", cues: [(0, open)]),

@@ -8,6 +8,7 @@ enum QuickKey: Equatable {
 /// An AppKit field, so arrows and Return reach Search while an input method is composing nothing.
 struct QuickSearchField: NSViewRepresentable {
     @Binding var text: String
+    /// Only said by VoiceOver. `prompt` draws it.
     let placeholder: String
     var label = "Search"
     /// Shows dots. Decided when the field is made.
@@ -36,17 +37,10 @@ struct QuickSearchField: NSViewRepresentable {
         (field as? SecretField)?.onKey = onKey
         let alignment: NSTextAlignment = context.environment.layoutDirection == .rightToLeft ? .right : .left
         let font = context.environment.letters.font(size: 17)
-        if field.alignment != alignment || field.font != font || field.placeholderAttributedString?.string != placeholder {
-            // VoiceOver reads the cell, not the field.
-            field.cell?.setAccessibilityLabel(label)
-            field.alignment = alignment
-            field.font = font
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = alignment
-            field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-                .font: font, .foregroundColor: Strength.tertiary.nsColor, .paragraphStyle: paragraph,
-            ])
-        }
+        if field.alignment != alignment || field.font != font { (field.alignment, field.font) = (alignment, font) }
+        // VoiceOver reads the cell, not the field.
+        if field.cell?.accessibilityLabel() != label { field.cell?.setAccessibilityLabel(label) }
+        if field.cell?.accessibilityPlaceholderValue() != placeholder { field.cell?.setAccessibilityPlaceholderValue(placeholder) }
         if field.stringValue != text { field.stringValue = text }
     }
 

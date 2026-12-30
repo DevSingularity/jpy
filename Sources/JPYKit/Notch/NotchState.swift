@@ -27,6 +27,10 @@ final class NotchState {
     /// Set when one activity takes over the panel, such as from a header shortcut.
     var solo: ActivityID?
     var tall: Tall?
+    /// Counts the openings, so Search opened again while it still fades is a new one and not the old one with its text.
+    var visit = 0
+    /// What the panel had on it when it closed. It fades with that, instead of making a page nobody asked for.
+    private var left: (tall: Tall?, solo: ActivityID?) = (nil, nil)
     var isDropTarget = false
     /// The display whose closed island has grown for a file that is near.
     var landing: CGDirectDisplayID?
@@ -37,6 +41,17 @@ final class NotchState {
     var hasFreeCamera = false
     /// Above zero while a menu, picker or share sheet must keep the panel open.
     var holds = 0
+
+    /// What is drawn, also while the panel fades away.
+    var shown: (tall: Tall?, solo: ActivityID?) { phase == .open ? (tall, solo) : left }
+
+    func close() {
+        left = (tall, solo)
+        phase = .closed
+        solo = nil
+        tall = nil
+        isDropTarget = false
+    }
 }
 
 /// Where one island hangs. The size of the notch differs per display.

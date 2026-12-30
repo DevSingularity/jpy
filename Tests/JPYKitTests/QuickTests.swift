@@ -673,6 +673,23 @@ private actor SlowFiles: FileFinder {
         #expect(model.selectedID == chosen && model.sections.first?.title == "Apps")
     }
 
+    /// Closed and opened again at once, the new Search is there before the old one has faded.
+    @Test func theOldSearchTakesNothingFromTheNewOne() async throws {
+        let model = makeModel(finder: StubFiles([FileEntry(path: "/Files/Report.pdf")]))
+        model.opened()
+        model.query = "old"
+        model.opened()
+        #expect(model.query.isEmpty)
+        model.query = "rep"
+        model.closed()
+        try await eventually("the file") { model.items.contains { $0.title == "Report.pdf" } }
+        model.closed()
+        model.query = "repo"
+        model.closed()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(!model.items.contains { $0.file != nil }, "Nothing is looked for once all are gone")
+    }
+
     @Test func onlyTheLastQueryIsLookedUp() async throws {
         let finder = StubFiles([FileEntry(path: "/Files/Report.pdf")])
         let model = makeModel(finder: finder)

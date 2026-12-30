@@ -138,7 +138,7 @@ final class ClipboardFinder {
     func chooseNone() { (chosenIDs, anchor, isMarking) = ([], nil, false) }
 
     private func keepChosen(among items: [ClipboardItem]) {
-        chosenIDs.formIntersection(items.map(\.id))
+        if !chosenIDs.isEmpty { chosenIDs.formIntersection(items.map(\.id)) }
         if chosenIDs.count < (isMarking ? 1 : 2) { chooseNone() }
     }
 

@@ -308,6 +308,11 @@ final class NotchController {
     func toggle(_ tall: NotchState.Tall) {
         if state.phase == .open, state.tall == tall { return close() }
         state.tall = tall
+        if let panel = island(for: nil)?.panel {
+            panel.awaitField()
+            // Before anything is drawn, because until then letters go to the app in front.
+            if isStarted, panel.isVisible { panel.makeKey() }
+        }
         open()
     }
 
@@ -339,6 +344,7 @@ final class NotchController {
         if !services.preferences.isNotchSeen { noteSight() }
         island.fit(layout)
         state.openDisplay = island.display.id
+        state.visit += 1
         state.phase = .open
         state.landing = nil
         hideTasks[island.display.id]?.cancel()
@@ -353,10 +359,7 @@ final class NotchController {
         isWanted = false
         syncEscape()
         closedAt = ProcessInfo.processInfo.systemUptime
-        state.phase = .closed
-        state.solo = nil
-        state.tall = nil
-        state.isDropTarget = false
+        state.close()
         hover.end()
         guard let island else { return }
         // Closing with Escape while the pointer rests on the island must not open it again.

@@ -10,6 +10,7 @@ struct PanelView: View {
     var isRehearsal = false
 
     private var state: NotchState { services.state }
+    private var shown: (tall: NotchState.Tall?, solo: ActivityID?) { state.shown }
 
     @State private var lastPage = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,7 +30,7 @@ struct PanelView: View {
         VStack(spacing: 0) {
             header.frame(height: NotchLayout.headerHeight(metrics))
             content
-                .frame(width: Theme.fullWidth, height: state.tall == nil ? Theme.contentHeight : Theme.tallContentHeight, alignment: .top)
+                .frame(width: Theme.fullWidth, height: shown.tall == nil ? Theme.contentHeight : Theme.tallContentHeight, alignment: .top)
         }
         .frame(width: Theme.panelWidth)
         .foregroundStyle(Theme.primary)
@@ -39,7 +40,7 @@ struct PanelView: View {
         HStack(spacing: 0) {
             HStack(spacing: 2) {
                 ForEach(Array(services.preferences.values.pages.enumerated()), id: \.element.id) { index, page in
-                    PageTab(page: page, isCompact: services.preferences.values.pages.count > 4, isSelected: state.solo == nil && state.tall == nil && page == services.currentPage) {
+                    PageTab(page: page, isCompact: services.preferences.values.pages.count > 4, isSelected: shown.solo == nil && shown.tall == nil && page == services.currentPage) {
                         services.select(page: index)
                     }
                 }
@@ -49,7 +50,7 @@ struct PanelView: View {
             Color.clear.frame(width: metrics.hasNotch ? metrics.notchWidth : 0)
             HStack(spacing: 2) {
                 ForEach(services.preferences.values.pinned) { activity in
-                    let isShown = activity == state.solo && state.tall == nil
+                    let isShown = activity == shown.solo && shown.tall == nil
                     IconButton(symbol: activity.outline, label: activity.title, tint: isShown ? activity.tint : Theme.secondary) {
                         state.solo = isShown ? nil : activity
                         state.tall = nil
@@ -74,8 +75,8 @@ struct PanelView: View {
 
     /// The component that has the panel to itself.
     private var fullActivity: ActivityID? {
-        guard state.tall == nil else { return nil }
-        return state.solo ?? (services.currentPage.right == nil ? services.currentPage.left : nil)
+        guard shown.tall == nil else { return nil }
+        return shown.solo ?? (services.currentPage.right == nil ? services.currentPage.left : nil)
     }
 
     private func openWindow(_ activity: ActivityID) {
@@ -86,11 +87,11 @@ struct PanelView: View {
     @ViewBuilder
     private var content: some View {
         let paster = Paster(preferences: services.preferences, dismiss: close)
-        if state.tall == .quick {
-            QuickView(model: services.quick, paster: paster).transition(Self.swap)
-        } else if state.tall == .clipboard {
-            ClipboardBrowser(model: services.clipboard, paster: paster).transition(Self.swap)
-        } else if let solo = state.solo {
+        if shown.tall == .quick {
+            QuickView(model: services.quick, paster: paster).id(state.visit).transition(Self.swap)
+        } else if shown.tall == .clipboard {
+            ClipboardBrowser(model: services.clipboard, paster: paster).id(state.visit).transition(Self.swap)
+        } else if let solo = shown.solo {
             host(solo, .full).id(solo).transition(Self.swap)
         } else {
             let page = services.currentPage

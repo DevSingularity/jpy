@@ -4,6 +4,7 @@
 #        scripts/livecheck.sh --measure  processor, wake-ups, memory, opening and a day of use, in a release build
 #        scripts/livecheck.sh --energy   processor, wake-ups, energy and disk of every component, closed, open, in a window and with the display off
 #        scripts/livecheck.sh --keys     what each key costs in Search and the clipboard, in a release build
+#        scripts/livecheck.sh --speed    every frame of opening, closing and turning pages, and long lists, in a release build
 # Keyboard checks run only while the screen is locked or on GitHub, when no typing can be taken from you.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,11 +12,12 @@ source scripts/env.sh
 out=$(mktemp -d "${TMPDIR:-/tmp}/jpy-livecheck.XXXXXX")
 # What real components keep in the settings of this program.
 trap 'pkill -f "$out/livecheck" || true; defaults delete livecheck 2>/dev/null || true; rm -f ~/Library/Preferences/livecheck.plist' EXIT
-modes=(behave windows search); build=.build/debug
+modes=(behave windows search letters); build=.build/debug
 # What a shared machine wakes for says nothing about jpy.
 [[ -n "${CI:-}" ]] || modes+=(real-nothing real-default real-away)
-if [[ "${1:-}" == --measure || "${1:-}" == --keys || "${1:-}" == --energy ]]; then
-  modes=(open system rounds memory real-nothing real-default real-typing real-away real-day); [[ "$1" == --keys ]] && modes=(keys)
+if [[ "${1:-}" == --measure || "${1:-}" == --keys || "${1:-}" == --energy || "${1:-}" == --speed ]]; then
+  modes=(open system rounds memory real-nothing real-default real-typing real-away real-day)
+  if [[ "$1" == --keys ]]; then modes=(keys); elif [[ "$1" == --speed ]]; then modes=(speed-notch speed-motion speed-views speed-search); fi
   build=.build/live/release
   swift build -c release -Xswiftc -enable-testing --scratch-path .build/live 2>&1 | tail -1
 else
