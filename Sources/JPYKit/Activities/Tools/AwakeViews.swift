@@ -17,6 +17,9 @@ struct AwakeTile: View {
                 AwakeSwitch(awake: awake, usual: usual)
             }
         } controls: {
+            if let reason = awake.session?.reason {
+                Text(reason.text).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(2).padding(.bottom, 4)
+            }
             Button { awake.setKeepsDisplayOn(!awake.keepsDisplayOn) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: awake.keepsDisplayOn ? "checkmark.circle.fill" : "circle")
@@ -31,7 +34,11 @@ struct AwakeTile: View {
             .padding(.leading, -4)
             .accessibilityLabel("Keep the display on")
             .accessibilityAddTraits(awake.keepsDisplayOn ? .isSelected : [])
-            SpanChips(awake: awake, usual: usual, width: 38).padding(.top, 6)
+            HStack(spacing: 5) {
+                SpanChips(awake: awake, usual: usual, width: 34)
+                ReasonMenu(awake: awake, offersDisplay: false)
+            }
+            .padding(.top, 6)
         }
     }
 }
@@ -44,13 +51,16 @@ struct AwakeRow: View {
         ToolRow(symbol: "cup.and.saucer.fill", title: "Awake", detail: detail, isOn: awake.session != nil) {
             HStack(spacing: 4) {
                 // Gives its place to the reason when keep awake could not stay on.
-                if awake.trouble == nil {
+                if awake.trouble == nil, awake.session != nil {
                     IconButton(symbol: "display", label: "Keep the display on", tint: awake.keepsDisplayOn ? Theme.orange : Theme.secondary) {
                         awake.setKeepsDisplayOn(!awake.keepsDisplayOn)
                     }
                     .accessibilityAddTraits(awake.keepsDisplayOn ? .isSelected : [])
                 }
-                if awake.session == nil { SpanChips(awake: awake, usual: usual, width: 34) } else { AwakeSwitch(awake: awake, usual: usual) }
+                if awake.session == nil {
+                    SpanChips(awake: awake, usual: usual, width: 34)
+                    if awake.trouble == nil { ReasonMenu(awake: awake, offersDisplay: true) }
+                } else { AwakeSwitch(awake: awake, usual: usual) }
             }
         }
     }
@@ -58,7 +68,41 @@ struct AwakeRow: View {
     private var detail: String {
         if let trouble = awake.trouble { return trouble }
         guard let session = awake.session, let left = awake.timeLeft else { return "Off" }
+        if let reason = session.reason { return reason.text }
         return session.end == nil ? "Until turned off" : "\(left) left"
+    }
+}
+
+/// Keeps awake for as long as something else goes on.
+private struct ReasonMenu: View {
+    let awake: KeepAwake
+    let offersDisplay: Bool
+
+    var body: some View {
+        let isOn = awake.session?.reason != nil
+        Menu {
+            if awake.isPluggedIn { choice(.plugged) }
+            Section("While an app runs") { ForEach(awake.apps) { choice(.app($0)) } }
+            if offersDisplay {
+                Divider()
+                Toggle("Keep the display on", isOn: Binding { awake.keepsDisplayOn } set: { awake.setKeepsDisplayOn($0) })
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundStyle(isOn ? Color.black : Theme.primary).frame(width: 28, height: 28)
+        }
+        .menuStyle(.button)
+        .buttonStyle(ChipStyle(fill: isOn ? Theme.orange : Theme.raised, hover: isOn ? Theme.orange.opacity(0.88) : Theme.raisedHover, radius: 14))
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Until an app quits or the Mac is unplugged")
+        .accessibilityLabel("Keep awake while something runs")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func choice(_ reason: KeepAwake.Reason) -> some View {
+        let isChosen = awake.session?.reason == reason
+        let title = if case .app(let app) = reason { app.name } else { reason.text }
+        return Toggle(title, isOn: Binding { isChosen } set: { _ in isChosen ? awake.turnOff() : awake.turnOn(while: reason) })
     }
 }
 

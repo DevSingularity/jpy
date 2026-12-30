@@ -42,10 +42,10 @@ struct SetupFile {
         "timerOptions.endSound": .text(TimerOptions.sounds), "timerOptions.closedText": .any,
         "shelfOptions.opensOnDrag": .any, "shelfOptions.dropActions": .list,
         "agentsOptions.tools": .list, "agentsOptions.compact": .any, "agentsOptions.hero": .any, "agentsOptions.showsPace": .any,
-        "agentsOptions.lowLimitPercent": .within(0...100), "agentsOptions.warnsAboutLimits": .any,
+        "agentsOptions.lowLimitPercent": .within(0...100), "agentsOptions.warnsAboutLimits": .any, "agentsOptions.saysWhenDone": .any, "agentsOptions.showsWaiting": .any, "agentsOptions.playsSound": .any,
         "mirrorOptions.isFlipped": .any, "mirrorOptions.zoom": .within(MirrorOptions.zoomRange), "mirrorOptions.shape": .any, "mirrorOptions.hasLight": .any,
         "tasksOptions.grouping": .any, "tasksOptions.order": .any, "tasksOptions.overdueFirst": .any, "tasksOptions.showsDone": .any, "tasksOptions.defaultDue": .any,
-        "clipboardOptions.rows": .any, "clipboardOptions.tile": .any, "clipboardOptions.playsSound": .any, "clipboardOptions.pastesPlain": .any,
+        "clipboardOptions.rows": .any, "clipboardOptions.tile": .any, "clipboardOptions.playsSound": .any, "clipboardOptions.pastesPlain": .any, "clipboardOptions.movesUsed": .any,
         "notesOptions.textSize": .any, "notesOptions.counter": .any, "notesOptions.checksSpelling": .any,
         "clocksOptions.timeFormat": .any, "clocksOptions.fullView": .any, "clocksOptions.closedShowsPeriod": .any,
         "toolsOptions.tools": .list, "toolsOptions.awakeSpan": .any, "toolsOptions.batteryFloor": .oneOf(ToolsOptions.batteryFloors),
@@ -53,7 +53,7 @@ struct SetupFile {
         "prompterOptions.textSize": .any, "prompterOptions.columnWidth": .any, "prompterOptions.lineSpacing": .any, "prompterOptions.highlight": .any,
         "prompterOptions.isMirrored": .any, "prompterOptions.countdown": .oneOf(PrompterOptions.countdowns), "prompterOptions.pausesOnHover": .any,
         "devicesOptions.warnBelow": .oneOf(DevicesOptions.warnings), "devicesOptions.announcesHeadphones": .any,
-        "countdownOptions.style": .any, "countdownOptions.hoursOnLastDay": .any, "countdownOptions.sort": .any, "countdownOptions.keepsPast": .any, "countdownOptions.page": .any,
+        "countdownOptions.style": .any, "countdownOptions.hoursOnLastDay": .any, "countdownOptions.sort": .any, "countdownOptions.keepsPast": .any, "countdownOptions.page": .any, "countdownOptions.remindsDayBefore": .any,
     ]
 
     let name: String

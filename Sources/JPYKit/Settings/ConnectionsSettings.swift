@@ -8,7 +8,7 @@ struct ConnectionsSettings: View {
         Section {
             ForEach(ConnectorID.allCases) { ConnectorRow(connector: $0, connections: connections) }
         } footer: {
-            SectionNote("Tokens stay in your Keychain and go only to the service they belong to. jpy has no server.")
+            SectionNote("Tokens stay in your Keychain and go only to their own service.")
         }
     }
 }
@@ -31,7 +31,7 @@ private struct ConnectorRow: View {
                     Text(connector.summary).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                action
+                action.accessibilityHint(connector.title)
             }
             if isEditing { editor }
             if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
@@ -115,7 +115,7 @@ private struct ConnectorRow: View {
     /// The Calendar app handles subscriptions, repeating events included.
     private func subscribe() {
         guard let address = CalendarLink(trimmed) else {
-            failure = "That is not a calendar address. It should start with https or webcal."
+            failure = "A calendar address starts with https or webcal."
             return
         }
         toggleEditor()
@@ -129,7 +129,7 @@ private struct ConnectorRow: View {
                 $0.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
             }
             if let calendar = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") { openURL(calendar) }
-            note = "The address is copied. In Calendar, choose File, then New Calendar Subscription, and paste it."
+            note = "Address copied. In Calendar, choose File, New Calendar Subscription, and paste it."
         }
     }
 }

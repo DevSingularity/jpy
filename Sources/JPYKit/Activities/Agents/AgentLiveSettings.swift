@@ -10,7 +10,7 @@ struct AgentLiveSettings: View {
         Section {
             Toggle("Follow sessions live", isOn: $model.options.followsSessions)
             if follows {
-                if let problem = model.live.problem { Label(problem, systemImage: "exclamationmark.triangle") }
+                if let problem = model.live.problem { Caution(problem) }
                 Toggle("Show when one waits for you", isOn: $model.options.showsWaiting)
                 Toggle("Play a sound when one waits", isOn: $model.options.playsSound)
                     .disabled(!model.options.showsWaiting)
@@ -63,7 +63,7 @@ private struct AgentHookSetup: View {
                 case .success(.absent): Text("Not added yet.")
                 case .success(.partial): Text("The lines are from another version of jpy.")
                 case .success(.installed): Label("Added", systemImage: "checkmark")
-                case .failure(let problem): Label(problem.text, systemImage: "exclamationmark.triangle")
+                case .failure(let problem): Caution(problem.text)
                 }
                 if tool == .codex, isPresent { Text("Codex asks you to trust new hooks. Type /hooks in Codex once.") }
                 DisclosureGroup(isPresent ? "The lines" : "What would be added") {
