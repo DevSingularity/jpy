@@ -41,7 +41,7 @@ final class NotchPanel: NSPanel {
 @MainActor
 final class Island {
     let place: IslandPlace
-    let panel = NotchPanel()
+    private(set) var panel = NotchPanel()
     private(set) var display: NotchDisplay
     private let host: IslandHost
     private var wanted = CGRect.zero
@@ -93,6 +93,22 @@ final class Island {
         host.frame = CGRect(x: axis - reach - frame.minX, y: 0, width: reach * 2, height: frame.height)
     }
 
+    /// Keeps the window out of recordings, or lets it back in. macOS hides a window only once: after it has been shown again,
+    /// hiding it does nothing and nothing says so. A new window takes over instead.
+    func hideFromCapture(_ hides: Bool) {
+        guard !hides else { return panel.sharingType = .none }
+        guard panel.sharingType == .none else { return }
+        let old = panel, content = old.contentView
+        panel = NotchPanel()
+        panel.collectionBehavior = old.collectionBehavior
+        panel.setFrame(old.frame, display: false)
+        old.contentView = nil
+        panel.contentView = content
+        if old.isVisible { panel.orderFrontRegardless() }
+        if old.isKeyWindow { panel.makeKey() }
+        old.orderOut(nil)
+    }
+
     func remove() {
         shrinkTask?.cancel()
         panel.orderOut(nil)
@@ -116,6 +132,8 @@ final class Island {
 private final class IslandHost: NSHostingView<NotchRootView> {
     /// The panel is rarely the key window, and its buttons must still work on the first click.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// SwiftUI asks for the keyboard on every click as soon as anything on the page can have the focus. The panel gives it to what was clicked instead.
+    override var needsPanelToBecomeKey: Bool { false }
 }
 
 private final class IslandContainer: NSView {
