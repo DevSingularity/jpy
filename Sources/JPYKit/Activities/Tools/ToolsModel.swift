@@ -33,7 +33,7 @@ final class ToolsModel: ActivityModel {
     var options: ToolsOptions { preferences.values.toolsOptions }
 
     var compact: CompactItem? {
-        awake.timeLeft.map { CompactItem(activity: .tools, symbol: "cup.and.saucer.fill", tint: Theme.orange, text: $0, progress: awake.fractionLeft) }
+        awake.timeLeft.map { CompactItem(activity: .tools, symbol: "cup.and.saucer.fill", tint: Theme.orange, text: $0, progress: awake.fractionLeft, spoken: awake.spokenLeft) }
     }
 
     func start() {

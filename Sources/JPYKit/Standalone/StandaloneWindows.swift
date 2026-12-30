@@ -113,6 +113,7 @@ final class StandaloneWindows {
             if !services.clipboard.finder.escape() { window.state.tall = nil }
             return true
         }
+        if services.model(for: activity).escape() { return true }
         guard !window.isPinned else { return false }
         close(activity)
         return true

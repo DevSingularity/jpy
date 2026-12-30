@@ -132,6 +132,7 @@ private struct Seeded: RandomNumberGenerator {
 
 /// Never shown.
 @MainActor func offscreen(_ view: NSView, _ size: CGSize) -> NSWindow {
+    TestWindows.refusesOtherProcesses
     let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = view

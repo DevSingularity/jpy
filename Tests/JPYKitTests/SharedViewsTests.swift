@@ -12,6 +12,7 @@ import Testing
     }
 
     private func panel(_ view: some View) -> StandalonePanel {
+        TestWindows.refusesOtherProcesses
         let panel = StandalonePanel(title: "Test", content: view)
         panel.setFrame(CGRect(x: -5000, y: -5000, width: 640, height: 300), display: false)
         settle(panel)

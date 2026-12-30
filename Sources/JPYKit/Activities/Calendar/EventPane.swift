@@ -6,17 +6,21 @@ struct EventPane: View {
     let event: CalendarEvent
     @State private var late = Late.closed
 
+    @FocusState private var isOnBack: Bool
+
     private enum Late { case closed, asking, copied }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Button { model.open(nil) } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary).frame(width: 20, height: 22)
+                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary).frame(width: 24, height: 24)
                 }
                 .buttonStyle(ChipStyle(fill: .clear, radius: 6))
                 .help("Back to the day")
                 .accessibilityLabel("Back to the day")
+                .focused($isOnBack)
+                .onAppear { if TileFocus.keyboardOpenedIt { isOnBack = true } }
                 Capsule().fill(event.color).frame(width: 3, height: 16)
                 Text(event.title).font(.islandTitle).lineLimit(1).help(event.title).accessibilityAddTraits(.isHeader)
             }
@@ -24,7 +28,7 @@ struct EventPane: View {
                 VStack(alignment: .leading, spacing: 3) {
                     line("clock", [time, model.list?.sources.first { $0.id == event.calendarID }?.title].compactMap { $0 }.joined(separator: " · "))
                     if let place = event.shownPlace {
-                        Button { CalendarLinks.openMap(of: place) } label: { line("mappin", place) }
+                        Button { CalendarLinks.openMap(of: place) } label: { line("mappin", place).frame(minHeight: 24) }
                             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
                             .help("Open in Maps")
                             .accessibilityHint("Opens in Maps")

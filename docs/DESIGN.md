@@ -36,7 +36,7 @@ The notch is for what stays in sight. A window is for what you need now. Every c
 
 - A component that is not in the notch runs only while its window is open. A timer that is running and a Mac that is kept awake carry on after the window closes, because closing the window does not mean stop.
 - A window is one component on the notch's black, with a header to pin and close it. It takes the keyboard without bringing jpy to the front.
-- Escape and a click elsewhere close it, unless it is pinned. Shelf, Teleprompter and Windows start pinned, because using them means clicking elsewhere.
+- Escape first leaves an open form. Then Escape and a click elsewhere close it, unless it is pinned. Shelf, Teleprompter and Windows start pinned, because using them means clicking elsewhere.
 - Teleprompter opens at the top of the display, close to the camera. The rest open in the upper middle, and all of them stay where you put them.
 - Search, shortcuts, links and the button in the notch all open the same window. A link can only show a component. Script has no link, because showing it runs a command.
 - The window fades in and closes at once. Reduce Motion leaves out the fade.
@@ -71,6 +71,29 @@ A half tile is 301 x 156 and a full one is 612 x 156. Tile padding is 14, gaps a
 ## States
 
 Every activity handles: ready, loading, empty, permission needed, and failed. The last four use `Notice`, say what happened, and offer the next step. Never show invented numbers for missing data.
+
+## Keyboard
+
+The same key does the same thing in every component. New ones use these before adding any of their own.
+
+| Key | Does |
+| --- | --- |
+| Tab, Shift Tab | Next or previous control. One column, then the next, one tile, then the next. |
+| Up, Down | Move in a list. In the script, one line. |
+| Left, Right | Change a value: the tape, the hour, the day, the reading speed. In a grid, move sideways. |
+| Space | Press the control. Where nothing can be pressed, its one main action: play the script, mark a free hour, preview a file. |
+| Return | Finish what is typed, or open what is chosen. |
+| Delete | Take out the chosen row or file, only where Undo is offered. |
+| Escape | One step back: a form or a message, then the panel. |
+
+- Opened with the keyboard, the panel starts in the first tile. Opened with the pointer, it never takes the keyboard from the app in front.
+- In long text Tab types a tab, and Control Tab leaves, as everywhere in macOS.
+- A field with results under it keeps the keyboard, and the arrows choose a result.
+- Buttons take Tab when Keyboard navigation is on in System Settings, as in other Mac apps. Text, the tape, the hour slider and the script always do.
+- Controls that show on hover also show when they have the focus.
+- Lists use `arrowKeys(through:focus:)`, columns use `.focusSection()`, forms answer `escape()` in their model.
+- An icon that is the whole label of a button is never `accessibilityHidden`, because that hides the focus from VoiceOver too.
+- Tell people about a key where they would need it: in the help text of a dial, and once in the settings of Search.
 
 ## Customization
 

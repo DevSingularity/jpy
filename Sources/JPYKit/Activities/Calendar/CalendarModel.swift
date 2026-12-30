@@ -77,7 +77,8 @@ final class CalendarModel: ActivityModel {
         guard access == .granted, let next = call ?? NextEvent.due(in: events, at: now, notice: options.notice) else { return nil }
         let title = NextEvent.short(next.title), wait = NextEvent.wait(next.start.timeIntervalSince(now))
         func item(_ text: String, leading: String? = nil) -> CompactItem {
-            CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text, leading: leading)
+            CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text, leading: leading,
+                        spoken: "\(next.title), \(NextEvent.spokenWait(next.start.timeIntervalSince(now)))")
         }
         if call != nil {
             // Only the moment of the start is worth the extra width.
@@ -184,6 +185,11 @@ final class CalendarModel: ActivityModel {
             (nearby, openedID, month) = (nil, nil, nil)
             planTick()
         }
+    }
+
+    func escape() -> Bool {
+        if draft != nil { draft = nil } else if openedID != nil { openedID = nil } else if month != nil { toggleMonth() } else { return false }
+        return true
     }
 
     func select(_ day: Date) {

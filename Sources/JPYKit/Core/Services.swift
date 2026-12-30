@@ -86,14 +86,22 @@ final class Services {
         }
     }
 
-    /// A window passes its own state, so nothing it does reaches the notch.
-    func view(for activity: ActivityID, size: ActivitySize, state: NotchState? = nil) -> some View {
-        content(of: activity, size: size, state: state).environment(\.component, activity).appearance(preferences.values.appearanceOptions)
+    /// One step back on the open page. False when Escape should close the panel.
+    func escape() -> Bool {
+        let shown = state.solo.map { [$0] } ?? [currentPage.left, currentPage.right].compactMap { $0 }
+        return shown.contains { model(for: $0).escape() }
+    }
+
+    /// Tab goes through one tile before it reaches the next. A window passes its own state, so nothing it does reaches the notch.
+    func view(for activity: ActivityID, size: ActivitySize, state window: NotchState? = nil) -> some View {
+        tile(for: activity, size: size, state: window ?? state)
+            .environment(\.component, activity)
+            .appearance(preferences.values.appearanceOptions)
+            .modifier(TileFocus(isFirst: window != nil || (state.solo ?? currentPage.left) == activity))
     }
 
     @ViewBuilder
-    private func content(of activity: ActivityID, size: ActivitySize, state: NotchState?) -> some View {
-        let state = state ?? self.state
+    private func tile(for activity: ActivityID, size: ActivitySize, state: NotchState) -> some View {
         switch activity {
         case .calendar: CalendarView(model: calendar, size: size)
         case .weather: WeatherView(model: weather, size: size)

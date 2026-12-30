@@ -141,6 +141,16 @@ import Testing
         #expect(windows.open.isEmpty)
     }
 
+    @Test func escapeLeavesAFormBeforeItClosesTheWindow() throws {
+        defer { clean() }
+        windows.show(.clocks)
+        services.clocks.beginAdding()
+        try panel(.clocks).sendEvent(key(53))
+        #expect(!services.clocks.isAdding && windows.open[.clocks] != nil)
+        try panel(.clocks).sendEvent(key(53))
+        #expect(windows.open.isEmpty)
+    }
+
     @Test func commandWClosesAlsoWhenPinned() throws {
         defer { clean() }
         windows.show(.system)

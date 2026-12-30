@@ -5,6 +5,7 @@ struct EventList: View {
     let isWide: Bool
 
     private static let nowID = "now"
+    @FocusState private var focused: CalendarEvent.ID?
 
     var body: some View {
         if let agenda = model.agenda(), let first = agenda.first {
@@ -28,7 +29,7 @@ struct EventList: View {
         let nowIndex = schedule.nowIndex(at: model.now)
         return ScrollViewReader { proxy in
             FadingScroll {
-                VStack(alignment: .leading, spacing: isWide ? 2 : 6) {
+                VStack(alignment: .leading, spacing: isWide ? 0 : 6) {
                     ForEach(Array(schedule.events.enumerated()), id: \.element.id) { index, event in
                         if index == nowIndex { NowLine().id(Self.nowID) }
                         row(event, in: schedule)
@@ -40,6 +41,8 @@ struct EventList: View {
                     }
                 }
             }
+            .arrowKeys(through: (schedule.events + later.flatMap(\.events)).map(\.id), focus: $focused)
+            .onChange(of: focused) { if let focused { proxy.scrollTo(focused) } }
             .onAppear { reveal(schedule, proxy) }
         }
         .id(model.selectedDay)
@@ -48,7 +51,7 @@ struct EventList: View {
     private func row(_ event: CalendarEvent, in schedule: DaySchedule) -> some View {
         EventRow(event: event, time: schedule.timeText(for: event), isPast: schedule.isPast(event, at: model.now), isWide: isWide,
                  offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
-                 isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice),
+                 isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice), focus: $focused,
                  open: { model.open(event) }, join: { model.join(event) })
     }
 
@@ -106,8 +109,7 @@ private struct NowLine: View {
             Circle().fill(Theme.red).frame(width: 5, height: 5)
             Rectangle().fill(Theme.red).frame(height: 1.5)
         }
-        .accessibilityElement()
-        .accessibilityLabel("Now")
+        .accessibilityHidden(true)
     }
 }
 
@@ -118,6 +120,7 @@ private struct EventRow: View {
     let isWide: Bool
     let offersCall: Bool
     let isLive: Bool
+    let focus: FocusState<CalendarEvent.ID?>.Binding
     let open: () -> Void
     let join: () -> Void
 
@@ -139,8 +142,9 @@ private struct EventRow: View {
                     }
                 }
                 .padding(.vertical, isWide ? 2 : 0)
-                .frame(height: isWide ? 22 : 30)
+                .frame(height: isWide ? 24 : 30)
             }
+            .focused(focus, equals: event.id)
             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
             .help(event.title)
             .accessibilityLabel("\(event.title), \(time)\(event.isDeclined ? ", declined" : "")")
@@ -148,7 +152,7 @@ private struct EventRow: View {
             if offersCall, let meeting = event.meeting {
                 Button(action: join) {
                     Text("Join").font(.islandCaption).foregroundStyle(isLive ? Color.black : Theme.primary)
-                        .frame(width: 42, height: isWide ? 20 : 24)
+                        .frame(width: 42, height: 24)
                 }
                 .buttonStyle(isLive ? ChipStyle(fill: Theme.red, hover: Theme.red.opacity(0.88)) : ChipStyle())
                 .help("Join on \(meeting.service)")

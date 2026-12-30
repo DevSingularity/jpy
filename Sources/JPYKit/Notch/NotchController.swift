@@ -372,7 +372,7 @@ final class NotchController {
             guard event.keyCode == 53, isOpen, (window.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
             if state.tall == .quick, services.quick.escape() { return true }
             if state.tall == .clipboard, services.clipboard.finder.escape() { return true }
-            if state.tall == nil, services.countdown.escape() || services.prompter.escape() { return true }
+            if state.tall == nil, services.escape() { return true }
             close()
             return true
         }
