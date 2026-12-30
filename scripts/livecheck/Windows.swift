@@ -40,7 +40,7 @@ extension Check {
         }
         await closed()
 
-        guard isLocked else { return print("  skip  the rest of the windows, the screen is not locked") }
+        guard nobodyTypes else { return print("  skip  the rest of the windows, the screen is not locked") }
         // The shortcut calls this. Registering a real one would take it from the person at the Mac.
         windows.toggle(.clocks)
         await wait(0.3)

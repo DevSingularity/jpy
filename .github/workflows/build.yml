@@ -17,7 +17,7 @@ permissions:
 jobs:
   test:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -28,6 +28,14 @@ jobs:
         with:
           name: screens
           path: evidence
+      - run: scripts/livecheck.sh
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: livecheck
+          path: ${{ runner.temp }}/jpy-livecheck.*/**/*.png
 
   package:
     runs-on: macos-26

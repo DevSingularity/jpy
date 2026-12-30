@@ -8,7 +8,7 @@ let folder = URL(fileURLWithPath: arguments[1]), mode = arguments[2]
 NSApplication.shared.setActivationPolicy(.accessory)
 keepLinksInside()
 // Quits whatever happens, also with a stuck main thread.
-DispatchQueue.global().asyncAfter(deadline: .now() + 150) { print("STOP: took too long"); exit(4) }
+DispatchQueue.global().asyncAfter(deadline: .now() + (isRunner ? 600 : 150)) { print("STOP: took too long"); exit(4) }
 setvbuf(stdout, nil, _IOLBF, 0)
 MainActor.assumeIsolated {
     let check = Check()

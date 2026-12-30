@@ -31,8 +31,11 @@ func pretendKeyboard() {
     }
 }
 
+/// A shared machine without a person, and slow.
+let isRunner = ProcessInfo.processInfo.environment["CI"] != nil
+
 /// Only then can no keystroke meant for another app end up here.
-var isLocked: Bool { (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false }
+var nobodyTypes: Bool { isRunner || (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false }
 
 @MainActor
 final class Check {
@@ -73,9 +76,10 @@ final class Check {
         expect(name, island.panel.frame == wanted && island.panel.isVisible, "is \(island.panel.frame), wanted \(wanted), visible \(island.panel.isVisible)")
     }
 
-    func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+    /// The long waits let things settle, so a slow machine gets more. The short ones hit a moment on purpose.
+    func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(isRunner && seconds >= 0.5 ? seconds * 2 : seconds)) }
 
-    func until(_ limit: Double = 2, _ done: () -> Bool) async -> Double? {
+    func until(_ limit: Double = isRunner ? 10 : 2, _ done: () -> Bool) async -> Double? {
         let start = CACurrentMediaTime()
         while CACurrentMediaTime() - start < limit {
             if done() { return CACurrentMediaTime() - start }

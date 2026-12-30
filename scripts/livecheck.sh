@@ -2,7 +2,7 @@
 # Drives the real notch, component windows and Search without a person, far outside every display. Not part of the tests.
 # Usage: scripts/livecheck.sh            what it does, about 100 seconds
 #        scripts/livecheck.sh --measure  processor, memory and opening, in a release build
-# Keyboard checks run only while the screen is locked, when no typing can be taken from you.
+# Keyboard checks run only while the screen is locked or on GitHub, when no typing can be taken from you.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
@@ -24,7 +24,11 @@ if [[ "${1:-}" == --measure ]]; then
   for _ in 1 2 3; do run launch || status=$?; done
   run opening || status=$?
 fi
-for mode in "${modes[@]}"; do run "$mode" & pids+=($!); done
+for mode in "${modes[@]}"; do
+  run "$mode" & pids+=($!)
+  # A shared machine has too few processors for more than one.
+  [[ -z "${CI:-}" ]] || wait $! || true
+done
 for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
 echo "Pictures: $out"
 exit $status
