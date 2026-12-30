@@ -46,6 +46,7 @@ struct SnippetEditor: View {
                 }
             }
             .formStyle(.grouped)
+            .keepsDraft(of: $snippet, isNew: isNew, in: model.snippetDrafts) { $0.name.isEmpty ? $0.text : $0.name }
             HStack {
                 if !isNew { Button("Delete", role: .destructive) { confirmsDelete = true } }
                 Spacer()

@@ -248,7 +248,7 @@ Press ⌥Space in any app. If another app already has it, Welcome and Settings, 
 
 **Actions:** ⌘K on any result lists what you can do with it. There you can also give it a keyword of your own, or a shortcut that works in every app. Settings, Search lists them all.
 
-**Blanks:** a link or a snippet can have blanks, and Search asks for them one after the other. Write `{argument name="owner"}`, with `default="..."` for a usual answer or `options="low, high"` for a choice. A snippet can also hold `{date}`, `{time}`, `{clipboard}` and `{cursor}`, where the caret ends up. Dates can shift and have a format: `{date offset="+2d" format="yyyy-MM-dd"}`. A link can open a folder or a file, and in an app you name. One that sends what you copied shows the whole address before Return.
+**Blanks:** a link or a snippet can have blanks, and Search asks for them one after the other. Write `{argument name="owner"}`, with `default="..."` for a usual answer or `options="low, high"` for a choice. A snippet can also hold `{date}`, `{time}`, `{clipboard}` and `{cursor}`, where the caret ends up. Dates can shift and have a format: `{date offset="+2d" format="yyyy-MM-dd"}`. A link can open a folder or a file, and in an app you name. One that sends what you copied shows the whole address before Return. If jpy quits while a snippet or a link is open in Settings, what you typed is kept as a draft, and the sheet offers it the next time.
 
 **Typing mistakes:** when nothing matches, Search looks for what you probably meant, so "calender" finds Calendar. Words of up to four letters only allow two swapped letters. Return waits for a second press when you were too quick to see the guess, and a guess that would run a script or change something on your Mac always asks.
 

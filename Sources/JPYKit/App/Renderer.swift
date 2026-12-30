@@ -381,6 +381,10 @@ enum Renderer {
         clipboard.clipboard.keptPictures = 12
         write(Form { ClipboardSettings(model: clipboard.clipboard, preferences: clipboard.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 1100), to: folder.appending(path: "settings-clipboard-whole.png"))
+        let drafts = QuickModel(preferences: search.preferences, folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        drafts.snippetDrafts?.keep(Snippet(name: "Email sign-off", text: "Best wishes, Sam"), isNew: true)
+        write(SnippetEditor(model: drafts, snippet: Snippet(), isNew: true).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 440, height: 480), to: folder.appending(path: "settings-snippet-draft.png"))
         renderFeedback(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
