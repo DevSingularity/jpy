@@ -45,14 +45,14 @@ final class Services {
     private var callWatch: ChoiceWatch<Bool>?
     private var setupSwitcher: SetupSwitcher?
 
-    init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil,
+    init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil, shelf: ShelfModel? = nil,
          tools: ToolsModel? = nil, prompter: PrompterModel? = nil) {
         self.preferences = preferences
         self.isDemo = isDemo
         self.calendar = calendar ?? CalendarModel(preferences: preferences)
         weather = WeatherModel(preferences: preferences)
         self.timer = timer ?? TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard)
-        shelf = ShelfModel(preferences: preferences)
+        self.shelf = shelf ?? ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
         system = SystemModel(preferences: preferences)
         self.mirror = mirror ?? MirrorModel(preferences: preferences)
@@ -72,6 +72,8 @@ final class Services {
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
         updates = UpdateModel(defaults: isDemo ? nil : .standard)
         wireAgenda()
+        quick.clipboard = clipboard
+        quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
         guard !isDemo else { return }
         timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd] } onChange: { [weak self] _ in self?.timerChanged() }
     }

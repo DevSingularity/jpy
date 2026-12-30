@@ -64,29 +64,33 @@ final class DiskEjector {
         isEjecting = true
         busy = []
         Task {
-            var failed: [Disk] = []
-            for disk in disks {
-                // An earlier eject may have taken this one along.
-                guard await list().contains(disk) else { continue }
-                do { try await access.eject(disk) } catch { failed.append(disk) }
-            }
-            disks = await list()
-            busy = failed.filter(disks.contains)
+            (disks, busy) = await Self.eject(disks, with: access)
             isEjecting = false
         }
     }
 
+    /// What is still there afterwards, and which of it would not go.
+    static func eject(_ disks: [Disk], with access: any DiskAccess) async -> (left: [Disk], busy: [Disk]) {
+        var failed: [Disk] = []
+        for disk in disks {
+            // An earlier eject may have taken this one along.
+            guard await list(access).contains(disk) else { continue }
+            do { try await access.eject(disk) } catch { failed.append(disk) }
+        }
+        let left = await list(access)
+        return (left, failed.filter(left.contains))
+    }
+
     private func refresh() {
         Task {
-            disks = await list()
+            disks = await Self.list(access)
             busy = busy.filter(disks.contains)
         }
     }
 
     /// A sleeping drive can take seconds to answer.
-    private func list() async -> [Disk] {
-        let access = access
-        return await Task.detached { access.ejectable() }.value
+    static func list(_ access: any DiskAccess) async -> [Disk] {
+        await Task.detached { access.ejectable() }.value
     }
 
     var detail: String {

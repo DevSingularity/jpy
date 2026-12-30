@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var clicker: ClickerKeys?
     private var statusItem: NSStatusItem?
     private let updateItem = NSMenuItem(title: "", action: #selector(openRelease), keyEquivalent: "")
-    private let accessItem = NSMenuItem(title: "Accessibility Is Off…", action: #selector(openAccess), keyEquivalent: "")
+    private let accessItem = NSMenuItem(title: "\(AppAccess.system.name) Is Off…", action: #selector(openAccess), keyEquivalent: "")
     private var settingsWindow: NSWindow?
     private var welcomeWindow: NSWindow?
     private let settings = SettingsNavigation()
@@ -212,7 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openRelease() { services.updates.available.map { _ = NSWorkspace.shared.open($0.page) } }
     @objc private func openAccess() {
         let alert = NSAlert()
-        alert.messageText = "jpy lost Accessibility"
+        alert.messageText = "jpy lost \(AppAccess.system.name)"
         alert.informativeText = AccessMemory.explanation
         alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Not now")
@@ -324,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .setup(let id, _):
             services.preferences.values.switchTo(id)
             notch?.close()
-        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart:
+        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart, .ejectDisks, .volume, .output:
             // Search does these itself.
             break
         }

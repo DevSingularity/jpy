@@ -11,7 +11,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/jpy-livecheck.XXXXXX")
 trap 'pkill -f "$out/livecheck" || true' EXIT
 modes=(behave windows search); build=.build/debug
 if [[ "${1:-}" == --measure || "${1:-}" == --keys ]]; then
-  modes=(nothing clocks timer open rounds memory); [[ "$1" == --keys ]] && modes=(keys)
+  modes=(nothing clocks timer open system rounds memory); [[ "$1" == --keys ]] && modes=(keys)
   build=.build/live/release
   swift build -c release -Xswiftc -enable-testing --scratch-path .build/live 2>&1 | tail -1
 else
@@ -37,7 +37,7 @@ for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
 # A process each, because it ends with it.
 if [[ $# == 0 ]]; then
   pids=()
-  for state in closed opening open closing search clipboard typing windows script settings welcome alert timer; do
+  for state in closed opening open closing search clipboard typing windows script settings sheet welcome alert timer; do
     run "quit-$state" & pids+=($!)
     [[ -z "${CI:-}" ]] || wait $! || true
   done

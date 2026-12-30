@@ -111,7 +111,7 @@ import Testing
     @Test(arguments: ["Lunch with Sam Friday 1pm", "Dentist\n12 March 2026 at 14:30", "Team dinner tomorrow at 7pm", "Launch party 20 March 2026"])
     func aDateIsOfferedToCalendar(text: String) {
         let words = text.replacing("\n", with: " ")
-        #expect(offer(text)?.content == .action(.event(words)))
+        #expect(offer(text)?.content == .action(.eventDraft(words)))
         #expect(offer(text, acting: []) == nil, "Calendar is not in use")
         #expect(offer(text, age: 301) == nil && offer(text, age: -5) == nil && offer(text, kind: .link) == nil)
     }
@@ -133,7 +133,7 @@ import Testing
         let usual = model.selectedID
         model.offerDemo("Lunch with Sam Friday 1pm")
         #expect(model.sections.map(\.title) == ["Components", "Just copied", "Recent"] && model.selectedID == usual)
-        #expect(model.numbered.first?.content == .action(.event("Lunch with Sam Friday 1pm")))
+        #expect(model.numbered.first?.content == .action(.eventDraft("Lunch with Sam Friday 1pm")))
         model.query = "cal"
         #expect(!model.sections.map(\.title).contains("Just copied"))
         model.query = ""
@@ -146,12 +146,10 @@ import Testing
         }
     }
 
-    @Test func aTypedEventIsFilledInAndNotSaved() {
-        #expect(QuickAction.parse("event Lunch 1pm tomorrow") == .event("Lunch 1pm tomorrow"))
-        #expect(QuickAction.parse("event") == nil && QuickAction.parse("events today") == nil)
+    @Test func aCopiedEventIsFilledInAndNotSaved() {
         let services = demo()
         services.calendar.move(by: 3)
-        #expect(!services.perform(.event("Lunch 1pm tomorrow")), "Calendar shows it")
+        #expect(!services.perform(.eventDraft("Lunch 1pm tomorrow")), "Calendar shows it")
         #expect(services.calendar.draft?.text == "Lunch 1pm tomorrow" && services.calendar.selectedDay == services.calendar.today)
         #expect(services.calendar.parsedDraft?.title == "Lunch")
     }

@@ -44,7 +44,7 @@ enum ClipboardRanking {
     }
 
     /// 3 at the very start, 2 at the start of a word, 1 anywhere, 0 when absent.
-    private static func quality(of needle: [UInt8], in text: [UInt8]) -> Int {
+    static func quality(of needle: [UInt8], in text: [UInt8]) -> Int {
         text.withUnsafeBytes { hay in
             guard let base = hay.baseAddress, needle.count <= hay.count else { return 0 }
             var offset = 0, best = 0

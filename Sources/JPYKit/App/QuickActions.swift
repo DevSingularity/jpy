@@ -16,7 +16,7 @@ extension Services {
             // The tile shows whether the service took it.
             tasks.add(text)
             return false
-        case .event(let text):
+        case .eventDraft(let text):
             // Filled in for the person to check. One that is on its way is left alone.
             guard calendar.draft?.isSaving != true else { return false }
             calendar.select(calendar.now)
@@ -27,6 +27,11 @@ extension Services {
             notes.text += (notes.text.isEmpty || notes.text.hasSuffix("\n") ? "" : "\n") + text
             notes.flush()
             return !notes.text.isEmpty && notes.saveError == nil
+        case .event(let text, _):
+            // Showing the tile picks today, so this comes after. It ends on the day of the event.
+            let add = { [calendar] in calendar.add(text) }
+            if isShown(.calendar) { add() } else { onAppear[.calendar] = add }
+            return false
         case .awake(let span):
             tools.awake.turnOn(span)
             return true

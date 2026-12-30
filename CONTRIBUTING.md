@@ -20,6 +20,7 @@ scripts/release-check.sh 0.1.0        # what a release would contain, from clean
 
 After a macOS update, or a change in `Notch`, `Standalone` or `Quick`, run `scripts/livecheck.sh`. It drives the real windows far outside your displays.
 `scripts/livecheck.sh --measure` prints what jpy costs: processor, memory, and the time it takes to open.
+Only its System line uses real readings, so compare that one with Activity Monitor. The others use sample data, and `scripts/measure.sh` stops before anything was opened: both show less than a jpy in daily use.
 
 For a plain `swift build`, run `source scripts/env.sh` first. It picks an SDK that works with the Command Line Tools.
 

@@ -10,6 +10,14 @@ extension AXUIElement {
         return app.element(kAXFocusedWindowAttribute) ?? app.element(kAXMainWindowAttribute)
     }
 
+    /// What the app says when asked for anything at all.
+    static func focusError(of pid: pid_t) -> AXError {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, patience)
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &value)
+    }
+
     var pid: pid_t? {
         var pid: pid_t = 0
         return AXUIElementGetPid(self, &pid) == .success ? pid : nil

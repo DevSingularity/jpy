@@ -7,13 +7,18 @@ final class WindowsModel: ActivityModel {
         var pid: pid_t
         var name: String
         var path: String?
+        /// The bundle identifier.
+        var id: String?
     }
 
     let preferences: Preferences
     var compact: CompactItem? { nil }
     private(set) var hasAccess = false
     /// macOS never says that somebody refused, and asking again can show nothing.
-    private(set) var hasAsked = false
+    var hasAsked: Bool { asked.contains(refusedApp?.pid) }
+    private var asked: Set<pid_t?> = []
+    /// The app in front when only others were chosen. macOS 27.3 can do that.
+    private(set) var refusedApp: Target?
     /// The app whose window moves.
     private(set) var target: Target?
     private(set) var front: FrontWindow?
@@ -28,6 +33,8 @@ final class WindowsModel: ActivityModel {
 
     @ObservationIgnored private let control: any WindowControl
     @ObservationIgnored private let frontApp: @MainActor () -> Target?
+    /// Where macOS says that another app came to the front, and that the Accessibility list changed.
+    @ObservationIgnored private let news: (apps: NotificationCenter, access: NotificationCenter)
     @ObservationIgnored private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var isDemo = false
@@ -41,10 +48,12 @@ final class WindowsModel: ActivityModel {
     private static let accessDelay = Duration.milliseconds(300)
 
     init(control: any WindowControl = AccessibilityWindows(), frontApp: @escaping @MainActor () -> Target? = WindowsModel.frontmost,
-         preferences: Preferences? = nil) {
+         preferences: Preferences? = nil,
+         news: (apps: NotificationCenter, access: NotificationCenter) = (NSWorkspace.shared.notificationCenter, DistributedNotificationCenter.default())) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.control = control
         self.frontApp = frontApp
+        self.news = news
     }
 
     var options: WindowsOptions { preferences.values.windowsOptions }
@@ -70,8 +79,8 @@ final class WindowsModel: ActivityModel {
         guard visible, !isDemo else { return }
         failure = nil
         refresh()
-        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification)
-        observe(DistributedNotificationCenter.default(), Self.accessChanged, after: Self.accessDelay)
+        observe(news.apps, NSWorkspace.didActivateApplicationNotification)
+        observe(news.access, Self.accessChanged, after: Self.accessDelay)
     }
 
     func loadDemo() {
@@ -94,7 +103,7 @@ final class WindowsModel: ActivityModel {
 
     private func move(_ action: WindowAction, cycles: Bool) -> Bool {
         guard !isDemo else { return true }
-        hasAccess = control.hasAccess()
+        checkAccess()
         guard hasAccess else { return false }
         ask { control, pid, area in try await control.perform(action, pid: pid, area: area, cycles: cycles) }
         return true
@@ -102,8 +111,8 @@ final class WindowsModel: ActivityModel {
 
     func requestAccess() {
         guard !isDemo else { return }
-        control.requestAccess()
-        hasAsked = true
+        control.requestAccess(to: refusedApp)
+        asked.insert(refusedApp?.pid)
     }
 
     func isAvailable(_ action: WindowAction) -> Bool {
@@ -117,8 +126,14 @@ final class WindowsModel: ActivityModel {
     /// Waits for the move in progress.
     func settle() async { await work?.value }
 
+    private func checkAccess() {
+        let app = frontApp()
+        hasAccess = control.hasAccess(to: app)
+        refusedApp = !hasAccess && control.hasAccess(to: nil) ? app : nil
+    }
+
     private func refresh() {
-        hasAccess = control.hasAccess()
+        checkAccess()
         if hasAccess { ask { control, pid, area in try await control.front(of: pid, area: area) } }
     }
 
@@ -142,6 +157,7 @@ final class WindowsModel: ActivityModel {
             } catch {
                 guard let self, target == next else { return }
                 failure = error as? WindowFailure
+                if failure == .noAccess { (hasAccess, refusedApp) = (false, control.hasAccess(to: nil) ? next : nil) }
                 if failure == .noWindow { front = nil }
             }
         }
@@ -174,7 +190,7 @@ final class WindowsModel: ActivityModel {
 
     nonisolated static func frontmost() -> Target? {
         guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return nil }
-        return Target(pid: app.processIdentifier, name: app.localizedName ?? "App", path: app.bundleURL?.path)
+        return Target(pid: app.processIdentifier, name: app.localizedName ?? "App", path: app.bundleURL?.path, id: app.bundleIdentifier)
     }
 
     private var snapArea: SnapArea {

@@ -74,11 +74,16 @@ final class NotchController {
         alerts.start()
         followTheMac()
         rehearse()
-        services.shelf.onDrag = { [weak self] started in
+        services.shelf.onDrag = { [weak self] drag in
             guard let self else { return }
-            guard started else { return closeIfPointerOutside() }
+            switch drag {
             // An open shelf window takes the drop.
-            if services.standalone.open[.shelf] == nil { show(on: island(for: nil), solo: .shelf) }
+            case .started: if services.standalone.open[.shelf] == nil { show(on: island(for: nil), solo: .shelf) }
+            case .shaken(let point): services.standalone.showShelf(besideDragAt: point)
+            case .ended:
+                closeIfPointerOutside()
+                services.standalone.dragEnded()
+            }
         }
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown, .leftMouseDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event

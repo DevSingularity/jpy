@@ -15,6 +15,14 @@ struct QuickEffects {
     var runningApps: () -> [AppEntry] = MacControl.runningApps
     var quit: (AppEntry, _ reopens: Bool) -> Void = { MacControl.quit($0, reopens: $1) }
     var emptyClipboard: () -> Void = { Clipboard.write { _ in } }
+    var ejectDisks: () async -> (text: String, isDone: Bool) = { await MacControl.ejectDisks() }
+    /// Quick Look needs the keyboard.
+    var comeForward: () -> Void = { NSApp.activate(ignoringOtherApps: true) }
+    /// nil when it cannot be changed.
+    var changeVolume: (VolumeChange) -> AudioState? = SoundControl.change
+    var outputs: () async -> [OutputDevice] = SoundControl.others
+    /// False when macOS refuses.
+    var useOutput: (OutputDevice) -> Bool = { CoreAudioOutputs().select($0.id) }
     var clipboard: () -> String? = { read(Clipboard.general) }
     var copy: (String) -> Void = { write($0, to: Clipboard.general) }
 
@@ -39,6 +47,7 @@ final class QuickModel {
             guard query != oldValue else { return }
             failure = nil
             asked = nil
+            outcome = nil
             hasChosen = false
             refresh()
             findFiles()
@@ -49,6 +58,10 @@ final class QuickModel {
     private(set) var isLoading = false
     /// The result that waits for a second Return, and since when.
     private var asked: (id: String, time: ContinuousClock.Instant)?
+    /// What a command did that leaves Search open, so it can run again.
+    private var outcome: (id: String, text: String)?
+    /// The file Quick Look is showing.
+    var preview: URL? { didSet { if (preview == nil) != (oldValue == nil) { holdOpen(preview != nil) } } }
     /// Why the last action did not work.
     private(set) var failure: String?
     private(set) var snippets: [Snippet] = []
@@ -82,9 +95,13 @@ final class QuickModel {
     @ObservationIgnored var act: ((QuickAction) -> Void)? { didSet { refresh() } }
     /// Events and tasks. Until it is set, Search leaves them out.
     @ObservationIgnored var agendaSource: QuickAgendaSource?
-    /// The newest copy in the history. The clipboard itself is not read for this, or macOS would ask.
-    @ObservationIgnored var lastCopy: () -> ClipboardItem? = { nil }
+    /// What fits the newest copy in the history. The clipboard itself is not read for this, or macOS would ask.
     @ObservationIgnored private var copied: QuickItem?
+    @ObservationIgnored private var demoCopy: ClipboardItem?
+    /// Keeps the panel open while Quick Look has the keyboard.
+    @ObservationIgnored var holdOpen: (Bool) -> Void = { _ in }
+    /// The history whose images are searched. Until it is set, Search leaves them out.
+    @ObservationIgnored var clipboard: ClipboardModel?
     /// Pauses the global shortcuts while a new one is recorded, or they would fire instead.
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
 
@@ -103,6 +120,8 @@ final class QuickModel {
     @ObservationIgnored private var files: [FileEntry] = []
     @ObservationIgnored private var agenda = QuickAgenda()
     @ObservationIgnored private var agendaLoad: Task<Void, Never>?
+    @ObservationIgnored private var outputs: [OutputDevice] = []
+    @ObservationIgnored private var pictures: [ClipboardItem] = []
     @ObservationIgnored private var fileSearch: Task<Void, Never>?
     /// Looked up when somebody first types "quit", once per visit.
     @ObservationIgnored private var running: [AppEntry]?
@@ -152,6 +171,8 @@ final class QuickModel {
             Snippet(name: "Meeting notes", keyword: ";notes", text: "Notes from {date}\n\nDecided:\n\nNext steps:\n"),
             Snippet(name: "Email sign-off", keyword: ";thanks", text: "Thanks for the quick reply. I will get back to you by tomorrow.\n\nBest,\nSam"),
         ]
+        outputs = [OutputDevice(id: 2, name: "Maya's earbuds"), OutputDevice(id: 3, name: "Studio Display")]
+        loadPictures()
         usage = QuickUsage()
         let recent = ["command:\(QuickCommand.open(.mirror).id)", "command:\(QuickCommand.open(.clocks).id)", "snippet:\(snippets[0].id)", "app:/System/Applications/Notes.app", "app:/System/Applications/Mail.app"]
         for (offset, id) in recent.enumerated() { usage.record(id, query: "", at: now.addingTimeInterval(Double(offset))) }
@@ -160,7 +181,7 @@ final class QuickModel {
 
     /// As if this had been copied a minute ago, for renders.
     func offerDemo(_ text: String) {
-        lastCopy = { [now] in ClipboardItem(id: "demo", kind: .text, text: text, source: .unknown, date: now.addingTimeInterval(-60)) }
+        demoCopy = ClipboardItem(id: "demo", kind: .text, text: text, source: .unknown, date: now.addingTimeInterval(-60))
         findCopied()
         refresh()
     }
@@ -170,19 +191,24 @@ final class QuickModel {
         guard !isDemo else { return }
         failure = nil
         asked = nil
+        outcome = nil
         running = nil
         query = ""
         findCopied()
+        loadPictures()
         refresh()
         rescan()
         loadAgenda()
+        Task { outputs = await effects.outputs() }
         // Ready before anyone types a colon.
         Task.detached(priority: .utility) { _ = EmojiIndex.shared }
     }
 
     /// Once for each visit, so nothing moves while someone looks.
     func findCopied() {
-        copied = options.offersCopied && options.showsRecent ? CopiedOffer.item(for: lastCopy(), at: now, acting: acting) : nil
+        // Used copies can stand above newer ones.
+        let newest = demoCopy ?? clipboard?.items.prefix(9).max { $0.date < $1.date }
+        copied = options.offersCopied && options.showsRecent ? CopiedOffer.item(for: newest, at: now, acting: acting) : nil
     }
 
     private var acting: Set<ActivityID> { act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse }
@@ -192,6 +218,8 @@ final class QuickModel {
         guard !isDemo else { return }
         fileSearch?.cancel()
         files = []
+        pictures = []
+        preview = nil
         agendaLoad?.cancel()
         agenda = QuickAgenda()
         copied = nil
@@ -232,6 +260,8 @@ final class QuickModel {
         }
     }
 
+    private func loadPictures() { pictures = clipboard?.items.filter { $0.kind == .image && $0.found?.isEmpty == false } ?? [] }
+
     func setApps(_ entries: [AppEntry]) { apps = entries.map(AppCandidate.init) }
 
     // MARK: Files
@@ -261,7 +291,7 @@ final class QuickModel {
 
     var items: [QuickItem] { sections.flatMap(\.items) }
     /// Said aloud when the choice changes: the result, or why there is none.
-    var spokenSelection: String { question.map { "\($0) Press Return again." } ?? selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
+    var spokenSelection: String { question.map { "\($0) Press Return again." } ?? result ?? selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
     var selected: QuickItem? { items.first { $0.id == selectedID } }
 
     /// Set while the selected result waits for a second Return.
@@ -270,8 +300,12 @@ final class QuickModel {
         return command.question
     }
 
+    /// What the selected command just did.
+    var result: String? { outcome.flatMap { $0.id == selectedID ? $0.text : nil } }
+
     func select(_ id: String) {
         hasChosen = true
+        if id != outcome?.id { outcome = nil }
         if id != asked?.id { asked = nil }
         selectedID = id
     }
@@ -282,6 +316,7 @@ final class QuickModel {
         let index = items.firstIndex { $0.id == selectedID } ?? 0
         hasChosen = true
         asked = nil
+        outcome = nil
         selectedID = items[direction.target(from: index, grid: sections.first { $0.isGrid }?.items.count ?? 0, count: items.count)].id
     }
 
@@ -292,7 +327,7 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, copied: copied, running: { [self] in runningApps() }, usage: usage, options: options, hasCommands: perform != nil,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
                      place: preferences.values.place, now: now)
     }
@@ -370,6 +405,13 @@ final class QuickModel {
         case .command(.sleep):
             guard effects.sleep() else { return failure = "macOS did not sleep. Use the Apple menu." }
             paster.dismiss()
+        case .command(.ejectDisks): ejectDisks(item.id)
+        case .command(.volume(let change)):
+            guard let state = effects.changeVolume(change) else { return failure = "This sound output has no volume to change." }
+            if case .set = change { paster.dismiss() } else { (failure, outcome) = (nil, (item.id, state.spoken)) }
+        case .command(.output(let device)):
+            guard effects.useOutput(device) else { return failure = "macOS did not switch to \(device.name)." }
+            paster.dismiss()
         case .command(.emptyClipboard):
             effects.emptyClipboard()
             paster.dismiss()
@@ -391,6 +433,8 @@ final class QuickModel {
         case .file(let file):
             paster.dismiss()
             secondary || effects.isRisky(file.path) ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))
+        case .picture(let picture, _):
+            if secondary { clipboard?.copy(picture, dismiss: paster.dismiss) } else { clipboard?.paste(picture, with: paster) }
         case .link(let link, let query):
             guard let url = link.url(for: query) else { return }
             if secondary { return copy(url.absoluteString, paster) }
@@ -404,6 +448,33 @@ final class QuickModel {
         case .answer(let answer):
             if secondary { paster.paste { $0.setString(answer.copy, forType: .string) } } else { copy(answer.copy, paster) }
         }
+    }
+
+    private func ejectDisks(_ id: String) {
+        guard outcome?.text != Self.ejecting else { return }
+        (failure, outcome) = (nil, (id, Self.ejecting))
+        Task {
+            let (text, isDone) = await effects.ejectDisks()
+            // Somebody has moved on.
+            guard outcome?.id == id else { return }
+            if isDone { outcome = (id, text) } else { (failure, outcome) = (text, nil) }
+        }
+    }
+
+    private static let ejecting = "Ejecting. This can take a moment."
+
+    func copyPath(_ file: FileEntry, paster: Paster) {
+        if isDemo { return paster.dismiss() }
+        copy(file.path, paster)
+    }
+
+    /// Shows the file without opening it, or puts it away again.
+    func look(at file: FileEntry) {
+        guard preview == nil else { return preview = nil }
+        guard !isDemo else { return }
+        guard effects.exists(file.path) else { return failure = "\(file.name) is no longer there." }
+        preview = URL(fileURLWithPath: file.path)
+        effects.comeForward()
     }
 
     /// Clears the ranking and the recent list.

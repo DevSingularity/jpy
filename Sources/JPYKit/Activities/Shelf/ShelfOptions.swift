@@ -3,8 +3,8 @@ struct ShelfOptions: Codable, Equatable {
     /// Days until an item leaves by itself. 0 keeps it.
     var clearsAfterDays = 0
     var keepsAfterDragOut = true
-    /// Opens the shelf as soon as a file is dragged anywhere. Off, because it is a lot when tidying in Finder.
-    var opensOnDrag = false
+    /// Always is a lot when tidying in Finder.
+    var opensOnDrag = ShelfOpening.shaken
     /// Extra places to drop, shown along the bottom.
     var dropActions: [ShelfDropAction] = ShelfDropAction.allCases
 }

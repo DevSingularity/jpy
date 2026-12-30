@@ -19,11 +19,11 @@ import Testing
     private let defaults = MemoryDefaults()
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-windows-\(UUID().uuidString)")
 
-    /// Real models, which do nothing before they start. Only Clocks, System, Timer, Mirror and a Teleprompter with its own folder are opened, and none of them reads the user's files.
+    /// Real models, which do nothing before they start. Only Clocks, System, Timer, Mirror a Shelf in memory and a Teleprompter with its own folder are opened, and none of them reads the user's files.
     init() {
         TestWindows.refusesOtherProcesses
         let preferences = Preferences(defaults: nil)
-        services = Services(preferences: preferences, timer: TimerModel(preferences: preferences, defaults: defaults),
+        services = Services(preferences: preferences, timer: TimerModel(preferences: preferences, defaults: defaults), shelf: ShelfModel(store: nil, preferences: preferences),
                             prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil))
         windows = Self.make(services, defaults, desk)
     }
@@ -125,6 +125,60 @@ import Testing
     private func editor(in view: NSView?) -> NSTextView? {
         guard let view else { return nil }
         return view as? NSTextView ?? view.subviews.lazy.compactMap { editor(in: $0) }.first
+    }
+
+    // MARK: Shaking a file
+
+    private func dropped(_ text: String) -> NSPasteboard {
+        let pasteboard = NSPasteboard.withUniqueName()
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        return pasteboard
+    }
+
+    @Test func aShakeOpensTheShelfBesideThePointerAndLeavesTheKeyboard() async throws {
+        defer { clean() }
+        windows.showShelf(besideDragAt: CGPoint(x: 300, y: 500))
+        let frame = try panel(.shelf).frame
+        #expect(frame.minX == 332 && frame.minY < 500 && frame.maxY > 500)
+        #expect(desk.presented.count == 1 && desk.focused.isEmpty)
+        windows.dragEnded()
+        try await eventually("it leaves, because nothing was dropped") { windows.open.isEmpty }
+        windows.show(.shelf)
+        #expect(try panel(.shelf).frame.midX == desk.areas[0].midX, "Its own place was not touched")
+    }
+
+    @Test func theShelfStaysAfterADrop() async throws {
+        defer { clean() }
+        windows.showShelf(besideDragAt: CGPoint(x: 300, y: 500))
+        windows.dragEnded()
+        // The drop can arrive after the button is up.
+        let pasteboard = dropped("jpy")
+        defer { pasteboard.releaseGlobally() }
+        #expect(services.shelf.accept(pasteboard))
+        try await eventually("the wait is over") { !windows.isWaitingForDrop }
+        #expect(windows.open[.shelf] != nil)
+    }
+
+    @Test func aShelfThatWasOpenComesAndStays() throws {
+        defer { clean() }
+        windows.show(.shelf)
+        windows.showShelf(besideDragAt: CGPoint(x: 3000, y: 700))
+        #expect(try panel(.shelf).frame.minX == 3032)
+        windows.dragEnded()
+        #expect(!windows.isWaitingForDrop && windows.open[.shelf] != nil)
+    }
+
+    @Test func theShelfNeverOpensUnderThePointer() {
+        let size = StandaloneView.size(isTall: false), small = CGRect(x: 0, y: 0, width: 1024, height: 740)
+        for area in desk.areas + [small] {
+            for x in stride(from: area.minX, through: area.maxX, by: 64) {
+                for y in stride(from: area.minY, through: area.maxY, by: 40) {
+                    let frame = WindowPlacement.frame(size: size, beside: CGPoint(x: x, y: y), areas: [area], main: area)
+                    #expect(area.contains(frame) && !frame.contains(CGPoint(x: x, y: y)), "\(x), \(y) in \(area)")
+                }
+            }
+        }
     }
 
     // MARK: Running

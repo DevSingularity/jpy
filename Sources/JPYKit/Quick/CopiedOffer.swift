@@ -13,7 +13,7 @@ enum CopiedOffer {
         guard !text.isEmpty, text.count <= longest, lines.count <= 4, !text.contains(code) else { return nil }
         if isAddress(copy.text) { return QuickItem(content: .link(.maps, query: lines.joined(separator: ", ").replacing(",,", with: ",")), isFallback: true) }
         guard acting.contains(.calendar), isEvent(text, at: now, calendar: calendar) else { return nil }
-        return QuickItem(content: .action(.event(text)))
+        return QuickItem(content: .action(.eventDraft(text)))
     }
 
     /// Program text, logs and web addresses are full of numbers that look like times.

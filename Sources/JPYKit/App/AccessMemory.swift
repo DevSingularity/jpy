@@ -1,19 +1,19 @@
-import ApplicationServices
+import Foundation
 import Observation
 import Security
 
-/// Without a paid signature, macOS ties Accessibility to one exact build. After an update the list
+/// Without a paid signature, macOS ties this permission to one exact build. After an update the list
 /// still shows jpy as allowed, but it is not. Remembering which build was allowed tells that apart from a plain no.
 @MainActor @Observable
 final class AccessMemory {
     static let shared = AccessMemory()
-    static let explanation = "macOS forgot jpy after the update: remove jpy from the Accessibility list, then add it again."
-    static let settingsPage = WelcomePermission.accessibility.settingsPage
+    static let explanation = "macOS forgot jpy after the update: remove jpy from the \(AppAccess.system.name) list, then add it again."
+    static let settingsPage = AppAccess.system.settingsPage
 
     private(set) var isForgotten = false
     private static let key = "accessibilityBuild"
 
-    func refresh(defaults: UserDefaults = .standard, build: String? = AccessMemory.build, isTrusted: Bool = AXIsProcessTrusted()) {
+    func refresh(defaults: UserDefaults = .standard, build: String? = AccessMemory.build, isTrusted: Bool = AppAccess.system.reach != .nothing) {
         guard let build else { return }
         let old = defaults.string(forKey: Self.key)
         let new = Self.remembered(old, build: build, isTrusted: isTrusted)
@@ -22,7 +22,7 @@ final class AccessMemory {
     }
 
     /// Both answers are kept or quick once asked.
-    nonisolated static func wake() { _ = (AXIsProcessTrusted(), build) }
+    nonisolated static func wake() { _ = (AppAccess.system.reach, build) }
 
     /// The last build that was allowed. nil once this same build was refused, because then the person chose that.
     nonisolated static func remembered(_ old: String?, build: String, isTrusted: Bool) -> String? {
