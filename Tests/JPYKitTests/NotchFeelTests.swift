@@ -55,6 +55,67 @@ import Testing
         #expect(looks == [false, true])
     }
 
+    /// The text view of a note keeps the focus when another app takes the keyboard, and holds the panel with it.
+    @Test func aNoteLetsGoOnceTheKeyboardIsElsewhere() throws {
+        let island = try laptop(), note = NoteTextView.make()
+        note.onFocusChange = { [services] in services.state.holds += $0 ? 1 : -1 }
+        controller.open()
+        let content = try #require(island.panel.contentView)
+        content.addSubview(note)
+        defer { note.removeFromSuperview() }
+        #expect(island.panel.makeFirstResponder(note) && services.state.holds == 1)
+        hand.point = CGPoint(x: 100, y: 500)
+        (0..<4).forEach { _ in controller.watchPointer() }
+        #expect(services.state.phase == .open, "Somebody types")
+        controller.keyboardLeft()
+        (0..<2).forEach { _ in controller.watchPointer() }
+        #expect(services.state.phase == .closed && services.state.holds == 0)
+        controller.close()
+    }
+
+    /// Everything happens in one step, so no other test sees the setting.
+    @Test func withReduceMotionThePanelFadesInsteadOfCutting() throws {
+        let method = try #require(class_getInstanceMethod(NSWorkspace.self, NSSelectorFromString("accessibilityDisplayShouldReduceMotion")))
+        let reduces: @convention(block) (NSWorkspace) -> Bool = { _ in true }
+        let usual = method_setImplementation(method, imp_implementationWithBlock(reduces))
+        defer { method_setImplementation(method, usual) }
+        services.loadDemo()
+        services.state.phase = .open
+        let host = NSHostingView(rootView: NotchRootView(services: services).environment(\._accessibilityReduceMotion, true))
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 700, height: 240), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        func layers(after seconds: Double) -> Int {
+            func count(_ layer: CALayer) -> Int { (layer.sublayers ?? []).reduce(1) { $0 + count($1) } }
+            RunLoop.main.run(until: Date() + seconds)
+            host.layoutSubtreeIfNeeded()
+            return host.layer.map(count) ?? 0
+        }
+        let open = layers(after: 0.3), start = Date()
+        services.state.phase = .closed
+        while layers(after: 0.01) > open / 2, Date().timeIntervalSince(start) < 20 {}
+        // A busy Mac only makes this longer.
+        let stayed = Date().timeIntervalSince(start)
+        #expect(stayed > 0.12 && stayed < 20, "Gone after \(stayed) s")
+    }
+
+    // MARK: Clicking
+
+    @Test func theSecondClickOfTwoPressesNothingInThePanel() throws {
+        let island = try laptop()
+        func click(_ count: Int) throws -> Bool {
+            controller.handle(try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: CGPoint(x: 5, y: 5), modifierFlags: [], timestamp: 0, windowNumber: island.panel.windowNumber,
+                                                              context: nil, eventNumber: 0, clickCount: count, pressure: 1)))
+        }
+        #expect(try !click(1))
+        controller.clicked(on: island, at: Self.camera)
+        #expect(services.state.phase == .open)
+        #expect(try click(2) && click(3), "They belong to the click that opened it")
+        #expect(try !click(1) && !click(2), "A new one is for the panel, also when it is double")
+        controller.close()
+    }
+
     // MARK: Trackpad
 
     @Test func theTrackpadTapsWhereAFingerRestsAndNotOnAClick() async throws {
@@ -125,16 +186,16 @@ import Testing
     // MARK: Files
 
     @Test func onlyAFileOnItsWayCounts() {
-        var judge = LandingJudge(seen: 4), reads = 0
+        var judge = LandingJudge(seen: 4)
         func isFile(_ count: Int, _ types: [NSPasteboard.PasteboardType]) -> Bool { judge.isFile(count: count) { types } }
         #expect(!isFile(4, [.fileURL]), "A window is dragged, and the last file is still on the pasteboard")
         #expect(isFile(5, [.fileURL]) && isFile(5, [PasteboardPromise.types[0]]))
         #expect(!isFile(5, [.URL, .string]) && !isFile(5, [.string]), "Tabs, bookmarks and text")
-        judge.ended { reads += 1; return 5 }
-        #expect(reads == 0 && isFile(5, [.fileURL]), "A click is no drag")
-        judge.moved()
-        judge.ended { reads += 1; return 5 }
-        #expect(reads == 1 && !isFile(5, [.fileURL]))
+        judge.pressed(count: 5)
+        #expect(!isFile(5, [.fileURL]), "The next press, on a window")
+        // Dragged out of the shelf, a file changes the number and nothing says that it ended.
+        judge.pressed(count: 6)
+        #expect(!isFile(6, [.fileURL]) && isFile(7, [.fileURL]))
     }
 
     @Test func theClosedNotchGrowsOnlyWhereTheFileIs() throws {
@@ -174,10 +235,31 @@ import Testing
         controller.fill([])
     }
 
+    /// The usual place for a second display is above a MacBook.
+    @Test func aFileOnTheDisplayAboveIsNotNear() throws {
+        let above = NotchDisplay(id: 3, frame: CGRect(x: -500, y: 956, width: 2560, height: 1440))
+        for choice in [DisplayChoice.notch, .every] {
+            services.preferences.values.display = choice
+            let controller = NotchController(services: services, connected: { [Self.laptop, above] }, pointer: Pointer(location: { [hand] in hand.point })) { _ in }
+            for y in [1000.0, 1500, 2300] {
+                hand.point = CGPoint(x: Self.laptop.axis, y: y)
+                controller.fileMoved(isNear: true)
+                #expect(services.state.landing == nil, "\(choice), \(Int(y - 956)) points up on the other display")
+            }
+            hand.point.y = 940
+            controller.fileMoved(isNear: true)
+            #expect(services.state.landing == 1)
+            controller.fileMoved(isNear: false)
+        }
+    }
+
     @Test func growingIsOffWithTheOptionOrWhenTheShelfOpensAnyway() {
         #expect(services.growsForFiles)
         services.preferences.values.shelfOptions.opensOnDrag = .always
         #expect(!services.growsForFiles)
+        services.preferences.values.remove(.shelf)
+        #expect(services.growsForFiles, "Out of the notch, the shelf opens for nothing")
+        services.preferences.values.add(.shelf)
         services.preferences.values.shelfOptions.opensOnDrag = .shaken
         services.preferences.values.growsForFiles = false
         #expect(!services.growsForFiles)

@@ -137,6 +137,7 @@ final class NotesModel: ActivityModel {
         var failure: String?
         for (index, note) in notes.enumerated() where note.needsSaving {
             do {
+                try keepForeignText(of: note)
                 try store.save(note.text, id: note.id)
                 notes[index].saved = note.text
             } catch {
@@ -145,6 +146,23 @@ final class NotesModel: ActivityModel {
         }
         if saveError != failure { saveError = failure }
     }
+
+    /// Another app may have written to the file since, as jpy itself shows it in Finder. That text becomes a note of its own.
+    private func keepForeignText(of note: Note) throws {
+        switch store.load(note.id) {
+        case .loaded(let text) where !text.isEmpty && text != note.saved && text != note.text:
+            let kept = Note(id: newID, text: text, saved: text, state: .loaded)
+            try store.save(text, id: kept.id)
+            // Known from now on, or a full disk would bring it back with every try.
+            if let index = notes.firstIndex(where: { $0.id == note.id }) { notes[index].saved = text }
+            notes.append(kept)
+        case .unreadable(let message): throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: message])
+        case .loaded, .missing: break
+        }
+    }
+
+    /// Never one that a removed note may want back, or that is on disk already.
+    private var newID: Int { (notes.map(\.id) + store.ids() + [undoable?.id ?? 0]).max()! + 1 }
 
     private func scheduleSave() {
         saveTask?.cancel()
@@ -172,7 +190,7 @@ final class NotesModel: ActivityModel {
     func add() {
         if let blank = notes.first(where: { $0.state == .loaded && $0.text.isEmpty }) { return select(blank.id) }
         flush()
-        let note = Note(id: max(notes.map(\.id).max() ?? 0, undoable?.id ?? 0) + 1, state: .loaded)
+        let note = Note(id: newID, state: .loaded)
         notes.append(note)
         selectedID = note.id
         cursor = 0
@@ -209,7 +227,10 @@ final class NotesModel: ActivityModel {
             return
         }
         if !isDemo {
-            do { try store.delete(removed.id) } catch { return saveError = error.localizedDescription }
+            do {
+                try keepForeignText(of: removed)
+                try store.delete(removed.id)
+            } catch { return saveError = error.localizedDescription }
         }
         let position = index
         notes.remove(at: position)

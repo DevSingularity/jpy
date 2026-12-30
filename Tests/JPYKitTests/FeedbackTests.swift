@@ -237,6 +237,24 @@ import UniformTypeIdentifiers
         #expect(quick.sections.flatMap(\.items).first?.content == .command(.feedback))
     }
 
+    /// Damaged, or written by a later jpy. The text and a pasted picture may be nowhere else.
+    @Test func aDraftThatCannotBeReadIsNotDeleted() throws {
+        let home = folder.appending(path: "home"), store = FeedbackStore(folder: home.appending(path: "feedback"))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
+        let draft = Data(#"{"kind":"praise","text":"Long and good","files":["picture-1.png"]}"#.utf8), picture = Data("picture".utf8)
+        try draft.write(to: store.url("draft.json"))
+        try picture.write(to: store.url("picture-1.png"))
+        let model = FeedbackModel(store: store, world: .init(open: { _ in true }, pasteboard: { [board] in board }))
+        model.save()
+        model.text = "Another"
+        model.save()
+        model.finish()
+        #expect(!FileManager.default.fileExists(atPath: store.folder.path))
+        let left = (FileManager.default.enumerator(at: home, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).compactMap { try? Data(contentsOf: $0) }
+        #expect(Set(left) == [draft, picture])
+    }
+
     @Test func thePanelIsSpokenAndHasNoNamelessControls() {
         let model = model()
         model.text = "Hello"

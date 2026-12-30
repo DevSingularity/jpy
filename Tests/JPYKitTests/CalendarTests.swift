@@ -215,6 +215,60 @@ import Testing
         #expect(NextEvent.nextChange(in: [first], after: at(10, 10, 8), notice: 15) == at(10, 10, 9))
     }
 
+    @MainActor @Test func aSkippedEventMakesRoomForTheNext() throws {
+        let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
+        model.loadDemo()
+        let review = try #require(model.agenda()?.first?.events.first { $0.title == "Design review" })
+        #expect(model.canSkip(review) && model.isDueSoon)
+        model.skip(review)
+        #expect(model.isSkipped(review) && model.compact == nil && !model.isDueSoon)
+        model.showDemoCall(minutesLate: 0)
+        #expect(model.startingCall == nil, "Nor is its call offered")
+        #expect(model.agenda()?.first?.events.contains(review) == true, "It stays on the tile")
+        model.skip(review, false)
+        #expect(model.startingCall == review)
+        // There is nothing to skip where nothing is announced.
+        preferences.values.compactOrder = []
+        #expect(!model.canSkip(review))
+        preferences.values.compactOrder = [.calendar]
+        #expect(!model.canSkip(event("Trip", at(10), at(10, 23, 59), allDay: true)))
+        #expect(!model.canSkip(event("Over", at(10, 8), at(10, 9))))
+    }
+
+    @MainActor @Test func theClosedNotchCanSayWhere() {
+        let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
+        preferences.values.calendarOptions.closedText = .place
+        model.loadDemo()
+        #expect(model.compact?.leading == "Studio 2" && model.compact?.text == "in 5m")
+        #expect(model.compact?.spokenText.contains("Design review") == true && model.compact?.spokenText.contains("Studio 2") == true)
+        model.showDemoCall(minutesLate: 0)
+        #expect(model.compact?.leading == "Studio 2")
+        model.showDemoMeeting(place: nil)
+        #expect(model.compact?.leading == "Lunch with Sam", "Without a place, its title")
+    }
+
+    @Test func theShortPlaceIsThePartToWalkTo() {
+        func short(_ place: String?) -> String? {
+            var event = event("A", at(10, 10), at(10, 11))
+            event.place = place
+            return event.shortPlace
+        }
+        #expect(short("Studio 2, Harbour Street 14") == "Studio 2" && short("Apple Park\nCupertino CA") == "Apple Park")
+        #expect(short("https://zoom.us/j/1") == nil && short(" , ") == nil && short(nil) == nil)
+    }
+
+    @Test func onlyAMeetingWithSomebodyOrSomewhereCounts() {
+        var room = event("Room", at(10, 10), at(10, 11)), people = room, own = room, call = room, free = room
+        (people.item, own.item, call.item, free.item) = ("people", "own", "call", "free")
+        (room.place, people.guests, call.place) = ("Room 4", [EventGuest(name: "Ana", answer: .yes)], "Room 4")
+        call.meeting = MeetingLink.find(in: ["https://meet.google.com/abc-defg-hij"])
+        (free.place, free.isFree) = ("Office", true)
+        func found(_ event: CalendarEvent, _ now: Date) -> Bool { NextEvent.startingMeeting(in: [event], at: now) != nil }
+        #expect(found(room, at(10, 9, 59)) && found(room, at(10, 10, 1)) && found(people, at(10, 10)))
+        #expect(!found(room, at(10, 9, 58)) && !found(room, at(10, 10, 2)))
+        #expect(!found(own, at(10, 10)) && !found(call, at(10, 10)) && !found(free, at(10, 10)))
+    }
+
     @MainActor @Test func joiningEndsTheOffer() throws {
         var opened: [URL] = []
         let model = CalendarModel(preferences: Preferences(defaults: nil), openCall: { link, _ in opened.append(link.url) })

@@ -12,7 +12,8 @@ Everything you can put in jpy, what you can change about it, and what it needs. 
 - **On a page.** A page holds two components side by side, or one with more room. Agents always gets a page to itself. You can have up to eight pages.
 - **In the header.** Up to four shortcuts beside the page tabs.
 - **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Weather, Clocks, Countdowns, Agents, Pull requests, System, Script, Tools and Devices have something to show there.
-- **In full screen** the notch hides. It comes back for a call, from a minute before the start to a minute after, and for up to a minute when a timer ended. It shows only the time and **Join** or **Dismiss**, never a title. It stays away while the display is mirrored, while macOS reports that the screen is recorded or shared, and while another app keeps the display on, as films, slides and video calls do. The timer has to be one that shows while closed, or one you started from Search or a shortcut. Switch it off in Settings, **General**, "Except calls and timers".
+- **In full screen** the notch hides. It comes back for a call or a meeting, from a minute before the start to a minute after, and for up to a minute when a timer ended. A meeting without a call counts when it has a place or other people, so a block of your own time stays quiet. It shows only the time and **Join** or **Dismiss**, never a title. It stays away while the display is mirrored, while macOS reports that the screen is recorded or shared, and while another app keeps the display on, as films, slides and video calls do. The timer has to be one that shows while closed, or one you started from Search or a shortcut. Switch it off in Settings, **General**, "Except meetings and timers".
+- **On a display without a camera** the closed notch can tuck away while it has nothing to show. A thin line stays at the top edge. Point at it and the notch opens. It is off to start with, in Settings, **General**, "Tuck away when empty".
 - **In a window of its own.** Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Script has no link.
 
 Settings, Appearance has three finished looks and the colours, letters and shape behind them. Each component can also have a colour of its own.
@@ -27,9 +28,9 @@ Right-click a component to customize it, show it while closed, or remove it. One
 
 Your week, the next event, and a button to join its call. The button also shows beside the camera, from a minute before the start until you join, for up to ten minutes. For the two minutes before that there is a button for Mirror instead, if Mirror is in jpy and no other app uses the camera. Type "Lunch 1pm tomorrow" to add an event.
 
-Click the month to see all of it and jump to a day. When the last event of today is over, tomorrow shows below it. Click an event for its place, people and notes, with links you can open. The note button starts a note of your own with the name and date of the event, and opens the same one next time. You can also copy the link to the call. A right-click on an event does these things too. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
+Click the month to see all of it and jump to a day. When the last event of today is over, tomorrow shows below it. The list says where an event is when there is room for it. Click an event for its place, people and notes, with links you can open. **Do not announce** there is for a call you skip or a block of focus time. The closed notch goes on to the next event. Nothing changes in your calendar. The note button starts a note of your own with the name and date of the event, and opens the same one next time. You can also copy the link to the call. A right-click on an event does these things too. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
 
-**Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, the offer of Mirror, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
+**Options:** what the closed notch says (title, place, time) and how early (5 to 60 minutes before), more room when a call starts, the offer of Mirror, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
 
 **Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings. Settings, Connections walks you through it for Google and notices when it worked. An invitation you have not answered has a hollow mark. Answer opens it in Calendar, because macOS does not let jpy answer for you.
 
@@ -203,7 +204,7 @@ A quick look at yourself before a call. The first time, press Start and macOS as
 
 Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone, switch the sound output, eject disks, remove the formatting from copied text, switch dark mode, and hide the desktop icons before you share your screen. The first three are there to start with. A whole page fits six, half a page three. Search knows "dark mode" and "hide desktop" too, and both can have a shortcut. Hidden icons stay hidden when jpy quits. To get them back without jpy, turn on the items on the desktop in System Settings, **Desktop & Dock**.
 
-**Options:** which tools and in what order, how long to stay awake, keep the display on, stop when the battery is low, and how colours are copied (HEX, RGB, HSL or SwiftUI).
+**Options:** which tools and in what order, how long to stay awake, keep the display on, stop when the battery is low, pause while the Mac is locked, and how colours are copied (HEX, RGB, HSL or SwiftUI).
 
 **Needs:** nothing.
 
@@ -247,7 +248,7 @@ Copy "Dinner with Ana Friday 7pm" or an address, open Search within five minutes
 
 ![The volume shown in the notch](images/alert.jpg)
 
-Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Replace system alerts**, because macOS shows its own. Agents, Devices and Countdowns show their warnings there too, each with its own option.
+Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Replace system alerts**, because macOS shows its own. In full screen and while jpy is open the keys still get the display of macOS, because the closed notch is not there to show it. Agents, Devices and Countdowns show their warnings there too, each with its own option.
 
 **Options:** each alert on or off (volume, brightness, keyboard light, headphones, power connected or disconnected, low battery and at what level), a bar or only the number, how long they stay, and whether they replace the ones macOS shows.
 

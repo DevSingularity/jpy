@@ -25,6 +25,12 @@ You need macOS 14 or later, on a Mac with Apple silicon or Intel.
 
 macOS refuses because jpy is not notarized, which means Apple has not checked it. Allow it only if you trust the source. An app you build on your own Mac does not get this warning.
 
+### Try it in a minute
+
+- **Drag a file to the notch** and let go. Go to another folder or app, open the notch, and drag the file out there.
+- **Copy two things**, then press ⇧⌘V. Both are there, and so is what you copy from now on.
+- **Press ⌥Space**, type "timer 10" and press Return. The time left stays beside the camera.
+
 ## Components
 
 | Your day | |
@@ -49,6 +55,8 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Tools** | Keep awake, dark mode, pick a colour, mute the microphone, switch the sound output and more |
 | **Windows** | Snap windows into place, one or two at a time |
 | **Devices** | The battery of your headphones, mouse and keyboard |
+
+jpy can also show volume and brightness in the notch instead of the macOS display. Turn on **Replace system alerts** in Settings, **Alerts**. It needs Accessibility, the permission for pasting, to handle those keys.
 
 [docs/COMPONENTS.md](docs/COMPONENTS.md) shows every one, with what you can set and what it needs.
 
@@ -84,6 +92,8 @@ A component does not need a place in the notch. Open it from Search, with its ow
 - Swipe sideways to change pages, and up to close it.
 - Drag a file close to the closed notch, and it grows so you can drop the file on it.
 - Right-click a component to customize or remove it.
+- In full screen it hides, and comes back when a meeting starts or a timer ends.
+- On a display without a notch it can tuck away while it has nothing to show. Settings, **General**.
 - Change the colours and letters in Settings, **Appearance**.
 
 jpy has no Dock icon. Settings and Quit are in its menu bar icon. If the menu bar has no room for the icon, open jpy again from Applications and Settings opens.
@@ -167,7 +177,7 @@ You do not need Xcode. The Command Line Tools with the macOS 26 SDK are enough, 
 xcode-select --install    # if you do not have them yet
 git clone https://github.com/DevSingularity/jpy.git
 cd jpy
-scripts/package.sh        # makes dist/jpy.app
+scripts/package.sh        # makes dist/jpy.app, the first time takes some minutes
 open dist/jpy.app
 ```
 

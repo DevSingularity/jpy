@@ -14,6 +14,8 @@ final class HardwareMonitor {
     private let hud: HUDCenter
     private let preferences: Preferences
 
+    /// Set by the notch. The keys go to macOS and its own display when nothing here could show what they did.
+    @ObservationIgnored var canBeSeen: () -> Bool = { true }
     @ObservationIgnored private var demo = false
     @ObservationIgnored private var output: AudioOutput?
     @ObservationIgnored private var audioState: AudioState?
@@ -192,10 +194,15 @@ final class HardwareMonitor {
         if mediaKeyTapAvailable != available { mediaKeyTapAvailable = available }
     }
 
+    func takes(_ key: MediaKey.Key) -> Bool {
+        let options = preferences.values.hudOptions
+        return [.brightnessUp, .brightnessDown].contains(key) ? options.brightness && canBeSeen() : options.volume && canBeSeen()
+    }
+
     private func handle(_ key: MediaKey.Key, fine: Bool, pointer: CGPoint) -> Bool {
+        guard takes(key) else { return false }
         switch key {
         case .volumeUp, .volumeDown, .mute:
-            guard preferences.values.hudOptions.volume else { return false }
             switchOutput()
             guard let output, output.apply(key, fine: fine) else { return false }
             if let state = output.state {
@@ -203,7 +210,6 @@ final class HardwareMonitor {
                 show(Self.volumeEvent(state))
             }
         case .brightnessUp, .brightnessDown:
-            guard preferences.values.hudOptions.brightness else { return false }
             guard let display, let level = display.step(up: key == .brightnessUp, fine: fine, pointer: pointer) else { return false }
             brightness = level
             show(Self.brightnessEvent(level))

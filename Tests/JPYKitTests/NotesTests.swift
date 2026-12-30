@@ -113,6 +113,34 @@ import Testing
         #expect(model.text == "recovered text")
     }
 
+    /// jpy shows the file in Finder, and somebody adds to it in another app while jpy is open.
+    @Test func whatAnotherAppWroteIsNotWrittenOver() throws {
+        let model = NotesModel(directory: folder, debounce: .seconds(60), notificationCenter: center)
+        model.start()
+        model.text = "mine"
+        model.flush()
+        try Data("mine, and more".utf8).write(to: model.fileURL)
+        model.text = "mine, changed"
+        model.flush()
+        #expect(model.text == "mine, changed" && model.notes.map(\.text) == ["mine, changed", "mine, and more"])
+        #expect(model.notes.count == 2, "Once")
+        model.flush()
+
+        // Removing a note keeps what jpy never showed as well.
+        try Data("mine, and more words".utf8).write(to: folder.appending(path: "note.txt"))
+        model.clear()
+        let next = NotesModel(directory: folder, notificationCenter: center)
+        next.start()
+        #expect(next.notes.map(\.text) == ["mine, and more", "mine, and more words"])
+
+        // No text at all, so it stays and jpy says why nothing is saved.
+        let rich = Data([0xFF, 0xFE, 0x00, 0xD8])
+        try rich.write(to: next.fileURL)
+        next.text = "new"
+        next.flush()
+        #expect(try Data(contentsOf: next.fileURL) == rich && next.saveError != nil)
+    }
+
     @Test func treatsDirectoryAtNotePathAsUnreadable() throws {
         let noteURL = folder.appending(path: "note.txt", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: noteURL, withIntermediateDirectories: true)

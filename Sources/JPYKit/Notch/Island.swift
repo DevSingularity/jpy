@@ -162,7 +162,9 @@ private final class IslandContainer: NSView {
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
-        if let island, let window { controller?.openShown(on: island, at: window.convertPoint(toScreen: event.locationInWindow)) }
+        // The second click on Join lands here once the button is gone.
+        guard event.clickCount < 2, let island, let window else { return }
+        controller?.clicked(on: island, at: window.convertPoint(toScreen: event.locationInWindow))
     }
     override func mouseEntered(with event: NSEvent) { pointerMoved() }
     override func mouseMoved(with event: NSEvent) { pointerMoved() }

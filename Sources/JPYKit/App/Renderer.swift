@@ -19,6 +19,13 @@ enum Renderer {
         island("closed-idle", height: 60) { $0.preferences.values.compactOrder = [] }
         island("closed-one", height: 60) { $0.preferences.values.compactOrder = [.timer] }
         island("closed-two", height: 60) { _ in }
+        // On a display without a camera, with nothing to show.
+        for look in Look.allCases {
+            island("closed-tucked-\(look.rawValue)", height: 60) {
+                ($0.preferences.values.compactOrder, $0.preferences.values.appearanceOptions) = ([], look.options)
+                $0.state.metrics = NotchMetrics(notchWidth: 180, height: 30, hasNotch: false, isFloating: look.options.outline == .floating, tucksAway: true)
+            }
+        }
         island("closed-landing", height: 90) { $0.state.landing = 1 }
         for activity in ActivityID.closedChoices {
             island("closed-\(activity.rawValue)", height: 60) { $0.preferences.values.compactOrder = [activity] }
@@ -269,6 +276,17 @@ enum Renderer {
                 write(NotchRootView(services: services, place: place).frame(width: 760, height: 60).background { Color.gray },
                       size: CGSize(width: 760, height: 60), to: folder.appending(path: "closed-fullscreen-\(isCall ? "call" : "timer")\(side).png"))
             }
+            for look in Look.allCases {
+                let services = demoServices(), place = IslandPlace(display: 1, metrics: services.state.metrics)
+                (place.showsOnlyAlerts, services.preferences.values.keepsRightSideFree, services.preferences.values.appearanceOptions) = (true, isOneSided, look.options)
+                services.calendar.showDemoMeeting(place: "Studio 2")
+                write(NotchRootView(services: services, place: place).frame(width: 760, height: 60).background { Color.gray },
+                      size: CGSize(width: 760, height: 60), to: folder.appending(path: "closed-fullscreen-meeting\(side)-\(look.rawValue).png"))
+            }
+            island("closed-place\(side)", height: 60) {
+                ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
+                $0.preferences.values.calendarOptions.closedText = .place
+            }
             for session in [FocusSession.focus(minutes: 25), .rest(minutes: 5)] {
                 island("closed-\(session.isFocus ? "break" : "focus")\(side)", height: 60) {
                     ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.timer], isOneSided)
@@ -318,7 +336,7 @@ enum Renderer {
         for name in ["Laptop", "Desk", "Work"] { services.preferences.values.addSetup(named: name) }
         services.preferences.values.setups[1].moment = SetupMoment(kind: .display)
         services.preferences.values.setups[2].moment = SetupMoment(kind: .hours)
-        for (name, form) in [("timer", AnyView(TimerSettings(model: services.timer, preferences: services.preferences))), ("calendar", AnyView(CalendarSettings(model: services.calendar, preferences: services.preferences))), ("search", AnyView(QuickSettings(model: services.quick)))] {
+        for (name, form) in [("timer", AnyView(TimerSettings(model: services.timer, preferences: services.preferences))), ("calendar", AnyView(CalendarSettings(model: services.calendar, preferences: services.preferences))), ("search", AnyView(QuickSettings(model: services.quick))), ("tools", AnyView(ToolsSettings(model: services.tools, preferences: services.preferences)))] {
             write(Form { form }.formStyle(.grouped).frame(width: 540, height: 1500).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 540, height: 1500), to: folder.appending(path: "options-\(name).png"))
         }

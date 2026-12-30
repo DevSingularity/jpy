@@ -28,6 +28,10 @@ struct ToolsSettings: View {
                     Text("Stop on low battery")
                     Text("Only when not plugged in.")
                 }
+                Toggle(isOn: $preferences.values.toolsOptions.sleepsWhileLocked) {
+                    Text("Pause while locked")
+                    Text("Keep awake lets the Mac sleep while it is locked, and goes on when you are back.")
+                }
                 Picker("Copy colours as", selection: Binding { model.colors.saved.format } set: { model.colors.setFormat($0) }) {
                     ForEach(ColorFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }

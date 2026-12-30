@@ -408,8 +408,9 @@ final class ClipboardModel: ActivityModel {
         await store?.payload(for: item) ?? ClipboardPayload(text: item.text)
     }
 
-    /// Pass the content for a copy that is not in the history.
-    func paste(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, isShiftDown: Bool = false, with paster: Paster) {
+    /// Pass the content for a copy that is not in the history. False when nothing happens, because the one before is still on its way.
+    @discardableResult
+    func paste(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, isShiftDown: Bool = false, with paster: Paster) -> Bool {
         let plain = options.isPlain(item.kind, isShiftDown: isShiftDown)
         guard pastesDirectly else {
             return copy(item, payload, plain: plain) { [weak self] in
@@ -417,17 +418,20 @@ final class ClipboardModel: ActivityModel {
                 paster.dismiss()
             }
         }
-        press(item, payload, plain: plain, with: paster)
+        return press(item, payload, plain: plain, with: paster)
     }
 
     /// Always presses the keys, whatever Return is set to.
-    func press(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, plain: Bool, with paster: Paster) {
-        use(item, payload) { payload in paster.pressingPaste.paste { ClipboardWriter.write(item, payload, plain: plain, to: $0) } }
+    @discardableResult
+    func press(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, plain: Bool, with paster: Paster) -> Bool {
+        let paster = paster.pressingPaste
+        return use(item, payload) { payload in paster.paste { ClipboardWriter.write(item, payload, plain: plain, to: $0) } }
     }
 
-    func copy(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, plain: Bool? = nil, dismiss: @escaping () -> Void) {
+    @discardableResult
+    func copy(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, plain: Bool? = nil, dismiss: @escaping () -> Void) -> Bool {
         let plain = plain ?? options.isPlain(item.kind)
-        use(item, payload) { [weak self] payload in
+        return use(item, payload) { [weak self] payload in
             self?.put { ClipboardWriter.write(item, payload, plain: plain, to: $0) }
             dismiss()
         }
@@ -447,8 +451,10 @@ final class ClipboardModel: ActivityModel {
         Clipboard.write(to: pasteboard, isOwn: true, write)
     }
 
-    private func use(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, _ action: @escaping (ClipboardPayload) -> Void) {
-        guard !isDemo, !isPasting else { return }
+    @discardableResult
+    private func use(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, _ action: @escaping (ClipboardPayload) -> Void) -> Bool {
+        guard !isDemo else { return true }
+        guard !isPasting else { return false }
         isPasting = true
         Task {
             let loaded: ClipboardPayload
@@ -459,6 +465,7 @@ final class ClipboardModel: ActivityModel {
             markUsed(item)
             action(loaded)
         }
+        return true
     }
 
     private func markUsed(_ item: ClipboardItem) {

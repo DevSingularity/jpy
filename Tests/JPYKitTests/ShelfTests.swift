@@ -261,6 +261,129 @@ import UniformTypeIdentifiers
         #expect(received.count == 1, "the list set aside may still name it")
     }
 
+    // MARK: Files the list does not name
+
+    /// A start after this one, with whatever is on disk by now.
+    private func nextStart() -> ShelfModel {
+        let model = ShelfModel(store: store, inbox: NotificationCenter())
+        model.start()
+        model.setVisible(true)
+        model.setVisible(false)
+        return model
+    }
+
+    private func names(_ model: ShelfModel) -> [String] { model.items.map(\.name).sorted() }
+
+    @Test(arguments: ["missing", "damaged", "newer", "locked at quit"]) func aReceivedFileComesBackWithoutItsList(list: String) throws {
+        let model = ShelfModel(store: store, inbox: inbox), file = store.folder.appending(path: "shelf.json")
+        model.start()
+        _ = drop(["words" as NSString], on: model)
+        model.receive(Data("a".utf8), named: "First.jpg")
+        func setMode(_ mode: Int) throws { try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: store.folder.path) }
+        defer { try? setMode(0o700) }
+        if list == "locked at quit" { try setMode(0o500) }
+        model.receive(Data("b".utf8), named: "Second.jpg")
+        inbox.post(name: NSApplication.willTerminateNotification, object: nil)
+        try setMode(0o700)
+        switch list {
+        case "missing": try FileManager.default.removeItem(at: file)
+        case "damaged": try Data("[{".utf8).write(to: file)
+        case "newer":
+            // A later jpy knows one more kind of item.
+            let known = try JSONEncoder().encode([ShelfItem(content: .text("words"))])
+            try Data(String(decoding: known, as: UTF8.self).replacing("[", with: #"[{"id":"\#(UUID())","content":{"song":{"_0":"la"}}},"#, maxReplacements: 1).utf8).write(to: file)
+        default: break
+        }
+        let before = try? Data(contentsOf: file), next = nextStart()
+        let keepsText = ["newer", "locked at quit"].contains(list)
+        #expect(names(next) == ["First.jpg", "Second.jpg"] + (keepsText ? ["Text"] : []) && received.count == 2)
+        #expect(names(nextStart()) == names(next), "Once, and saved")
+        if list == "newer" || list == "damaged" {
+            let kept = try FileManager.default.contentsOfDirectory(at: store.folder, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("shelf-unreadable-") }
+            #expect(kept.count == 1)
+            #expect(try kept.first.map { try Data(contentsOf: $0) } == before)
+        }
+    }
+
+    /// The disk is full from the moment the file came until after jpy quit.
+    @Test func aFullDiskAtQuitLosesNoReceivedFile() throws {
+        let disk = try TinyDisk(), store = ShelfStore(folder: disk.folder.appending(path: "jpy"))
+        let model = ShelfModel(store: store, inbox: inbox)
+        model.start()
+        model.receive(Data("a".utf8), named: "First.jpg")
+        _ = drop([String(repeating: "long ", count: 40_000) as NSString], on: model)
+        try #require(!model.saveFailed)
+        // Room for the file, but not for the list with the long text.
+        try disk.fill()
+        try disk.makeRoom(bytes: 60_000)
+        model.receive(Data("b".utf8), named: "Second.jpg")
+        inbox.post(name: NSApplication.willTerminateNotification, object: nil)
+        try #require(model.saveFailed && model.items.count == 3)
+        for hasRoom in [false, true] {
+            if hasRoom { try disk.makeRoom() }
+            let next = ShelfModel(store: store, inbox: NotificationCenter())
+            next.start()
+            next.setVisible(true)
+            next.setVisible(false)
+            #expect(names(next) == ["First.jpg", "Second.jpg", "Text"] && next.saveFailed == !hasRoom)
+        }
+    }
+
+    @Test func whatThePersonRemovedStaysGone() throws {
+        let model = ShelfModel(store: store, inbox: inbox)
+        model.start()
+        for name in ["Gone.jpg", "Back.jpg", "Kept.jpg"] { model.receive(Data("x".utf8), named: name) }
+        // Quits while Undo is still there, and the list is lost as well.
+        model.remove(Set(model.items.filter { $0.name == "Back.jpg" }.map(\.id)))
+        model.undoRemove()
+        model.remove(Set(model.items.filter { $0.name == "Gone.jpg" }.map(\.id)))
+        #expect(received.count == 3)
+        try FileManager.default.removeItem(at: store.folder.appending(path: "shelf.json"))
+        #expect(names(nextStart()) == ["Back.jpg", "Kept.jpg"] && received.count == 2)
+    }
+
+    /// Writes some files of a drag and never says that the last one is done.
+    private struct StuckPromise: ShelfPromise {
+        var whole: [String]
+        func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void) -> Int {
+            for name in whole {
+                let url = folder.appending(path: name)
+                try? Data(name.utf8).write(to: url)
+                done(.success(url))
+            }
+            try? Data("ha".utf8).write(to: folder.appending(path: "Half.mov"))
+            return whole.count + 1
+        }
+    }
+
+    @Test func onlyAHalfFinishedCopyIsClearedAfterACrash() async throws {
+        let model = ShelfModel(store: store, inbox: inbox)
+        model.start()
+        model.receive([StuckPromise(whole: [])])
+        #expect(received.count == 1)
+        #expect(nextStart().items.isEmpty && received.isEmpty)
+
+        // One of two is whole, and nothing tells which.
+        model.receive([StuckPromise(whole: ["Whole.jpg"])])
+        try await eventually("the first arrived") { model.items.count == 1 }
+        try FileManager.default.removeItem(at: store.folder.appending(path: "shelf.json"))
+        #expect(names(nextStart()) == ["Half.mov", "Whole.jpg"])
+    }
+
+    /// Show in Finder leads there, and an app saves next to the file it opened.
+    @Test func aFileSavedBesideAReceivedOneIsNotDeletedWithIt() throws {
+        let model = ShelfModel(store: store, inbox: inbox)
+        model.start()
+        model.setVisible(true)
+        model.receive(Data("x".utf8), named: "Photo.jpg")
+        let photo = try #require(model.items.first?.file?.url), edited = photo.deletingLastPathComponent().appending(path: "Photo edited.jpg")
+        try Data("y".utf8).write(to: edited)
+        model.clear()
+        model.setVisible(false)
+        #expect(!FileManager.default.fileExists(atPath: photo.path) && FileManager.default.fileExists(atPath: edited.path))
+        #expect(names(nextStart()) == ["Photo edited.jpg"])
+    }
+
     @Test func draggingOutCanTakeItemsOff() throws {
         let preferences = Preferences(defaults: nil)
         let model = ShelfModel(store: store, preferences: preferences, inbox: inbox)
@@ -291,6 +414,47 @@ import UniformTypeIdentifiers
         try await eventually("the copy is seen") { model.items.count == 1 }
         #expect(model.items.map(\.name) == ["Stopped.txt"])
         model.stop()
+    }
+
+    /// After Stop, somebody puts the older file in the Trash. It has the name the shelf waits for, and jpy may have the only copy of the new one.
+    @Test func anOlderFileThatMovesIsNotTheCopy() async throws {
+        let preferences = Preferences(defaults: nil), target = folder.appending(path: "Target"), trash = folder.appending(path: ".Trash")
+        preferences.values.shelfOptions.keepsAfterDragOut = false
+        for place in [target, trash] { try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true) }
+        let older = target.appending(path: "Photo.txt")
+        try Data("older".utf8).write(to: older)
+        let model = ShelfModel(store: store, preferences: preferences, inbox: inbox)
+        model.start()
+        model.receive(Data("new".utf8), named: "Photo.txt")
+        model.add(files: [try makeFile("Marker.txt")])
+        // macOS reports the older file a moment after it was made.
+        try await Task.sleep(for: .seconds(1))
+        model.draggedOut(Set(model.items.map(\.id)), asksFirst: true, since: ShelfArrivals.now, in: folder.path)
+        try FileManager.default.moveItem(at: older, to: trash.appending(path: "Photo.txt"))
+        try await Task.sleep(for: .seconds(1))
+        try Data("x".utf8).write(to: target.appending(path: "Marker.txt"))
+        try await eventually("the real copy is seen") { !model.items.contains { $0.name == "Marker.txt" } }
+        #expect(model.items.map(\.name) == ["Photo.txt"])
+        model.stop()
+    }
+
+    /// The disk was full, has room again, and jpy quits before anybody opens the shelf.
+    @Test func quittingSavesWhatAFullDiskRefused() throws {
+        let model = ShelfModel(store: store, inbox: inbox)
+        model.start()
+        model.receive(Data("a".utf8), named: "First.txt")
+        let access = FileManager.default
+        try access.setAttributes([.posixPermissions: 0o500], ofItemAtPath: store.folder.path)
+        defer { try? access.setAttributes([.posixPermissions: 0o700], ofItemAtPath: store.folder.path) }
+        model.receive(Data("b".utf8), named: "Second.txt")
+        try #require(model.saveFailed && model.items.count == 2)
+        try access.setAttributes([.posixPermissions: 0o700], ofItemAtPath: store.folder.path)
+        inbox.post(name: NSApplication.willTerminateNotification, object: nil)
+
+        let next = ShelfModel(store: store, inbox: NotificationCenter())
+        next.start()
+        next.setVisible(true)
+        #expect(Set(next.items.map(\.name)) == ["First.txt", "Second.txt"] && received.count == 2)
     }
 
     @Test(arguments: [("/b/Report.pdf", true), ("/b/report.PDF", true), ("/b/Report 2.pdf", true), ("/b/Report copy.pdf", true), ("/a/Report.pdf", false),
