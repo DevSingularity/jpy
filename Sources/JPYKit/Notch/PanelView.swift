@@ -11,8 +11,19 @@ struct PanelView: View {
 
     private var state: NotchState { services.state }
 
-    /// The old content leaves before the new one is readable, so the two never show through each other.
-    private static let swap = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.06)))
+    @State private var lastPage = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The old content leaves before the new one is readable, so the two never lie on top of each other, and soon enough that the panel never goes black.
+    private static let swap = arrival(from: 0)
+
+    private static func arrival(from x: CGFloat) -> AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.03)).combined(with: .offset(x: x).animation(.smooth(duration: 0.3))),
+                    removal: .opacity.animation(.easeOut(duration: 0.08)))
+    }
+
+    /// Pages lie side by side, so the next one comes a little from its own side.
+    private var turn: AnyTransition { reduceMotion ? Self.swap : Self.arrival(from: CGFloat((state.pageIndex - lastPage).signum()) * 16) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -88,7 +99,8 @@ struct PanelView: View {
                 if let right = page.right { host(right, .half) }
             }
             .id(page.id)
-            .transition(Self.swap)
+            .transition(turn)
+            .onChange(of: state.pageIndex, initial: true) { lastPage = state.pageIndex }
         }
     }
 
