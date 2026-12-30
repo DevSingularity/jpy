@@ -25,13 +25,14 @@ struct DevicesSettings: View {
                 Text("Name and battery, for a moment.")
             }
         } header: { Text("Tell me about") } footer: {
-            SectionNote("Only devices with a tick. Batteries are checked every 15 minutes.")
+            SectionNote("Only devices with a tick. A low battery warns once, and a last time at half that level. Batteries are checked every 15 minutes.")
         }
         Section {
             Picker("Beside the camera", selection: $preferences.values.devicesOptions.closedDevice) {
                 Text("Lowest battery").tag(String?.none)
                 ForEach(closedChoices, id: \.id) { Text($0.name).tag(Optional($0.id)) }
             }
+            Toggle("Only when it is low", isOn: $preferences.values.devicesOptions.closedOnlyWhenLow)
         } header: { Text("While closed") }
         .disabled(!preferences.values.showsWhileClosed(.devices))
     }
