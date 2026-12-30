@@ -101,7 +101,7 @@ struct QuickMatcher {
     func sections(for query: String) -> [QuickSection] {
         let text = query.trimmingCharacters(in: .whitespaces)
         if let wanted = Emoji.query(in: text) { return emoji(wanted) + (snippetGroup(text).map { [$0] } ?? []) }
-        let search = Search(text: text, key: text.lowercased(), wanted: SearchText(text))
+        let search = Search(text)
         var groups = options.order.filter(shows).compactMap { group($0, search) }
         // With a good answer above them, files are an aside.
         if groups.contains(where: { $0.best > 0.85 }), let files = groups.firstIndex(where: { $0.section.title == QuickKind.files.title }) {
@@ -113,7 +113,7 @@ struct QuickMatcher {
 
     /// Snippet keywords can start with ":" too.
     private func snippetGroup(_ text: String) -> QuickSection? {
-        shows(.snippets) && text.count > 1 ? group(.snippets, Search(text: text, key: text.lowercased(), wanted: SearchText(text)))?.section : nil
+        shows(.snippets) && text.count > 1 ? group(.snippets, Search(text))?.section : nil
     }
 
     private func emoji(_ query: String) -> [QuickSection] {
@@ -126,6 +126,12 @@ struct QuickMatcher {
         let text: String
         let key: String
         let wanted: SearchText
+
+        init(_ text: String) {
+            (self.text, key) = (text, text.lowercased())
+            // Longer than any name. Every name is compared with all of it, which a pasted page would make slow.
+            wanted = SearchText(String(text.prefix(200)))
+        }
     }
 
     private func group(_ kind: QuickKind, _ search: Search) -> Group? {

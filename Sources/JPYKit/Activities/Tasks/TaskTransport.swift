@@ -18,14 +18,27 @@ struct WebTransport: TaskTransport {
     }()
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await Self.session.data(for: request)
+        let (data, response) = try await Self.session.answer(to: request)
         guard let response = response as? HTTPURLResponse else { throw TaskFailure.unreadable }
         return (data, response)
     }
 }
 
-/// A redirect could carry the token to another host.
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+extension URLSession {
+    /// Like `data(for:)`, which keeps everything a server sends, however much that is.
+    func answer(to request: URLRequest, limit: Int = 8 << 20) async throws -> (Data, URLResponse) {
+        let (bytes, response) = try await bytes(for: request)
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
+        return (data, response)
+    }
+}
+
+/// A redirect could carry a token, or where someone is, to another host.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest) async -> URLRequest? { nil }
 }

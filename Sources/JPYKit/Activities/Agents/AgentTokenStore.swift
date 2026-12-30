@@ -81,7 +81,8 @@ enum AgentTokenStore {
         }
         func number() throws -> Double {
             let value = Double(bitPattern: try next())
-            guard value.isFinite else { throw Problem() }
+            // Seconds of any real date, both ways.
+            guard abs(value) < 253_402_300_800 else { throw Problem() }
             return value
         }
         func date() throws -> Date { Date(timeIntervalSinceReferenceDate: try number()) }
