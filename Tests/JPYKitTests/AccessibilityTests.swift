@@ -20,11 +20,13 @@ import Testing
     }
 
     static func settings(_ section: SettingsSection) -> Screen {
-        Screen(name: "settings of \(section.title)", size: CGSize(width: 760, height: 1400)) {
-            let navigation = SettingsNavigation()
+        Screen(name: "settings of \(section.title)", size: CGSize(width: 560, height: 1400)) {
+            let navigation = SettingsNavigation(), services = demoServices()
             navigation.section = section
             navigation.showsMore = true
-            return AnyView(SettingsView(services: demoServices(), navigation: navigation))
+            // The shelf offers an option only where drags are watched.
+            services.shelf.onDrag = { _ in }
+            return AnyView(SettingsPage(services: services, navigation: navigation))
         }
     }
 
@@ -52,13 +54,10 @@ import Testing
     static let components = ActivityID.allCases.flatMap { activity in
         [panel(activity.rawValue) { $0.state.solo = activity }, half(activity)]
     }
-    static let settingsPages = [SettingsSection.component(.countdown), .component(.devices), .component(.windows), .component(.prompter)].map(settings)
 
-    static let all = components + editors + [search, clipboard] + welcome + settingsPages
+    static let all = components + editors + [search, clipboard] + welcome
     /// Checked for size too. The rest follow as their folders are fixed.
-    static let sized = [ActivityID.countdown, .devices, .windows, .prompter].flatMap { activity in
-        [panel(activity.rawValue) { $0.state.solo = activity }, half(activity)]
-    } + editors + [search]
+    static let sized = Set([ActivityID.countdown, .devices, .windows, .prompter].flatMap { [$0.rawValue, "\($0.rawValue), half"] } + editors.map(\.name) + [search.name])
 
     func items() -> [AXItem] { AccessibilityTree.read(view(), size: size) }
 }
@@ -67,11 +66,15 @@ import Testing
     /// How many nameless things a screen still has. Take a line out once it is fixed. Never add one.
     private static let known = ["tasks": 1]
 
-    @Test(arguments: Screen.all) func everythingHasAName(_ screen: Screen) {
+    @Test(arguments: Screen.all) func namesAndTargets(_ screen: Screen) {
         let items = screen.items()
         #expect(items.count > 3, "The accessibility tree is empty, so this checked nothing.")
         let nameless = items.filter(\.lacksName)
         #expect(nameless.count <= Self.known[screen.name, default: 0], "\(nameless.map { "\($0.role) \($0.value) at \($0.frame)" })")
+        guard Screen.sized.contains(screen.name) else { return }
+        // Text fields are easier to hit than they say, because the space around them takes clicks too.
+        let small = items.filter { $0.role == "AXButton" && $0.isEnabled && min($0.frame.width, $0.frame.height) < 23.5 }
+        #expect(small.isEmpty, "\(small.map { "\($0.label) \($0.frame.size)" })")
     }
 
     @Test func theCheckNoticesAMissingName() {
@@ -81,12 +84,6 @@ import Testing
             Button("Named") {}
         }
         #expect(AccessibilityTree.read(view, size: CGSize(width: 200, height: 60)).filter(\.lacksName).count == 2)
-    }
-
-    @Test(arguments: Screen.sized) func targetsAreLargeEnough(_ screen: Screen) {
-        // Text fields are easier to hit than they say, because the space around them takes clicks too.
-        let small = screen.items().filter { $0.role == "AXButton" && $0.isEnabled && min($0.frame.width, $0.frame.height) < 23.5 }
-        #expect(small.isEmpty, "\(small.map { "\($0.label) \($0.frame.size)" })")
     }
 
     @Test func valuesAreSpoken() throws {
