@@ -141,9 +141,7 @@ final class ShelfModel: ActivityModel {
     // MARK: Contents
 
     /// Returns false when nothing on the pasteboard can be used.
-    func accept(_ pasteboard: NSPasteboard) -> Bool { accept(pasteboard, in: .keep) }
-
-    func accept(_ pasteboard: NSPasteboard, in zone: ShelfDropZone) -> Bool {
+    func accept(_ pasteboard: NSPasteboard, in zone: ShelfDropZone = .keep) -> Bool {
         loadIfNeeded()
         let found = ShelfPasteboard.items(on: pasteboard)
         // Photos adds addresses and text to its promises. The file is what people mean.
@@ -176,16 +174,14 @@ final class ShelfModel: ActivityModel {
         add(files.compactMap { ShelfFile(url: $0).map { ShelfItem(content: .file($0)) } })
     }
 
-    @discardableResult
-    private func add(_ new: [ShelfItem]) -> Bool {
-        guard !new.isEmpty else { return false }
+    private func add(_ new: [ShelfItem]) {
+        guard !new.isEmpty else { return }
         undoable = nil
         let now = Date.now
         items = items.adding(new.map { ShelfItem(id: $0.id, content: $0.content, added: now) })
         let added = Set(new.map(\.key))
         missing.subtract(items.filter { added.contains($0.key) }.map(\.id))
         save()
-        return true
     }
 
     /// Takes items off the shelf. Files people own are never touched.
@@ -288,7 +284,7 @@ final class ShelfModel: ActivityModel {
     }
 
     private func delivered(_ result: Result<URL, any Error>, then zone: ShelfDropZone) {
-        arriving = max(0, arriving - 1)
+        arriving -= 1
         guard case .success(let url) = result, let file = ShelfFile(url: url) else {
             if case .missed(let count) = notice { show(.missed(count + 1)) } else { show(.missed(1)) }
             return
@@ -317,7 +313,7 @@ final class ShelfModel: ActivityModel {
         let isReady = withSlot { slot, finish in
             Task {
                 let archive = await Task.detached(priority: .userInitiated) { try? ShelfZip.archive(files, into: slot) }.value
-                arriving = max(0, arriving - 1)
+                arriving -= 1
                 if let archive { add(files: [archive]) } else { show(.zipFailed) }
                 finish()
             }
@@ -351,7 +347,7 @@ final class ShelfModel: ActivityModel {
         let folder = pictures
         Task {
             let made = await Task.detached(priority: .userInitiated) { try? make(folder) }.value
-            arriving = max(0, arriving - 1)
+            arriving -= 1
             guard let made else { return show(.pictureFailed) }
             add(files: made)
             show(.savedPictures)
