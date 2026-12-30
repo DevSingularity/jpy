@@ -36,9 +36,9 @@ final class HiddenDesktopIcons: SwitchAccess {
     private static let owner = "com.apple.WindowManager" as CFString
 
     /// A company can fix it with a profile, and writing it would do nothing.
-    private nonisolated let isManaged: @MainActor (CFString) -> Bool
+    private nonisolated let isManaged: @MainActor @Sendable (CFString) -> Bool
 
-    nonisolated init(isManaged: @escaping @MainActor (CFString) -> Bool = { CFPreferencesAppValueIsForced($0, "com.apple.WindowManager" as CFString) }) {
+    nonisolated init(isManaged: @escaping @MainActor @Sendable (CFString) -> Bool = { CFPreferencesAppValueIsForced($0, "com.apple.WindowManager" as CFString) }) {
         self.isManaged = isManaged
     }
 
