@@ -30,7 +30,10 @@ public enum JPYApp {
                 guard report != nil else { return print("Run scripts/measure.sh. It uses an empty home folder.") }
             }
             Clipboard.isLive = true
-            let delegate = AppDelegate(isDemo: arguments.contains("--demo"), report: report)
+            let isDemo = arguments.contains("--demo")
+            // Before anything is read, so what an older copy saves last is what this one starts with.
+            if !isDemo, report == nil { SingleInstance.replaceOlder(with: .current) }
+            let delegate = AppDelegate(isDemo: isDemo, report: report)
             self.delegate = delegate
             app.delegate = delegate
             app.run()
@@ -79,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 isLeaving = true
                 return SingleInstance.handOver(to: first, links: waitingLinks ?? [])
             }
+            SingleInstance.remember()
             if InstallOffer.makeIfDue() { return }
         }
         if !services.isDemo {
