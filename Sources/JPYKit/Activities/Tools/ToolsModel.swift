@@ -10,6 +10,8 @@ final class ToolsModel: ActivityModel {
     let output: SoundOutput
     let ejector: DiskEjector
     let plainText: PlainText
+    let darkMode: MacSwitch
+    let desktopIcons: MacSwitch
 
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var watch: ChoiceWatch<Choices>?
@@ -20,7 +22,8 @@ final class ToolsModel: ActivityModel {
     }
 
     init(awake: KeepAwake? = nil, colors: ColorPicker? = nil, microphone: Microphone? = nil, output: SoundOutput? = nil, ejector: DiskEjector? = nil,
-         plainText: PlainText? = nil, preferences: Preferences? = nil) {
+         plainText: PlainText? = nil, darkMode: any SwitchAccess = DarkAppearance(), desktopIcons: any SwitchAccess = HiddenDesktopIcons(),
+         preferences: Preferences? = nil) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.awake = awake ?? KeepAwake(defaults: .standard)
         self.colors = colors ?? ColorPicker(defaults: .standard)
@@ -28,6 +31,8 @@ final class ToolsModel: ActivityModel {
         self.output = output ?? SoundOutput()
         self.ejector = ejector ?? DiskEjector()
         self.plainText = plainText ?? PlainText()
+        self.darkMode = MacSwitch(darkMode)
+        self.desktopIcons = MacSwitch(desktopIcons)
     }
 
     var options: ToolsOptions { preferences.values.toolsOptions }
@@ -56,14 +61,17 @@ final class ToolsModel: ActivityModel {
     }
 
     private func apply() {
-        microphone.setVisible(isVisible && options.tools.contains(.microphone))
-        output.setVisible(isVisible && options.tools.contains(.output))
-        awake.setVisible(isVisible && options.tools.contains(.awake))
-        ejector.setVisible(isVisible && options.tools.contains(.disks))
+        let tools = isVisible ? options.shown : []
+        microphone.setVisible(tools.contains(.microphone))
+        output.setVisible(tools.contains(.output))
+        awake.setVisible(tools.contains(.awake))
+        ejector.setVisible(tools.contains(.disks))
+        darkMode.setVisible(tools.contains(.darkMode))
+        desktopIcons.setVisible(tools.contains(.desktopIcons))
         awake.batteryFloor = options.batteryFloor
         awake.showsTime = isVisible || watch != nil && preferences.values.showsWhileClosed(.tools)
         // Without its row there would be no way to turn it off.
-        if !options.tools.contains(.awake) { awake.turnOff() }
+        if !options.shown.contains(.awake) { awake.turnOff() }
     }
 
     func loadDemo() {
@@ -73,5 +81,7 @@ final class ToolsModel: ActivityModel {
         output.loadDemo()
         ejector.loadDemo()
         plainText.loadDemo()
+        darkMode.loadDemo(isOn: true)
+        desktopIcons.loadDemo(isOn: false)
     }
 }

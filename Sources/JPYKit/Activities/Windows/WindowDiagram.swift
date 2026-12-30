@@ -21,7 +21,7 @@ struct WindowDiagram: View {
             .environment(\.layoutDirection, .leftToRight)
     }
 
-    private var space: CGFloat { action.unitRect == nil ? 0 : CGFloat(gap) / 16 * size.height / 22 }
+    private var space: CGFloat { action.unitRect == nil && action != .sideBySide ? 0 : CGFloat(gap) / 16 * size.height / 22 }
     private var inner: CGRect { CGRect(x: 0, y: 0, width: size.width - inset * 2, height: size.height - inset * 2) }
 
     @ViewBuilder
@@ -29,6 +29,13 @@ struct WindowDiagram: View {
         switch action {
         case .nextDisplay: glyph("arrow.right")
         case .restore: glyph("arrow.uturn.backward")
+        case .sideBySide:
+            HStack(spacing: max(1.5, space * 2)) {
+                RoundedRectangle(cornerRadius: max(1, radius - inset), style: .continuous).fill(fill)
+                RoundedRectangle(cornerRadius: max(1, radius - inset), style: .continuous).fill(fill).opacity(0.55)
+            }
+            .padding(space)
+            .frame(width: inner.width, height: inner.height)
         default:
             let rect = action.unitRect.map { CGRect(x: inner.width * $0.minX, y: inner.height * $0.minY, width: inner.width * $0.width, height: inner.height * $0.height) }
                 ?? inner.insetBy(dx: inner.width * 0.22, dy: inner.height * 0.2)

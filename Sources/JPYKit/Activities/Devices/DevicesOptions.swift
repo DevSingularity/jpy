@@ -12,6 +12,8 @@ struct DevicesOptions: Codable, Equatable {
     var announcesHeadphones = true
     /// The device shown while closed. nil shows whichever has the least battery.
     var closedDevice: String?
+    /// Nothing shows while closed until that device runs low.
+    var closedOnlyWhenLow = false
 }
 
 extension DevicesOptions {
@@ -45,9 +47,12 @@ extension DevicesOptions {
         order = ids
     }
 
-    /// nil when the device to show is away or reports nothing.
+    /// Without a warning there is still a level at which a battery counts as low.
+    var lowBelow: Int { warnBelow > 0 ? warnBelow : 10 }
+
+    /// nil when the device to show is away, reports nothing, or is fine and only a low one should show.
     func closed(_ devices: [Device]) -> Device? {
-        let candidates = shown(devices).filter { $0.battery.lowest != nil }
+        let candidates = shown(devices).filter { device in device.battery.lowest.map { !closedOnlyWhenLow || $0 < lowBelow } ?? false }
         guard let closedDevice else { return Self.lowest(candidates) }
         return candidates.first { $0.id == closedDevice }
     }

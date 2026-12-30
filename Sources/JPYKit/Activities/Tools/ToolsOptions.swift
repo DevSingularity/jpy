@@ -1,7 +1,7 @@
 /// What people can change about Tools. Every value needs a default.
 struct ToolsOptions: Codable, Equatable {
     enum Tool: String, Codable, CaseIterable, Identifiable {
-        case awake, color, microphone, output, disks, plainText
+        case awake, color, microphone, output, disks, plainText, darkMode, desktopIcons
 
         var id: Self { self }
 
@@ -13,6 +13,8 @@ struct ToolsOptions: Codable, Equatable {
             case .output: "Sound output"
             case .disks: "Eject disks"
             case .plainText: "Plain text"
+            case .darkMode: "Dark mode"
+            case .desktopIcons: "Hide desktop icons"
             }
         }
 
@@ -24,12 +26,16 @@ struct ToolsOptions: Codable, Equatable {
             case .output: "hifispeaker.fill"
             case .disks: "eject.fill"
             case .plainText: "textformat"
+            case .darkMode: SwitchLabels.darkMode.symbol
+            case .desktopIcons: SwitchLabels.desktopIcons.symbol
             }
         }
     }
 
     /// Rows that fit on half a page.
     static let halfLimit = 3
+    /// And on a whole one.
+    static let limit = 6
     static let batteryFloors = [0, 5, 10, 20, 30, 50]
 
     /// Shown, in this order.
@@ -40,9 +46,12 @@ struct ToolsOptions: Codable, Equatable {
 }
 
 extension ToolsOptions {
-    /// Never empty, so the tile always has something to offer.
+    /// What fits. A saved or shared list can be longer.
+    var shown: [Tool] { Array(tools.prefix(Self.limit)) }
+
+    /// Never empty, so the tile always has something to offer, and never more than fits.
     mutating func set(_ tool: Tool, shown: Bool) {
-        if shown, !tools.contains(tool) { tools.append(tool) }
+        if shown, !tools.contains(tool), tools.count < Self.limit { tools.append(tool) }
         if !shown, tools.count > 1 { tools.removeAll { $0 == tool } }
     }
 

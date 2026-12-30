@@ -16,7 +16,7 @@ struct ShortcutsSettings: View {
             ForEach(GlobalAction.allCases) { recorder(.act($0)) }
             recorder(.pasteNext)
         } header: { Text("Do") } footer: {
-            SectionNote("The first four also work when their component is not in the notch, and cost nothing until you press them. Paste one after another starts with your newest copy, and each press pastes the one before it.")
+            SectionNote("All but the last also work when their component is not in the notch, and cost nothing until you press them. Paste one after another starts with your newest copy, and each press pastes the one before it.")
         }
         ShortcutGroup(title: "Move the front window", actions: WindowAction.allCases.map(HotKeyCenter.Action.window), quick: quick, preferences: preferences,
                       note: preferences.values.inUse.contains(.windows) ? nil : "They work once Windows is on a page or in the header.")

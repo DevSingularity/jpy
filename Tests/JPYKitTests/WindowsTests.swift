@@ -100,6 +100,22 @@ import Testing
         #expect(WindowGeometry.layout(of: CGRect(x: 40, y: 80, width: 750, height: 700), on: laptop) == nil)
     }
 
+    @Test func besideTheFrontWindowGoesTheOneBehindIt() {
+        let displays = [laptop, left], front = ListedWindow(pid: 1, frame: CGRect(x: 40, y: 80, width: 900, height: 700))
+        let palette = ListedWindow(pid: 1, frame: CGRect(x: 60, y: 90, width: 180, height: 400)), elsewhere = ListedWindow(pid: 2, frame: left.usable)
+        let browser = ListedWindow(pid: 3, frame: CGRect(x: 100, y: 60, width: 1200, height: 800)), second = ListedWindow(pid: 1, frame: CGRect(x: 0, y: 38, width: 700, height: 600))
+        #expect(ListedWindow.behind(front, in: [palette, front, elsewhere, browser, second], display: 0, of: displays) == [browser, second])
+        #expect(ListedWindow.behind(front, in: [front, front], display: 0, of: displays) == [front], "Two windows in the same place are still two.")
+        #expect(ListedWindow.behind(front, in: [front], display: 0, of: displays).isEmpty)
+    }
+
+    @Test func sideBySideAgainSwaps() {
+        let half = WindowGeometry.place(WindowAction.leftHalf.unitRect!, in: laptop.usable, gap: 8), other = WindowGeometry.place(WindowAction.rightHalf.unitRect!, in: laptop.usable, gap: 8)
+        #expect(WindowGeometry.sides(front: laptop.usable, other: half, on: laptop, gap: 8) == (.leftHalf, .rightHalf))
+        #expect(WindowGeometry.sides(front: half, other: other, on: laptop, gap: 8) == (.rightHalf, .leftHalf))
+        #expect(WindowGeometry.sides(front: other, other: half, on: laptop, gap: 8) == (.leftHalf, .rightHalf))
+    }
+
     @Test func stubbornWindowsKeepTheirEdge() {
         let right = WindowGeometry.place(WindowAction.rightHalf.unitRect!, in: laptop.usable)
         #expect(WindowGeometry.origin(for: CGSize(width: 900, height: 874), wanted: right, in: laptop.usable) == CGPoint(x: 612, y: 38))

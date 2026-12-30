@@ -12,7 +12,7 @@ struct ToolsSettings: View {
             ForEach(options.tools) { tool in row(tool) }
             ForEach(ToolsOptions.Tool.allCases.filter { !options.tools.contains($0) }) { tool in row(tool) }
         } footer: {
-            SectionNote("Half a page shows the first three.")
+            SectionNote("Up to six. Half a page shows the first three.")
         }
         Section("Keep awake") {
             Picker("Usual length", selection: $preferences.values.toolsOptions.awakeSpan) {
@@ -45,7 +45,7 @@ struct ToolsSettings: View {
                 }
             }
             .toggleStyle(.checkbox)
-            .disabled(options.tools == [tool])
+            .disabled(options.tools == [tool] || !isShown && options.tools.count >= ToolsOptions.limit)
             Spacer()
             if isShown {
                 Button("Move \(tool.title) up", systemImage: "chevron.up") { preferences.values.toolsOptions.move(tool, by: -1) }

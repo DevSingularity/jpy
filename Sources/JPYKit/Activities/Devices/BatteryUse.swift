@@ -35,6 +35,12 @@ struct BatteryUse: Codable, Equatable {
         return max(0, each * Double(level) - (used - usedAtDrop))
     }
 
+    /// Short enough to stand beside the camera.
+    var brief: String? {
+        guard let hours = left.map({ $0 / 3600 }), hours < 100 else { return nil }
+        return hours < 1 ? "Under 1h left" : "About \(Int(hours.rounded()))h left"
+    }
+
     /// Rough on purpose: many devices report only every tenth percent.
     var text: String? {
         guard let hours = left.map({ $0 / 3600 }), hours < 100 else { return nil }

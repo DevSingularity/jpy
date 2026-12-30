@@ -321,7 +321,7 @@ extension ActivityID {
         case .clipboard: ["Pasteboard", "Copies"]
         case .notes: ["Scratchpad", "Checklist", "Memo"]
         case .clocks: ["Time zones", "World clock", "Planner"]
-        case .tools: ["Keep awake", "Caffeine", "Colour picker", "Color picker", "Mute microphone", "Eject disks"]
+        case .tools: ["Keep awake", "Caffeine", "Colour picker", "Color picker", "Mute microphone", "Eject disks", "Desktop icons"]
         case .windows: ["Snap", "Tiling", "Layouts"]
         case .prompter: ["Prompter", "Autocue", "Speech"]
         case .script: ["Shell command", "Terminal"]

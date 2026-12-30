@@ -92,6 +92,12 @@ enum WindowGeometry {
         }
     }
 
+    /// The front window goes left. When the two already stand like that, they swap.
+    static func sides(front: CGRect, other: CGRect, on display: DisplayArea, gap: CGFloat = 0) -> (front: WindowAction, other: WindowAction) {
+        let isPaired = layout(of: front, on: display, gap: gap) == .leftHalf && layout(of: other, on: display, gap: gap) == .rightHalf
+        return isPaired ? (.rightHalf, .leftHalf) : (.leftHalf, .rightHalf)
+    }
+
     static func isClose(_ a: CGRect, _ b: CGRect, tolerance: CGFloat = tolerance) -> Bool {
         abs(a.minX - b.minX) <= tolerance && abs(a.minY - b.minY) <= tolerance
             && abs(a.maxX - b.maxX) <= tolerance && abs(a.maxY - b.maxY) <= tolerance

@@ -91,6 +91,7 @@ final class NotchController {
         choiceWatch = ChoiceWatch { [services] in Choices(services.preferences.values) } onChange: { [weak self] in self?.apply($0) }
         privacy = ChoiceWatch { [services] in services.hidesFromCapture } onChange: { [weak self] in self?.scriptIsShown($0) }
         alerts.start()
+        services.devices.canBeSeen = { [weak self] in self?.isInSight ?? true }
         followTheMac()
         rehearse()
         landingWatch = ChoiceWatch { [services] in services.growsForFiles } onChange: { [weak self] in self?.watchFiles($0) }
@@ -191,6 +192,12 @@ final class NotchController {
         alerts.look()
         if state.phase == .open, let open = state.openDisplay, added.contains(open) { close() }
         islands.values.forEach(arrange)
+    }
+
+    /// False while every island is hidden behind a full screen app, and while the Mac is locked or its display is off.
+    var isInSight: Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?["CGSSessionScreenIsLocked"] as? Bool != true && displays.contains { !filled.contains($0.id) && CGDisplayIsAsleep($0.id) == 0 }
     }
 
     private var primary: Island? { displays.first.flatMap { islands[$0.id] } }

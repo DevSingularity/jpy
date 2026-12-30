@@ -109,9 +109,9 @@ What is left of your Codex and Claude Code limits, when they reset (half a page 
 
 ![Teleprompter](images/prompter.jpg)
 
-Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
+Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. To record in takes, let it stop after each part: it waits at the next one, stays open and counts down again when you play. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
+**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, stop after each part, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
 
 **Needs:** nothing at a steady speed. Following your voice needs Microphone and Speech Recognition, and stays on this Mac. It has not been tried by hand yet. If you share or record your screen, assume the script can be seen.
 
@@ -189,7 +189,7 @@ It reads your Mac only while you look at it. While closed, it reads just the one
 
 A quick look at yourself before a call. The first time, press Start and macOS asks for the camera. After that, opening Mirror from the header or Search starts it, and leaving stops it. On a page it always waits until you press Start. Take a photo if you like what you see.
 
-**Options:** which camera, the shape of the picture, flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
+**Options:** which camera, the shape of the picture (the whole picture as a call shows it, a filled tile, or a circle), flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
 
 **Needs:** Camera permission. It has not been tried by hand with a real camera yet, so the picture above shows it switched off.
 
@@ -197,7 +197,7 @@ A quick look at yourself before a call. The first time, press Start and macOS as
 
 ![Tools](images/tools.jpg)
 
-Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone, switch the sound output, eject disks, and remove the formatting from copied text. The first three are there to start with.
+Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone, switch the sound output, eject disks, remove the formatting from copied text, switch dark mode, and hide the desktop icons before you share your screen. The first three are there to start with. A whole page fits six, half a page three. Search knows "dark mode" and "hide desktop" too, and both can have a shortcut. Hidden icons stay hidden when jpy quits. To get them back without jpy, turn on the items on the desktop in System Settings, **Desktop & Dock**.
 
 **Options:** which tools and in what order, how long to stay awake, keep the display on, stop when the battery is low, and how colours are copied (HEX, RGB, HSL or SwiftUI).
 
@@ -207,7 +207,7 @@ Small switches: keep the Mac awake, also while an app runs or while plugged in, 
 
 ![Windows](images/windows.jpg)
 
-Snap the front window to a half, a quarter, a third, the centre or the whole screen, or send it to the next display. Restore puts it back.
+Snap the front window to a half, a quarter, a third, the centre or the whole screen, or send it to the next display. Restore puts it back. Side by side takes two: the front window goes left and the one behind it right, and a second click swaps them. Each window has its own Restore.
 
 **Options:** which layouts to show and in what order, the gap around windows, a shortcut for each layout, and whether pressing it again changes the size.
 
@@ -217,9 +217,9 @@ Snap the front window to a half, a quarter, a third, the centre or the whole scr
 
 ![Devices](images/devices.jpg)
 
-The battery of your Bluetooth headphones, mouse, keyboard and more, with the lowest one large. After a while it also says about how many hours of use are left. Not every device reports its battery.
+The battery of your Bluetooth headphones, mouse, keyboard and more, with the lowest one large. After a while it also says about how many hours of use are left. Not every device reports its battery. A low battery warns once, with the hours left when they are known, and a last time at half that level. A warning you could not see, because the Mac was locked or an app filled the display, comes later.
 
-**Options:** which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect, and which device to show while closed.
+**Options:** which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect, which device to show while closed, and whether it shows only when it is low.
 
 **Needs:** nothing. It reads what macOS already knows. If Bluetooth access for jpy is off in System Settings, the tile says so.
 
@@ -229,7 +229,7 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Search](images/search.jpg)
 
-Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script", "dark mode" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
 
 **Options:** your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
 
