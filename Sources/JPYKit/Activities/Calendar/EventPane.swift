@@ -39,7 +39,7 @@ struct EventPane: View {
         }
     }
 
-    private var time: String { DaySchedule(day: event.start, events: [event], calendar: model.calendar).timeText(for: event) }
+    private var time: String { event.when(seenFrom: model.selectedDay, calendar: model.calendar) }
     private var notes: String? { event.notes.map(EventNotes.plain).flatMap { $0.isEmpty ? nil : $0 } }
 
     @ViewBuilder

@@ -414,6 +414,56 @@ import Testing
         #expect(links.map(\.absoluteString) == ["https://a.b/c"])
     }
 
+    @MainActor @Test func aLookAtTomorrowsCallLeavesTodayAlone() throws {
+        let model = CalendarModel(preferences: Preferences(defaults: nil), openCall: { _ in })
+        model.loadDemo()
+        model.showDemoCall(minutesLate: 1)
+        let call = try #require(model.startingCall)
+        var later = call
+        (later.item, later.start, later.end) = ("later", call.start + 86400, call.end + 86400)
+        model.join(later)
+        #expect(model.startingCall == call)
+        // Going back to an earlier one does not offer this one again.
+        model.join(call)
+        var earlier = call
+        (earlier.item, earlier.start) = ("earlier", call.start - 600)
+        model.join(earlier)
+        #expect(model.startingCall == nil)
+    }
+
+    @MainActor @Test func theListReachesAsFarAsItSays() async throws {
+        let preferences = Preferences(defaults: nil), calendar = Calendar.current
+        let reach = try #require(CalendarOptions.reaches.max())
+        preferences.values.calendarOptions.daysAhead = reach
+        let day = try #require(DayStrip.shift(Date(), by: 9, calendar: calendar)), last = try #require(DayStrip.shift(day, by: reach, calendar: calendar))
+        let trip = event("Trip", last + 9 * 3600, last + 10 * 3600)
+        let model = CalendarModel(preferences: preferences, reader: CountingReader(events: [trip]))
+        model.setVisible(true)
+        try await eventually("loads") { model.schedule(for: model.selectedDay) != nil }
+        model.move(by: 9)
+        try await eventually("shows the last day of the list") { model.agenda()?.last?.events == [trip] }
+        model.stop()
+    }
+
+    @Test func anOpenEventSaysWhichDayItIs() {
+        let locale = Locale(identifier: "en_GB")
+        func when(_ event: CalendarEvent, from day: Int) -> String { event.when(seenFrom: at(day), calendar: calendar, locale: locale).replacing("\u{2009}", with: "") }
+        #expect(when(event("Review", at(10, 9), at(10, 10)), from: 10) == "09:00–10:00")
+        #expect(when(event("Review", at(11, 9), at(11, 10)), from: 10) == "Wed 11 Mar, 09:00–10:00")
+        #expect(when(event("Night train", at(10, 22), at(11, 10)), from: 11) == "Tue 10 Mar, 22:00 to Wed 11 Mar, 10:00")
+        #expect(when(event("Trip", at(10), at(12, 23, 59), allDay: true), from: 11) == "Tue 10 Mar to Thu 12 Mar")
+        #expect(when(event("Holiday", at(10), at(11), allDay: true), from: 10) == "All day")
+    }
+
+    @Test func aLongNoteSaysItGoesOn() {
+        let link = "https://example.com/plan/12345"
+        let cut = EventNotes.cut(String(repeating: "word ", count: 797) + link)
+        #expect(cut.hasSuffix("word …") && EventNotes.linked(cut).runs.allSatisfy { $0.link == nil }, "Half a link opens the wrong page")
+        #expect(EventNotes.cut("Short") == "Short" && TaskItem.note(String(repeating: "word ", count: 797) + link)?.hasSuffix("…") == true)
+        #expect(EventNotes.cut(String(repeating: "x", count: 5000)).count == 4001)
+        #expect(EventNotes.plain("<p>Hello</p><a href=\"https://exam …") == "Hello\n…")
+    }
+
     @MainActor @Test func failedSaveKeepsTheText() async throws {
         let model = CalendarModel(preferences: Preferences(defaults: nil), reader: SlowReader())
         model.setVisible(true)
@@ -444,7 +494,7 @@ private actor CountingReader: EventReading {
     func requestAccess() async {}
     func calendars() async -> CalendarList { CalendarList() }
     func events(in interval: DateInterval) async -> [CalendarEvent] {
-        found
+        found.filter { $0.start < interval.end && $0.end > interval.start }
     }
     func add(_ event: NewEvent, to calendarID: String?) async throws {}
     func syncAccounts() async {}

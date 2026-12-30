@@ -19,6 +19,8 @@ enum ShelfPicture {
     struct Failure: Error {}
 
     static let smallSide = 1600
+    /// A small file can hold a picture that takes gigabytes once it is open.
+    static let mostPixels = 200_000_000
 
     /// A GIF would lose its movement, and a drawing has no pixels to change.
     static func canChange(_ url: URL) -> Bool {
@@ -32,6 +34,7 @@ enum ShelfPicture {
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int
         else { throw Failure() }
+        guard kind == .smaller || width <= mostPixels / max(height, 1) else { throw Failure() }
         let side = max(width, height)
         // Also turns the pixels the way the camera was held.
         let options: [CFString: Any] = [

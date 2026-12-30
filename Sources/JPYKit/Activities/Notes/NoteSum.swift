@@ -25,10 +25,15 @@ struct NoteSum: Equatable {
     static func answer(to line: String, locale: Locale = .current) -> String? {
         let line = line.trimmingCharacters(in: .whitespaces)
         guard line.hasSuffix("=") else { return nil }
-        let money = line.dropLast().filter { !"$€£¥₹".contains($0) }
-        var sum = String(money.reversed().prefix { $0.isNumber || " +-−*×x/÷^%().,'’".contains($0) }.reversed()).trimmingCharacters(in: .whitespaces)
+        let tail = line.dropLast().reversed().prefix { $0.isNumber || " +-−*×x/÷^%().,'’$€£¥₹".contains($0) }
+        let words = line.dropLast(tail.count + 1), hasNumber = words.contains(where: \.isNumber)
+        // "v2 + 3" and "1:30 + 2" do not begin where the digits do.
+        if tail.last?.isNumber == true, let last = words.last, last.isLetter || (last == ":" && hasNumber) { return nil }
+        var sum = String(tail.reversed().filter { !"$€£¥₹".contains($0) }).trimmingCharacters(in: .whitespaces)
         // A dash or an x that belongs to the words, as in "Seats - 4 * 12".
         while let first = sum.first, "+-−*×x/÷^%).,'’".contains(first), first != "-" && first != "−" || sum.dropFirst().first == " " {
+            // In "4 nights * 120 + 80" the 4 belongs to the sum, so there is no telling what is meant.
+            if hasNumber, "+-−*×x/÷^%".contains(first) { return nil }
             sum = sum.dropFirst().trimmingCharacters(in: .whitespaces)
         }
         guard Calculator.isSum(sum), case .success(let value) = Calculator.evaluate(sum, locale: locale) else { return nil }
