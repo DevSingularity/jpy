@@ -148,6 +148,20 @@ extension Check {
         services.countdown.setVisible(false)
         await closed()
 
+        for activity in [ActivityID.shelf, .tasks, .clocks, .prompter] {
+            await open { $0.solo = activity }
+            await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
+            expect("a click beside \(activity.title) leaves the keyboard alone", isOpen && !laptop.panel.isKeyWindow)
+        }
+        await open { $0.solo = .clocks }
+        if let time = find("Time to compare") { await click(time, in: laptop.panel) }
+        await wait(0.3)
+        expect("a click on the day in Clocks takes it", laptop.panel.isKeyWindow)
+        let compared = services.clocks.localEntry.spokenTime
+        await press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124, with: [.function, .numericPad])
+        expect("and the arrows move the time", services.clocks.localEntry.spokenTime != compared, compared)
+        await closed()
+
         await open()
         controller.toggle(.quick)
         await wait(1)

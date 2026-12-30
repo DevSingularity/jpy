@@ -113,6 +113,8 @@ final class Island {
 private final class IslandHost: NSHostingView<NotchRootView> {
     /// The panel is rarely the key window, and its buttons must still work on the first click.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// SwiftUI asks for the keyboard on every click as soon as anything on the page can have the focus. The panel gives it to what was clicked instead.
+    override var needsPanelToBecomeKey: Bool { false }
 }
 
 private final class IslandContainer: NSView {

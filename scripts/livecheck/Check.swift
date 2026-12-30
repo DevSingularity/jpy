@@ -140,6 +140,9 @@ final class Check {
 
     func click(_ point: CGPoint, in panel: NSWindow) async {
         pointer = point
+        // AppKit asks this on every click, by a way the stand-in for the keyboard does not see.
+        let hit = panel.contentView!.superview!.hitTest(panel.convertPoint(fromScreen: point))
+        if panel is NotchPanel, hit?.needsPanelToBecomeKey == true { panel.makeKey() }
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             // Posted ones get the place of the real pointer.
             NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: point), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
