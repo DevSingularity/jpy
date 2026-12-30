@@ -460,6 +460,24 @@ import UniformTypeIdentifiers
         model.stop()
     }
 
+    /// A build writes thousands of files while the shelf waits for one copy. Only a name that could be the copy is worth the main thread.
+    @Test func filesThatCannotBeTheCopyCostTheMainThreadNothing() async throws {
+        let model = ShelfModel(store: store, inbox: inbox)
+        model.start()
+        model.add(files: [try makeFile("Report.pdf")])
+        let build = folder.appending(path: "Build"), target = folder.appending(path: "Target")
+        for place in [build, target] { try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true) }
+        var arrived = 0
+        let arrivals = ShelfArrivals(of: model.items, received: [], in: folder.path, since: ShelfArrivals.now) { _ in arrived += 1 }
+        for number in 0..<2000 { try Data().write(to: build.appending(path: "part-\(number).o")) }
+        // macOS leaves out file events for a moment after so many, on any thread. This test is about what the others cost.
+        try await Task.sleep(for: .seconds(1.5))
+        try Data("x".utf8).write(to: target.appending(path: "Report 2.pdf"))
+        try await eventually("the copy is seen") { arrived == 1 }
+        #expect(arrivals.looked <= 2, "\(arrivals.looked) names were looked at on the main thread")
+        model.stop()
+    }
+
     /// After Stop, somebody puts the older file in the Trash. It has the name the shelf waits for, and jpy may have the only copy of the new one.
     @Test func anOlderFileThatMovesIsNotTheCopy() async throws {
         let preferences = Preferences(defaults: nil), target = folder.appending(path: "Target"), trash = folder.appending(path: ".Trash")

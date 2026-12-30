@@ -94,7 +94,7 @@ final class NotesModel: ActivityModel {
         notes = (ids.isEmpty ? [1] : ids).map(load)
         let place = store.place()
         selectedID = notes.first { $0.id == place?.note }?.id ?? notes[0].id
-        cursor = selectedID == place?.note ? place?.cursor ?? 0 : 0
+        cursor = selectedID == place?.note ? max(0, place?.cursor ?? 0) : 0
     }
 
     func setVisible(_ visible: Bool) {

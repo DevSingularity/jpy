@@ -270,7 +270,7 @@ final class SystemModel: ActivityModel {
                 self?.series[.network, default: .init()].ranking =
                     snapshot?.ranking(since: previous, maximumInterval: Double(wanted * 2) + 0.5) ?? .unavailable
                 previous = snapshot
-                try? await clock.sleep(until: next)
+                try? await clock.sleep(until: SystemSamplingPlan.nextLook(planned: next, now: clock.now))
             }
         }
     }

@@ -11,20 +11,21 @@ struct TodoistSource: TaskSource {
 
     func today(_ query: TaskQuery) async throws -> TaskList {
         let mine = "!assigned to: others"
-        async let open: [Entry] = pages("/api/v1/tasks/filter", [.init(name: "query", value: "(today | overdue) & \(mine)"), .init(name: "lang", value: "en")])
-        async let projects: [Project] = pages("/api/v1/projects")
-        var list = try await TaskList(items: open.map { $0.item(query.calendar) }, places: projects.map(\.place))
+        async let open: (found: [Entry], hasMore: Bool) = pages("/api/v1/tasks/filter", [.init(name: "query", value: "(today | overdue) & \(mine)"), .init(name: "lang", value: "en")])
+        async let projects: (found: [Project], hasMore: Bool) = pages("/api/v1/projects")
+        var list = try await TaskList(items: open.found.map { $0.item(query.calendar) }, places: projects.found.map(\.place), hasMore: open.hasMore)
         if query.includesDone {
-            let done: [Entry] = try await pages("/api/v1/tasks/completed/by_completion_date", [
+            let done: (found: [Entry], hasMore: Bool) = try await pages("/api/v1/tasks/completed/by_completion_date", [
                 .init(name: "since", value: query.day.start.formatted(.iso8601)), .init(name: "until", value: query.day.end.formatted(.iso8601)),
                 .init(name: "filter_query", value: mine), .init(name: "filter_lang", value: "en"),
             ])
-            list.done = done.map { $0.item(query.calendar) }
+            list.done = done.found.map { $0.item(query.calendar) }
         }
         return list
     }
 
-    private func pages<Element: Decodable & Identifiable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> [Element] where Element.ID == String {
+    /// Stops after a few pages, and says when that was not the end.
+    private func pages<Element: Decodable & Identifiable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> (found: [Element], hasMore: Bool) where Element.ID == String {
         var found: [Element] = []
         var seen: Set<String> = []
         var cursor: String?
@@ -36,7 +37,7 @@ struct TodoistSource: TaskSource {
             cursor = page.next_cursor
             if cursor == nil { break }
         }
-        return found
+        return (found, cursor != nil)
     }
 
     func complete(_ item: TaskItem) async throws { try await post("/api/v1/tasks/\(item.key)/close") }
