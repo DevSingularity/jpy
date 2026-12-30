@@ -2,7 +2,7 @@ import Foundation
 
 /// Does something at once instead of opening something. The same ones are Search commands and optional global shortcuts.
 enum GlobalAction: String, Codable, CaseIterable, Identifiable {
-    case join, microphone, script, focus, darkMode, desktopIcons
+    case join, microphone, script, focus, darkMode, desktopIcons, lockKeyboard
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .focus: "Start or stop a focus round"
         case .darkMode: "Switch dark mode"
         case .desktopIcons: "Hide or show desktop icons"
+        case .lockKeyboard: "Lock the keyboard to clean it"
         }
     }
 
@@ -25,13 +26,14 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .focus: "Uses the focus length you set in Timer. Replaces a timer that is running."
         case .darkMode: "From light to dark for the whole Mac, or back."
         case .desktopIcons: "For a clean desktop before you share your screen. Your files stay where they are."
+        case .lockKeyboard: "For a minute. The mouse still works, and a click on Unlock beside the camera ends it."
         }
     }
 
     var activity: ActivityID {
         switch self {
         case .join: .calendar
-        case .microphone, .darkMode, .desktopIcons: .tools
+        case .microphone, .darkMode, .desktopIcons, .lockKeyboard: .tools
         case .script: .prompter
         case .focus: .timer
         }
@@ -45,6 +47,7 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .focus: "timer"
         case .darkMode: SwitchLabels.darkMode.symbol
         case .desktopIcons: SwitchLabels.desktopIcons.symbol
+        case .lockKeyboard: "keyboard.fill"
         }
     }
 
@@ -56,6 +59,7 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .focus: ["Focus", "Start focus", "Stop focus", "Focus session", "Start a focus session", "Pomodoro"]
         case .darkMode: ["Dark mode", "Light mode", "Dark", "Appearance"]
         case .desktopIcons: ["Hide desktop", "Hide desktop icons", "Show desktop icons", "Clean desktop"]
+        case .lockKeyboard: ["Lock keyboard", "Clean keyboard", "Clean the keyboard", "Keyboard lock", "Disable keyboard"]
         }
     }
 }

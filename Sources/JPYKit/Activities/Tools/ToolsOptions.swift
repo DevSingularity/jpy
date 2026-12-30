@@ -1,7 +1,7 @@
 /// What people can change about Tools. Every value needs a default.
 struct ToolsOptions: Codable, Equatable {
     enum Tool: String, Codable, CaseIterable, Identifiable {
-        case awake, color, microphone, output, disks, plainText, darkMode, desktopIcons
+        case awake, color, microphone, output, disks, plainText, darkMode, desktopIcons, keyboard
 
         var id: Self { self }
 
@@ -9,12 +9,13 @@ struct ToolsOptions: Codable, Equatable {
             switch self {
             case .awake: "Keep awake"
             case .color: "Pick a colour"
-            case .microphone: "Mute the microphone"
+            case .microphone: "Microphone"
             case .output: "Sound output"
             case .disks: "Eject disks"
             case .plainText: "Plain text"
             case .darkMode: "Dark mode"
             case .desktopIcons: "Hide desktop icons"
+            case .keyboard: "Lock the keyboard"
             }
         }
 
@@ -28,6 +29,7 @@ struct ToolsOptions: Codable, Equatable {
             case .plainText: "textformat"
             case .darkMode: SwitchLabels.darkMode.symbol
             case .desktopIcons: SwitchLabels.desktopIcons.symbol
+            case .keyboard: "keyboard.fill"
             }
         }
     }

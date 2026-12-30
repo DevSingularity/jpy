@@ -70,7 +70,7 @@ enum SettingsIndex {
         ]),
         (.shortcuts, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
-            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Paste one after another", ""),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Lock the keyboard to clean it", "Cleaning, Wipe"), ("Paste one after another", ""),
         ]),
         (.alerts, [
             ("Show volume and brightness in the notch", "Sound, Double, Twice, Hardware alerts, Media keys, Permission, Accessibility"), ("Volume", "Speaker, Mute"),
@@ -138,7 +138,7 @@ enum SettingsIndex {
             ("Paste without formatting", "Plain text, Formatting"), ("Keep copies for", "Days, Delete"), ("Keep at most", "Limit"), ("Clear history…", "Delete, Erase"), ("Add app", "Ignored apps, Passwords"),
         ]),
         (.component(.tools), [
-            ("Keep awake", "Caffeine, Sleep"), ("Pick a colour", "Colour picker, Eyedropper"), ("Mute the microphone", "Mic"), ("Eject disks", "Drives, USB"), ("Plain text", "Formatting, Clipboard"), ("Dark mode", "Light mode, Appearance"), ("Hide desktop icons", "Clean desktop, Files"),
+            ("Keep awake", "Caffeine, Sleep"), ("Pick a colour", "Colour picker, Eyedropper"), ("Microphone", "Mute, Mic, Sound input, Input device"), ("Eject disks", "Drives, USB"), ("Plain text", "Formatting, Clipboard"), ("Dark mode", "Light mode, Appearance"), ("Hide desktop icons", "Clean desktop, Files"), ("Lock the keyboard", "Clean, Wipe, Cleaning"),
             ("Usual length", "Keep awake, Caffeine"), ("Sound output", "Speakers, Headphones, Volume"), ("Keep the display on too", "Keep awake"), ("Stop on low battery", "Keep awake"), ("Pause while locked", "Keep awake, Lock screen, Sleep, Battery"), ("Copy colours as", "Colour format, Hex"),
         ]),
         (.component(.windows), [("Space between windows", "Gap, Margin"), ("Layouts on the tile", "Halves, Thirds, Quarters"), ("Left half", "Shortcut"), ("More layouts", "Shortcuts")]),

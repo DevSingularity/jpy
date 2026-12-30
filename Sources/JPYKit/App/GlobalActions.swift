@@ -31,7 +31,17 @@ extension Services {
             }
         case .darkMode: say(tools.darkMode.toggle(), .darkMode, action)
         case .desktopIcons: say(tools.desktopIcons.toggle(), .desktopIcons, action)
+        case .lockKeyboard:
+            tools.keyboard.lock()
+            // Tools says why it did not work.
+            guard tools.keyboard.isLocked else { return reveal(.tools) }
+            AccessibilityNotification.Announcement("Keyboard locked for a minute. Click Unlock beside the camera to end it.").post()
         }
+    }
+
+    func keyboardUnlocked() {
+        notice("Keyboard unlocked", .lockKeyboard, symbol: "lock.open.fill")
+        leave(.tools)
     }
 
     private func say(_ isOn: Bool?, _ labels: SwitchLabels, _ action: GlobalAction) {

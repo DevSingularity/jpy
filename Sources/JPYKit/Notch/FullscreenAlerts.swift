@@ -10,6 +10,7 @@ struct ClosedContent {
 
 extension Services {
     func whileClosed(at place: IslandPlace? = nil) -> ClosedContent {
+        if let lock = keyboardLockContent { return lock }
         if place?.showsOnlyAlerts == true { return fullscreenAlert ?? ClosedContent() }
         let items = compactItems
         return ClosedContent(hud: visibleHUD, items: items, offer: offer(in: items))
@@ -17,6 +18,8 @@ extension Services {
 
     /// The few things worth coming back for. Never the title, because others may see a full screen.
     var fullscreenAlert: ClosedContent? {
+        // The way out has to be there whatever people chose for alerts.
+        if let lock = keyboardLockContent { return lock }
         guard preferences.values.showsAlertsInFullscreen else { return nil }
         if let call = calendar.startingCall, abs(call.start.timeIntervalSince(calendar.now)) <= NextEvent.headsUp {
             let wait = call.start.timeIntervalSince(calendar.now)
@@ -57,7 +60,7 @@ final class FullscreenAlerts {
 
     /// Nothing announces that a film or a recording begins, so it looks every second, only for the minute or two an alert lasts.
     func look() {
-        let wanted = services.fullscreenAlert == nil ? [] : filled(), now = wanted.filter { !isBusy($0) }
+        let wanted = services.fullscreenAlert == nil ? [] : filled(), now = services.tools.keyboard.isLocked ? wanted : wanted.filter { !isBusy($0) }
         if wanted.isEmpty {
             looking?.cancel()
             looking = nil

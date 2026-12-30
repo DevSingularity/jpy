@@ -12,6 +12,7 @@ final class ToolsModel: ActivityModel {
     let plainText: PlainText
     let darkMode: MacSwitch
     let desktopIcons: MacSwitch
+    let keyboard: KeyboardLock
 
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var watch: ChoiceWatch<Choices>?
@@ -23,7 +24,7 @@ final class ToolsModel: ActivityModel {
 
     init(awake: KeepAwake? = nil, colors: ColorPicker? = nil, microphone: Microphone? = nil, output: SoundOutput? = nil, ejector: DiskEjector? = nil,
          plainText: PlainText? = nil, darkMode: any SwitchAccess = DarkAppearance(), desktopIcons: any SwitchAccess = HiddenDesktopIcons(),
-         preferences: Preferences? = nil) {
+         keyboard: KeyboardLock? = nil, preferences: Preferences? = nil) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.awake = awake ?? KeepAwake(defaults: .standard)
         self.colors = colors ?? ColorPicker(defaults: .standard)
@@ -33,6 +34,7 @@ final class ToolsModel: ActivityModel {
         self.plainText = plainText ?? PlainText()
         self.darkMode = MacSwitch(darkMode)
         self.desktopIcons = MacSwitch(desktopIcons)
+        self.keyboard = keyboard ?? KeyboardLock()
     }
 
     var options: ToolsOptions { preferences.values.toolsOptions }
@@ -52,12 +54,19 @@ final class ToolsModel: ActivityModel {
         watch = nil
         setVisible(false)
         awake.stop()
+        keyboard.unlock()
+    }
+
+    func escape() -> Bool {
+        guard keyboard.trouble != nil else { return false }
+        keyboard.dismissTrouble()
+        return true
     }
 
     func setVisible(_ visible: Bool) {
         isVisible = visible
         apply()
-        if !visible { colors.release() }
+        if visible { keyboard.look() } else { colors.release() }
     }
 
     private func apply() {
@@ -84,5 +93,6 @@ final class ToolsModel: ActivityModel {
         plainText.loadDemo()
         darkMode.loadDemo(isOn: true)
         desktopIcons.loadDemo(isOn: false)
+        keyboard.loadDemo()
     }
 }

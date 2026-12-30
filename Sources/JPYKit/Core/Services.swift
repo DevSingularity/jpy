@@ -202,7 +202,7 @@ final class Services {
     private func hasUnfinishedWork(_ activity: ActivityID) -> Bool {
         switch activity {
         case .timer: timer.countdown.isRunning || timer.announcesEnd
-        case .tools: tools.awake.session != nil
+        case .tools: tools.awake.session != nil || tools.keyboard.isLocked
         default: false
         }
     }
@@ -232,6 +232,7 @@ final class Services {
         pulls.warn = { [alerts] in alerts.say($0, for: 6) }
         countdown.warn = { [alerts] in alerts.say($0, for: 6) }
         timer.warn = { [alerts] in alerts.say($0, for: 6) }
+        tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
         connectComponents()
         syncRunning()
         resumeTimer()
