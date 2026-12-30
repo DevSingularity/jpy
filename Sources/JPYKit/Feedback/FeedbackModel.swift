@@ -39,6 +39,8 @@ final class FeedbackModel {
     @ObservationIgnored private let store: FeedbackStore
     @ObservationIgnored private let world: World
     @ObservationIgnored private var work: [UUID: Task<Result<String, any Error>, Never>] = [:]
+    /// The newest of each kind, which the next one waits for.
+    @ObservationIgnored private var latest: [FeedbackMedia.Kind: Task<Result<String, any Error>, Never>] = [:]
     @ObservationIgnored private var saving: Task<Void, Never>?
 
     init(store: FeedbackStore = FeedbackStore(), world: World = World()) {
@@ -171,13 +173,16 @@ final class FeedbackModel {
     private func add(_ kind: FeedbackMedia.Kind, make: @escaping @Sendable (FeedbackStore) async throws -> String) {
         let item = Attachment(kind: kind), store = store
         attachments.append(item)
-        let making = Task.detached(priority: .userInitiated) { () -> Result<String, any Error> in
+        // One after another. As many videos at once as the Mac has cores wait for each other forever.
+        let making = Task.detached(priority: .userInitiated) { [before = latest[kind]] () -> Result<String, any Error> in
+            _ = await before?.value
             do {
+                try Task.checkCancellation()
                 try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
                 return .success(try await make(store))
             } catch { return .failure(error) }
         }
-        work[item.id] = making
+        (work[item.id], latest[kind]) = (making, making)
         Task {
             let result = await making.value
             work[item.id] = nil

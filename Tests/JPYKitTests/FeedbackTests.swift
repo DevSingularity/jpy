@@ -96,6 +96,8 @@ import UniformTypeIdentifiers
         let files = try #require(board.readObjects(forClasses: [NSURL.self]) as? [URL])
         #expect(files.map(\.lastPathComponent) == ["feedback.txt"])
         #expect(try String(contentsOf: files[0], encoding: .utf8) == text)
+        let said = AccessibilityTree.read(FeedbackView(model: model) {}, size: FeedbackView.size).map { $0.label + $0.value }
+        #expect(said.contains { $0.contains("feedback.txt") }, "A file nobody added has to be named")
         model.finish()
     }
 
@@ -360,6 +362,20 @@ import UniformTypeIdentifiers
         model.finish()
     }
 
+    /// More than the Mac has cores. All at once they took every thread and waited for each other forever.
+    @Test func manyVideosAllGetMade() async throws {
+        let source = URL.temporaryDirectory.appending(path: "jpy-source-\(UUID().uuidString).m4v"), model = model()
+        defer { try? FileManager.default.removeItem(at: source) }
+        try await film(to: source, seconds: 1)
+        let count = ProcessInfo.processInfo.activeProcessorCount + 2
+        model.add(Array(repeating: source, count: count))
+        // One that was taken out does not hold up the ones behind it.
+        model.remove(model.attachments[1].id)
+        try await eventually("all are made") { !model.isWorking }
+        #expect(model.attachments.map(\.state) == Array(repeating: .ready, count: count - 1) && Set(model.files).count == count - 1)
+        model.finish()
+    }
+
     @Test func twentyFilesKeepTheirOrder() async throws {
         let from = URL.temporaryDirectory.appending(path: "jpy-many-\(UUID().uuidString)"), model = model()
         try FileManager.default.createDirectory(at: from, withIntermediateDirectories: true)
@@ -424,7 +440,7 @@ import UniformTypeIdentifiers
         let model = model()
         model.text = "It took me an hour to write this"
         model.openGitHub()
-        func end() -> AXItem? { AccessibilityTree.read(FeedbackView(model: model) {}, size: FeedbackView.size).first { $0.label == "It is sent" } }
+        func end() -> AXItem? { AccessibilityTree.read(FeedbackView(model: model) {}, size: FeedbackView.size).first { $0.label == "I sent it" } }
         #expect(try #require(end()).isEnabled == false)
         for _ in 0..<40 where end()?.isEnabled == false { try await Task.sleep(for: .milliseconds(100)) }
         #expect(end()?.isEnabled == true)
@@ -458,7 +474,7 @@ import UniformTypeIdentifiers
         model.text = "Hello"
         let items = AccessibilityTree.read(FeedbackView(model: model) {}, size: FeedbackView.size), labels = items.map(\.label)
         #expect(items.filter(\.lacksName).isEmpty)
-        for label in ["Choose files…", "Add a picture of jpy", "Continue on GitHub"] { #expect(labels.contains(label), "\(labels)") }
+        for label in ["Choose files…", "Add a picture of my layout", "Continue on GitHub"] { #expect(labels.contains(label), "\(labels)") }
         #expect(!labels.contains("Write an email…"))
         model.finish()
     }

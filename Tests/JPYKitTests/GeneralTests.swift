@@ -159,7 +159,7 @@ import Testing
 
     /// The files so far took the space that putting the old ones back would need.
     @Test func aDiskThatFillsUpHalfwayLosesNothing() throws {
-        for number in 2...24 { try write(String(repeating: "\(number)", count: 50_000), "notes/note-\(number).txt", in: mac) }
+        for number in 2...33 { try write(String(repeating: "\(number)", count: 50_000), "notes/note-\(number).txt", in: mac) }
         try write("tiny", "note.txt", in: mac)
         let backup = try AppBackup(folder: mac, defaults: MemoryDefaults()), disk = try TinyDisk(), folder = disk.folder.appending(path: "jpy"), defaults = MemoryDefaults()
         let mine = String(repeating: "mine ", count: 120_000)
