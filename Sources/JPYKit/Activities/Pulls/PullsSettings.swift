@@ -26,7 +26,7 @@ struct PullsSettings: View {
                 ForEach(PullsOptions.Closed.allCases, id: \.self) { Text($0.title).tag($0) }
             }
         } footer: {
-            SectionNote("Failing checks counts only your pull requests. Connect or replace your GitHub token under Connections.")
+            SectionNote("Failing checks counts only your pull requests, and needs a token that can read checks. Connect or replace your GitHub token under Connections.")
         }
     }
 }

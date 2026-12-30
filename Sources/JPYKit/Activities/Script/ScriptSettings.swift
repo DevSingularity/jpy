@@ -59,7 +59,7 @@ struct ScriptSettings: View {
         } header: {
             Text("Output")
         } footer: {
-            SectionNote("Commands run while the tile is visible and while closed if enabled. They skip your shell profile, so use full paths for tools you installed. They stop after 10 seconds and keep up to 16 KB of output.")
+            SectionNote("Commands run while the tile is visible and while closed if enabled. They skip your shell profile. Tools from Homebrew work by name, others you installed need their full path. Commands stop after 10 seconds and keep up to 16 KB of output.")
         }
     }
 
