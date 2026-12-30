@@ -104,9 +104,9 @@ import Testing
 
     @Test func longTitlesAreCutAtAWord() {
         #expect(NextEvent.short("Team standup") == "Team standup")
-        #expect(NextEvent.short("Design review") == "Design…")
+        #expect(NextEvent.short("Design review") == "Design review")
         #expect(NextEvent.short("Quarterly planning with everyone") == "Quarterly…")
-        #expect(NextEvent.short("Q3 Donaudampfschifffahrt") == "Q3 Donaudam…")
+        #expect(NextEvent.short("Q3 Donaudampfschifffahrt") == "Q3 Donaudampf…")
     }
 
     // MARK: Options
@@ -156,9 +156,9 @@ import Testing
     @MainActor @Test func tileAndClosedNotchFollowOptionsAtOnce() {
         let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
         model.loadDemo()
-        #expect(model.compact?.leading == "Design…" && model.compact?.text == "in 5m")
+        #expect(model.compact?.leading == "Design review" && model.compact?.text == "in 5m")
         preferences.values.calendarOptions.closedText = .title
-        #expect(model.compact?.leading == nil && model.compact?.text == "Design…")
+        #expect(model.compact?.leading == nil && model.compact?.text == "Design review")
         preferences.values.calendarOptions.notice = 5
         #expect(model.compact != nil)
         #expect(model.agenda()?.count == 1)

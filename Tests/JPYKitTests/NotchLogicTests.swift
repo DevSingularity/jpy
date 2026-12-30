@@ -5,6 +5,12 @@ import Testing
 private let laptop = NotchDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1470, height: 956), housing: CGRect(x: 646, y: 924, width: 179, height: 32))
 private let monitor = NotchDisplay(id: 2, frame: CGRect(x: 1470, y: -200, width: 2560, height: 1440))
 
+@Test func everyComponentHasAnOutlineForTheHeader() {
+    for activity in ActivityID.allCases {
+        #expect(NSImage(systemSymbolName: activity.outline, accessibilityDescription: nil) != nil, "\(activity.outline)")
+    }
+}
+
 @Suite struct NotchDisplayTests {
     @Test func choicePicksDisplays() {
         #expect([monitor, laptop].showing(.main) == [monitor])
