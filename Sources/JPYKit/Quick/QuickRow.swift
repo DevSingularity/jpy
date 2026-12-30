@@ -53,6 +53,7 @@ struct QuickIcon: View {
             case .answer(let answer): symbol(answer.symbol, Theme.green)
             case .action(let action): symbol(action.activity.symbol, action.activity.tint)
             case .file(let file): AppIconImage(source: AppIcons.source(for: file))
+            case .picture: symbol(QuickKind.pictures.symbol, ActivityID.clipboard.tint)
             case .link: symbol("magnifyingglass", Theme.blue)
             case .emoji(let emoji): Text(emoji.text).font(.system(size: size * 0.75)).foregroundStyle(Theme.primary).fixedSize()
             }

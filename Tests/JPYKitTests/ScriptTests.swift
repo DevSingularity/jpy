@@ -8,6 +8,11 @@ import Testing
 struct ScriptTests {
     private static let environment = ["ZDOTDIR": "/dev/null", "PATH": "/usr/bin:/bin"]
 
+    /// Without the usual limit of ten seconds, which a busy Mac can need to start a shell. The commands that wait do so for as long.
+    private static func runner(_ environment: [String: String] = environment, byteLimit: Int = 16_384) -> ScriptRunner {
+        ScriptRunner(timeout: .seconds(3600), byteLimit: byteLimit, environment: environment)
+    }
+
     @Test func outputSupportsPlainTextRowsNumbersAndSafeLinks() {
         let output = ScriptOutput(
             text: "\u{001B}[32m72% used\u{001B}[0m\r\nFree | 149 GB\nPlain text\nSee https://example.com/status",
@@ -26,7 +31,7 @@ struct ScriptTests {
     }
 
     @Test func capturesBothStreamsCapsOutputAndReportsExitStatus() async throws {
-        let result = try #require(await ScriptRunner(byteLimit: 32, environment: Self.environment).run(
+        let result = try #require(await Self.runner(byteLimit: 32).run(
             #"printf 'First line\n'; print -u2 'Problem'; print 'abcdefghijklmnopqrstuvwxyz'; exit 7"#
         ))
         #expect(result.hero == "First line")
@@ -46,7 +51,7 @@ struct ScriptTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
         try "print unexpected".write(to: folder.appending(path: ".zprofile"), atomically: false, encoding: .utf8)
-        let runner = ScriptRunner(environment: ["ZDOTDIR": folder.path, "PATH": "/usr/bin:/bin"])
+        let runner = Self.runner(["ZDOTDIR": folder.path, "PATH": "/usr/bin:/bin"])
         let result = try #require(await runner.run("print expected"))
         #expect(result.text == "expected")
     }
@@ -54,13 +59,13 @@ struct ScriptTests {
     @Test(arguments: [["PATH": "/usr/bin:/bin"], [:]])
     func findsToolsFromHomebrewFirst(_ environment: [String: String]) async throws {
         let environment = environment.merging(["ZDOTDIR": "/dev/null"]) { own, _ in own }
-        let result = try #require(await ScriptRunner(environment: environment).run("print -r -- $PATH"))
+        let result = try #require(await Self.runner(environment).run("print -r -- $PATH"))
         #expect(result.text.hasPrefix("/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin"))
     }
 
     @Test(arguments: [
-        #"sleep 300 & print $! > "$CHILD_PID_FILE"; wait"#,
-        #"/usr/bin/perl -MPOSIX -e 'POSIX::setsid() or die $!; open my $out, ">", $ENV{CHILD_PID_FILE} or die $!; print {$out} $$; close $out; sleep 30'; true"#,
+        #"sleep 3600 & print $! > "$CHILD_PID_FILE"; wait"#,
+        #"/usr/bin/perl -MPOSIX -e 'POSIX::setsid() or die $!; open my $out, ">", $ENV{CHILD_PID_FILE} or die $!; print {$out} $$; close $out; sleep 3600'; true"#,
     ])
     @MainActor func cancellationEndsTheCommandAndItsChild(_ command: String) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -69,8 +74,7 @@ struct ScriptTests {
         let marker = folder.appending(path: "child")
         var environment = Self.environment
         environment["CHILD_PID_FILE"] = marker.path
-        // Far beyond the usual limit, so on a busy Mac only cancelling can end it.
-        let runner = ScriptRunner(timeout: .seconds(300), environment: environment)
+        let runner = Self.runner(environment)
         let run = Task { await runner.run(command) }
         defer { run.cancel() }
 
@@ -137,7 +141,7 @@ struct ScriptTests {
 
     @Test @MainActor func onlyRunsTheSavedSelectionWhenEligibleAndUpdatesCompact() async throws {
         let preferences = Preferences(defaults: nil)
-        let model = ScriptModel(preferences: preferences, runner: ScriptRunner(environment: Self.environment))
+        let model = ScriptModel(preferences: preferences, runner: Self.runner())
         defer { model.stop() }
         model.start()
         model.save(ScriptCommand(name: "Disk space", command: "printf '42%% used\\nFree | 10 GB'"))
@@ -162,7 +166,7 @@ struct ScriptTests {
 
     @Test @MainActor func demoNeverRunsConfiguredCommand() async throws {
         let preferences = Preferences(defaults: nil)
-        let model = ScriptModel(preferences: preferences, runner: ScriptRunner(environment: Self.environment))
+        let model = ScriptModel(preferences: preferences, runner: Self.runner())
         preferences.values.compactOrder = [.script]
         model.save(ScriptCommand(name: "My command", command: "printf other"))
         model.loadDemo()
@@ -177,9 +181,9 @@ struct ScriptTests {
         let preferences = Preferences(defaults: MemoryDefaults())
         preferences.values.pages = [Page(left: .script)]
         preferences.values.compactOrder = [.script]
-        let model = ScriptModel(preferences: preferences, runner: ScriptRunner(environment: Self.environment))
+        let model = ScriptModel(preferences: preferences, runner: Self.runner())
         defer { model.stop() }
-        model.save(ScriptCommand(name: "Wait", command: "sleep 30"))
+        model.save(ScriptCommand(name: "Wait", command: "sleep 3600"))
         model.start()
         try await eventually("command started while closed") { model.isRunning }
         preferences.values.compactOrder = []

@@ -108,9 +108,10 @@ import Testing
     @MainActor @Test func timerFinishesOnTime() async throws {
         let preferences = Preferences(defaults: nil)
         preferences.values.timerSound = false
-        let model = TimerModel(preferences: preferences, defaults: nil)
+        let time = TestClock(), model = TimerModel(preferences: preferences, defaults: nil, clock: { time.now })
         model.setDuration(1)
         model.startTimer()
+        time.now += 1
         try await eventually("finishes") { model.compact?.text == "Done" }
         model.startTimer()
         #expect(model.countdown.isRunning && !model.announcesEnd)
@@ -134,11 +135,12 @@ import Testing
     }
 
     @MainActor @Test func endAlreadyPastFinishesOnClockChange() throws {
-        let defaults = MemoryDefaults()
-        let model = TimerModel(preferences: quiet(), defaults: defaults)
-        defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: Date() + 0.05))), forKey: TimerModel.storageKey)
+        let defaults = MemoryDefaults(), time = TestClock()
+        let model = TimerModel(preferences: quiet(), defaults: defaults, clock: { time.now })
+        defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: time.now + 60))), forKey: TimerModel.storageKey)
         model.start()
-        Thread.sleep(forTimeInterval: 0.1)
+        #expect(model.countdown.isRunning)
+        time.now += 61
         model.clockChanged()
         #expect(model.compact?.text == "Done")
         model.stop()
@@ -146,12 +148,13 @@ import Testing
     }
 
     @MainActor @Test func finishedStateClearsAfterAMinute() async throws {
-        let defaults = MemoryDefaults()
-        let ended = Date() - (TimerModel.announcement - 0.3)
+        let defaults = MemoryDefaults(), time = TestClock()
+        let ended = time.now - (TimerModel.announcement - 0.3)
         defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: ended))), forKey: TimerModel.storageKey)
-        let model = TimerModel(preferences: quiet(), defaults: defaults)
+        let model = TimerModel(preferences: quiet(), defaults: defaults, clock: { time.now })
         model.start()
         #expect(model.compact?.text == "Done")
+        time.now += 1
         try await eventually("clears") { model.compact == nil }
     }
 
@@ -358,15 +361,18 @@ import Testing
     }
 
     /// A focus round that ends in a moment, with `rounds` already done today.
+    /// A focus round that ends once jpy runs, however long the start takes.
     @MainActor private func focusEnding(after rounds: Int, _ preferences: Preferences) throws -> TimerModel {
-        let defaults = MemoryDefaults()
+        let defaults = MemoryDefaults(), time = TestClock()
         var log = FocusLog()
-        (0..<rounds).forEach { _ in log.addRound(at: Date()) }
+        (0..<rounds).forEach { _ in log.addRound(at: time.now) }
         defaults.set(try JSONEncoder().encode(log), forKey: TimerModel.focusKey)
-        let saved = Countdown(duration: 60, phase: .running(end: Date() + 0.2), session: .focus(minutes: 25))
+        let saved = Countdown(duration: 60, phase: .running(end: time.now + 0.2), session: .focus(minutes: 25))
         defaults.set(try JSONEncoder().encode(saved), forKey: TimerModel.storageKey)
-        let model = TimerModel(preferences: preferences, defaults: defaults)
+        let model = TimerModel(preferences: preferences, defaults: defaults, clock: { time.now })
         model.start()
+        #expect(model.countdown.isRunning)
+        time.now += 1
         return model
     }
 

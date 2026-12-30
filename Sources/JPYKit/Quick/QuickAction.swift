@@ -8,6 +8,8 @@ enum QuickAction: Equatable {
     /// Dates in the text are read by Tasks.
     case task(String)
     case note(String)
+    /// What was typed, and how it was understood.
+    case event(String, NewEvent)
     /// nil keeps the Mac awake until turned off.
     case awake(KeepAwake.Span)
 
@@ -16,6 +18,7 @@ enum QuickAction: Equatable {
         case .timer, .stopTimer: .timer
         case .task: .tasks
         case .note: .notes
+        case .event: .calendar
         case .awake: .tools
         }
     }
@@ -26,6 +29,7 @@ enum QuickAction: Equatable {
         case .stopTimer: "Stop the timer"
         case .task(let text): "Add “\(text)” as a task"
         case .note(let text): "Add “\(text)” as a note"
+        case .event(_, let event): "Add “\(event.title)” to Calendar"
         case .awake(.endless): "Keep this Mac awake"
         case .awake(let span): "Keep this Mac awake for \(span.spoken)"
         }
@@ -37,6 +41,7 @@ enum QuickAction: Equatable {
         case .stopTimer: "Clears the timer that is running."
         case .task: "For today, unless you type a date such as tomorrow at 5pm."
         case .note: "Goes at the end of the note you have open."
+        case .event(_, let event): Self.when(event)
         case .awake(.endless): "Until you turn it off in Tools."
         case .awake: "Then it sleeps as usual."
         }
@@ -46,12 +51,12 @@ enum QuickAction: Equatable {
         switch self {
         case .timer: "Start"
         case .stopTimer: "Stop"
-        case .task, .note: "Add"
+        case .task, .note, .event: "Add"
         case .awake: "Keep awake"
         }
     }
 
-    static func parse(_ text: String) -> QuickAction? {
+    static func parse(_ text: String, now: Date = .now) -> QuickAction? {
         let text = text.trimmingCharacters(in: .whitespaces), key = text.lowercased()
         func rest(_ leads: [String]) -> String? {
             leads.first { key.hasPrefix($0 + " ") }.map { String(text.dropFirst($0.count + 1)).trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
@@ -63,6 +68,9 @@ enum QuickAction: Equatable {
         }
         if let words = rest(["add task", "new task", "task", "todo", "remind me to"]) { return .task(words) }
         if let words = rest(["add note", "note"]) { return .note(words) }
+        if let words = rest(["add event", "new event", "create event", "event", "schedule"]), let event = QuickAdd.parse(words, on: now, now: now, calendar: .current) {
+            return .event(words, event)
+        }
         if let words = rest(["keep awake for", "keep awake", "awake for", "awake"]), let seconds = seconds(words) {
             return KeepAwake.Span.allCases.first { $0.seconds == TimeInterval(seconds) }.map(QuickAction.awake)
         }
@@ -85,6 +93,12 @@ enum QuickAction: Equatable {
             total += value * scale
         }
         return (1...Double(Countdown.longest)).contains(total) ? Int(total.rounded()) : nil
+    }
+
+    private static func when(_ event: NewEvent) -> String {
+        let day = event.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        guard !event.isAllDay else { return "\(day), all day. Type a time such as 1pm to change that." }
+        return "\(day), \((event.start..<event.end).formatted(date: .omitted, time: .shortened))"
     }
 
     private static func length(_ seconds: Int) -> String {

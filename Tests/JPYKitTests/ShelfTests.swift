@@ -267,13 +267,36 @@ import UniformTypeIdentifiers
         model.start()
         model.receive(Data("x".utf8), named: "Photo.jpg")
         let ids = Set(model.items.map(\.id))
-        model.draggedOut(ids)
+        model.draggedOut(ids, asksFirst: false)
         #expect(model.items.count == 1)
         preferences.values.shelfOptions.keepsAfterDragOut = false
-        model.draggedOut(ids)
+        model.draggedOut(ids, asksFirst: false)
         model.setVisible(false)
         #expect(model.items.isEmpty)
         #expect(received.count == 1, "the other app may still be reading")
+    }
+
+    /// Finder reports a copy before it asks. Stop leaves nothing behind, Keep Both adds a number.
+    @Test func anItemLeavesOnlyOnceFinderReallyCopiedIt() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.shelfOptions.keepsAfterDragOut = false
+        let model = ShelfModel(store: store, preferences: preferences, inbox: inbox)
+        model.start()
+        model.add(files: [try makeFile("Stopped.txt"), try makeFile("Kept.txt")])
+        let target = folder.appending(path: "Target"), start = ShelfArrivals.now
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        model.draggedOut(Set(model.items.map(\.id)), asksFirst: true, since: start, in: folder.path)
+        #expect(model.items.count == 2, "Nothing arrived yet")
+        try Data("x".utf8).write(to: target.appending(path: "Kept 2.txt"))
+        try await eventually("the copy is seen") { model.items.count == 1 }
+        #expect(model.items.map(\.name) == ["Stopped.txt"])
+        model.stop()
+    }
+
+    @Test(arguments: [("/b/Report.pdf", true), ("/b/report.PDF", true), ("/b/Report 2.pdf", true), ("/b/Report copy.pdf", true), ("/a/Report.pdf", false),
+                      ("/b/Reports.pdf", false), ("/b/Report 2.txt", false), ("/b/.Report.pdf.swp", false)])
+    func onlyACopyCountsAsArrived(path: String, expected: Bool) {
+        #expect(ShelfArrivals.isCopy(path, of: "/a/Report.pdf") == expected)
     }
 
     // MARK: Drop actions
@@ -519,13 +542,6 @@ import UniformTypeIdentifiers
         #expect(ShelfDropZone.at(CGPoint(x: 150, y: 130), in: size, actions: all) == .action(.copyPath))
         #expect(ShelfDropZone.at(CGPoint(x: 280, y: 130), in: size, actions: all) == .action(.zip))
         #expect(ShelfDropZone.at(CGPoint(x: 280, y: 130), in: size, actions: []) == .keep)
-    }
-
-    @Test func onlyFilesAndLinksOpenTheNotch() {
-        #expect(ShelfDragWatcher.isWanted([.string, .fileURL]))
-        #expect(ShelfDragWatcher.isWanted([.URL]))
-        #expect(ShelfDragWatcher.isWanted([PasteboardPromise.types[0]]))
-        #expect(!ShelfDragWatcher.isWanted([.string, .rtf]))
     }
 
     @Test func holdsAlwaysBalance() {

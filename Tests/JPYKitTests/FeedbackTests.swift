@@ -227,7 +227,7 @@ import UniformTypeIdentifiers
 
     // MARK: Getting there
 
-    @Test(arguments: ["feedback", "report a bug", "suggest an idea"])
+    @Test(arguments: ["feedback", "report a", "report a bug", "bug", "suggest an idea"])
     func searchFindsIt(query: String) {
         #expect(SettingsIndex.hits(for: "feedback").first?.row == "Feedback" && SettingsIndex.hits(for: "report a bug").first?.row == "Feedback")
         let quick = QuickModel(preferences: Preferences(defaults: nil))

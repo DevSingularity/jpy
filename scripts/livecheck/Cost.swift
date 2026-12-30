@@ -14,6 +14,7 @@ func usage() -> (cpu: Double, wakeups: UInt64, megabytes: Double) {
 }
 
 extension Check {
+    /// With sample data nothing is read, so a real jpy takes more. `system` is the check with real readings.
     func idle(_ what: String, seconds: Double = 60) async {
         services.preferences.values.compactOrder = []
         switch what {
@@ -28,8 +29,35 @@ extension Check {
         let before = usage()
         await wait(seconds)
         let after = usage()
-        print(String(format: "%@: %.3f%% CPU, %.1f wakeups a second, %.1f MB, shows \"%@\"", what, (after.cpu - before.cpu) / seconds * 100,
+        print(String(format: "%@, sample data: %.3f%% CPU, %.1f wakeups a second, %.1f MB, shows \"%@\"", what, (after.cpu - before.cpu) / seconds * 100,
                      Double(after.wakeups - before.wakeups) / seconds, after.megabytes, services.compactItems.map(\.text).joined(separator: " ")))
+    }
+
+    /// The one component that reads all the time, with this Mac's real numbers and app icons.
+    func system() async {
+        services.preferences.values.compactOrder = []
+        ActivityID.allCases.filter { ![.countdown, .system].contains($0) }.forEach { services.model(for: $0).loadDemo() }
+        controller.start()
+        // Past the rehearsal of the first opening.
+        await wait(4)
+        let closed = usage().megabytes
+        await open { $0.solo = .system }
+        services.system.setVisible(true)
+        await wait(4)
+        let before = usage(), seconds = 30.0
+        var memory: [Double] = []
+        // Drawing on the graphics processor takes memory for only a second, so one look at the end can miss it.
+        for _ in 0..<Int(seconds * 4) { await wait(0.25); memory.append(usage().megabytes) }
+        let after = usage()
+        let cpu = (after.cpu - before.cpu) / seconds * 100, most = memory.max() ?? 0
+        services.system.setVisible(false)
+        controller.close()
+        await wait(10)
+        let left = usage().megabytes
+        print(String(format: "System with real readings: closed %.1f MB, open %.2f%% CPU and %.1f to %.1f MB, closed again %.1f MB", closed, cpu, memory.min() ?? 0, most, left))
+        expect("System open takes under 3% of a core", cpu < 3, "\(cpu)")
+        expect("and under 25 MB more than closed", most - closed < 25, "\(most - closed)")
+        expect("and gives most of it back", left - closed < 15, "\(left - closed)")
     }
 
     func rounds() async {

@@ -12,6 +12,9 @@ extension ClipboardModel {
     /// What Return does. Without Accessibility it can only copy.
     var pastesDirectly: Bool { preferences.values.pastesDirectly && canPaste }
 
+    /// Among chosen apps, one set to Ask First can still refuse after the click.
+    var isSure: Bool { isDemo || AppAccess.system.reach != .chosenApps }
+
     /// Return should paste, and macOS does not let it.
     var isHeldBack: Bool { preferences.values.pastesDirectly && !canPaste }
 
