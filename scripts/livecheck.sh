@@ -15,7 +15,9 @@ if [[ "${1:-}" == --measure ]]; then
 else
   swift build 2>&1 | tail -1
 fi
-swiftc -suppress-warnings -swift-version 5 -target "$(uname -m)-apple-macos14.0" -I "$build" scripts/livecheck/*.swift "$build/JPYKit.o" -o "$out/livecheck"
+# One file for the whole module, or with Xcode 26 and older one for each source.
+objects=("$build/JPYKit.o"); [[ -f "${objects[0]}" ]] || objects=("$build"/JPYKit.build/*.o)
+swiftc -suppress-warnings -swift-version 5 -target "$(uname -m)-apple-macos14.0" -I "$build" -I "$build/Modules" scripts/livecheck/*.swift "${objects[@]}" -o "$out/livecheck"
 # In a home of its own, so nothing real can be read or written.
 run() { mkdir -p "$out/$1/home"; HOME="$out/$1/home" CFFIXED_USER_HOME="$out/$1/home" "$out/livecheck" "$out/$1" "$1"; }
 pids=(); status=0

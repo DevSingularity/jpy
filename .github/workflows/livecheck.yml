@@ -6,7 +6,7 @@ on:
     - cron: "23 5 * * 1"
   workflow_dispatch:
   push:
-    paths: [".github/workflows/livecheck.yml"]
+    paths: [".github/workflows/livecheck.yml", "scripts/livecheck.sh", "scripts/livecheck/**"]
 
 permissions:
   contents: read
