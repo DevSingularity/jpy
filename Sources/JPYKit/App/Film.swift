@@ -36,27 +36,33 @@ enum Film {
         for take in takes where wanted?.contains(take.name) != false {
             let folder = folder.appending(path: take.name)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let services = Renderer.demoServices(), size = CGSize(width: 760, height: take.height)
-            take.setUp(services)
-            let window = Renderer.offscreen(NotchRootView(services: services).frame(width: size.width, height: size.height).background { Color(white: 0.5) }
-                .environment(\._accessibilityReduceMotion, isReduced), size: size)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-            _ = window.contentView.flatMap(Renderer.snapshot)
-            var cues = take.cues[...]
-            // Building what comes first takes long in a debug build, and a movement starts with its first frame.
-            cues.removeFirst().act(services)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.001))
-            _ = window.contentView.flatMap(Renderer.snapshot)
-            let start = ProcessInfo.processInfo.systemUptime
-            var frames: [(Int, Data)] = []
-            while true {
-                let now = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
-                if now > 700 { break }
-                while let cue = cues.first, cue.at <= now { cue.act(services); cues.removeFirst() }
-                if let picture = window.contentView.flatMap(Renderer.snapshot) { frames.append((now, picture)) }
-                RunLoop.main.run(until: Date().addingTimeInterval(0.004))
+            // One run for each picture, because drawing one takes longer than a frame may.
+            for time in stride(from: 0, through: 480, by: 40) {
+                autoreleasepool {
+                    let picture = exposure(of: take, at: time, isReduced: isReduced)
+                    try? picture?.write(to: folder.appending(path: String(format: "%03d.png", time)))
+                }
             }
-            for (time, picture) in frames { try? picture.write(to: folder.appending(path: String(format: "%04d.png", time))) }
         }
     }
+
+    private static func exposure(of take: Take, at time: Int, isReduced: Bool) -> Data? {
+        let services = Renderer.demoServices(), size = CGSize(width: 760, height: take.height)
+        take.setUp(services)
+        let window = Renderer.offscreen(NotchRootView(services: services).frame(width: size.width, height: size.height).background { Color(white: 0.5) }
+            .environment(\._accessibilityReduceMotion, isReduced), size: size)
+        wait(200)
+        var start: TimeInterval?
+        for cue in take.cues where cue.at <= time {
+            if let start { wait(cue.at - milliseconds(since: start)) }
+            cue.act(services)
+            // The first frame takes long in a debug build, and a movement starts with it.
+            if start == nil { wait(1); window.displayIfNeeded(); start = ProcessInfo.processInfo.systemUptime }
+        }
+        if let start { wait(time - milliseconds(since: start)) }
+        return window.contentView.flatMap(Renderer.snapshot)
+    }
+
+    private static func milliseconds(since start: TimeInterval) -> Int { Int((ProcessInfo.processInfo.systemUptime - start) * 1000) }
+    private static func wait(_ milliseconds: Int) { RunLoop.main.run(until: Date().addingTimeInterval(Double(max(0, milliseconds)) / 1000)) }
 }
