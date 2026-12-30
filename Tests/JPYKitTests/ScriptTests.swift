@@ -91,6 +91,32 @@ struct ScriptTests {
         try await eventually("the command child exited on cancellation") { kill(pid, 0) == -1 && errno == ESRCH }
     }
 
+    /// Nobody is left to end it after a crash.
+    @Test(arguments: ["print $$ > \"$PID_FILE\"; sleep 3600", "print $$ > \"$PID_FILE\"; trap '' HUP INT TERM; sleep 3600 & sleep 3600; print more"])
+    func aCommandEndsWithJpyHoweverThatEnds(_ command: String) async throws {
+        let marker = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: marker) }
+        var runner = Self.runner(Self.environment.merging(["PID_FILE": marker.path]) { $1 })
+        let life = LifeLine()
+        runner.life = life
+        let run = Task { [runner] in await runner.run(command) }
+        defer { run.cancel() }
+        var group: Int32?
+        try await eventually("the command started") {
+            group = (try? String(contentsOf: marker, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            return group != nil
+        }
+        life.cut()
+        #expect(await run.value?.status == .exited(128 + SIGKILL))
+        let pid = try #require(group)
+        try await eventually("everything it started ended too") { kill(-pid, 0) == -1 && errno == ESRCH }
+    }
+
+    @Test func whatEndsACommandStaysOutOfItsWay() async throws {
+        let result = try #require(await Self.runner().run("# First\nsleep 0.01 & wait; jobs; print -r -- \"$#\"\nfoo( bar"))
+        #expect(result.text == "0\nzsh:3: bad pattern: foo( bar")
+    }
+
     @Test @MainActor func loadsLegacyCommandAndKeepsExplicitRemoval() throws {
         let preferences = Preferences(defaults: nil)
         preferences.values = Preferences.decode(Data(#"{"scriptCommand":"printf old","scriptMinutes":20,"scriptOptions":{"colorsByExitStatus":false}}"#.utf8))
