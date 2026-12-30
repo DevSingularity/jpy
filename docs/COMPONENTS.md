@@ -20,6 +20,8 @@ Settings, Appearance has three finished looks and the colours, letters and shape
 
 Right-click a component to customize it, show it while closed, or remove it. One that is in none of these places does no work, except that a running timer and keep awake carry on when their window closes. Clipboard is the exception: it keeps collecting while one of its shortcuts is set.
 
+While the display is off, the Mac is locked or a full screen app covers every display, nothing is read for the closed notch. A running timer still ends on time, and copies are still kept. In Low Power Mode, the closed notch asks less often: System every 15 seconds, Agents every 2 minutes and Pull requests every 15 minutes.
+
 ---
 
 ## Calendar

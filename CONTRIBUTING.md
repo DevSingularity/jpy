@@ -14,13 +14,15 @@ JPY_SCENES="solo-notes" scripts/render.sh   # only the scenes that start that wa
 scripts/package.sh                    # dist/jpy.app
 scripts/screenshots.sh                # the pictures in docs/images
 scripts/livecheck.sh                  # drives the real notch off screen, about 100 seconds
-scripts/measure.sh                    # launch time and memory, best of ten
+scripts/measure.sh                    # launch time, memory and size, best of ten
 scripts/release-check.sh 0.1.0        # what a release would contain, from clean clones, about 15 minutes
 ```
 
 After a macOS update, or a change in `Notch`, `Standalone` or `Quick`, run `scripts/livecheck.sh`. It drives the real windows far outside your displays.
-`scripts/livecheck.sh --measure` prints what jpy costs: processor, memory, and the time it takes to open.
-Only its System line uses real readings, so compare that one with Activity Monitor. The others use sample data, and `scripts/measure.sh` stops before anything was opened: both show less than a jpy in daily use.
+`scripts/livecheck.sh --measure` prints what jpy costs: processor, wake-ups, memory, the time it takes to open, and a day of use in three minutes. It fails when one of them goes over its budget.
+Run `scripts/livecheck.sh --energy` after a change that adds a timer, an animation or something that reads. It measures each component closed, open, in a window and with the display off. `ONLY="real-open-timer real-window-timer"` measures only those. The numbers so far are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
+Three things cost more than they look: a number that rolls every second, a `Canvas` on screen, and `cgImage` of an `ImageRenderer`. The last two start the graphics processor, so use shapes and `ImageRenderer.drawn`.
 
 For a plain `swift build`, run `source scripts/env.sh` first. It picks an SDK that works with the Command Line Tools.
 

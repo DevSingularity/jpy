@@ -51,6 +51,20 @@ import Testing
         try await eventually("and go on") { system.plan != nil && clocks.isTicking && timer.isTicking }
     }
 
+    @Test func theClosedNotchAsksLessOftenInLowPowerMode() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.savesPower = false
+        preferences.values.compactOrder = [.system]
+        let system = SystemModel(preferences: preferences)
+        system.start()
+        defer { system.stop() }
+        #expect(system.plan?.seconds == 5)
+        preferences.savesPower = true
+        try await eventually("slower") { system.plan?.seconds == 15 }
+        system.setVisible(true)
+        #expect(system.plan?.seconds == system.options.refresh.seconds, "somebody looks at it")
+    }
+
     /// Opened over a full screen app, everything on the page is seen again.
     @Test func whatIsOnScreenIsReadAllTheSame() async throws {
         let preferences = Preferences(defaults: nil)
