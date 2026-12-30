@@ -4,9 +4,13 @@ struct SystemView: View {
     let model: SystemModel
     let size: ActivitySize
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var full: Bool { size == .full }
     private var resource: SystemResource { model.resource }
-    private var tint: Color { ActivityID.system.tint }
+    private var tint: Color {
+        model.options.warns(for: resource, reading: model.current.reading) ? Theme.orange : ActivityID.system.tint
+    }
 
     var body: some View {
         let current = model.current
@@ -26,8 +30,11 @@ struct SystemView: View {
                             }
                         }
                     }
-                    SystemAppList(resource: resource, ranking: current.ranking, full: full)
-                        .frame(width: full ? 174 : 120, alignment: .leading)
+                    if model.options.topApps > 0 {
+                        SystemAppList(resource: resource, options: model.options, ranking: current.ranking,
+                                      incomplete: current.incompleteApps)
+                            .frame(width: full ? 196 : 140, alignment: .leading)
+                    }
                 }
             }
         }
@@ -35,9 +42,9 @@ struct SystemView: View {
 
     private var selector: some View {
         HStack(spacing: 4) {
-            ForEach(SystemResource.allCases) { option in
+            ForEach(model.options.readings) { option in
                 if full {
-                    SystemResourceButton(resource: option, selected: resource == option) {
+                    SystemResourceButton(resource: option, selected: resource == option, tint: tint) {
                         model.resource = option
                     }
                 } else {
@@ -62,7 +69,7 @@ struct SystemView: View {
     private func reading(_ reading: SystemReading) -> some View {
         switch reading {
         case .loading, .waitingForBaseline:
-            Notice(symbol: "waveform", title: "Collecting data", message: "Updates every 2 seconds.")
+            Notice(symbol: "waveform", title: "Collecting data", message: "Updates every \(model.options.refresh.seconds) seconds.")
         case .unavailable:
             Notice(symbol: "waveform.slash", title: "Reading unavailable", message: "Will retry shortly.")
         case .cpu(let load):
@@ -84,24 +91,34 @@ struct SystemView: View {
             case .measured(let draw, let charging):
                 hero(.watts(draw), detail: charging ? "Battery charging" : "Battery draw") {
                     Text(energy.thermalLabel)
+                    if full, let health = energy.health?.label {
+                        Text(health)
+                            .help("Estimated maximum capacity and charge cycles")
+                    }
                 }
             case .noBattery:
                 Notice(symbol: "bolt.slash", title: "No battery", message: energy.thermalLabel)
             case .unavailable:
-                Notice(symbol: "bolt.slash", title: "Battery unavailable", message: energy.thermalLabel)
+                Notice(symbol: "bolt.slash", title: "Battery unavailable",
+                       message: [energy.thermalLabel, energy.health?.label].compactMap { $0 }.joined(separator: " · "))
             }
-        case .disk(let rate):
-            throughput(rate, detail: "Read + write", input: "Read", output: "Write")
+        case .disk(let rate, let freeSpace):
+            throughput(rate, detail: "Read + write", input: "Read", output: "Write", freeSpace: freeSpace)
         case .network(let rate):
             throughput(rate, detail: "Download + upload", input: "Down", output: "Up")
         }
     }
 
-    private func throughput(_ rate: SystemRate, detail: String, input: String, output: String) -> some View {
-        hero(.bytes(rate.total, perSecond: true), detail: detail) {
+    private func throughput(_ rate: SystemRate, detail: String, input: String, output: String,
+                            freeSpace: UInt64? = nil) -> some View {
+        let options = model.options
+        let free = freeSpace.map { "\(SystemValueText.bytes(Double($0)).label) free" }
+        return hero(options.value(for: resource, amount: rate.total), detail: full ? free ?? detail : detail) {
             if full {
-                detailLine(input, .bytes(rate.input, perSecond: true))
-                detailLine(output, .bytes(rate.output, perSecond: true))
+                detailLine(input, options.value(for: resource, amount: rate.input))
+                detailLine(output, options.value(for: resource, amount: rate.output))
+            } else if let free {
+                Text(free)
             }
         }
     }
@@ -110,13 +127,16 @@ struct SystemView: View {
                                     @ViewBuilder details: () -> Details) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value.number).font(.islandHero).minimumScaleFactor(0.75)
-                Text(value.unit).font(.islandTitle)
+                Text(value.number).font(.islandHero).minimumScaleFactor(0.7)
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion || model.preferences.values.calmMotion ? nil : Theme.content, value: value.number)
+                Text(value.unit).font(.islandValue).foregroundStyle(Theme.secondary).fixedSize()
             }
-            .foregroundStyle(tint)
+            .foregroundStyle(Theme.primary)
             .lineLimit(1)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(value.label)
+            .accessibilityLabel(model.options.warns(for: resource, reading: model.current.reading)
+                                ? "\(value.label), above warning level" : value.label)
             Text(detail)
                 .foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 0, content: details)
@@ -148,7 +168,7 @@ struct SystemView: View {
             .accessibilityHidden(true)
             graph(series)
             if case .memory(let memory) = series.reading {
-                SystemMemoryBar(memory: memory)
+                SystemMemoryBar(memory: memory, tint: tint)
                     .padding(.top, 2)
             }
         }
@@ -157,7 +177,8 @@ struct SystemView: View {
 
     private func graph(_ series: SystemSeries) -> some View {
         let readings = series.history.compactMap { $0 }
-        return SystemAreaGraph(history: series.history, peak: peak(series))
+        return SystemAreaGraph(history: series.history, peak: peak(series), tint: tint,
+                               sampleCapacity: SystemSeries.window / model.options.refresh.seconds)
             .accessibilityLabel("Last 24 seconds")
             .accessibilityValue(historyRange(readings))
     }
@@ -165,7 +186,7 @@ struct SystemView: View {
     private func historyRange(_ readings: [Double]) -> String {
         guard let low = readings.min(), let high = readings.max() else { return "Collecting data" }
         func label(_ value: Double) -> String {
-            resource == .memory ? SystemValueText.percent(value).label : resource.appValue(value).label
+            resource == .memory ? SystemValueText.percent(value).label : model.options.value(for: resource, amount: value).label
         }
         return low == high ? label(high) : "\(label(low)) to \(label(high))"
     }
@@ -174,7 +195,8 @@ struct SystemView: View {
         switch resource {
         case .cpu, .memory: 1
         case .energy: max(1, series.history.compactMap { $0 }.max() ?? 0)
-        case .disk, .network: max(1_000, series.history.compactMap { $0 }.max() ?? 0)
+        case .disk: max(1_000, series.history.compactMap { $0 }.max() ?? 0)
+        case .network: max(model.options.networkUnit == .bits ? 125 : 1_000, series.history.compactMap { $0 }.max() ?? 0)
         }
     }
 
@@ -182,13 +204,14 @@ struct SystemView: View {
         if case .memory(let memory) = series.reading {
             return SystemValueText.bytes(Double(memory.total)).label
         }
-        return resource.appValue(peak(series)).label
+        return model.options.value(for: resource, amount: peak(series)).label
     }
 }
 
 private struct SystemResourceButton: View {
     let resource: SystemResource
     let selected: Bool
+    let tint: Color
     let action: () -> Void
     @State private var hovering = false
 
@@ -200,7 +223,7 @@ private struct SystemResourceButton: View {
                 .padding(.horizontal, 10)
                 .frame(height: 26)
                 .foregroundStyle(selected ? Theme.ink : Theme.secondary)
-                .background(selected ? ActivityID.system.tint : (hovering ? Theme.raisedHover : .clear), in: .capsule)
+                .background(selected ? tint : (hovering ? Theme.raisedHover : .clear), in: .capsule)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)

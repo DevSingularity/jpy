@@ -4,14 +4,16 @@ struct SystemAreaGraph: View {
     let history: [Double?]
     let peak: Double
 
-    private var tint: Color { ActivityID.system.tint }
+    let tint: Color
+    var sampleCapacity = SystemSeries.capacity
 
     var body: some View {
         Canvas { context, size in
             let bottom = size.height - 2
             let top = 2.0
-            let start = SystemSeries.capacity - history.count
-            let dx = max(0, size.width - 4) / Double(SystemSeries.capacity - 1)
+            let capacity = max(history.count, sampleCapacity)
+            let start = capacity - history.count
+            let dx = max(0, size.width - 4) / Double(capacity - 1)
             var baseline = Path()
             baseline.move(to: CGPoint(x: 0, y: bottom))
             baseline.addLine(to: CGPoint(x: size.width, y: bottom))
@@ -35,7 +37,8 @@ struct SystemAreaGraph: View {
                     area.addLine(to: CGPoint(x: last.x, y: bottom))
                     area.addLine(to: CGPoint(x: first.x, y: bottom))
                     area.closeSubpath()
-                    context.fill(area, with: .color(tint.opacity(0.18)))
+                    let gradient = Gradient(colors: [tint.opacity(0.42), tint.opacity(0.04)]).colorSpace(.perceptual)
+                    context.fill(area, with: .style(.linearGradient(gradient, startPoint: .top, endPoint: .bottom)))
                     context.stroke(line, with: .color(tint), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
                 }
             }
@@ -47,12 +50,13 @@ struct SystemAreaGraph: View {
 
 struct SystemMemoryBar: View {
     let memory: SystemMemory
+    let tint: Color
 
     private var parts: [(title: String, bytes: UInt64, tint: Color)] {
         [
-            ("App", memory.app, ActivityID.system.tint),
-            ("Wired", memory.wired, ActivityID.system.tint.opacity(0.72)),
-            ("Compressed", memory.compressed, ActivityID.system.tint.opacity(0.50))
+            ("App", memory.app, tint),
+            ("Wired", memory.wired, tint.opacity(0.72)),
+            ("Compressed", memory.compressed, tint.opacity(0.50))
         ]
     }
 

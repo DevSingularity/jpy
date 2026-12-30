@@ -144,7 +144,6 @@ import Testing
         let processClockStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let processBefore = try #require(SystemSampler.process(pid: pid, app: app))
         let first = SystemSampler.capture()
-        try await Task.sleep(for: .seconds(2))
         let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         // Make the process time measurable independently of background work.
         while clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpuStart < 80_000_000 {}
@@ -152,7 +151,7 @@ import Testing
         let processAfter = try #require(SystemSampler.process(pid: pid, app: app))
         let processSeconds = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - processClockStart) / 1e9
         let seconds = try #require(second.time.interval(since: first.time))
-        #expect(seconds >= 2)
+        #expect(seconds > 0)
         guard case .cpu(let cpu) = second.reading(for: .cpu, since: first),
               case .memory(let memory) = second.reading(for: .memory, since: first) else {
             Issue.record("Expected live CPU and memory readings")
@@ -179,6 +178,133 @@ import Testing
             let rate = try #require(second.reading(for: .disk, since: first).graphValue)
             #expect((0...50e9).contains(rate))
         }
-        if case .measured(let power, _) = second.energy.battery { #expect((0...500).contains(power)) }
+        if case .measured(let power, _)? = second.energy?.battery { #expect((0...500).contains(power)) }
+    }
+}
+
+
+extension SystemTests {
+    @Test func resourceOptionsKeepAtLeastOneReadingAndNormalizeOrder() {
+        var options = SystemOptions()
+        options.order = [.network, .network, .energy]
+        #expect(options.readings == [.network, .energy, .cpu, .memory, .disk])
+        options.move(.energy, by: -1)
+        options.setShown(.cpu, false)
+        #expect(options.readings == [.energy, .network, .memory, .disk])
+        #expect(options.first == .energy)
+        #expect(options.right == .energy)
+
+        for resource in [SystemResource.energy, .network, .disk, .memory] { options.setShown(resource, false) }
+        #expect(options.readings == [.memory])
+        #expect(options.right == .memory)
+    }
+
+    @Test func oldAndPartialSystemOptionsUseTheNewDefaults() throws {
+        let old = Data(#"{"systemOptions":{},"hoverDelay":0.4}"#.utf8)
+        #expect(Preferences.decode(old).systemOptions == SystemOptions())
+        #expect(Preferences.decode(old).hoverDelay == 0.4)
+
+        let partial = Data(#"{"systemOptions":{"closedLeft":"memory","refresh":6,"networkUnit":"bits"}}"#.utf8)
+        let restored = Preferences.decode(partial)
+        #expect(restored.systemOptions.left == .memory)
+        #expect(restored.systemOptions.refresh == .relaxed)
+        #expect(restored.systemOptions.networkUnit == .bits)
+        #expect(restored.systemOptions.topApps == 3)
+        let saved = try #require(Preferences.encode(restored))
+        #expect(Preferences.decode(saved).systemOptions == restored.systemOptions)
+    }
+
+    @Test func warningThresholdUsesStableUnitsAndIgnoresMissingData() {
+        var options = SystemOptions()
+        let reading = SystemReading.network(SystemRate(input: 900_000, output: 200_000))
+        options.warnings[SystemResource.network.rawValue] = 1_000_000
+        #expect(options.warns(for: .network, reading: reading))
+        #expect(!options.warns(for: .network, reading: .unavailable))
+        #expect(!options.warns(for: .disk, reading: reading))
+        options.networkUnit = .bits
+        #expect(options.warns(for: .network, reading: reading))
+        #expect(options.value(for: .network, amount: 1_000_000).label == "8 Mb/s")
+        #expect(options.thresholdScale(for: .network).divisor == 125_000)
+    }
+
+    @Test func closedPlanSamplesOnlySelectedCountersAtAnUnhurriedPace() throws {
+        var options = SystemOptions()
+        #expect(SystemSamplingPlan.make(options: options, visible: false, whileClosed: false) == nil)
+        options.closedRight = .memory
+        options.closedLeft = .network
+        let closed = try #require(SystemSamplingPlan.make(options: options, visible: false, whileClosed: true))
+        #expect(closed.resources == [.memory, .network])
+        #expect(closed.seconds == 5)
+        #expect(!closed.includeApps)
+        let sample = SystemSampler.capture(resources: closed.resources, expanded: closed.expanded,
+                                           includeApps: closed.includeApps)
+        #expect(sample.cpu == nil)
+        #expect(sample.energy == nil)
+        #expect(sample.disks == nil)
+        #expect(sample.freeDiskSpace == nil)
+        #expect(sample.memory?.pressure == nil)
+        #expect(sample.processes.isEmpty)
+
+        options.refresh = .relaxed
+        options.appCount = 0
+        let visible = try #require(SystemSamplingPlan.make(options: options, visible: true, whileClosed: false))
+        #expect(visible.resources == Set(SystemResource.allCases))
+        #expect(visible.seconds == 6)
+        #expect(!visible.includeApps)
+    }
+
+    @Test @MainActor func preferencesStartAndStopCompactSampling() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.systemOptions.closedRight = .memory
+        let model = SystemModel(preferences: preferences)
+        model.start()
+        defer { model.stop() }
+        #expect(model.plan == nil)
+        preferences.values.compactOrder = [.system]
+        try await eventually("Closed memory reading should arrive") { model.compact != nil }
+        #expect(model.plan?.resources == [.memory])
+        #expect(model.plan?.includeApps == false)
+
+        preferences.values.compactOrder = []
+        #expect(model.compact == nil)
+        try await eventually("Closed sampling should stop") { model.plan == nil }
+
+        model.setVisible(true)
+        try await eventually("Visible CPU readings should arrive") { model.current.reading.graphValue != nil }
+        #expect(model.plan?.expanded == true)
+        model.setVisible(false)
+        #expect(model.plan == nil)
+    }
+
+    @Test @MainActor func demoPreviewAndClosedReadingUseTheSameOptions() throws {
+        let preferences = Preferences(defaults: nil)
+        let model = SystemModel(preferences: preferences)
+        model.loadDemo()
+        model.start()
+        model.setVisible(true)
+        #expect(model.plan == nil)
+        #expect(model.compact == nil)
+        preferences.values.systemOptions.opensTo = .network
+        preferences.values.systemOptions.refresh = .relaxed
+        preferences.values.systemOptions.closedRight = .network
+        preferences.values.systemOptions.closedLeft = .cpu
+        preferences.values.systemOptions.networkUnit = .bits
+        preferences.values.systemOptions.warnings["network"] = 1e6
+        preferences.values.compactOrder = [.system]
+        #expect(model.resource == .network)
+        #expect(model.current.history.count == 4)
+        let compact = try #require(model.compact)
+        #expect(compact.leading == "CPU 32%")
+        #expect(compact.text.hasPrefix("Net "))
+        #expect(compact.text.hasSuffix("Mb/s"))
+        #expect(compact.tint == Theme.orange)
+    }
+
+    @Test func batteryHealthRejectsMissingValuesAndExposesCycles() {
+        let health = BatteryHealth(nominalCapacity: 4_750, designCapacity: 5_000, cycleCount: 82)
+        #expect(health.capacity == 0.95)
+        #expect(health.cycles == 82)
+        #expect(health.label == "95% health · 82 cycles")
+        #expect(BatteryHealth(nominalCapacity: 1, designCapacity: 0, cycleCount: -1).label == nil)
     }
 }
