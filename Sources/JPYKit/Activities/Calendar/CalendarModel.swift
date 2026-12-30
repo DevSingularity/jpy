@@ -11,7 +11,8 @@ final class CalendarModel: ActivityModel {
         var failure: String?
     }
 
-    var access = CalendarAccess.notAsked
+    /// nil until macOS has answered once.
+    private(set) var access: CalendarAccess?
     /// The event whose place, people and notes are shown.
     private var openedID: CalendarEvent.ID?
     /// The month to pick a day from, while it is shown.
@@ -47,6 +48,7 @@ final class CalendarModel: ActivityModel {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var isStale = false
+    @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var tick: Task<Void, Never>?
     @ObservationIgnored private var watch: ChoiceWatch<Choices>?
 
@@ -147,11 +149,11 @@ final class CalendarModel: ActivityModel {
         guard !isRunning else { return }
         isRunning = true
         let center = NotificationCenter.default
-        let names: [Notification.Name] = [.EKEventStoreChanged, .NSCalendarDayChanged, .NSSystemClockDidChange,
-                                          .NSSystemTimeZoneDidChange, NSApplication.didBecomeActiveNotification]
-        observers = names.map { name in
+        // After these the answer about access can be another one.
+        let changes: [Notification.Name] = [.EKEventStoreChanged, NSApplication.didBecomeActiveNotification]
+        observers = (changes + [.NSCalendarDayChanged, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange]).map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
+                MainActor.assumeIsolated { self?.refresh(asksAgain: changes.contains(name)) }
             }
         }
         watch = ChoiceWatch { [preferences] in
@@ -248,7 +250,7 @@ final class CalendarModel: ActivityModel {
         Task {
             let before = access
             await reader.requestAccess()
-            refresh()
+            await askForAccess()
             requestFailed = access == before
         }
     }
@@ -290,12 +292,28 @@ final class CalendarModel: ActivityModel {
         }
     }
 
-    func refresh() {
+    /// Without access it is asked every time, because allowing it in System Settings is not always announced.
+    func refresh(asksAgain: Bool = false) {
         guard !isDemo else { return }
         let wasOnToday = selectedDay == today
         now = Date()
         if wasOnToday || calendar.startOfDay(for: selectedDay) != selectedDay { selectedDay = today }
-        access = reader.access
+        if asksAgain || access != .granted {
+            asking?.cancel()
+            asking = Task { await askForAccess() }
+        } else {
+            show()
+        }
+    }
+
+    private func askForAccess() async {
+        let answer = await reader.access()
+        guard !Task.isCancelled else { return }
+        if access != answer { access = answer }
+        show()
+    }
+
+    private func show() {
         guard access == .granted else {
             tick?.cancel()
             tick = nil
@@ -325,6 +343,8 @@ final class CalendarModel: ActivityModel {
         let around = isVisible ? window(margin: 15) : nil
         let next = showsClosed ? span(from: today, before: 0, after: 2) : nil
         let list = await reader.calendars()
+        // Taking access away can look like having no calendars.
+        if list.sources.isEmpty, await reader.access() != .granted { return refresh(asksAgain: true) }
         let soon = if let next { await reader.events(in: next) } else { [CalendarEvent]() }
         let nearby = if let around { Window(interval: around, events: await reader.events(in: around)) } else { Window?.none }
         guard access == .granted else { return }

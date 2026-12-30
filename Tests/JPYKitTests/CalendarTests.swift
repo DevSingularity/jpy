@@ -464,6 +464,22 @@ import Testing
         #expect(EventNotes.plain("<p>Hello</p><a href=\"https://exam …") == "Hello\n…")
     }
 
+    @MainActor @Test func accessIsAskedOnceAndAfterChanges() async throws {
+        let reader = CountingReader(events: []), model = CalendarModel(preferences: Preferences(defaults: nil), reader: reader)
+        #expect(model.access == nil)
+        model.setVisible(true)
+        try await eventually("answers") { model.list != nil }
+        for _ in 0..<5 { model.setVisible(true) }
+        await reader.set(.denied)
+        model.refresh(asksAgain: true)
+        try await eventually("access was taken away") { model.access == .denied && model.list == nil }
+        #expect(await reader.questions == 2)
+        await reader.set(.granted)
+        model.setVisible(true)
+        try await eventually("allowed in System Settings") { model.access == .granted }
+        model.stop()
+    }
+
     @MainActor @Test func failedSaveKeepsTheText() async throws {
         let model = CalendarModel(preferences: Preferences(defaults: nil), reader: SlowReader())
         model.setVisible(true)
@@ -476,7 +492,7 @@ import Testing
 }
 
 private struct SlowReader: EventReading {
-    var access: CalendarAccess { .granted }
+    func access() async -> CalendarAccess { .granted }
     func requestAccess() async {}
     func calendars() async -> CalendarList { CalendarList() }
     func events(in interval: DateInterval) async -> [CalendarEvent] {
@@ -490,9 +506,17 @@ private struct SlowReader: EventReading {
 private actor CountingReader: EventReading {
     let found: [CalendarEvent]
     init(events: [CalendarEvent]) { found = events }
-    nonisolated var access: CalendarAccess { .granted }
+    private(set) var questions = 0
+    private var answer = CalendarAccess.granted
+    func set(_ access: CalendarAccess) { answer = access }
+    func access() -> CalendarAccess {
+        questions += 1
+        return answer
+    }
     func requestAccess() async {}
-    func calendars() async -> CalendarList { CalendarList() }
+    func calendars() async -> CalendarList {
+        CalendarList(sources: [CalendarSource(id: "", title: "Home", account: CalendarAccount(id: "", kind: .mac, title: "On this Mac"), color: .red)])
+    }
     func events(in interval: DateInterval) async -> [CalendarEvent] {
         found.filter { $0.start < interval.end && $0.end > interval.start }
     }

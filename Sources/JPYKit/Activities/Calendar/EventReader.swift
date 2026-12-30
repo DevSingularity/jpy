@@ -2,7 +2,8 @@ import EventKit
 import SwiftUI
 
 protocol EventReading: Sendable {
-    var access: CalendarAccess { get }
+    /// macOS can take a moment to answer.
+    func access() async -> CalendarAccess
     func requestAccess() async
     func calendars() async -> CalendarList
     func events(in interval: DateInterval) async -> [CalendarEvent]
@@ -20,7 +21,7 @@ actor EventReader: EventReading {
         var errorDescription: String? { "No calendar takes new events. Choose one in Settings." }
     }
 
-    nonisolated var access: CalendarAccess {
+    func access() -> CalendarAccess {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .notDetermined: .notAsked
         case .restricted: .restricted
