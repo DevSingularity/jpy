@@ -50,7 +50,7 @@ private let german = Locale(identifier: "de_DE")
     }
 
     @Test func survivesNoise() {
-        var random = SystemRandomNumberGenerator()
+        var random = Seeded(state: 42)
         for _ in 0..<5000 {
             let text = String((0..<Int.random(in: 1...14, using: &random)).map { _ in "0123456789+-*/^%().,x=".randomElement(using: &random)! })
             if case .success(let value) = Calculator.evaluate(text, locale: us) { _ = Calculator.format(value, locale: us) }
@@ -66,6 +66,19 @@ private let german = Locale(identifier: "de_DE")
         ("2*3 kg to lb", "13.2277 lb"), ("90 min in hours", "1.5 hr"), ("100 km/h in mph", "62.1372 mph"), ("10 m2 in ft2", "107.64 ft²"), ("2 weeks in days", "14 days"),
     ])
     func converts(_ text: String, _ expected: String) { #expect(UnitConversion.answer(text, locale: us)?.result == expected) }
+
+    @Test func typedQuantitiesAgreeWithTheirSums() {
+        var random = Seeded(state: 19)
+        for _ in 0..<32 {
+            let hours = Int.random(in: 1...12, using: &random)
+            let minutes = Int.random(in: 0...59, using: &random)
+            #expect(QuickAction.parse("timer \(hours)h \(minutes)m") == .timer((hours * 60 + minutes) * 60))
+            let sum = "\(hours)*60+\(minutes)"
+            let expected = hours * 60 + minutes
+            #expect(Calculator.evaluate(sum, locale: us) == .success(Decimal(expected)))
+            #expect(UnitConversion.answer("\(hours) hr to min", locale: us)?.result == "\(hours * 60) min")
+        }
+    }
 
     @Test func ignoresUnitsThatDoNotMatch() {
         for text in ["5 km in kg", "km in miles", "in", "5 in", "sign in to mail", ""] { #expect(UnitConversion.answer(text, locale: us) == nil, "\(text)") }

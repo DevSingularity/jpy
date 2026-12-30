@@ -26,18 +26,26 @@ enum UpdateFailure: Error, Equatable {
     }
 }
 
+/// GitHub answers with another address of its own after a project gets a new name. Any other place is not GitHub.
+private final class SameHost: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        request.url?.scheme == "https" && request.url?.host() == response.url?.host() ? request : nil
+    }
+}
+
 /// Asks GitHub's public API for the newest release.
 struct ReleaseFeed: Sendable {
     var send: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
-    static let live = ReleaseFeed { try await session.data(for: $0) }
+    static let live = ReleaseFeed { try await session.answer(to: $0) }
 
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = 15
-        return URLSession(configuration: configuration)
+        return URLSession(configuration: configuration, delegate: SameHost(), delegateQueue: nil)
     }()
 
     static let request: URLRequest = {

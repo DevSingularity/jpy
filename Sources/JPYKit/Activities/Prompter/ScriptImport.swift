@@ -76,6 +76,8 @@ enum ScriptImport {
     }
 
     private static func inline(_ line: String) -> String {
+        // Reading the marks of a line takes four times as long when it is twice as long.
+        guard line.utf8.count <= 20_000 else { return line }
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: line, options: options)).map { String($0.characters) } ?? line
     }
