@@ -69,7 +69,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
     private var paster: Paster { Paster(preferences: preferences) { [weak self] in self?.closed += 1 } }
 
     private func started() async -> ClipboardModel {
-        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, playSound: {})
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, readingLimit: pictureLimit, playSound: {})
         model.start()
         await model.loaded()
         return model
@@ -314,7 +314,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         pasteboard.clearContents()
         pasteboard.setData(picture(.png) { _ in code.draw(in: CGRect(x: 60, y: 60, width: 280, height: 280)) }, forType: .png)
         await model.caughtUp()
-        try await eventually("read") { model.items.first?.code != nil }
+        await model.picturesRead()
         // Vision stalls for minutes on some of GitHub's machines, which have no graphics chip. A Mac has no such excuse.
         if ProcessInfo.processInfo.environment["CI"] != nil, model.items.first?.code == "" { return print("Vision did not read the code on this machine") }
         #expect(model.items[0].code == address && model.items[0].address?.absoluteString == address)

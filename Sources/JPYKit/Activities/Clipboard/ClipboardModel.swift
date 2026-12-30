@@ -40,6 +40,8 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored private var unread: [Unread] = []
     /// Converts them one after another.
     @ObservationIgnored private var reading: Task<Void, Never>?
+    /// For the code and for the text of a picture, each. A busy Mac needs more than 20 seconds, and what gives up is not found until the next launch.
+    @ObservationIgnored private let readingLimit: DispatchTimeInterval
     @ObservationIgnored private var recognition: Task<Void, Never>?
     @ObservationIgnored private var dayChange: NSObjectProtocol?
     @ObservationIgnored private(set) var isDemo = false
@@ -72,10 +74,11 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored private var watch: ChoiceWatch<ClipboardOptions>?
 
     /// Nothing is opened or created before `start`.
-    init(preferences: Preferences, folder: URL = ClipboardStore.standardFolder, pasteboard: NSPasteboard? = nil,
+    init(preferences: Preferences, folder: URL = ClipboardStore.standardFolder, pasteboard: NSPasteboard? = nil, readingLimit: DispatchTimeInterval = .seconds(120),
          playSound: @escaping () -> Void = { NSSound(named: "Pop")?.play() }) {
         self.preferences = preferences
         given = pasteboard
+        self.readingLimit = readingLimit
         self.playSound = playSound
         store = ClipboardStore(folder: folder)
         store?.onSaving = { [weak self] works in Task { @MainActor in self?.saveFailed = !works } }
@@ -197,6 +200,9 @@ final class ClipboardModel: ActivityModel {
     /// Runs once the history is on screen, so a test can wait for it.
     func loaded() async { await loading?.value }
 
+    /// Runs once every picture was read, or gave up.
+    func picturesRead() async { await recognition?.value }
+
     // MARK: Keeping copies
 
     var isWatching: Bool { watcher != nil }
@@ -291,7 +297,7 @@ final class ClipboardModel: ActivityModel {
                 // Waits for the image to be written before reading it.
                 _ = await store.payload(for: item)
                 let url = store.imageURL(name)
-                let reading = await ClipboardImageReader.read(url)
+                let reading = await ClipboardImageReader.read(url, within: readingLimit)
                 guard !Task.isCancelled else { return }
                 store.setReading(reading, id: item.id)
                 // What took too long gets its next try at the next launch.

@@ -37,7 +37,7 @@ for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
 # A process each, because it ends with it.
 if [[ $# == 0 ]]; then
   pids=()
-  for state in closed opening open closing search clipboard typing windows script settings welcome alert timer; do
+  for state in closed opening open closing search clipboard typing windows script settings sheet welcome alert timer; do
     run "quit-$state" & pids+=($!)
     [[ -z "${CI:-}" ]] || wait $! || true
   done
