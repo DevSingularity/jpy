@@ -41,9 +41,10 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         }
     }
 
-    /// What it is for, then what happens without it.
-    func reason(for values: PreferenceValues) -> String {
+    /// What it is for, then what happens without it. After a question that did not help, what to do.
+    func reason(for values: PreferenceValues, status: Status = .notAsked) -> String {
         switch self {
+        case .accessibility where status == .denied: AppAccess.system.howTo
         case .calendar: "Shows your events and adds the ones you type. Without it, Calendar stays empty."
         case .reminders: "Shows today's reminders and ticks them off. You can use Todoist or Linear instead."
         case .camera: "Mirror shows your picture. The camera is on only while you look at it."

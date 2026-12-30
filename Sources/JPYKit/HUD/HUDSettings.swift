@@ -64,7 +64,8 @@ struct HUDSettings: View {
         if !monitor.accessibilityGranted {
             HStack {
                 Caution(monitor.access == .chosenApps ? "The keys belong to no app, so jpy needs Override System Protections for them."
-                        : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "macOS shows its own too until you allow \(AppAccess.system.name).")
+                        : AccessMemory.shared.isForgotten ? AccessMemory.explanation
+                        : monitor.hasAsked ? AppAccess.system.howTo : "macOS shows its own too until you allow \(AppAccess.system.name).")
                 Spacer(minLength: 8)
                 Button("Allow", action: ask ?? monitor.requestAccessibility).accessibilityLabel("Allow \(AppAccess.system.name)")
             }

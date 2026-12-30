@@ -129,7 +129,7 @@ struct WelcomePermissions: View {
                 Image(systemName: permission.symbol).font(.title2).foregroundStyle(.secondary).frame(width: 30).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(permission.title).fontWeight(.medium)
-                    Text(permission.reason(for: model.services.preferences.values))
+                    Text(permission.reason(for: model.services.preferences.values, status: model.statuses[permission] ?? .notAsked))
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)

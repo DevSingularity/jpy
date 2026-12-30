@@ -184,6 +184,24 @@ import Testing
         #expect(!memory.isForgotten)
     }
 
+    /// macOS keeps the permission as long as this text stays the same.
+    @Test func readsWhatMacOSRemembersAboutAnApp() throws {
+        let finder = try #require(AccessMemory.requirement(of: URL(filePath: "/System/Library/CoreServices/Finder.app")))
+        #expect(finder.contains("com.apple.finder") && !finder.contains("cdhash"))
+        #expect(AccessMemory.requirement(of: URL(filePath: "/nowhere.app")) == nil)
+    }
+
+    /// Seen by the owner: the switch was on for an older jpy, and jpy only asked for it again.
+    @Test func saysWhatToDoWhenTheSwitchIsOnAndDoesNotHelp() {
+        let values = PreferenceValues()
+        #expect(!WelcomePermission.accessibility.reason(for: values).contains("again"))
+        #expect(WelcomePermission.accessibility.reason(for: values, status: .denied) == AppAccess.system.howTo)
+        #expect(WelcomePermission.calendar.reason(for: values, status: .denied) == WelcomePermission.calendar.reason(for: values))
+        for (minor, remove) in [(0, "Remove it there"), (3, "Remove it first")] {
+            #expect(AppAccess(version: .init(majorVersion: 27, minorVersion: minor, patchVersion: 0)).howTo.contains(remove))
+        }
+    }
+
     // MARK: Leaving
 
     private func eraser(_ folders: [URL], secrets: any SecretStore, log: @escaping (String) -> Void, loginFails: Bool = false) -> AppEraser {

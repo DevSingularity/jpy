@@ -46,8 +46,10 @@ struct AppAccess: Sendable {
     var offTitle: String { version.majorVersion < 27 ? "\(name) access is off" : "jpy is not allowed yet" }
     var shortName: String { version.majorVersion < 27 ? name : "a permission" }
 
+    /// An older jpy leaves its line behind, switched on, and macOS does not tell which build it belongs to. Two lines in half a tile.
     var howTo: String {
-        choosesApps ? "In System Settings, add jpy with + under \(name)." : "Turn on jpy under \(name) in System Settings."
+        choosesApps ? "Add jpy with + in the list that opens. Already there? Remove it first."
+            : "Turn on jpy in the list that opens. Already on? Remove it there with −, then add it again."
     }
 
     var settingsPage: URL {

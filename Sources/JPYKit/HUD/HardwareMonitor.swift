@@ -7,6 +7,7 @@ import SwiftUI
 final class HardwareMonitor {
     private(set) var battery: BatteryStatus?
     private(set) var access = AppAccess.Reach.nothing
+    private(set) var hasAsked = false
     /// The keys belong to no app, so some apps are not enough.
     var accessibilityGranted: Bool { access == .everyApp }
     private(set) var mediaKeyTapAvailable = false
@@ -145,6 +146,7 @@ final class HardwareMonitor {
 
     func requestAccessibility() {
         guard isRunning else { return }
+        hasAsked = true
         AppAccess.system.request()
         checkAccessibility()
     }

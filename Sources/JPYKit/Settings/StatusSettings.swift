@@ -73,7 +73,7 @@ struct StatusSettings: View {
 
     private func reason(_ item: Attention) -> String {
         switch item {
-        case .permission(let permission, _): permission.reason(for: services.preferences.values)
+        case .permission(let permission, let status): permission.reason(for: services.preferences.values, status: status)
         case .forgotten: AccessMemory.explanation
         case .copiesBlocked: "Keeps what you copy. Without it, the clipboard history stays empty."
         case .shortcutsTaken: "Another app has the same keys, so jpy does not get them."

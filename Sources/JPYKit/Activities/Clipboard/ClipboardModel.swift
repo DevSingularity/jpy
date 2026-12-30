@@ -61,7 +61,7 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored var say: (HUDEvent) -> Void = { _ in }
     /// Goes up when macOS changes its answer, so what is on screen follows.
     var accessChanges = 0
-    @ObservationIgnored var isAwaitingAccess = false
+    var isAwaitingAccess = false
     @ObservationIgnored var accessObserver: NSObjectProtocol?
     @ObservationIgnored var picturesFolder = ShelfMade.folder
     @ObservationIgnored var isPasting = false

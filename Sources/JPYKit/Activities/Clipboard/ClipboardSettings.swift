@@ -102,7 +102,8 @@ struct ClipboardSettings: View {
                     if !model.canPaste { Button("Allow", action: model.turnOnPasting) }
                 } label: {
                     Label {
-                        Text(model.canPaste ? allowed : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "Pasting needs \(AppAccess.system.name)")
+                        Text(model.canPaste ? allowed : AccessMemory.shared.isForgotten ? AccessMemory.explanation
+                             : model.isAwaitingAccess ? AppAccess.system.howTo : "Pasting needs \(AppAccess.system.name)")
                         if !model.canPaste { Text("Until then jpy copies, and Command V pastes.") }
                     } icon: {
                         Image(systemName: model.canPaste ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")

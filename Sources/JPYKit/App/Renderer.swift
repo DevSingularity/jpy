@@ -381,7 +381,7 @@ enum Renderer {
             var access: WelcomeAccess?
             if needs {
                 (services.preferences.values.pinned, services.quick.unavailableShortcuts) = ([.tasks, .windows], [.quick, .clipboard])
-                access = .sample([.calendar: .denied, .reminders: .granted])
+                access = .sample([.calendar: .denied, .accessibility: .denied, .reminders: .granted])
             }
             let height: CGFloat = needs ? 1560 : 1300
             write(Form { GeneralSettings(services: services, navigation: SettingsNavigation(), access: access) }.formStyle(.grouped).frame(width: 540, height: height)
