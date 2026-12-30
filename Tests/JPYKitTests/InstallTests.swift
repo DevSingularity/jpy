@@ -139,9 +139,8 @@ import Testing
     }
 
     @Test(arguments: [("0.1.0", "0.2.0", true), ("0.2.0-beta.1", "0.2.0", true), ("0.2.0", "0.2.0", false), ("0.3.0", "0.2.0", false)])
-    func aNewerCopyTakesThePlaceOfAnOlderOne(open: String, starting: String, replaces: Bool) throws {
-        let name = "jpy-tests-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+    func aNewerCopyTakesThePlaceOfAnOlderOne(open: String, starting: String, replaces: Bool) {
+        let defaults = MemoryDefaults()
         var log: [String] = []
         /// Saves a moment after it was asked, as the real one does.
         func copy(staysOpen: Bool = false) -> SingleInstance.Other {
