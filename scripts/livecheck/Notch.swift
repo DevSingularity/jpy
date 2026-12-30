@@ -312,10 +312,12 @@ extension Check {
     }
 
     private func closedForms() async {
+        let calm = laptop.panel.frame.width
         services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 1)
         await wait(0.1)
-        let wide = laptop.panel.frame.width
-        expect("an alert widens the closed island", services.layout(at: laptop.place).windowFrame(on: Self.laptop).width == wide)
+        // The window keeps the room of the bubble until that has faded.
+        let alert = services.layout(at: laptop.place).windowFrame(on: Self.laptop), wide = alert.width
+        expect("an alert widens the closed island", wide > calm && laptop.panel.frame.contains(alert), "\(calm), \(laptop.panel.frame), \(alert)")
         picture("alert")
         await wait(1.8)
         expectInPlace("and it goes back")
