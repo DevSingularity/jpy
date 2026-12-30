@@ -12,6 +12,7 @@ scripts/test.sh --filter NotesTests   # one suite
 scripts/render.sh                     # every screen as a PNG in evidence/
 scripts/package.sh                    # dist/jpy.app
 scripts/screenshots.sh                # the pictures in docs/images
+scripts/measure.sh                    # launch time and memory, best of ten
 ```
 
 For a plain `swift build`, run `source scripts/env.sh` first. It picks an SDK that works with the Command Line Tools.
