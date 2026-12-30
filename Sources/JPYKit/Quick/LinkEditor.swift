@@ -33,10 +33,12 @@ struct LinkEditor: View {
                 }
             }
             .formStyle(.grouped)
+            .keepsDraft(of: $link, isNew: isNew, in: model.linkDrafts) { $0.name.isEmpty ? $0.address : $0.name }
             HStack {
                 if !isNew {
                     Button("Delete", role: .destructive) {
                         model.links.removeAll { $0.id == link.id }
+                        model.linkDrafts?.discard(link.id)
                         dismiss()
                     }
                 }

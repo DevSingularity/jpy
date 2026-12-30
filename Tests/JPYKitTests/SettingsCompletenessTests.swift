@@ -65,7 +65,8 @@ import Testing
         "agentsOptions.showsProject": "privacy", "tasksOptions.closed": "privacy", "countdownOptions.closed": "privacy", "prompterOptions.hidesFromScreenSharing": "privacy",
         "clipboardOptions.keepsHistory": "privacy", "mirrorOptions.photos": "privacy",
         "pastesDirectly": "needs a permission", "replacesSystemHUD": "needs a permission", "prompterOptions.followsVoice": "needs a permission",
-        "shelfOptions.keepsAfterDragOut": "deletes", "scriptMinutes": "belongs to a command", "scriptOptions.showsProgress": "makes a folder",
+        "agentsOptions.accounts": "folders of this Mac", "shelfOptions.keepsAfterDragOut": "deletes", "scriptMinutes": "belongs to a command",
+        "scriptOptions.showsProgress": "makes a folder",
     ]
 
     @Test func everyOptionIsSharedPersonalOrLeftOutOnPurpose() {

@@ -32,15 +32,19 @@ actor RemindersSource: RemindersProvider {
 
     func today(_ query: TaskQuery) async throws -> TaskList {
         let day = query.day
-        let open = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: day.end, calendars: nil)
-        let items = try await fetch(open, query.calendar).filter { $0.due.map { $0.date < day.end } ?? false }
+        // Without an end it also finds reminders without a date.
+        let open = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: query.includesAhead ? nil : day.end, calendars: nil)
+        let found = try await fetch(open, query.calendar)
         let normal = store.defaultCalendarForNewReminders()?.calendarIdentifier
         let places = store.calendars(for: .reminder).map {
             TaskPlace(source: id, key: $0.calendarIdentifier, title: $0.title, acceptsTasks: $0.allowsContentModifications, isDefault: $0.calendarIdentifier == normal)
         }
-        guard query.includesDone else { return TaskList(items: items, places: places) }
+        var list = TaskList(items: found.filter { $0.due.map { $0.date < day.end } ?? false }, places: places)
+        if query.includesAhead { list.look(ahead: found, query) }
+        guard query.includesDone else { return list }
         let done = store.predicateForCompletedReminders(withCompletionDateStarting: day.start, ending: day.end, calendars: nil)
-        return try await TaskList(items: items, places: places, done: fetch(done, query.calendar))
+        list.done = try await fetch(done, query.calendar)
+        return list
     }
 
     private func fetch(_ predicate: NSPredicate, _ calendar: Calendar) async throws -> [TaskItem] {

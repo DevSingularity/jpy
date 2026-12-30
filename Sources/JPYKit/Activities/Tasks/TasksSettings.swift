@@ -46,7 +46,7 @@ struct TasksSettings: View {
                 Toggle("Overdue first", isOn: options.overdueFirst)
                 Toggle("Show what you finished today", isOn: options.showsDone)
             } footer: {
-                SectionNote("Today's list leaves out tasks due later or without a date.")
+                SectionNote("Click the calendar in Tasks for the next 7 days and tasks without a date.")
             }
         }
     }

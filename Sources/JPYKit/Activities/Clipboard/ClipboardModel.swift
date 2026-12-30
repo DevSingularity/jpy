@@ -66,6 +66,8 @@ final class ClipboardModel: ActivityModel {
     /// Goes up when macOS changes its answer, so what is on screen follows.
     var accessChanges = 0
     var isAwaitingAccess = false
+    /// Found without a history file and moved beside it. Said in Settings until somebody has read it.
+    var keptPictures = 0
     @ObservationIgnored var accessObserver: NSObjectProtocol?
     @ObservationIgnored var picturesFolder = ShelfMade.folder
     @ObservationIgnored var isPasting = false
@@ -111,6 +113,7 @@ final class ClipboardModel: ActivityModel {
                 let loaded = try await store.load()
                 guard !Task.isCancelled else { return }
                 items = loaded
+                keptPictures = store.newKeptPictures
                 status = .ready
                 forgetUses()
                 prune()
@@ -381,6 +384,14 @@ final class ClipboardModel: ActivityModel {
         unread = []
         items = keepsPinned ? items.filter(\.isPinned) : []
         store?.clear(keepsPinned: keepsPinned)
+        if !keepsPinned { keptPictures = 0 }
+    }
+
+    func showKeptPictures() { if let store { NSWorkspace.shared.open(store.keptPicturesFolder) } }
+
+    func noteKeptPictures() {
+        keptPictures = 0
+        store?.noteKeptPictures()
     }
 
     func browserOpened() {

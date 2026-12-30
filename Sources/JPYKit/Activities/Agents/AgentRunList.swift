@@ -3,6 +3,7 @@ import SwiftUI
 /// The sessions of the last day, one line each.
 struct AgentRunList: View {
     let runs: [AgentRun]
+    let title: (AgentSource) -> String
     let now: Date
     let showsProject: Bool
     let copy: (String) -> Void
@@ -14,7 +15,7 @@ struct AgentRunList: View {
         } else {
             FadingScroll(bleeds: true) {
                 VStack(spacing: 2) {
-                    ForEach(runs) { AgentRunRow(run: $0, now: now, showsProject: showsProject, copy: copy, showFolder: showFolder) }
+                    ForEach(runs) { AgentRunRow(run: $0, title: title($0.source), now: now, showsProject: showsProject, copy: copy, showFolder: showFolder) }
                 }
             }
         }
@@ -23,6 +24,8 @@ struct AgentRunList: View {
 
 private struct AgentRunRow: View {
     let run: AgentRun
+    /// The tool, or the name people gave the account.
+    let title: String
     let now: Date
     let showsProject: Bool
     let copy: (String) -> Void
@@ -38,12 +41,12 @@ private struct AgentRunRow: View {
                 .fill(isWorking ? Theme.violet : Theme.tertiary)
                 .frame(width: 6, height: 6)
                 .frame(width: 10)
-            Text(project ?? run.tool.title)
+            Text(project ?? title)
                 .font(.islandTitle)
                 .foregroundStyle(isWorking ? Theme.primary : Theme.secondary)
                 .truncationMode(.middle)
             if project != nil {
-                Text(run.tool.title).font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize()
+                Text(title).font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize()
             }
             Spacer(minLength: 4)
             Text(saysCopied ? "Copied" : status)
@@ -53,10 +56,10 @@ private struct AgentRunRow: View {
         }
         .lineLimit(1)
         .help(isWorking ? "Its log is still growing." : "Nothing new in its log. It may be done, run a long command or wait for you.")
-        .spoken([project, run.tool.title].compactMap { $0 }.joined(separator: ", "), value: status)
+        .spoken([project, title].compactMap { $0 }.joined(separator: ", "), value: status)
         HStack(spacing: 4) {
             line
-            if let folder = run.folder { actions(folder, isWorking: isWorking, name: project ?? run.tool.title) }
+            if let folder = run.folder { actions(folder, isWorking: isWorking, name: project ?? title) }
         }
         .frame(height: 29)
         .task(id: copied) {

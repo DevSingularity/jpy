@@ -35,6 +35,8 @@ struct AgentsOptions: Codable, Equatable {
     }
 
     var tools = AgentTool.allCases
+    /// Empty for a tool that is where it usually is.
+    var accounts: [AgentAccount] = []
     var compact: Compact = .limit
     var hero: Hero = .limits
     var chart = Chart.days
@@ -48,6 +50,39 @@ struct AgentsOptions: Codable, Equatable {
         var seen: Set<AgentTool> = []
         let unique = tools.filter { seen.insert($0).inserted }
         return unique.isEmpty ? [.codex] : unique
+    }
+
+    /// What is read and shown, in order.
+    var sources: [AgentSource] { orderedTools.flatMap(sources) }
+
+    func sources(of tool: AgentTool) -> [AgentSource] {
+        let chosen = accounts.filter { $0.tool == tool }.map(\.source)
+        return chosen.isEmpty ? [AgentSource(tool: tool)] : chosen
+    }
+
+    func title(of source: AgentSource) -> String {
+        let name = accounts.first { $0.source == source }.map { UntrustedText.name($0.name, limit: AgentAccount.nameLimit) } ?? ""
+        return name.isEmpty ? source.tool.title : name
+    }
+
+    /// The usual folder stays as an account of its own while there is one.
+    mutating func addFolder(_ url: URL, for tool: AgentTool, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        let url = url.standardizedFileURL, usual = home.appending(path: tool.usualFolder).standardizedFileURL
+        // People may pick the folder inside, because that one has the sessions.
+        let folder = url.lastPathComponent == tool.sessionsFolder ? url.deletingLastPathComponent().standardizedFileURL : url
+        let isUsual = folder.path == usual.path
+        if !isUsual, !accounts.contains(where: { $0.tool == tool }), FileManager.default.fileExists(atPath: usual.appending(path: tool.sessionsFolder).path) {
+            accounts.append(AgentAccount(tool: tool))
+        }
+        let account = AgentAccount(tool: tool, folder: isUsual ? nil : folder.path, name: isUsual ? "" : Self.name(for: folder, tool: tool))
+        if !accounts.contains(where: { $0.source == account.source }) { accounts.append(account) }
+    }
+
+    /// ".claude-work" is "Work".
+    private static func name(for folder: URL, tool: AgentTool) -> String {
+        let words = folder.lastPathComponent.split { !$0.isLetter && !$0.isNumber }.filter { $0.lowercased() != tool.rawValue }
+        let name = words.joined(separator: " ").prefix(AgentAccount.nameLimit)
+        return name.prefix(1).uppercased() + name.dropFirst()
     }
 
     mutating func setShown(_ tool: AgentTool, _ shown: Bool) {

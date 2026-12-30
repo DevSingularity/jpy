@@ -76,7 +76,7 @@ With Tools and Windows, that covers the everyday part of a launcher, a clipboard
 
 ## Setups
 
-A setup keeps your pages, header, closed notch and options under a name, such as Work, Recording or Travel. Change something and the setup in use follows. Switch from the menu bar icon or in Settings, or let a setup come by itself with an external display or at set hours on weekdays. The one before comes back after that.
+A setup keeps your pages, header, closed notch and options under a name, such as Work, Recording or Travel. Change something and the setup in use follows. Switch from the menu bar icon or in Settings, or let a setup come by itself with an external display or at set hours on weekdays. The one before comes back after that. When a display goes, jpy waits a quarter of a minute first, in case it is only slow to wake.
 
 You can export one as a file to share. Names, places, commands, shortcuts, tokens, notes, copies and device names stay out of it.
 
@@ -119,11 +119,11 @@ These are all the places it keeps something:
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/jpy` | Notes, unless you choose a folder for them, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
+| `~/Library/Application Support/jpy` | Notes, unless you choose a folder for them, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, drafts of both, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
 | `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
-| Claude Code's own folder | Only if you run the command for its limits: a small script, a copy of your old status line, and one entry in `settings.json` |
+| Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
 
 Only your account can open the first folder, but nothing in it is encrypted. Clipboard history is left out of backups, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing.
 

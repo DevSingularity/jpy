@@ -25,6 +25,38 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         #expect(ClipboardReader.source(app, types: [.string, .init("com.apple.is-remote-clipboard")]) == .otherDevice)
     }
 
+    /// Its window opens over the app in front, which macOS still names as the one in front.
+    @Test func aCopyFromPasswordsInTheMenuBarCountsAsPasswords() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        var isOpen = false, sources: [ClipboardSource] = []
+        let watcher = ClipboardWatcher(pasteboard: pasteboard, isPasswordsOpen: { isOpen }) { _, source in
+            sources.append(source)
+            return true
+        }
+        func copy() {
+            pasteboard.clearContents()
+            pasteboard.setString("correct horse", forType: .string)
+            watcher.check()
+        }
+        copy()
+        isOpen = true
+        copy()
+        // Copied, and the window was gone before the next look.
+        isOpen = false
+        copy()
+        copy()
+        #expect(sources == [.unknown, PasswordsMenu.source, PasswordsMenu.source, .unknown])
+        #expect(ClipboardReader.shouldSkip(types: [.string], source: PasswordsMenu.source, ignored: PreferenceValues().clipboardIgnoredApps))
+    }
+
+    @Test func theSymbolOfPasswordsIsNoOpenWindow() {
+        func window(_ pid: pid_t, height: Double) -> [CFString: Any] {
+            [kCGWindowOwnerPID: pid, kCGWindowBounds: ["X": 900, "Y": 0, "Width": 320, "Height": height] as NSDictionary]
+        }
+        #expect(!PasswordsMenu.hasWindow(of: [7], in: [window(7, height: 37), window(8, height: 420)]))
+        #expect(PasswordsMenu.hasWindow(of: [7], in: [window(8, height: 37), window(7, height: 420)]))
+    }
+
     @Test func recognisesKinds() {
         #expect(entry("#FF6B2C").item.kind == .color)
         #expect(entry("rgb(255, 107, 44)").item.kind == .color)

@@ -1,6 +1,7 @@
 import AppKit
 import EventKit
 import Foundation
+import os
 import Testing
 @testable import JPYKit
 
@@ -21,6 +22,18 @@ import Testing
 
     func schedule(_ day: Int, _ events: [CalendarEvent]) -> DaySchedule {
         DaySchedule(day: at(day, 12), events: events, calendar: calendar)
+    }
+
+    /// A stand-in for macOS. Whether the store really stays empty without this needs a real permission, which no test may ask for.
+    @Test func theStoreStartsOverWhenAccessIsGivenLater() async {
+        let answer = OSAllocatedUnfairLock(initialState: EKAuthorizationStatus.denied)
+        let reader = EventReader { answer.withLock { $0 } }
+        #expect(await !reader.accessChanged(), "The first answer is no change")
+        #expect(await !reader.accessChanged())
+        answer.withLock { $0 = .fullAccess }
+        #expect(await reader.access() == .granted)
+        #expect(await reader.accessChanged())
+        #expect(await !reader.accessChanged(), "Once is enough")
     }
 
     @Test func aYearlyEventHasANoteForEachYear() {

@@ -33,7 +33,7 @@ enum Renderer {
         for (name, event) in HardwareMonitor.demoEvents {
             island("hud-\(name)", height: 60) { $0.preferences.values.replacesSystemAlerts = true; $0.hud.show(event, for: 60) }
         }
-        island("hud-limit", height: 60) { $0.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
+        island("hud-limit", height: 60) { $0.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
         for index in PreferenceValues().pages.indices {
             island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
         }
@@ -130,11 +130,13 @@ enum Renderer {
                 }
             }
             agents("projects", first: .claude, chart: .projects)
+            agents("accounts", first: .claude) { $0.showDemoAccounts(["Private", "Work"]) }
+            agents("many-accounts", first: .claude) { $0.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"]) }
             agents("reached") { $0.showDemoReached() }
             agents("risk", first: .claude, chart: .projects) { $0.showDemoReached() }
         }
         island("closed-agents-reached", height: 60) { $0.preferences.values.compactOrder = [.agents]; $0.agents.showDemoReached() }
-        island("hud-limit-back", height: 60) { $0.hud.show(LimitAlert(tool: .codex, reason: .back, remaining: 1).event, for: 60) }
+        island("hud-limit-back", height: 60) { $0.hud.show(LimitAlert(source: .codex, reason: .back, remaining: 1).event, for: 60) }
         island("hud-checks", height: 60) { services in
             var notices = CheckNotices()
             _ = notices.next([PullLists.sample(90, "", .running)])
@@ -206,6 +208,13 @@ enum Renderer {
             services.state.phase = .open
             services.state.solo = .tasks
             services.tasks.items.first { $0.note != nil }.map(services.tasks.toggleNote)
+        }
+        for size in [ActivitySize.half, .full] {
+            island("tasks-ahead\(size == .half ? "-half" : "")") { services in
+                services.state.phase = .open
+                if size == .full { services.state.solo = .tasks } else { services.preferences.values.pages = [Page(left: .tasks, right: .notes)] }
+                services.tasks.lookAhead(true)
+            }
         }
         // Every component in each finished look, with the closed island and the page above.
         for look in Look.allCases {
@@ -388,6 +397,18 @@ enum Renderer {
         search.quick.options.scriptFolders = ["/Users/sam/Scripts"]
         write(Form { QuickSettings(model: search.quick) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 2100), to: folder.appending(path: "settings-search-whole.png"))
+        let agents = demoServices()
+        agents.agents.showDemoAccounts(["Private", "Work"])
+        write(Form { AgentsSettings(model: agents.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 1300), to: folder.appending(path: "settings-agents-whole.png"))
+        let clipboard = demoServices()
+        clipboard.clipboard.keptPictures = 12
+        write(Form { ClipboardSettings(model: clipboard.clipboard, preferences: clipboard.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 1100), to: folder.appending(path: "settings-clipboard-whole.png"))
+        let drafts = QuickModel(preferences: search.preferences, folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        drafts.snippetDrafts?.keep(Snippet(name: "Email sign-off", text: "Best wishes, Sam"), isNew: true)
+        write(SnippetEditor(model: drafts, snippet: Snippet(), isNew: true).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 440, height: 480), to: folder.appending(path: "settings-snippet-draft.png"))
         renderFeedback(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()

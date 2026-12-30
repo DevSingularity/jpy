@@ -99,8 +99,10 @@ private struct FullTasks: View {
         HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 10) {
-                    TaskCount(count: model.openItems.count)
+                    TaskCount(model: model)
                     TaskSummary(model: model).padding(.top, 5)
+                    Spacer(minLength: 0)
+                    AheadButton(model: model).padding(.top, 1)
                 }
                 Spacer(minLength: 0)
                 TaskEntry(model: model, askForAccess: askForAccess)
@@ -120,10 +122,13 @@ private struct HalfTasks: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                TaskCount(count: model.openItems.count)
+                TaskCount(model: model)
                 TaskSummary(model: model)
                 Spacer(minLength: 0)
-                AddButton(isOpen: isAdding) { model.isAdding.toggle() }
+                HStack(spacing: 4) {
+                    AddButton(isOpen: isAdding) { model.isAdding.toggle() }
+                    if !isAdding { AheadButton(model: model) }
+                }
             }
             .frame(width: 66, alignment: .leading)
             .focusSection()
@@ -167,11 +172,34 @@ private struct AddButton: View {
     }
 }
 
+/// The switch between today and what is ahead.
+private struct AheadButton: View {
+    let model: TasksModel
+    @State private var isHovering = false
+
+    var body: some View {
+        let isOn = model.looksAhead
+        Button { model.lookAhead(!isOn) } label: {
+            Image(systemName: "calendar")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isOn ? Color.black : isHovering ? Theme.primary : Theme.secondary)
+                .frame(width: 30, height: 30)
+                .contentShape(.circle)
+        }
+        .buttonStyle(TaskPressStyle(fill: isOn ? ActivityID.tasks.tint : isHovering ? Theme.raisedHover : Theme.raised, shape: .circle))
+        .onHover { isHovering = $0 }
+        .help(isOn ? "Back to today" : "Next 7 days and no date")
+        .accessibilityLabel("Next 7 days and no date")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 private struct TaskCount: View {
-    let count: Int
+    let model: TasksModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let count = model.looksAhead ? model.aheadCount : model.openItems.count
         Text("\(count)")
             .font(.islandHero)
             .opticalMargin("\(count)")
@@ -180,7 +208,7 @@ private struct TaskCount: View {
             .contentTransition(.numericText(countsDown: true))
             .animation(reduceMotion ? nil : Theme.content, value: count)
             .frame(height: 40)
-            .accessibilityLabel(count == 1 ? "1 task left today" : "\(count) tasks left today")
+            .accessibilityLabel("\(count) \(count == 1 ? "task" : "tasks") \(model.looksAhead ? "ahead" : "left today")")
     }
 }
 
@@ -188,24 +216,24 @@ private struct TaskSummary: View {
     let model: TasksModel
 
     var body: some View {
-        let overdue = model.openItems.filter(model.isOverdue).count
+        let overdue = model.looksAhead ? 0 : model.openItems.filter(model.isOverdue).count
         VStack(alignment: .leading, spacing: 1) {
-            if model.sweeps.isEmpty { title.accessibilityHidden(true) } else { sweeps }
+            if model.looksAhead { title("ahead").frame(height: 24).accessibilityHidden(true) } else if model.sweeps.isEmpty { title("left today").accessibilityHidden(true) } else { sweeps }
             if overdue > 0 { Text("\(overdue) overdue").font(.islandBody).foregroundStyle(Theme.red) }
-            if model.options.showsDone, !model.doneItems.isEmpty { Text("\(model.doneItems.count) done").font(.islandBody).foregroundStyle(Theme.secondary) }
+            if !model.looksAhead, model.options.showsDone, !model.doneItems.isEmpty { Text("\(model.doneItems.count) done").font(.islandBody).foregroundStyle(Theme.secondary) }
         }
         .lineLimit(1)
         .fixedSize()
     }
 
-    private var title: some View { Text("left today").font(.islandTitle).foregroundStyle(ActivityID.tasks.tint) }
+    private func title(_ text: String) -> some View { Text(text).font(.islandTitle).foregroundStyle(ActivityID.tasks.tint) }
 
     private var sweeps: some View {
         Menu {
             ForEach(model.sweeps, id: \.name) { sweep in Button(sweep.name) { model.move(sweep.items, to: sweep.day) } }
         } label: {
             HStack(spacing: 3) {
-                title
+                title("left today")
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
             }
             .frame(height: 24)
