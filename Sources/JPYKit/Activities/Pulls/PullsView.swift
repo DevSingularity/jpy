@@ -101,7 +101,7 @@ struct PullsView: View {
         case .badToken:
             connectionNotice("Could not sign in to GitHub", "Replace your GitHub token in Connections.", action: "Open Connections")
         case .missingRights:
-            connectionNotice("GitHub access needed", "Check that your token can read pull requests and checks for those repositories.", action: "Open Connections")
+            connectionNotice("GitHub access needed", "Check that your token can read pull requests in those repositories.", action: "Open Connections")
         case .offline:
             Notice(symbol: "wifi.slash", title: "Could not reach GitHub",
                    message: "Reviews will refresh when GitHub is reachable.")

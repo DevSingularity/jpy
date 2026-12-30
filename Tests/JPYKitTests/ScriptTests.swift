@@ -51,6 +51,13 @@ struct ScriptTests {
         #expect(result.text == "expected")
     }
 
+    @Test(arguments: [["PATH": "/usr/bin:/bin"], [:]])
+    func findsToolsFromHomebrewFirst(_ environment: [String: String]) async throws {
+        let environment = environment.merging(["ZDOTDIR": "/dev/null"]) { own, _ in own }
+        let result = try #require(await ScriptRunner(environment: environment).run("print -r -- $PATH"))
+        #expect(result.text.hasPrefix("/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin"))
+    }
+
     @Test(arguments: [
         #"sleep 30 & print $! > "$CHILD_PID_FILE"; wait"#,
         #"/usr/bin/perl -MPOSIX -e 'POSIX::setsid() or die $!; open my $out, ">", $ENV{CHILD_PID_FILE} or die $!; print {$out} $$; close $out; sleep 30'; true"#,
