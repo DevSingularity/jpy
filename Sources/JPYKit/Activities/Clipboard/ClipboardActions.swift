@@ -52,6 +52,7 @@ extension ClipboardModel {
                 using.append(.init(command: .copyPlain, title: title, keys: "⌘T"))
             }
         }
+        if !ClipboardForm.all(for: item).isEmpty { using.append(.init(command: .forms, title: "\(verbs.use) as", keys: "⌘J")) }
         if let code = item.code, !code.isEmpty {
             using.append(.init(command: .copyCode, title: item.address == nil ? "Copy text in QR code" : "Copy address in QR code"))
         }
@@ -92,6 +93,7 @@ extension ClipboardModel {
         switch finder.pane {
         case .preview: browse(command, paster)
         case .actions: choose(command, paster)
+        case .forms: chooseForm(command, paster)
         case .edit, .name, .snippet:
             switch command {
             case .escape: finder.showPreview()
@@ -109,6 +111,7 @@ extension ClipboardModel {
             case .copy, .copyPlain: return useChosen(presses: false, with: paster)
             case .delete: return delete(finder.chosen)
             case .escape: return finder.chooseNone()
+            case .forms: return showForms()
             // These are for one copy.
             case .actions, .name, .snippet, .savePicture, .edit, .pin, .group, .open, .copyCode: return
             case .move, .extend, .pick, .filter, .undo, .deleteRecent: break
@@ -142,6 +145,32 @@ extension ClipboardModel {
         }
     }
 
+    /// What the list of other ways shows. Long copies are cut here and whole when pasted.
+    var forms: [(title: String, text: String)] {
+        guard finder.chosen.count < 2 else {
+            let texts = finder.chosen.map(ClipboardForm.source).filter { !$0.isEmpty }
+            return ClipboardJoin.allCases.map { ($0.title, $0.joined(texts)) }
+        }
+        return finder.subject.map { ClipboardForm.all(for: $0).map { ($0.form.title, $0.text) } } ?? []
+    }
+
+    private func showForms() {
+        guard let item = finder.selected else { return }
+        guard finder.chosen.count > 1 || !ClipboardForm.all(for: item).isEmpty else { return message = "There is no other way to paste this" }
+        finder.show(.forms, for: item)
+    }
+
+    private func chooseForm(_ command: ClipboardCommand, _ paster: Paster) {
+        switch command {
+        case .move(let offset), .extend(let offset): finder.actionIndex = min(max(finder.actionIndex + offset, 0), forms.count - 1)
+        case .forms, .escape: finder.showPreview()
+        case .use: useForm(presses: pastesDirectly, with: paster)
+        case .useOther: useForm(presses: !pastesDirectly && canPaste, with: paster)
+        case .copy: useForm(presses: false, with: paster)
+        default: break
+        }
+    }
+
     func run(_ command: ClipboardCommand, on item: ClipboardItem, with paster: Paster) {
         switch command {
         case .use: paste(item, with: paster)
@@ -152,6 +181,7 @@ extension ClipboardModel {
         case .copyCode: copyCode(item, dismiss: paster.dismiss)
         case .open: open(item, paster)
         case .actions: finder.show(.actions, for: item)
+        case .forms: showForms()
         case .name: finder.show(.name, for: item, draft: item.name ?? "")
         case .snippet where item.kind == .image, .savePicture: Task { await savePicture(item) }
         case .snippet: if item.isEditable, saveSnippet != nil { finder.show(.snippet, for: item, draft: item.shortTitle) }
@@ -212,7 +242,7 @@ extension ClipboardModel {
             }
             if options.keepsHistory, !isDemo { keep(entry) }
             if command == .use { paste(entry.item, entry.payload, with: paster) } else { useOther(entry.item, entry.payload, paster) }
-        case .preview, .actions: break
+        case .preview, .actions, .forms: break
         }
     }
 }

@@ -13,6 +13,11 @@ struct ClipboardHints: View {
                 hint("↩", "Choose", .use)
                 hint("esc", "Back", .escape)
                 Spacer(minLength: 0)
+            case .forms:
+                hint("↩", model.verbs.use, .use)
+                if let other = model.verbs.other { hint("⌘↩", other, .useOther) }
+                hint("esc", "Back", .escape)
+                Spacer(minLength: 0)
             case .edit:
                 hint("⌘↩", model.verbs.use, .use)
                 if let other = model.verbs.other { hint("⇧⌘↩", other, .useOther) }
@@ -32,6 +37,7 @@ struct ClipboardHints: View {
         let count = model.finder.chosen.count, verbs = model.verbs
         hint("↩", "\(verbs.use) \(count)", .use)
         if let other = verbs.other { hint("⌘↩", "\(other) \(count)", .useOther) }
+        hint("⌘J", "\(verbs.use) as", .forms)
         hint("esc", "Choose one", .escape)
         Spacer(minLength: 0)
         hint("⌘⌫", "Delete \(count)", .delete)

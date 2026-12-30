@@ -45,7 +45,7 @@ final class ClipboardFinder {
     }
 
     /// What stands beside or over the list. All but the first belong to `subject`.
-    enum Pane: Equatable { case preview, actions, edit, name, snippet }
+    enum Pane: Equatable { case preview, actions, forms, edit, name, snippet }
 
     private static let pageSize = 150
 

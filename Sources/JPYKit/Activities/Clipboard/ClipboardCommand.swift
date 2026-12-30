@@ -28,6 +28,8 @@ enum ClipboardCommand: Equatable {
     /// Return, Command Return and Shift Return.
     case use, useOther, usePlain
     case copy, copyPlain, copyCode, open
+    /// Shows the other ways to paste it.
+    case forms
     case edit, name, snippet, savePicture, pin, group, delete, deleteRecent(ClipboardSpan)
 
     /// The top-row digits, which sit in the same place on every layout.
@@ -48,6 +50,7 @@ enum ClipboardCommand: Equatable {
             case "c": self = .copy
             case "e": self = .edit
             case "g": self = .group
+            case "j": self = .forms
             case "k": self = .actions
             case "n": self = .name
             case "o": self = .open

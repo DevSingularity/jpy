@@ -44,7 +44,7 @@ struct ClipboardBrowser: View {
     private var top: some View {
         HStack(spacing: 10) {
             switch finder.pane {
-            case .preview, .actions: search
+            case .preview, .actions, .forms: search
             case .edit:
                 symbol("pencil")
                 Text("Edit, then \(model.verbs.use.lowercased())").font(.islandTitle)
@@ -96,6 +96,8 @@ struct ClipboardBrowser: View {
                 Group {
                     if finder.pane == .actions, let item = finder.subject {
                         ClipboardActionList(item: item, model: model, paster: paster)
+                    } else if finder.pane == .forms {
+                        ClipboardFormList(model: model, paster: paster)
                     } else if finder.chosen.count > 1 {
                         ClipboardChosen(items: finder.chosen, model: model)
                     } else {
