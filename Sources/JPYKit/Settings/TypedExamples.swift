@@ -5,11 +5,13 @@ extension ActivityID {
     var typed: [String] {
         switch self {
         case .timer: ["timer 10", "focus"]
+        case .calendar: ["join call"]
+        case .prompter: ["play script"]
         case .tasks: ["task call Sam tomorrow"]
         case .notes: ["note buy milk"]
         case .clocks: ["3pm london in tokyo", "time in tokyo"]
         case .countdown: ["days until 25 december"]
-        case .tools: ["awake for 2 hours"]
+        case .tools: ["awake for 2 hours", "mute"]
         default: []
         }
     }

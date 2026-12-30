@@ -195,9 +195,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if services.standalone.open[activity] != nil || services.preferences.values.place(of: activity) == .window {
             return services.standalone.show(activity, takingKeyboard: false)
         }
-        services.state.solo = activity
         services.state.tall = nil
+        // Coming from another display closes the panel there, which forgets what it showed.
         notch?.open(takingKeyboard: false)
+        services.state.solo = activity
     }
 
     /// Without Accessibility access nothing can move, so show the tile that asks for it.

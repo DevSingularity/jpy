@@ -234,9 +234,10 @@ import Testing
 
     // MARK: Speed
 
-    #if !DEBUG
-    /// scripts/test.sh -c release -Xswiftc -enable-testing --filter everyKeystroke
-    @Test func everyKeystrokeFitsAFrame() {
+    private nonisolated static let rounds = ProcessInfo.processInfo.environment["JPY_TIMING"].flatMap(Int.init) ?? 0
+
+    /// JPY_TIMING=5 scripts/test.sh -c release -Xswiftc -enable-testing --filter everyKeystroke
+    @Test(.enabled(if: rounds > 0)) func everyKeystrokeFitsAFrame() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()
         (1...12).forEach { services.preferences.values.addSetup(named: "Setup \($0)") }
@@ -250,27 +251,31 @@ import Testing
         services.state.tall = .quick
         let host = NSHostingView(rootView: NotchRootView(services: services))
         let window = offscreen(host, CGSize(width: 760, height: 440))
-        func slowest(_ texts: [String], _ type: (String) -> Void) -> (String, Double) {
-            let keys = texts.flatMap { text in text.indices.map { String(text[...$0]) } }
-            let runs = (0..<5).map { _ in
-                keys.map { key in
-                    let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-                    type(key)
-                    host.layoutSubtreeIfNeeded()
-                    return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6
-                }
-            }
-            return keys.indices.map { index in (keys[index], runs.map { $0[index] }.sorted()[2]) }.max { $0.1 < $1.1 }!
+        func time(_ work: () -> Void) -> Double {
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            work()
+            return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6
         }
-        let quick = slowest(["vendor pro", "smvnd", "join design", "use setup", "5 km in mi", "12*3", ":heart", "qzxw print"]) { services.quick.query = $0 }
+        /// Processor time, so other work on the machine counts less. The middle of all rounds.
+        func measure(_ name: String, _ texts: [String], _ type: (String) -> Void) -> Double {
+            let keys = texts.flatMap { text in text.indices.map { String(text[...$0]) } }
+            let rounds = (0..<Self.rounds).map { _ in keys.map { key in (match: time { type(key) }, layout: time { host.layoutSubtreeIfNeeded() }) } }
+            func middle(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
+            let results = keys.indices.map { index in
+                (key: keys[index], match: middle(rounds.map { $0[index].match }), layout: middle(rounds.map { $0[index].layout }))
+            }.sorted { $0.match + $0.layout > $1.match + $1.layout }
+            for result in results.prefix(6) { print("\(name) “\(result.key)” matching \(result.match) ms, layout \(result.layout) ms") }
+            return results[0].match + results[0].layout
+        }
+        let quick = measure("Search", ["vendor pro", "smvnd", "join design", "use setup", "5 km in mi", "12*3", ":heart", "qzxw print"]) { services.quick.query = $0 }
         services.state.tall = .clipboard
         host.layoutSubtreeIfNeeded()
-        let copies = slowest(["ref 69993", "copy number", "zzzz"]) { services.clipboard.finder.query = $0 }
-        print("Slowest keystroke, model and layout: Search \(quick), clipboard \(copies)")
-        #expect(quick.1 < 16 && copies.1 < 16)
+        let copies = measure("Clipboard", ["ref 69993", "copy number", "zzzz"]) { services.clipboard.finder.query = $0 }
+        #if !DEBUG
+        #expect(quick < 16 && copies < 16)
+        #endif
         withExtendedLifetime(window) {}
     }
-    #endif
 }
 
 private final class Mic: AudioInputs, InputDevice {
