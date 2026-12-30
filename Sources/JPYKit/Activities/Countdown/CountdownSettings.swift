@@ -42,6 +42,11 @@ struct CountdownSettings: View {
             }
         }
         Section {
+            Toggle("Say it the day before", isOn: options.remindsDayBefore)
+        } footer: {
+            SectionNote("In the notch at 9 in the morning, and again on the day itself.")
+        }
+        Section {
             Picker("Tile opens with", selection: page) {
                 Text("Your dates").tag(CountdownOptions.Page.dates)
                 Text("Time passed").tag(CountdownOptions.Page.passed)
