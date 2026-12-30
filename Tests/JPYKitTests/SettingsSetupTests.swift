@@ -56,6 +56,35 @@ struct SettingsSetupTests {
         #expect(navigation.undo == nil)
     }
 
+    /// Undo stays on screen, so other things can change before someone clicks it.
+    @MainActor @Test func undoKeepsWhatChangedSince() throws {
+        let preferences = Preferences(defaults: nil), navigation = SettingsNavigation()
+        for name in ["Old", "Work"] { preferences.values.addSetup(named: name) }
+        let old = preferences.values.setups[0].id
+        let delete: (Setup.ID) -> Void = { id in
+            navigation.perform("Deleted", on: preferences, touching: ["setups", "activeSetup"].contains) { $0.removeSetup(id) }
+        }
+        delete(old)
+        _ = preferences.values.addSetup(try file(["calmMotion": true], name: "Imported"))
+        #expect(navigation.canTakeBack(on: preferences))
+        navigation.takeBack(on: preferences)
+        #expect(preferences.values.setups.map(\.name) == ["Old", "Work", "Imported"])
+
+        // No room any more, so nothing is offered and nothing newer goes.
+        delete(old)
+        while preferences.values.setups.count < Setup.limit { _ = preferences.values.addSetup(try file(["calmMotion": true])) }
+        let full = preferences.values
+        #expect(!navigation.canTakeBack(on: preferences))
+        navigation.takeBack(on: preferences)
+        #expect(preferences.values == full)
+
+        navigation.perform("Removed", on: preferences, touching: SetupFile.arrangement.contains) { $0.remove(.calendar) }
+        preferences.values.pages.append(Page(left: .notes, right: nil))
+        let pages = preferences.values.pages
+        navigation.takeBack(on: preferences)
+        #expect(preferences.values.pages == pages && preferences.values.compactOrder.contains(.calendar))
+    }
+
     // MARK: Setups
 
     @Test func aSetupRemembersHowYouLeftIt() {
@@ -82,6 +111,10 @@ struct SettingsSetupTests {
         #expect(values.setups[1].name == "Work 2")
         #expect(Setup.cleaned("  a\n\u{202E}b\u{0000}\tc ") == "a b c")
         #expect(Setup.cleaned("\u{200B}") == "Setup")
+        for blank in ["\u{200D}", "\u{FE0F}\u{200D}", "\u{301}\u{302}"] { #expect(Setup.cleaned(blank) == "Setup") }
+        // One letter can carry any number of accents, and would cover the window.
+        #expect(Setup.cleaned("a" + String(repeating: "\u{301}", count: 50_000)).unicodeScalars.count <= 16)
+        #expect(Setup.cleaned("Trip 👩‍👩‍👧‍👦 é 🏴󠁧󠁢󠁳󠁣󠁴󠁿 日本").hasPrefix("Trip 👩‍👩‍👧‍👦 é"))
         #expect(Setup.cleaned(String(repeating: "x", count: 900)).count == Setup.nameLimit)
     }
 
