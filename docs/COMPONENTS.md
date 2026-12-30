@@ -30,7 +30,7 @@ Your week, the next event, and a button to join its call. The button also shows 
 
 Click the month to see all of it and jump to a day. When the last event of today is over, tomorrow shows below it. Click an event for its place, people and notes, with links you can open. The note button starts a note of your own with the name and date of the event, and opens the same one next time. You can also copy the link to the call. A right-click on an event does these things too. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
 
-**Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, the offer of Mirror, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
+**Options:** what the closed notch says (title, place, time) and how early (5 to 60 minutes before), more room when a call starts, the offer of Mirror, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
 
 **Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings. Settings, Connections walks you through it for Google and notices when it worked. An invitation you have not answered has a hollow mark. Answer opens it in Calendar, because macOS does not let jpy answer for you.
 

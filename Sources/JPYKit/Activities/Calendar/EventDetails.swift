@@ -47,6 +47,11 @@ extension CalendarEvent {
         let line = place.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: ", ")
         return line.isEmpty || (!line.contains(" ") && line.contains("://")) ? nil : line
     }
+
+    /// The part to walk to, without the street and the city.
+    var shortPlace: String? {
+        shownPlace.flatMap { $0.split(separator: ",").first }.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
 }
 
 extension CalendarEvent {

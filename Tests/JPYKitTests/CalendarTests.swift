@@ -215,6 +215,28 @@ import Testing
         #expect(NextEvent.nextChange(in: [first], after: at(10, 10, 8), notice: 15) == at(10, 10, 9))
     }
 
+    @MainActor @Test func theClosedNotchCanSayWhere() {
+        let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
+        preferences.values.calendarOptions.closedText = .place
+        model.loadDemo()
+        #expect(model.compact?.leading == "Studio 2" && model.compact?.text == "in 5m")
+        #expect(model.compact?.spokenText.contains("Design review") == true && model.compact?.spokenText.contains("Studio 2") == true)
+        model.showDemoCall(minutesLate: 0)
+        #expect(model.compact?.leading == "Studio 2")
+        model.showDemoMeeting(place: nil)
+        #expect(model.compact?.leading == "Lunch with Sam", "Without a place, its title")
+    }
+
+    @Test func theShortPlaceIsThePartToWalkTo() {
+        func short(_ place: String?) -> String? {
+            var event = event("A", at(10, 10), at(10, 11))
+            event.place = place
+            return event.shortPlace
+        }
+        #expect(short("Studio 2, Harbour Street 14") == "Studio 2" && short("Apple Park\nCupertino CA") == "Apple Park")
+        #expect(short("https://zoom.us/j/1") == nil && short(" , ") == nil && short(nil) == nil)
+    }
+
     @MainActor @Test func joiningEndsTheOffer() throws {
         var opened: [URL] = []
         let model = CalendarModel(preferences: Preferences(defaults: nil), openCall: { link, _ in opened.append(link.url) })

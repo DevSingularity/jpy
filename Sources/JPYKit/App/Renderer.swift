@@ -276,6 +276,10 @@ enum Renderer {
                 write(NotchRootView(services: services, place: place).frame(width: 760, height: 60).background { Color.gray },
                       size: CGSize(width: 760, height: 60), to: folder.appending(path: "closed-fullscreen-\(isCall ? "call" : "timer")\(side).png"))
             }
+            island("closed-place\(side)", height: 60) {
+                ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
+                $0.preferences.values.calendarOptions.closedText = .place
+            }
             for session in [FocusSession.focus(minutes: 25), .rest(minutes: 5)] {
                 island("closed-\(session.isFocus ? "break" : "focus")\(side)", height: 60) {
                     ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.timer], isOneSided)

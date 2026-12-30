@@ -81,22 +81,23 @@ final class CalendarModel: ActivityModel {
         let events = announced
         let call = startingCall
         guard access == .granted, let next = call ?? NextEvent.due(in: events, at: now, notice: options.notice) else { return nil }
-        let title = NextEvent.short(next.title), wait = NextEvent.wait(next.start.timeIntervalSince(now))
+        let place = options.closedText == .place ? next.shortPlace : nil
+        let title = NextEvent.short(place ?? next.title), wait = NextEvent.wait(next.start.timeIntervalSince(now))
         func item(_ text: String, leading: String? = nil) -> CompactItem {
             CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text, leading: leading,
-                        spoken: "\(next.title), \(NextEvent.spokenWait(next.start.timeIntervalSince(now)))")
+                        spoken: [next.title, NextEvent.spokenWait(next.start.timeIntervalSince(now)), place].compactMap { $0 }.joined(separator: ", "))
         }
         if call != nil {
             // Only the moment of the start is worth the extra width.
             let isStarting = now.timeIntervalSince(next.start) <= NextEvent.headsUp
-            var call = item(wait, leading: isStarting ? NextEvent.short(next.title, limit: 24) : title)
+            var call = item(wait, leading: isStarting ? NextEvent.short(place ?? next.title, limit: 24) : title)
             call.needsAttention = true
             return call
         }
         return switch options.closedText {
         case .time: item(wait)
         case .title: item(title)
-        case .both: item(wait, leading: title)
+        case .both, .place: item(wait, leading: title)
         }
     }
 
@@ -496,7 +497,7 @@ extension CalendarModel {
             event("Lunch with Sam", at(12, 30), at(13, 30), home),
             event("Vendor demo", at(14), at(14, 30), work, declined: true, call: "https://zoom.us/j/123456789"),
             event("Write release notes", at(15), at(16), work),
-            event("Climbing", at(18, 30), at(20), home),
+            event("Climbing", at(18, 30), at(20), home, place: "Boulder Hall"),
             event("Dentist", at(8, 30, plus: 1), at(9, 15, plus: 1), home),
             event("Planning", at(11, plus: 2), at(12, plus: 2), work),
             event("Dinner at Ana's", at(19, plus: 2), at(21, plus: 2), family),
@@ -515,3 +516,10 @@ extension CalendarModel {
 
     func showDemoCall(minutesLate: Int) { now += TimeInterval((5 + minutesLate) * 60) }
 }
+    /// Lunch, as it starts.
+    func showDemoMeeting(place: String?) {
+        guard let index = soon.firstIndex(where: { $0.title.hasPrefix("Lunch") }) else { return }
+        soon[index].place = place
+        now = soon[index].start
+    }
+
