@@ -36,6 +36,8 @@ final class NotesModel: ActivityModel {
     /// What was asked for before the folder was listed.
     @ObservationIgnored var waiting: [() -> Void] = []
     @ObservationIgnored var listing: Task<Void, Never>?
+    /// Lines from Search that wait for the folder to be listed.
+    @ObservationIgnored var pendingLines: [String] = []
     @ObservationIgnored private(set) var isVisible = false
     @ObservationIgnored private var hasUnsavedFile = false
     @ObservationIgnored private(set) var hasOpened = false
@@ -133,7 +135,7 @@ final class NotesModel: ActivityModel {
         if hasOpened { leave() }
         // What the old place could not take comes along, or it would be gone.
         let texts = notes.filter(\.needsSaving).map(\.text)
-        if !texts.isEmpty { store.keepUnsaved(texts) }
+        if !texts.isEmpty { store.keepUnsaved(store.unsavedTexts().filter { !texts.contains($0) } + texts) }
         (hasOpened, chosen) = (true, options.folder)
         listing?.cancel()
         listing = nil
@@ -200,7 +202,15 @@ final class NotesModel: ActivityModel {
         }
     }
 
+    /// A folder that is away takes nothing, and jpy may quit before it is back. Then the lines are notes of their own the next time.
+    func keepPendingLines() {
+        guard !pendingLines.isEmpty else { return }
+        store.keepUnsaved(store.unsavedTexts() + pendingLines)
+        pendingLines = []
+    }
+
     private func leave() {
+        keepPendingLines()
         flush()
         guard !isDemo else { return }
         guard folder != nil else {
@@ -328,7 +338,8 @@ final class NotesModel: ActivityModel {
     func append(_ line: String) -> Bool {
         if folder != nil {
             guard isListed else {
-                whenReady { [self] in _ = append(line) }
+                pendingLines.append(line)
+                if listing == nil { look(sorts: true) }
                 return false
             }
             freshen()

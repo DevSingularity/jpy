@@ -28,12 +28,17 @@ import Testing
     @Test func theStoreStartsOverWhenAccessIsGivenLater() async {
         let answer = OSAllocatedUnfairLock(initialState: EKAuthorizationStatus.denied)
         let reader = EventReader { answer.withLock { $0 } }
-        #expect(await !reader.accessChanged(), "The first answer is no change")
-        #expect(await !reader.accessChanged())
+        #expect(await reader.access() == .denied)
         answer.withLock { $0 = .fullAccess }
         #expect(await reader.access() == .granted)
-        #expect(await reader.accessChanged())
+        #expect(await reader.accessChanged(), "Refused first, so the store was made before")
         #expect(await !reader.accessChanged(), "Once is enough")
+    }
+
+    @Test func aStoreMadeWithAccessStaysAsItIs() async {
+        let reader = EventReader { .fullAccess }
+        #expect(await reader.access() == .granted)
+        #expect(await !reader.accessChanged())
     }
 
     @Test func aYearlyEventHasANoteForEachYear() {

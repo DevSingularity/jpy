@@ -14,9 +14,20 @@ protocol RemindersProvider: TaskSource {
 actor RemindersSource: RemindersProvider {
     nonisolated let id = ConnectorID.reminders
     private lazy var store = EKEventStore()
+    private let status: @Sendable () -> EKAuthorizationStatus
+    private var known: EKAuthorizationStatus?
+
+    init(status: @escaping @Sendable () -> EKAuthorizationStatus = { EKEventStore.authorizationStatus(for: .reminder) }) { self.status = status }
+
+    /// True once after the answer about access became another one, such as in System Settings after a refusal.
+    func accessChanged() -> Bool {
+        let now = status()
+        defer { known = now }
+        return known != nil && known != now
+    }
 
     nonisolated var access: RemindersAccess {
-        switch EKEventStore.authorizationStatus(for: .reminder) {
+        switch status() {
         case .notDetermined: .notAsked
         case .restricted: .restricted
         case .fullAccess: .granted
@@ -28,9 +39,12 @@ actor RemindersSource: RemindersProvider {
         // Declining is not an error, and the caller reads the resulting status either way.
         _ = try? await store.requestFullAccessToReminders()
         store.reset()
+        known = status()
     }
 
     func today(_ query: TaskQuery) async throws -> TaskList {
+        // A store made before access was given can stay empty until jpy starts again, so it starts over.
+        if accessChanged() { store.reset() }
         let day = query.day
         // Without an end it also finds reminders without a date.
         let open = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: query.includesAhead ? nil : day.end, calendars: nil)

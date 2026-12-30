@@ -83,6 +83,7 @@ extension NotesModel {
 
     private func take(_ found: Result<[NoteFile], any Error>, sorts: Bool) {
         guard case .success(let files) = found else {
+            keepPendingLines()
             // Text that no file has stays in sight, and is tried again.
             guard case .failure(let error) = found, !notes.contains(where: \.needsSaving) else { return }
             let blank = Note(id: newID)
@@ -104,6 +105,9 @@ extension NotesModel {
         waiting = []
         bringBackUnsaved()
         acts.forEach { $0() }
+        let lines = pendingLines
+        pendingLines = []
+        lines.forEach { _ = append($0) }
     }
 
     private func merge(_ found: [NoteFile], into before: [Note], sorts: Bool) {
