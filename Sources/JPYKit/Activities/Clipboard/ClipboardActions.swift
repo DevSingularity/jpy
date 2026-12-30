@@ -164,8 +164,7 @@ extension ClipboardModel {
     }
 
     private func useOther(_ item: ClipboardItem, _ payload: ClipboardPayload?, _ paster: Paster) {
-        guard !pastesDirectly, canPaste else { return copy(item, payload, dismiss: paster.dismiss) }
-        press(item, payload, plain: options.isPlain(item.kind), with: paster)
+        if pastesDirectly || !canPaste { copy(item, payload, dismiss: paster.dismiss) } else { press(item, payload, plain: options.isPlain(item.kind), with: paster) }
     }
 
     private func open(_ item: ClipboardItem, _ paster: Paster) {
@@ -218,10 +217,10 @@ extension ClipboardModel {
 }
 
 extension Paster {
-    /// Presses the keys even where Return only copies.
+    /// Presses the keys even where Return only copies, and only in the app that is in front now.
     var pressingPaste: Paster {
         let preferences = Preferences(defaults: nil)
         preferences.values.pastesDirectly = true
-        return Paster(preferences: preferences, front: front, dismiss: dismiss)
+        return Paster(preferences: preferences, front: front, aim: aim ?? front.app(), dismiss: dismiss)
     }
 }
