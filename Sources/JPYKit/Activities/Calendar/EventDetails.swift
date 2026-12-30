@@ -30,9 +30,12 @@ struct EventGuest: Equatable, Sendable {
 
 extension CalendarEvent {
     /// The first line of its note. With the date, so each day of a series has its own.
-    func noteHeading(calendar: Calendar, locale: Locale = .current) -> String {
-        let name = title.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(60)
-        return "\(name), \(start.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide).year()))"
+    func noteHeading(calendar: Calendar, locale: Locale = .current, showsTime: Bool = false) -> String {
+        // Notes are told apart by their first 80 characters.
+        let name = title.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(showsTime ? 45 : 60)
+        let day = "\(name), \(start.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide).year()))"
+        guard showsTime else { return day }
+        return "\(day), \(start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)))"
     }
 
     /// Where it is, on one line. A link to the call is not a place.

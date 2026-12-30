@@ -22,7 +22,7 @@ struct EventPane: View {
                 EventMark(event: event, width: event.openAnswer == nil ? 3 : 5).frame(height: 16)
                 Text(event.title).font(.islandTitle).lineLimit(1).help(event.title).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                IconButton(symbol: "note.text", label: "Write a note") { model.writeNote(event.noteHeading(calendar: model.calendar)) }
+                IconButton(symbol: "note.text", label: "Write a note") { model.startNote(for: event) }
                     .frame(height: 24)
             }
             FadingScroll {

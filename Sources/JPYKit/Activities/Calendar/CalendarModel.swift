@@ -36,7 +36,7 @@ final class CalendarModel: ActivityModel {
     /// Events somebody does not want to hear about any more. Until jpy quits, by then they are over.
     private var skipped: Set<CalendarEvent.ID> = []
     /// Opens the note with this heading, or starts it. Services sets it.
-    @ObservationIgnored var writeNote: (String) -> Void = { _ in }
+    @ObservationIgnored var writeNote: (_ heading: String, _ known: [String]) -> Void = { _, _ in }
 
     private struct Window {
         var interval: DateInterval
@@ -286,6 +286,17 @@ final class CalendarModel: ActivityModel {
     }
 
     func open(_ event: CalendarEvent?) { openedID = event?.id }
+
+    /// Two events of one name on one day have a note each, told apart by the time.
+    func startNote(for event: CalendarEvent, locale: Locale = .current) {
+        let heading = event.noteHeading(calendar: calendar, locale: locale)
+        guard !event.isAllDay else { return writeNote(heading, []) }
+        let starts = shown(nearby?.events ?? []).filter { $0.noteHeading(calendar: calendar, locale: locale) == heading }.map(\.start)
+        let timed = event.noteHeading(calendar: calendar, locale: locale, showsTime: true)
+        // A note from before there was another event of that name belongs to the first one.
+        let isFirst = starts.allSatisfy { $0 >= event.start }
+        writeNote(starts.contains { $0 != event.start } ? timed : heading, isFirst ? [timed, heading] : [timed])
+    }
 
     func copyLink(_ meeting: MeetingLink, to pasteboard: NSPasteboard = Clipboard.general) {
         Clipboard.write(to: pasteboard) { $0.setString(meeting.url.absoluteString, forType: .string) }

@@ -76,7 +76,7 @@ final class Services {
         wireAgenda()
         quick.clipboard = clipboard
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
-        self.calendar.writeNote = { [weak self] in self?.writeNote($0) }
+        self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
         guard !isDemo else { return }
         timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd] } onChange: { [weak self] _ in self?.timerChanged() }
     }
@@ -178,9 +178,9 @@ final class Services {
     /// Brings a component on screen from another one. The app sets it, for those that open in a window.
     @ObservationIgnored lazy var bring: (ActivityID) -> Void = { [weak self] in self?.present($0) }
 
-    func writeNote(_ heading: String) {
+    func writeNote(_ heading: String, known: [String]) {
         visit(.notes)
-        notes.open(heading: heading)
+        notes.open(heading: heading, known: known)
         let type: () -> Void = { [notes] in Task { await notes.takeKeyboard() } }
         if isShown(.notes) { type() } else { onAppear[.notes] = type }
         bring(.notes)

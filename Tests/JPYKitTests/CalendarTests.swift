@@ -29,6 +29,41 @@ import Testing
         #expect(headings == ["Taxes, 8 March 2026", "Taxes, 8 March 2027"])
     }
 
+    @MainActor @Test func eventsWithOneNameOnOneDayHaveANoteEach() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-event-notes-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let calendar = Calendar.current
+        func at(_ day: Int, _ hour: Int = 0) -> Date { calendar.date(from: DateComponents(year: 2026, month: 3, day: day, hour: hour))! }
+        let long = String(repeating: "Planning ", count: 9), september = calendar.date(byAdding: .day, value: 204, to: at(10, 9))!
+        let nine = event("Standup", at(10, 9), at(10, 10)), three = event("Standup", at(10, 15), at(10, 16)), other = event("Lunch", at(10, 12), at(10, 13))
+        let tomorrow = event("Standup", at(11, 9), at(11, 10)), whole = event("Fair", at(10), at(11), allDay: true), fair = event("Fair", at(10, 11), at(10, 12))
+        let early = event(long, september, september + 3600), late = event(long, september + 7200, september + 9000)
+        let model = CalendarModel(preferences: Preferences(defaults: nil), reader: CountingReader(events: [nine, three, other, tomorrow, whole, fair, early, late]))
+        let notes = NotesModel(directory: folder, notificationCenter: NotificationCenter())
+        notes.start()
+        model.writeNote = { notes.open(heading: $0, known: $1) }
+        func note(_ event: CalendarEvent) -> String {
+            model.startNote(for: event, locale: Locale(identifier: "en_GB"))
+            return String(notes.text.prefix { !$0.isNewline })
+        }
+        // Started while it was the only one of its name that day, or before the time was in there.
+        notes.open(heading: "Standup, 10 March 2026")
+        notes.text += "Ask Ana"
+        model.setVisible(true)
+        defer { model.stop() }
+        model.select(at(10))
+        try await eventually("loads") { model.schedule(for: at(10)) != nil }
+
+        #expect(note(three) == "Standup, 10 March 2026, 15:00")
+        notes.text += "Later"
+        #expect(note(nine) == "Standup, 10 March 2026" && notes.text.hasSuffix("Ask Ana"), "The first one keeps the note that was there")
+        #expect(note(three) == "Standup, 10 March 2026, 15:00" && notes.text.hasSuffix("Later") && notes.notes.count == 2)
+        #expect([other, tomorrow, whole, fair].map(note) == ["Lunch, 10 March 2026", "Standup, 11 March 2026", "Fair, 10 March 2026", "Fair, 10 March 2026, 11:00"])
+        model.select(september)
+        try await eventually("loads September") { model.schedule(for: september) != nil }
+        #expect(note(early) != note(late), "A long name leaves room for the time")
+    }
+
     @Test func stripCrossesDaylightSaving() {
         // Clocks go forward on 8 March 2026 in New York.
         let days = DayStrip.days(around: at(8, 15), count: 5, calendar: calendar)
