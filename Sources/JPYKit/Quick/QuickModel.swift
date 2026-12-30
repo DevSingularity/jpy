@@ -26,6 +26,7 @@ struct QuickEffects {
     var useOutput: (OutputDevice) -> Bool = { CoreAudioOutputs().select($0.id) }
     var clipboard: () -> String? = { read(Clipboard.general) }
     var copy: (String) -> Void = { write($0, to: Clipboard.general) }
+    var copyFile: (String) -> Void = { path in Clipboard.write { _ = $0.writeObjects([URL(fileURLWithPath: path) as NSURL]) } }
 
     /// nil when a password manager or another app marked it as private.
     static func read(_ board: NSPasteboard) -> String? {
@@ -48,6 +49,7 @@ final class QuickModel {
             guard query != oldValue else { return }
             failure = nil
             filling = nil
+            pane = .preview
             asked = nil
             outcome = nil
             hasChosen = false
@@ -68,6 +70,7 @@ final class QuickModel {
     private(set) var failure: String?
     /// Set while the blanks of a result are asked. The field then belongs to them.
     private(set) var filling: QuickFilling?
+    var pane = QuickPane.preview
     private(set) var snippets: [Snippet] = []
     /// The first one that takes a query also ends every search.
     var links = QuickLink.standard {
@@ -108,8 +111,12 @@ final class QuickModel {
     @ObservationIgnored var clipboard: ClipboardModel?
     /// Pauses the global shortcuts while a new one is recorded, or they would fire instead.
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
+    /// Opens Settings where snippets and links are.
+    @ObservationIgnored var editInSettings: () -> Void = {}
+    /// Its shortcut was pressed, and it has something to ask or to say first.
+    @ObservationIgnored private var waiting: (title: String, item: QuickItem?, problem: String?)?
 
-    @ObservationIgnored private let preferences: Preferences
+    @ObservationIgnored let preferences: Preferences
     @ObservationIgnored var confirmDelay = Duration.milliseconds(400)
     @ObservationIgnored private let effects: QuickEffects
     @ObservationIgnored private let finder: any FileFinder
@@ -197,8 +204,10 @@ final class QuickModel {
         asked = nil
         outcome = nil
         filling = nil
+        pane = .preview
         running = nil
         query = ""
+        askWaiting()
         findCopied()
         loadPictures()
         refresh()
@@ -234,6 +243,10 @@ final class QuickModel {
     func escape() -> Bool {
         guard filling == nil else {
             (filling, failure) = (nil, nil)
+            return true
+        }
+        guard pane == .preview else {
+            pane = .preview
             return true
         }
         guard !query.isEmpty else { return false }
@@ -339,7 +352,8 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures, usage: usage, options: options, hasCommands: perform != nil,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures,
+                     keywords: Dictionary(preferences.values.searchHandles.filter { !$0.keyword.isEmpty }.map { ($0.id, $0.keyword) }) { first, _ in first }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
                      place: preferences.values.place, now: now)
     }
@@ -408,6 +422,7 @@ final class QuickModel {
         switch step {
         case .isMissing(let reason): failure = reason
         case .asks: failure = nil
+        case .isDone where next.isKeyword: failure = setKeyword(next.text, of: next.item)
         case .isDone: run(next.item, secondary: next.isSecondary, filled: next.values, paster: paster)
         }
     }
@@ -547,9 +562,126 @@ final class QuickModel {
 
     private static let ejecting = "Ejecting. This can take a moment."
 
-    func copyPath(_ file: FileEntry, paster: Paster) {
+    func copyPath(_ item: QuickItem, paster: Paster) {
+        guard let path = item.path else { return }
         if isDemo { return paster.dismiss() }
-        copy(file.path, paster)
+        copy(path, paster)
+    }
+
+    func copyFile(_ item: QuickItem, paster: Paster) {
+        guard let path = item.path, effects.exists(path) else { return failure = "\(item.title) is no longer there." }
+        if !isDemo { effects.copyFile(path) }
+        paster.dismiss()
+    }
+
+    func isRunning(_ app: AppEntry) -> Bool { runningApps().contains { $0.path == app.path } }
+
+    func quit(_ app: AppEntry, reopens: Bool, paster: Paster) {
+        paster.dismiss()
+        if !isDemo { effects.quit(app, reopens) }
+    }
+
+    // MARK: Keywords and shortcuts
+
+    func keyword(of item: QuickItem) -> String {
+        switch item.content {
+        case .snippet(let snippet): snippet.keyword
+        case .link(let link, _): link.keyword
+        default: preferences.values.searchHandles[item.id]?.keyword ?? ""
+        }
+    }
+
+    func shortcut(of action: HotKeyCenter.Action) -> HotKey? { preferences.values[shortcut: action] }
+
+    /// Shown behind the name, so people learn the shorter way.
+    func detail(of item: QuickItem) -> String? {
+        let handle = preferences.values.searchHandles.isEmpty ? nil : preferences.values.searchHandles[item.id]
+        let parts = [item.detail, handle?.keyword, item.shortcutAction.flatMap(shortcut)?.label].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    func askForKeyword(_ item: QuickItem) { (filling, failure) = (QuickFilling(keywordOf: item, now: keyword(of: item)), nil) }
+
+    /// Why it cannot be this one. nil once it is saved.
+    private func setKeyword(_ text: String, of item: QuickItem) -> String? {
+        let keyword = text.trimmingCharacters(in: .whitespaces)
+        let others = snippets.map { QuickItem(content: .snippet($0)) }.map { ($0.id, $0.title, keyword: self.keyword(of: $0)) }
+            + links.map { QuickItem(content: .link($0, query: "")) }.map { ($0.id, $0.title, keyword: self.keyword(of: $0)) }
+            + preferences.values.searchHandles.map { ($0.id, $0.name, keyword: $0.keyword) }
+        if !keyword.isEmpty, let other = others.first(where: { $0.0 != item.id && $0.keyword.lowercased() == keyword.lowercased() }) {
+            return "\(keyword) already finds \(other.1)."
+        }
+        switch item.content {
+        case .snippet(var snippet):
+            snippet.keyword = keyword
+            save(snippet)
+        case .link(var link, _):
+            link.keyword = keyword
+            save(link)
+        default: preferences.values.searchHandles.change(item.id, name: item.title) { $0.keyword = keyword }
+        }
+        filling = nil
+        refresh(keepingSelection: true)
+        return saveFailure
+    }
+
+    func stopRecording() { pane = .preview }
+
+    /// Why these keys cannot be used. nil takes the old ones away.
+    func record(_ key: HotKey?, for action: HotKeyCenter.Action, of item: QuickItem) -> ShortcutProblem? {
+        if let key, let problem = ShortcutRules.problem(key, others: preferences.values.namedShortcuts(except: action), system: ShortcutRules.systemShortcuts(), isTaken: ShortcutRules.isTaken) { return problem }
+        if case .result(let id) = action {
+            preferences.values.searchHandles.change(id, name: item.title) { $0.shortcut = key }
+        } else { preferences.values[shortcut: action] = key }
+        stopRecording()
+        return nil
+    }
+
+    enum ShortcutResult: Equatable { case done, asks, says(String) }
+
+    /// Runs a result from any app. Search opens only when it has something to ask.
+    func runShortcut(_ id: String, paster: Paster) -> ShortcutResult {
+        guard let handle = preferences.values.searchHandles[id] else { return .done }
+        guard let item = matcher.item(id) ?? QuickItem(handle: handle) else {
+            waiting = (handle.name, nil, "\(handle.name) is no longer there.")
+            return .asks
+        }
+        if needsAnswer(item) {
+            waiting = (item.title, item, nil)
+            return .asks
+        }
+        query = ""
+        run(item, paster: paster)
+        guard failure == nil else {
+            waiting = (item.title, nil, failure)
+            return .asks
+        }
+        return (outcome?.text).map { .says($0) } ?? .done
+    }
+
+    private func needsAnswer(_ item: QuickItem) -> Bool {
+        if case .command(let command) = item.content, command.question != nil { return true }
+        return QuickFilling(item, blanks(item), isSecondary: false) != nil
+    }
+
+    /// The question of the result whose shortcut was pressed.
+    func askWaiting() {
+        guard let (title, item, problem) = waiting else { return }
+        waiting = nil
+        query = title
+        failure = problem
+        guard let item else { return }
+        if let next = QuickFilling(item, blanks(item), isSecondary: false) { return filling = next }
+        select(item.id)
+        asked = (item.id, .now)
+    }
+
+    func hasUsed(_ item: QuickItem) -> Bool { usage.entries[item.id] != nil }
+
+    func forget(_ item: QuickItem) {
+        usage.forget(item.id)
+        try? usageFile?.save(usage)
+        refresh(keepingSelection: true)
     }
 
     /// Shows the file without opening it, or puts it away again.

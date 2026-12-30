@@ -11,6 +11,8 @@ struct QuickFilling: Equatable {
     private var texts: [String: String]
     /// The place among `choices`.
     private(set) var choice = 0
+    /// The one blank is the word that finds the result from now on.
+    var isKeyword = false
 
     /// `known` are blanks that were typed behind the keyword. nil when nothing has to be asked.
     init?(_ item: QuickItem, _ blanks: [Blank], known: [String: String] = [:], isSecondary: Bool) {
@@ -18,6 +20,11 @@ struct QuickFilling: Equatable {
         guard isAsking, let first = blanks.firstIndex(where: { known[$0.id] == nil }) else { return nil }
         (self.item, self.blanks, self.isSecondary, index, texts) = (item, blanks, isSecondary, first, known)
         chooseUsual()
+    }
+
+    init(keywordOf item: QuickItem, now: String) {
+        let blank = Blank(id: "keyword", title: "Keyword", usual: "")
+        (self.item, blanks, isSecondary, index, texts, isKeyword) = (item, [blank], false, 0, [blank.id: now], true)
     }
 
     var blank: Blank { blanks[index] }
@@ -47,7 +54,7 @@ struct QuickFilling: Equatable {
     /// What stands beside the name of a blank.
     func shown(_ blank: Blank) -> String? {
         let highlighted = blank.id == self.blank.id && !blank.choices.isEmpty && choices.indices.contains(choice) ? choices[choice] : nil
-        let text = highlighted ?? texts[blank.id].flatMap { $0.isEmpty ? nil : $0 } ?? blank.usual
+        let text = highlighted ?? texts[blank.id].flatMap { $0.isEmpty ? nil : $0 } ?? blank.usual.flatMap { $0.isEmpty ? nil : $0 }
         return blank.isSecret ? text.map { String(repeating: "•", count: min($0.count, 12)) } : text
     }
 

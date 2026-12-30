@@ -21,6 +21,9 @@ struct Paster {
     /// Closes the panel, which hands the keyboard back to the front app.
     let dismiss: () -> Void
 
+    /// What Return does. False when it can only copy.
+    var pastes: Bool { preferences.values.pastesDirectly && front.canPaste() }
+
     /// Into the app in front. With jpy itself in front it says whether pasting is allowed at all.
     static var canPaste: Bool {
         let front = NSWorkspace.shared.frontmostApplication, access = AppAccess.system

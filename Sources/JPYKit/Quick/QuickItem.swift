@@ -206,6 +206,7 @@ struct QuickItem: Identifiable, Equatable {
     /// What VoiceOver says for a result.
     var spoken: String { [title, detail].compactMap { $0 }.joined(separator: ", ") }
 
+    static let appPrefix = "app:"
     static let filePrefix = "file:"
     static let emojiPrefix = "emoji:"
 
@@ -215,7 +216,7 @@ struct QuickItem: Identifiable, Equatable {
 
     var id: String {
         switch content {
-        case .app(let app): "app:\(app.path)"
+        case .app(let app): Self.appPrefix + app.path
         case .command(let command): "command:\(command.id)"
         case .snippet(let snippet): "snippet:\(snippet.id.uuidString)"
         case .answer: "answer"

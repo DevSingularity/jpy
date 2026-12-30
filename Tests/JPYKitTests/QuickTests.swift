@@ -400,7 +400,7 @@ actor StubFiles: FileFinder {
         #expect(model.preview?.path == file.path && isHeld && forward == 1 && dismissals == 0)
         model.look(at: file)
         #expect(model.preview == nil && !isHeld)
-        model.copyPath(file, paster: paster)
+        model.copyPath(QuickItem(content: .file(file)), paster: paster)
         #expect(copied == [file.path] && dismissals == 1)
         installed = false
         model.look(at: file)

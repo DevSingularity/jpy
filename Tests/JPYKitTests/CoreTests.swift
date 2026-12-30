@@ -135,8 +135,9 @@ import Testing
 
     @Test func everyShortcutHasItsOwnNumber() {
         let actions = HotKeyCenter.Action.allCases
-        #expect(Set(actions.map(\.id)).count == actions.count)
-        #expect(actions.allSatisfy { HotKeyCenter.Action(id: $0.id) == $0 })
+        var numbers = HotKeyCenter.Numbers()
+        #expect(Set(actions.map { numbers.number(of: $0) }).count == actions.count)
+        #expect(actions.allSatisfy { numbers.action(numbers.number(of: $0)) == $0 })
     }
 
     @Test func idleIslandMatchesTheNotch() {

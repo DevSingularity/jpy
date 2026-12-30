@@ -65,7 +65,7 @@ enum SettingsIndex {
         (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
         (.search, [
             ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
-            ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("Offer what fits a copy", "Clipboard, Date, Address, Suggestion"), ("What you use", "Forget, Privacy, Habits"),
+            ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Keywords and shortcuts", "Alias, Hotkey, Abbreviation"), ("Recent things before you type", "Privacy, History"), ("Offer what fits a copy", "Clipboard, Date, Address, Suggestion"), ("What you use", "Forget, Privacy, Habits"),
             ("Import from Raycast", "Choose file, Snippets, Quicklinks"),
         ]),
         (.shortcuts, [

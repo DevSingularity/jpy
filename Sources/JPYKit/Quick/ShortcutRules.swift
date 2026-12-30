@@ -25,6 +25,7 @@ extension HotKeyCenter.Action {
         case .act(let action): action.title
         case .window(let action): action.title
         case .component(let activity): "\(activity.title) window"
+        case .result: "A result of Search"
         }
     }
 }
@@ -40,6 +41,7 @@ extension PreferenceValues {
             case .act(let action): actionShortcuts[action]
             case .window(let action): windowsOptions.shortcuts[action]
             case .component(let activity): standaloneOptions.shortcuts[activity]
+            case .result(let id): searchHandles[id]?.shortcut
             }
         }
         set {
@@ -50,6 +52,7 @@ extension PreferenceValues {
             case .act(let action): actionShortcuts[action] = newValue
             case .window(let action): windowsOptions.shortcuts[action] = newValue
             case .component(let activity): standaloneOptions.shortcuts[activity] = newValue
+            case .result(let id): searchHandles.change(id, name: action.title) { $0.shortcut = newValue }
             }
         }
     }
@@ -64,7 +67,15 @@ extension PreferenceValues {
 
     /// Recorded shortcuts other than this one, to catch two that are the same.
     func namedShortcuts(except owner: HotKeyCenter.Action) -> [(name: String, key: HotKey)] {
-        HotKeyCenter.Action.allCases.filter { $0 != owner }.compactMap { action in self[shortcut: action].map { (action.title, $0) } }
+        shortcutActions.filter { $0 != owner }.compactMap { action in self[shortcut: action].map { (title(of: action), $0) } }
+    }
+
+    /// Everything a shortcut can be recorded for, with the results of Search that have one.
+    var shortcutActions: [HotKeyCenter.Action] { HotKeyCenter.Action.allCases + searchHandles.filter { $0.shortcut != nil }.map { .result($0.id) } }
+
+    /// With the name of a result, which only the preferences know.
+    func title(of action: HotKeyCenter.Action) -> String {
+        if case .result(let id) = action, let handle = searchHandles[id] { handle.name } else { action.title }
     }
 }
 

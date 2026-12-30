@@ -91,6 +91,8 @@ struct PreferenceValues: Codable, Equatable {
     var clipboardShortcut: HotKey? = HotKey(keyCode: 9, modifiers: [.command, .shift])
     /// Empty until someone records one.
     var actionShortcuts: [GlobalAction: HotKey] = [:]
+    /// Keywords and shortcuts people gave to results of Search.
+    var searchHandles: [QuickHandle] = []
     /// Words per minute.
     var prompterSpeed = 130.0
     var scriptCommand = ""

@@ -76,7 +76,10 @@ struct QuickFillingView: View {
     }
 
     private var text: String {
-        switch filling.item.content {
+        if filling.isKeyword {
+            return filling.text.isEmpty ? "Type a short word, such as \(filling.item.title.prefix(1).lowercased()). Leave it empty to have none." : "Type \(filling.text) in Search and \(filling.item.title) comes first."
+        }
+        return switch filling.item.content {
         case .snippet(let snippet): model.preview(snippet)
         case .link(let link, _): model.preview(link)
         default: ""

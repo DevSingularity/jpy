@@ -92,6 +92,20 @@ struct QuickSettings: View {
             SectionNote("Type : and a word for emoji and symbols, such as :heart. The ones you used last come first.")
         }
         Section {
+            ForEach(model.preferences.values.searchHandles) { handle in
+                HStack(spacing: 10) {
+                    Text(handle.name).lineLimit(1)
+                    Spacer(minLength: 12)
+                    if !handle.keyword.isEmpty { Text(handle.keyword).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1) }
+                    if let key = handle.shortcut { Text(key.label).font(.callout).foregroundStyle(.secondary) }
+                    Button("Remove") { model.preferences.values.searchHandles.removeAll { $0.id == handle.id } }.accessibilityLabel("Remove the keyword and shortcut of \(handle.name)")
+                }
+            }
+            if model.preferences.values.searchHandles.isEmpty { Text("None yet").foregroundStyle(.secondary) }
+        } header: { Text("Keywords and shortcuts") } footer: {
+            SectionNote("Press Command K on any result in Search, then add a keyword or record a shortcut that works in every app. Snippets and links keep their keyword above.")
+        }
+        Section {
             Toggle(isOn: $model.options.showsRecent) {
                 Text("Recent things before you type")
                 Text("Turn this off if you often share your screen.")

@@ -5,6 +5,7 @@ struct QuickRow: View {
     let item: QuickItem
     let number: Int?
     let isSelected: Bool
+    var detail: String?
     let action: () -> Void
     @State private var hovering = false
 
@@ -13,7 +14,7 @@ struct QuickRow: View {
             HStack(spacing: 10) {
                 QuickIcon(item: item, size: 24)
                 Text(item.title).font(.islandTitle).foregroundStyle(Theme.primary).lineLimit(1).layoutPriority(1)
-                if let detail = item.detail {
+                if let detail {
                     Text(detail).font(.islandCaption).foregroundStyle(isSelected ? Theme.secondary : Theme.tertiary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
@@ -27,7 +28,7 @@ struct QuickRow: View {
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovering = $0 }
-        .accessibilityLabel(item.spoken)
+        .accessibilityLabel([item.title, detail].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

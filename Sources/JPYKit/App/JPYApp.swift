@@ -129,10 +129,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let pause: (Bool) -> Void = { [weak self] paused in
             guard let self else { return }
-            paused ? HotKeyCenter.Action.allCases.forEach { self.hotKeys?.set(nil, for: $0) } : applyShortcuts()
+            paused ? hotKeys.set([:]) : applyShortcuts()
         }
         services.reveal = { [weak self] in self?.reveal($0) }
         services.quick.pauseShortcuts = pause
+        services.quick.editInSettings = { [weak self] in
+            self?.notch?.close()
+            self?.showSettings(.search)
+        }
         services.windows.pauseShortcuts = pause
         services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
@@ -262,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applyShortcuts() {
         guard let hotKeys else { return }
         let values = services.preferences.values
-        for action in HotKeyCenter.Action.allCases { hotKeys.set(values.activeShortcut(action), for: action) }
+        hotKeys.set(Dictionary(uniqueKeysWithValues: values.shortcutActions.compactMap { action in values.activeShortcut(action).map { (action, $0) } }))
         services.quick.unavailableShortcuts = hotKeys.unavailable
         let system = hotKeys.unavailable.isEmpty ? [] : ShortcutRules.systemShortcuts()
         services.quick.freeShortcuts = Dictionary(uniqueKeysWithValues: hotKeys.unavailable.compactMap { action in
@@ -275,15 +279,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch action {
         case .quick: notch?.toggle(.quick)
         case .clipboard: notch?.toggle(.clipboard)
-        case .pasteNext:
-            let paster = Paster(preferences: services.preferences) { [weak self] in
-                self?.notch?.close()
-                self?.services.standalone.releaseKeyboard()
+        case .pasteNext: services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
+        case .result(let id):
+            switch services.quick.runShortcut(id, paster: paster) {
+            case .done: break
+            case .asks: if services.state.phase == .open, services.state.tall == .quick { services.quick.askWaiting() } else { notch?.toggle(.quick) }
+            case .says(let text): services.hud.show(HUDEvent(kind: .paste, symbol: "magnifyingglass", tint: Theme.primary, text: text), for: 3)
             }
-            services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
         case .component(let activity): services.standalone.toggle(activity)
         case .act(let action): run(action)
+        }
+    }
+
+    /// For shortcuts, which can be pressed while the notch is open or closed.
+    private var paster: Paster {
+        Paster(preferences: services.preferences) { [weak self] in
+            self?.notch?.close()
+            self?.services.standalone.releaseKeyboard()
         }
     }
 

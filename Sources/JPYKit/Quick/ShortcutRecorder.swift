@@ -104,7 +104,7 @@ struct ShortcutRecorder: View {
 
 extension ShortcutRecorder {
     init(_ action: HotKeyCenter.Action, title: String? = nil, quick: QuickModel, preferences: Bindable<Preferences>) {
-        self.init(title: title ?? action.title, key: preferences.values[shortcut: action], others: preferences.wrappedValue.values.namedShortcuts(except: action),
+        self.init(title: title ?? preferences.wrappedValue.values.title(of: action), key: preferences.values[shortcut: action], others: preferences.wrappedValue.values.namedShortcuts(except: action),
                   isUnavailable: quick.unavailableShortcuts.contains(action), free: quick.freeShortcuts[action] ?? [], pause: quick.pauseShortcuts)
     }
 }
