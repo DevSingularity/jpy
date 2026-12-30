@@ -201,10 +201,38 @@ import Testing
     @Test func knowsWhetherItIsStillInUse() throws {
         let home = try FakeHome()
         defer { home.remove() }
-        let folder = home.url.appending(path: ".claude")
-        #expect(!ClaudeLimitSetup.isInUse(in: folder))
+        let paths = AgentPaths.local(home: home.url, environment: [:])
+        #expect(!ClaudeLimitSetup.isInUse(by: AgentsOptions(), paths: paths))
         #expect(try home.setUp().status == 0)
-        #expect(ClaudeLimitSetup.isInUse(in: folder))
+        #expect(ClaudeLimitSetup.isInUse(by: AgentsOptions(), paths: paths))
+        // Also when the script runs in one folder and jpy shows another.
+        #expect(ClaudeLimitSetup.isInUse(by: AgentsOptions(accounts: [AgentAccount(tool: .claude, folder: "/nowhere")]), paths: paths))
+    }
+
+    /// Two logins would otherwise take turns in one file.
+    @Test func eachAccountKeepsItsOwnLimits() async throws {
+        let home = try FakeHome()
+        defer { home.remove() }
+        let work = home.url.appending(path: "it's work")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let script = try ClaudeLimitSetup.write(to: home.support)
+        let command = try #require(ClaudeLimitSetup.command(for: script, account: work.path, home: home.url.path))
+        #expect(try home.sh(command, input: "").status == 0 && home.setUp().status == 0)
+
+        let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: work.appending(path: "settings.json"))) as? [String: Any]
+        let line = try #require((settings?["statusLine"] as? [String: Any])?["command"] as? String)
+        _ = try home.sh(line, input: Self.input)
+        let paths = AgentPaths.local(home: home.url, environment: [:]), source = AgentSource(tool: .claude, folder: work.path)
+        let file = work.appending(path: ClaudeLimitSetup.limitsName)
+        try await eventually("saved in its own folder") { (try? AgentLogParser().claudeLimits(Data(contentsOf: file))) == Self.limits }
+        #expect(paths.claudeLimits(of: source, isOnly: false).path == file.path)
+        #expect(!FileManager.default.fileExists(atPath: paths.claudeLimits.path), "The other account knows nothing yet.")
+
+        #expect(try home.sh(command + ClaudeLimitSetup.undo, input: "").status == 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: work.path).isEmpty)
+        // One moved folder that was set up before has its limits in the shared file.
+        #expect(paths.claudeLimits(of: source, isOnly: true).path == paths.claudeLimits.path)
+        #expect(ClaudeLimitSetup.command(for: script, account: "/a\nb") == nil)
     }
 
     @Test func theCopiedCommandIsShort() {
@@ -237,7 +265,7 @@ private struct FakeHome {
 
     /// As copied: written by jpy into its own folder and run by a shell.
     func setUp(_ mode: String? = nil, shell: String = "/bin/sh") throws -> Run {
-        let command = ClaudeLimitSetup.command(for: try ClaudeLimitSetup.write(to: support), home: url.path).replacingOccurrences(of: "/bin/sh ", with: shell + " ")
+        let command = ClaudeLimitSetup.command(for: try ClaudeLimitSetup.write(to: support), home: url.path)!.replacingOccurrences(of: "/bin/sh ", with: shell + " ")
         return try sh(command + (mode.map { " \($0)" } ?? ""), input: "")
     }
 

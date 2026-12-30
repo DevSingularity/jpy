@@ -11,9 +11,14 @@ struct TodoistSource: TaskSource {
 
     func today(_ query: TaskQuery) async throws -> TaskList {
         let mine = "!assigned to: others"
-        async let open: (found: [Entry], hasMore: Bool) = pages("/api/v1/tasks/filter", [.init(name: "query", value: "(today | overdue) & \(mine)"), .init(name: "lang", value: "en")])
+        async let open = tasks("(today | overdue) & \(mine)")
         async let projects: (found: [Project], hasMore: Bool) = pages("/api/v1/projects")
         var list = try await TaskList(items: open.found.map { $0.item(query.calendar) }, places: projects.found.map(\.place), hasMore: open.hasMore)
+        if query.includesAhead {
+            // Today is one of the eight. What is not ahead is left out again.
+            let ahead = try await tasks("(8 days | no date) & \(mine)")
+            list.look(ahead: ahead.found.map { $0.item(query.calendar) }, query, hasMore: ahead.hasMore)
+        }
         if query.includesDone {
             let done: (found: [Entry], hasMore: Bool) = try await pages("/api/v1/tasks/completed/by_completion_date", [
                 .init(name: "since", value: query.day.start.formatted(.iso8601)), .init(name: "until", value: query.day.end.formatted(.iso8601)),
@@ -22,6 +27,10 @@ struct TodoistSource: TaskSource {
             list.done = done.found.map { $0.item(query.calendar) }
         }
         return list
+    }
+
+    private func tasks(_ filter: String) async throws -> (found: [Entry], hasMore: Bool) {
+        try await pages("/api/v1/tasks/filter", [.init(name: "query", value: filter), .init(name: "lang", value: "en")])
     }
 
     /// Stops after a few pages, and says when that was not the end.

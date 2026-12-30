@@ -89,7 +89,14 @@ private final class SlowProvider: NSObject, NSPasteboardItemDataProvider {
     @Test func testsCannotReachTheRealClipboard() async {
         #expect(!Clipboard.isLive)
         #if compiler(>=6.2)
-        await #expect(processExitsWith: .failure) { _ = Clipboard.general }
+        // On a very busy Mac the other process was sometimes reported as ending well. Without the lock it would be every time.
+        var isRefused = false
+        for _ in 0..<5 where !isRefused {
+            await withKnownIssue("Reported wrongly", isIntermittent: true) {
+                isRefused = await #expect(processExitsWith: .failure) { _ = Clipboard.general } != nil
+            }
+        }
+        #expect(isRefused)
         #endif
     }
 

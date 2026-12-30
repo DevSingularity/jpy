@@ -26,7 +26,7 @@ enum Film {
         Take(name: "tall", height: 440, setUp: open, cues: [(0, { $0.state.tall = .quick })]),
         Take(name: "item", height: 60, setUp: { $0.preferences.values.compactOrder = [.weather] }, cues: [(0, { $0.preferences.values.compactOrder = [.clocks] })]),
         Take(name: "bubble", height: 60, setUp: { $0.preferences.values.compactOrder = [.weather] }, cues: [(0, { $0.preferences.values.compactOrder = [.weather, .system] })]),
-        Take(name: "alert", height: 60, setUp: { $0.preferences.values.compactOrder = [.weather] }, cues: [(0, { $0.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) })]),
+        Take(name: "alert", height: 60, setUp: { $0.preferences.values.compactOrder = [.weather] }, cues: [(0, { $0.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) })]),
         Take(name: "landing", height: 90, cues: [(0, { $0.state.landing = 1 })]),
     ]
 

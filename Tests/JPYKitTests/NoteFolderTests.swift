@@ -242,6 +242,28 @@ import Testing
         #expect(files == ["Renamed.md"] && read("Renamed.md") == "two")
     }
 
+    @Test func aNoteRenamedWhileYouTypeKeepsItsNewName() async throws {
+        try write("milk", "Plan.md")
+        let model = try await opened()
+        model.text = "milk\neggs"
+        try FileManager.default.moveItem(at: vault.appending(path: "Plan.md"), to: vault.appending(path: "Shopping.md"))
+        model.flush()
+        #expect(files == ["Shopping.md"] && read("Shopping.md") == "milk\neggs")
+        try await look(model)
+        #expect(model.notes.count == 1 && model.note.title == "Shopping")
+        model.stop()
+    }
+
+    @Test func aNameInOtherLettersIsTheSameNote() async throws {
+        try write("milk", "Plan.md")
+        let model = try await opened()
+        model.open(heading: "plan")
+        #expect(model.notes.count == 1 && model.text == "milk")
+        try await look(model)
+        #expect(model.notes.count == 1)
+        model.stop()
+    }
+
     @Test func lineEndingsAndFrontMatterStay() async throws {
         let text = "---\r\ntags: [work]\r\ncreated: 2026-03-10\r\n---\r\n\r\n- [ ] milk\r\n"
         try write(text, "Windows.md")

@@ -86,6 +86,8 @@ private let us = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE
     @Test func aLongLineIsReadAtOnce() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(work { _ = QuickAdd.parse("Lunch" + String(repeating: " ,", count: 3000) + " z tomorrow", on: now, now: now, calendar: .current) } < 0.3)
+        #expect(work { _ = ScriptText.tokens(in: String(repeating: "[pause] and ", count: 20_000) as NSString) } < 0.8, "every word looked at every cue")
+        #expect(work { _ = ScriptLayout.make(String(repeating: "[pause] and ", count: 20_000), width: 500, fontSize: 24) } < 2)
         #expect(work { _ = ScriptText.heading("# a" + String(repeating: " ", count: 20_000) + "b") } < 0.2)
         #expect(work { _ = ScriptImport.markdown(String(repeating: "*a", count: 100_000)) } < 0.5)
     }
@@ -214,7 +216,7 @@ private let us = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE
                     _ = total?.countedTokens
                     if let limit = limits?.fiveHour { #expect(limit.resetsAt.timeIntervalSince1970 < 1e12) }
                 case .turn(let mark, let date):
-                    var run = AgentRun(id: "a", tool: .codex, turn: AgentTurn(mark, at: date), lastWrite: date)
+                    var run = AgentRun(id: "a", source: .codex, turn: AgentTurn(mark, at: date), lastWrite: date)
                     run.helperWrite = date + 30
                     #expect(run.status(at: date + 40).hasPrefix("Working"))
                 default: break

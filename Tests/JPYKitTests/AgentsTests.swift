@@ -114,7 +114,7 @@ import Testing
             #"{"timestamp":"2026-01-07T02:00:00Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":25,"window_minutes":300,"resets_at":1767780000}}}}"#,
             #"{"timestamp":"2026-01-07T02:00:01Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"premium","primary":null,"secondary":null}}}"#,
         ], to: late)
-        let closed = await fixture.reader.compactData(now: fixture.now, tools: [.codex], includesLimits: true)
+        let closed = await fixture.reader.compactData(now: fixture.now, sources: [.codex], includesLimits: true)
         #expect(closed.limits[.codex]?.fiveHour?.remaining == 0.75)
         let snapshot = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar)[.codex]
         #expect(snapshot?.limits.fiveHour?.remaining == 0.75)
@@ -143,7 +143,7 @@ import Testing
         let active = try fixture.file(.codex, "2026/01/07/active.jsonl")
         try fixture.write("invalid JSON", to: stale, modifiedBy: -46)
         try fixture.write("invalid JSON", to: active, modifiedBy: -8)
-        let writes = await fixture.reader.compactData(now: fixture.now, tools: AgentTool.allCases, includesLimits: false).writes
+        let writes = await fixture.reader.compactData(now: fixture.now, sources: [.codex, .claude], includesLimits: false).writes
         #expect(writes[.claude] == nil)
         #expect(writes[.codex] == fixture.now.addingTimeInterval(-8))
     }
@@ -157,6 +157,58 @@ import Testing
         #expect(paths.codex.path == "/synthetic/codex-config/sessions")
         #expect(paths.claude.path == "/synthetic/claude-config/projects")
         #expect(paths.claudeLimits.path == "/synthetic/home/Library/Application Support/jpy/claude-limits.json")
+    }
+
+    @Test func movedFoldersAreChosenAndNamed() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        for folder in [".claude/projects", ".claude-work/projects"] { try FileManager.default.createDirectory(at: home.appending(path: folder), withIntermediateDirectories: true) }
+
+        var options = AgentsOptions()
+        #expect(options.sources == [.codex, .claude])
+        options.addFolder(home.appending(path: "tools/codex/sessions"), for: .codex, home: home)
+        let moved = AgentSource(tool: .codex, folder: home.appending(path: "tools/codex").standardizedFileURL.path)
+        #expect(options.sources == [moved, .claude], "Nothing is in the usual place, so the chosen folder takes over.")
+
+        options.addFolder(home.appending(path: ".claude-work"), for: .claude, home: home)
+        options.addFolder(home.appending(path: ".claude-work/projects"), for: .claude, home: home)
+        options.addFolder(home.appending(path: ".claude"), for: .claude, home: home)
+        let work = AgentSource(tool: .claude, folder: home.appending(path: ".claude-work").standardizedFileURL.path)
+        #expect(options.sources == [moved, .claude, work])
+        #expect(options.sources.map(options.title) == ["Codex", "Claude", "Work"])
+        options.accounts[1].name = "Private\n and much too long for a tab"
+        #expect(options.title(of: .claude).count <= AgentAccount.nameLimit && options.title(of: .claude).hasPrefix("Privat"))
+
+        var values = PreferenceValues()
+        values.agentsOptions = options
+        #expect(try Preferences.decode(#require(Preferences.encode(values))).agentsOptions == options)
+        options.accounts = []
+        #expect(options.sources == [.codex, .claude])
+    }
+
+    @Test func eachAccountHasItsOwnNumbers() async throws {
+        let fixture = try AgentFixture()
+        defer { fixture.remove() }
+        let folder = fixture.root.appending(path: "work"), work = AgentSource(tool: .claude, folder: folder.path)
+        let log = folder.appending(path: "projects/sample/one.jsonl")
+        try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fixture.write([claude("2026-01-07T10:00:00Z", input: 100, output: 20)], to: log)
+        try fixture.write([claude("2026-01-07T11:00:00Z", request: "request-2", input: 1, output: 1)], to: fixture.file(.claude, "sample/two.jsonl"))
+        for (used, file) in [(40, fixture.paths.claudeLimits), (90, folder.appending(path: ClaudeLimitSetup.limitsName))] {
+            try fixture.write(#"{"five_hour":{"used_percentage":\#(used),"resets_at":\#(Int(fixture.now.timeIntervalSince1970) + 3_600)}}"#, to: file)
+        }
+        let snapshots = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, sources: [.claude, work])
+        #expect(snapshots[work]?.days.last?.tokens == 125 && snapshots[.claude]?.days.last?.tokens == 7)
+        #expect(snapshots[work]?.limits.fiveHour?.remaining == AgentLimit(usedPercent: 90, resetEpoch: 1)?.remaining)
+        #expect(snapshots[.claude]?.limits.fiveHour?.remaining == AgentLimit(usedPercent: 40, resetEpoch: 1)?.remaining)
+        let closed = await fixture.reader.compactData(now: fixture.now, sources: [.claude, work], includesLimits: true, includesRuns: true)
+        #expect(closed.limits[work] == snapshots[work]?.limits && Set(closed.writes.keys) == [.claude, work])
+
+        var options = AgentsOptions(accounts: [AgentAccount(tool: .claude, name: "Private"), AgentAccount(tool: .claude, folder: folder.path, name: "Work")])
+        (options.tools, options.compact) = ([.claude], .both)
+        #expect(closed.item(options: options, now: fixture.now)?.leading == "Private")
+        let run = AgentRun(id: "a", source: work, turn: AgentTurn(.began, at: .now), lastWrite: .now, folder: "/w", session: "abcdefgh")
+        #expect(run.resumeCommand == "cd '/w' && CLAUDE_CONFIG_DIR='\(folder.path)' claude --resume abcdefgh")
     }
 
     @Test func missingAndPartialSavedOptionsKeepDefaults() throws {
@@ -288,11 +340,11 @@ import Testing
         let file = try fixture.file(.codex, "2026/01/07/session.jsonl")
         let row = #"{"timestamp":"2026-01-07T11:00:00Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":25,"window_minutes":300,"resets_at":1767805200}}}}"#
         try fixture.write(String(repeating: " ", count: 200_000) + "\n" + row + "\n" + #"{"type":"#, to: file)
-        let disabled = await fixture.reader.compactData(now: fixture.now, tools: [.claude], includesLimits: true)
+        let disabled = await fixture.reader.compactData(now: fixture.now, sources: [.claude], includesLimits: true)
         #expect(disabled.limits[.codex] == nil)
-        let metadata = await fixture.reader.compactData(now: fixture.now, tools: [.codex], includesLimits: false)
+        let metadata = await fixture.reader.compactData(now: fixture.now, sources: [.codex], includesLimits: false)
         #expect(metadata.limits.isEmpty)
-        let cold = await fixture.reader.compactData(now: fixture.now, tools: [.codex], includesLimits: true)
+        let cold = await fixture.reader.compactData(now: fixture.now, sources: [.codex], includesLimits: true)
         #expect(cold.limits[.codex]?.fiveHour?.remaining == 0.75)
         #expect(cold.limits[.claude] == nil)
     }
@@ -354,7 +406,7 @@ struct AgentFixture {
     }
 
     func usage(_ tool: AgentTool) async -> UInt64? {
-        await reader.refresh(now: now, calendar: calendar)[tool]?.days.last?.tokens
+        await reader.refresh(now: now, calendar: calendar)[AgentSource(tool: tool)]?.days.last?.tokens
     }
 
     func remove() { try? FileManager.default.removeItem(at: root) }

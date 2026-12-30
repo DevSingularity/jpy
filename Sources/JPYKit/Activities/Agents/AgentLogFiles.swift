@@ -35,6 +35,17 @@ struct AgentPaths: Sendable {
     var isUsed: Bool { AgentTool.allCases.contains { FileManager.default.fileExists(atPath: self[$0].path) } }
 
     subscript(tool: AgentTool) -> URL { tool == .codex ? codex : claude }
+
+    subscript(source: AgentSource) -> URL {
+        source.folder.map { URL(fileURLWithPath: $0, isDirectory: true).appending(path: source.tool.sessionsFolder) } ?? self[source.tool]
+    }
+
+    /// The status line of a chosen folder saves its limits there, so accounts do not overwrite each other.
+    func claudeLimits(of source: AgentSource, isOnly: Bool) -> URL {
+        guard let folder = source.folder else { return claudeLimits }
+        let own = URL(fileURLWithPath: folder, isDirectory: true).appending(path: ClaudeLimitSetup.limitsName)
+        return isOnly && !FileManager.default.fileExists(atPath: own.path) ? claudeLimits : own
+    }
 }
 
 struct AgentLogInfo: Sendable {

@@ -65,6 +65,18 @@ import Testing
         #expect(TapeScale(unit: .minute).stepped(30, by: -1) == 30)
     }
 
+    @MainActor @Test func aSavedTimerWithAnAbsurdNumberIsLeftOut() throws {
+        for phase in [#"{"paused":{"remaining":1e300}}"#, #"{"running":{"end":1e300}}"#] {
+            let defaults = MemoryDefaults()
+            defaults.set(Data(#"{"duration":300,"phase":\#(phase)}"#.utf8), forKey: TimerModel.storageKey)
+            #expect((try? JSONDecoder().decode(Countdown.self, from: defaults.data(forKey: TimerModel.storageKey)!)) != nil, "It is a timer as jpy writes it")
+            let model = TimerModel(preferences: Preferences(defaults: nil), defaults: defaults)
+            model.start()
+            #expect(model.countdown.phase == .idle)
+            model.stop()
+        }
+    }
+
     @Test func tapeLabelsRollOver() {
         #expect(TapeScale(unit: .minute).label(at: 60) == "1h")
         #expect(TapeScale(unit: .minute).label(at: 65) == "5")
@@ -369,6 +381,36 @@ import Testing
         later.start()
         #expect((600...605).contains(counted(later)) && later.roundsToday == 1)
         later.stop()
+    }
+
+    /// Seconds into a round of 25 minutes. The rest of the row is what counts in the end.
+    @MainActor @Test(arguments: [
+        (sleep: 600, wake: 720, rounds: 1, focus: 1500), (sleep: 600, wake: 721, rounds: 0, focus: 1379),
+        (sleep: 600, wake: 9000, rounds: 0, focus: 600), (sleep: 1400, wake: 30_000, rounds: 1, focus: 1500),
+    ])
+    func aRoundTheMacSleptThroughDoesNotCount(row: (sleep: Double, wake: Double, rounds: Int, focus: Int)) throws {
+        let defaults = MemoryDefaults(), time = TestClock(), start = time.now, preferences = quiet()
+        preferences.values.timerOptions.startsBreaks = false
+        func model() -> TimerModel { TimerModel(preferences: preferences, defaults: defaults, clock: { time.now }) }
+        let first = model()
+        first.start()
+        first.setFocusLength(1500)
+        first.startFocus()
+        time.now = start + row.sleep
+        first.macWillSleep()
+        first.stop()
+        // Started again, so it also has to know this from what was saved.
+        time.now = start + row.wake
+        let second = model()
+        second.start()
+        time.now = max(time.now, start + 1500)
+        second.clockChanged()
+        let days = WallDay(start, in: .current), seconds = (0...1).reduce(0) { $0 + second.focusLog.seconds(on: days.adding($1)) }
+        #expect(second.focusLog.rounds(on: start + 1500) == row.rounds && seconds == row.focus && !second.countdown.isRunning)
+        // The next one is a new round.
+        second.startFocus()
+        #expect(second.countdown.wasSleptThrough == nil)
+        second.stop()
     }
 
     @MainActor @Test func erasedFocusIsNotWrittenAgain() async throws {

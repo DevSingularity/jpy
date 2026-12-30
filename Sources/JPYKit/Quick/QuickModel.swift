@@ -165,6 +165,8 @@ final class QuickModel {
     @ObservationIgnored private let finder: any FileFinder
     @ObservationIgnored private var linkFile: JSONFile<[QuickLink]>?
     @ObservationIgnored private var snippetFile: JSONFile<[Snippet]>?
+    @ObservationIgnored private(set) var snippetDrafts: SheetDrafts<Snippet>?
+    @ObservationIgnored private(set) var linkDrafts: SheetDrafts<QuickLink>?
     @ObservationIgnored private var usageFile: JSONFile<QuickUsage>?
     @ObservationIgnored private var optionsFile: JSONFile<QuickOptions>?
     @ObservationIgnored private var usage = QuickUsage() { didSet { hasUsage = !usage.entries.isEmpty } }
@@ -195,6 +197,8 @@ final class QuickModel {
         self.finder = finder
         linkFile = JSONFile(url: folder.appending(path: "links.json"))
         snippetFile = JSONFile(url: folder.appending(path: "snippets.json"))
+        snippetDrafts = SheetDrafts(url: folder.appending(path: "snippet-drafts.json"))
+        linkDrafts = SheetDrafts(url: folder.appending(path: "link-drafts.json"))
         usageFile = JSONFile(url: folder.appending(path: "search-usage.json"))
         optionsFile = JSONFile(url: folder.appending(path: "search-options.json"))
         late.changed = { [weak self] in
@@ -217,7 +221,7 @@ final class QuickModel {
 
     func loadDemo() {
         frozen = Date(timeIntervalSinceReferenceDate: 800_000_000)
-        snippetFile = nil
+        (snippetFile, snippetDrafts, linkDrafts) = (nil, nil, nil)
         usageFile = nil
         optionsFile = nil
         linkFile = nil
@@ -1019,6 +1023,7 @@ final class QuickModel {
     func save(_ snippet: Snippet) {
         if let index = snippets.firstIndex(where: { $0.id == snippet.id }) { snippets[index] = snippet } else { snippets.append(snippet) }
         saveSnippets()
+        if saveFailure == nil { snippetDrafts?.discard(snippet.id) }
     }
 
     /// For text saved from elsewhere, such as the clipboard. The same text is not added twice. False when it could not be saved.
@@ -1041,6 +1046,7 @@ final class QuickModel {
     func delete(_ snippet: Snippet) {
         snippets.removeAll { $0.id == snippet.id }
         saveSnippets()
+        snippetDrafts?.discard(snippet.id)
     }
 
     private func saveSnippets() {
@@ -1050,6 +1056,7 @@ final class QuickModel {
 
     func save(_ link: QuickLink) {
         if let index = links.firstIndex(where: { $0.id == link.id }) { links[index] = link } else { links.append(link) }
+        if saveFailure == nil { linkDrafts?.discard(link.id) }
     }
 
     private func store<Value: Codable>(_ value: Value, in file: JSONFile<Value>?, as name: String) {

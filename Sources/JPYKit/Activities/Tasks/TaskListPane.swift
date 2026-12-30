@@ -12,8 +12,10 @@ struct TaskListPane: View {
     var body: some View {
         let groups = model.groups, ids = groups.flatMap(\.items).map(\.id)
         VStack(spacing: 4) {
-            if groups.isEmpty {
-                AllDone(hasProblems: !model.problems.isEmpty)
+            if groups.isEmpty, model.isReadingAhead {
+                Notice(symbol: ActivityID.tasks.symbol, title: "Loading tasks")
+            } else if groups.isEmpty {
+                AllDone(hasProblems: !model.problems.isEmpty, looksAhead: model.looksAhead)
             } else {
                 ScrollViewReader { proxy in FadingScroll(bleeds: !hasMessages) {
                     VStack(spacing: isWide ? 0 : 2) {
@@ -55,6 +57,12 @@ private struct GroupHeader: View {
 
 private struct AllDone: View {
     let hasProblems: Bool
+    let looksAhead: Bool
+
+    private var title: String {
+        if looksAhead { return hasProblems ? "Nothing else ahead" : "Nothing ahead" }
+        return hasProblems ? "Nothing else due" : "All done"
+    }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -62,8 +70,8 @@ private struct AllDone: View {
                 .font(.system(size: 26, weight: .medium))
                 .foregroundStyle(Color.black, ActivityID.tasks.tint)
                 .accessibilityHidden(true)
-            Text(hasProblems ? "Nothing else due" : "All done").font(.islandTitle)
-            if !hasProblems { Text("The rest of today is yours.").font(.islandCaption).foregroundStyle(Theme.secondary) }
+            Text(title).font(.islandTitle)
+            if !hasProblems { Text(looksAhead ? "The next 7 days are free." : "The rest of today is yours.").font(.islandCaption).foregroundStyle(Theme.secondary) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
