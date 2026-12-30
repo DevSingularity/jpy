@@ -3,7 +3,6 @@ import AppKit
 /// Tells a file on its way to the notch from a window, a selection or a link that passes it.
 struct LandingJudge {
     private var seen: Int
-    private var hasMoved = false
 
     init(seen: Int) { self.seen = seen }
 
@@ -16,13 +15,8 @@ struct LandingJudge {
         return types.contains(.fileURL) || types.contains(where: PasteboardPromise.types.contains)
     }
 
-    mutating func moved() { hasMoved = true }
-
-    /// Clicks end nothing, so they cost nothing.
-    mutating func ended(count: () -> Int) {
-        if hasMoved { seen = count() }
-        hasMoved = false
-    }
+    /// At every press, because nobody tells of files dragged out of the shelf in between.
+    mutating func pressed(count: Int) { seen = count }
 }
 
 /// Follows drags in other apps. macOS sends nothing while no button is held.
@@ -33,17 +27,15 @@ final class LandingWatch {
 
     /// `isNear` comes first, because it costs nothing.
     init(isNear: @escaping @MainActor () -> Bool, onChange: @escaping @MainActor (Bool) -> Void) {
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] event in
-            let isUp = event.type == .leftMouseUp
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            let kind = event.type
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let pasteboard = NSPasteboard(name: .drag)
-                if isUp {
-                    self.judge.ended { pasteboard.changeCount }
-                    onChange(false)
-                } else {
-                    self.judge.moved()
-                    onChange(isNear() && self.judge.isFile(count: pasteboard.changeCount) { pasteboard.types ?? [] })
+                switch kind {
+                case .leftMouseDown: self.judge.pressed(count: pasteboard.changeCount)
+                case .leftMouseDragged: onChange(isNear() && self.judge.isFile(count: pasteboard.changeCount) { pasteboard.types ?? [] })
+                default: onChange(false)
                 }
             }
         }
