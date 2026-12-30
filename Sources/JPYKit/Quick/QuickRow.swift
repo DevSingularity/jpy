@@ -57,6 +57,7 @@ struct QuickIcon: View {
                 if let emoji = script.emoji { Text(emoji).font(.system(size: size * 0.75)).fixedSize() } else { symbol(QuickKind.scripts.symbol, Theme.green) }
             case .action(let action): symbol(action.activity.symbol, action.activity.tint)
             case .file(let file): AppIconImage(source: AppIcons.source(for: file), size: size > 24 ? .preview : .row)
+            case .note: symbol(ActivityID.notes.symbol, ActivityID.notes.tint)
             case .picture: symbol(QuickKind.pictures.symbol, ActivityID.clipboard.tint)
             case .link(let link, _): symbol(link.isSearch ? "magnifyingglass" : link.isFile ? "folder.fill" : "link", Theme.blue)
             case .emoji(let emoji): Text(emoji.text).font(.system(size: size * 0.75)).foregroundStyle(Theme.primary).fixedSize()

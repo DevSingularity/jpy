@@ -44,6 +44,7 @@ struct QuickPreview: View {
         case .snippet(let snippet): text(snippet)
         case .answer(let answer) where !answer.isResult:
             centred(title: answer.result, note: answer.note ?? answer.question) { QuickIcon(item: item, size: 72) }
+        case .note(let note): reading(note.title, note.excerpt)
         case .answer(let answer): result(answer)
         }
     }

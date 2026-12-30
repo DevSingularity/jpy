@@ -93,18 +93,40 @@ import Testing
         #expect(progress.entries.first?.seconds(at: start + 210) == 10 && progress.justOver == nil)
     }
 
+    /// On a busy Mac jpy hears of it later. The moment counts from then, or nobody would see the cross.
+    @Test @MainActor func aLateNoticeIsStillNews() throws {
+        let progress = ProgressFolder(folder: folder), start = Date(timeIntervalSince1970: 1_800_000_000)
+        progress.take([try entry(#""progress":0.1"#, created: start, saved: start)], now: start)
+        let failed = try entry(#""failed":true"#, created: start, saved: start + 10)
+        progress.take([failed], now: start + 30)
+        #expect(progress.justOver?.state == .failed && progress.newsEnds == start + 36)
+        // Another look at the same file does not make it longer.
+        progress.take([failed], now: start + 33)
+        #expect(progress.newsEnds == start + 36)
+    }
+
+    @Test @MainActor func theCrossGoesByItself() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let progress = ProgressFolder(folder: folder, moment: 0.1)
+        defer { progress.rest() }
+        try save(#""failed":true"#)
+        progress.follow()
+        try await eventually("it was news, and is not any more") { progress.newsEnds > .distantPast && progress.justOver == nil }
+        #expect(progress.entries.map(\.state) == [.failed])
+    }
+
     @Test @MainActor func whatEndedLongAgoIsNoNews() throws {
         let progress = ProgressFolder(folder: folder), now = Date(timeIntervalSince1970: 1_800_000_000)
         progress.take([try entry(#""failed":true"#, created: now - 90, saved: now - 60)], now: now)
         #expect(progress.justOver == nil && progress.entries.count == 1)
     }
 
-    /// The real folder watch, from the first file to the end of the moment.
+    /// The real folder watch. The moment is long here, so a busy Mac cannot miss it.
     @Test @MainActor func theClosedNotchFollowsAProgram() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let preferences = Preferences(defaults: nil)
         preferences.values.compactOrder = [.script]
-        let model = ScriptModel(preferences: preferences, runner: ScriptRunner(), progress: ProgressFolder(folder: folder, moment: 1.5))
+        let model = ScriptModel(preferences: preferences, runner: ScriptRunner(), progress: ProgressFolder(folder: folder, moment: 3600))
         defer { model.stop() }
         model.start()
         #expect(names().isEmpty && !FileManager.default.fileExists(atPath: folder.path), "Off until it is switched on.")
@@ -117,7 +139,6 @@ import Testing
         try save(#""title":"Build","failed":true"#)
         try await eventually("a cross") { model.compact?.symbol == "xmark.circle.fill" }
         #expect(model.compact?.text == "Build")
-        try await eventually("only for a moment") { model.compact == nil }
         #expect(model.progress.entries.map(\.state) == [.failed])
 
         try #require(model.progress.entries.first.map(model.progress.remove) != nil)

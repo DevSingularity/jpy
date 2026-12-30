@@ -30,6 +30,8 @@ struct QuickMatcher {
     var outputs: [OutputDevice] = []
     /// Copied images with words in them, newest first.
     var pictures: [ClipboardItem] = []
+    /// With the words in the title first.
+    var notes: [NoteHit] = []
     /// The keyword people gave to a result, by its identifier.
     var keywords: [String: String] = [:]
     var usage: QuickUsage
@@ -125,7 +127,7 @@ struct QuickMatcher {
         let search = search(text)
         let shown = options.order.filter(shows), found = shown.map { group($0, search) }
         // Files arrive late and match loosely, so they do not count.
-        let isFound = zip(shown, found).contains { $1 != nil && $0 != .files && $0 != .pictures }
+        let isFound = zip(shown, found).contains { $1 != nil && ![.files, .pictures, .notes].contains($0) }
         var groups = found.compactMap { $0 }
         let guesses = isFound ? [] : zip(shown, found).compactMap { $1 == nil ? guess($0, search) : nil }
         // With a good answer above them, files are an aside.
@@ -188,6 +190,8 @@ struct QuickMatcher {
         case .scripts: ranked(kind, scripts.map { (.init(content: .script($0)), search.score(SearchText($0.title))) }, search, limit: 5)
         case .agenda: ranked(kind, agendaMatches(search), search, limit: 5)
         case .files: fileGroup(search)
+        // Below an app of that name, and words in a text below nearly everything.
+        case .notes: ranked(kind, notes.enumerated().map { (.init(content: .note($1)), ($1.line.isEmpty ? 0.8 : 0.46) - Double($0) / 1000) }, search, limit: 4)
         case .pictures: ranked(kind, pictureMatches(search), search, limit: 3)
         }
     }

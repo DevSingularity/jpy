@@ -201,6 +201,7 @@ enum Renderer {
             scene("clocks-unmarked", .clocks) { $0.clocks.clearTimes() }
             scene("clocks-suggested", .clocks) { $0.clocks.clearTimes(); $0.clocks.suggest(around: []) }
         }
+        renderNotes(to: folder)
         island("tasks-note") { services in
             services.state.phase = .open
             services.state.solo = .tasks
@@ -293,7 +294,7 @@ enum Renderer {
                 services.quick.query = query
             }
         }
-        for (name, query) in [("volume", "volume"), ("output", "sound output"), ("eject", "eject"), ("add-event", "event Lunch with Sam 1pm"), ("file", "budget"), ("picture", "signups")] {
+        for (name, query) in [("volume", "volume"), ("output", "sound output"), ("eject", "eject"), ("add-event", "event Lunch with Sam 1pm"), ("file", "budget"), ("picture", "signups"), ("note", "lemons"), ("today", "daily note")] {
             island("quick-\(name)", height: 440) { services in
                 (services.state.phase, services.state.tall) = (.open, .quick)
                 services.quick.query = query
@@ -440,6 +441,38 @@ enum Renderer {
             let height: CGFloat = needs ? 1560 : 1300
             write(Form { GeneralSettings(services: services, navigation: SettingsNavigation(), access: access) }.formStyle(.grouped).frame(width: 540, height: height)
                 .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: height), to: folder.appending(path: "general-\(needs ? "needs-you" : "fine").png"))
+        }
+    }
+
+    /// In a folder somebody chose: ready, and everything that can be wrong with it.
+    private static func renderNotes(to folder: URL) {
+        let long = ["Besprechung zur Barrierefreiheitsstärkungsgesetzgebung, Donnerstag, 31. Dezember 2026", "2026-12-31", "Groceries", "📚 Books"].enumerated().map { Note(id: $0 + 10, name: $1) }
+        let text = "---\ntags: [work]\n---\n- [x] Agenda verschicken\n- [ ] Raum für die Besprechung buchen"
+        func opened(_ state: Note.LoadState) -> [Note] { [Note(id: 1, name: "Design review", text: state == .loaded ? text : "", saved: text, state: state)] + long }
+        let scenes: [(String, @MainActor (NotesModel) -> Void)] = [
+            ("folder", { $0.showDemo((0..<130).reduce(into: opened(.loaded)) { $0.append(Note(id: 100 + $1, name: "Note \($1)")) }) }),
+            ("both", { $0.showDemo(opened(.loaded), keptBoth: true) }),
+            ("today", { $0.showDemo([Note(id: 9, name: "Daily/2026-12-31", state: .loaded)] + long.filter { $0.name != "2026-12-31" }) }),
+            ("cloud", { $0.showDemo(opened(.inCloud)) }),
+            ("refused", { $0.showDemo(opened(.refused("It is too large for a note. Another app can open it."))) }),
+            ("gone", { $0.showDemo([Note(id: 1)], failure: "The folder “Vault” does not exist.") }),
+        ]
+        for (name, show) in scenes {
+            for look in [Look.original, .mono] {
+                for size in [ActivitySize.half, .full] {
+                    let services = demoServices(), width = size == .half ? Theme.halfWidth : Theme.fullWidth
+                    services.preferences.values.appearanceOptions = look.options
+                    show(services.notes)
+                    write(services.view(for: .notes, size: size).frame(width: width, height: Theme.contentHeight).padding(Theme.margin).foregroundStyle(Theme.primary).background(Theme.ink).environment(\.colorScheme, .dark),
+                          size: CGSize(width: width + Theme.margin * 2, height: Theme.contentHeight + Theme.margin * 2), to: folder.appending(path: "notes-\(name)-\(size == .half ? "half" : "full")-\(look.rawValue).png"))
+                }
+            }
+        }
+        for isChosen in [false, true] {
+            let services = demoServices()
+            if isChosen { services.notes.showDemo(opened(.loaded)) }
+            write(Form { NotesSettings(model: services.notes, preferences: services.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 540, height: 720), to: folder.appending(path: "options-notes\(isChosen ? "-folder" : "").png"))
         }
     }
 

@@ -99,9 +99,17 @@ A planner that lays working hours side by side, so you can find a time that suit
 
 Notes and checklists. The checklist button turns lines into things to tick, and a list pasted into a checklist becomes items. End a line with `=`, such as "Tickets 3 * 48 + 12 =", to see the answer. Return or Tab keeps it. Each note is a plain text file. An event in Calendar can start one too.
 
-**Options:** text size, count words or characters, check spelling.
+**Your own folder:** in the settings of Notes you can choose another folder, such as an Obsidian vault or one in iCloud Drive. jpy then lists the 200 .md and .txt files in it that changed last, without those in folders inside. A new note is named after its first line when you leave it, and keeps that name. Choosing a folder never moves or deletes a file. jpy offers to copy the notes you have, and the originals stay. A note you delete there goes to the Trash.
 
-**Needs:** nothing. The files stay on this Mac.
+**When something else changes a note:** jpy reads it again, while Notes is open and each time you open it. If you were writing in the same note, both texts stay: yours gets a file of its own beside the other, and the tile says "Both kept". What a folder cannot take, such as one on a drive you pulled out, waits in jpy until the folder is back. Line endings, tags and what Obsidian keeps at the top of a file stay as they are. A note still in the cloud loads when you open it. Links to other places are left out, and files over 500 KB or that are not text are only shown in Finder.
+
+**Today's note:** the calendar button opens or starts it, and so does "today's note" in Search or a shortcut you choose. In a folder of your own it is called 2026-12-31.md. Obsidian can name its daily notes in other ways. Copy the format from there, with the folder in front if there is one: `Daily/YYYY-MM-DD`. The file is made with the first word you write.
+
+**Search** finds words in your notes, those in the title first. It reads the 2,000 notes changed last, and only once you type.
+
+**Options:** text size, count words or characters, check spelling, the folder, the name of today's note.
+
+**Needs:** nothing. jpy sends the files nowhere, but a folder that syncs takes them along. A backup of jpy holds the notes in its own folder, not those in a folder you chose.
 
 ## Countdowns
 
@@ -318,7 +326,7 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Search](images/search.jpg)
 
-Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, currencies, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "define" and a word looks it up in the dictionary of macOS, and "20% off 80" works out the price. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script", "dark mode" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, currencies, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "define" and a word looks it up in the dictionary of macOS, and "20% off 80" works out the price. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a note find that note, and words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script", "dark mode" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
 
 **Translations:** "translate good morning to german" and "good morning in german" show the translation, and Return copies it. "translate" and only the words goes into the language chosen in Settings, Search, Translations. Until you choose, that is the other language of this Mac, or English. Names of languages work in English and in the language of your Mac. macOS translates on this Mac. If a language is missing, Search says so, and Return opens Settings, where macOS asks before it downloads the language from Apple. This needs macOS 15. Before that, nothing about it shows.
 
