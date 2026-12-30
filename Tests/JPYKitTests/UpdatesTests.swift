@@ -5,6 +5,11 @@ import Testing
 @MainActor @Suite struct UpdatesTests {
     // MARK: Versions
 
+    @Test func oddNotesAreReadQuickly() {
+        let time = ContinuousClock().measure { _ = ReleaseFeed.plain(String(repeating: "<!-- [a](", count: 30_000)) }
+        #expect(time < .seconds(5))
+    }
+
     @Test(arguments: [("0.1.0", "0.2"), ("0.9.9", "0.10"), ("v1.0-beta.2", "1.0-beta.10"), ("1.0-beta", "1.0"), ("1.0", "1.0.1")])
     func ordersVersions(_ older: String, _ newer: String) throws {
         let (old, new) = (try #require(AppVersion(older)), try #require(AppVersion(newer)))
