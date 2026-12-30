@@ -59,6 +59,8 @@ struct AgentChartHead: View {
             Spacer(minLength: 0)
             if let toggle { IconButton(symbol: symbol, label: label, action: toggle) }
         }
-        .frame(height: 24)
+        // As high as its text, so it lines up with the caption beside it. The icon ends on the margin.
+        .frame(height: 14)
+        .padding(.trailing, toggle == nil ? 0 : -6)
     }
 }
