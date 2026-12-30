@@ -101,9 +101,10 @@ enum SettingsIndex {
             ("Beside the camera", "While closed, Reviews, Failing checks"),
         ]),
         (.component(.script), [
-            ("Show command", "Select, Shell"), ("Add command", "Example, Disk space, Git status, Battery health"), ("Edit command…", "Shell, zsh"), ("Delete command", "Remove"),
+            ("Show command", "Select, Shell, Edit, Delete, Order"), ("Add command", "Example, Disk space, Git status, Battery health, Card, Shell, zsh"),
             ("Run every", "Interval, Schedule, Refresh"), ("Colour by exit status", "Code, Success, Failure"),
             ("Beside the camera", "While closed, First line, Exit status"), ("When clicked", "Copy, Open link, Run again"),
+            ("Show progress of other programs", "Build, Terminal, jpylive, Live, Folder, zsh"),
         ]),
         (.component(.clocks), [
             ("Add a city", "Time zone, World clock"), ("City", "Home, Your name"), ("Short label", "Home, Abbreviation"), ("Has working hours", "Office hours"), ("Show AM and PM while closed", "12 hour"), ("Left of the camera", "While closed"), ("Right of the camera", "While closed"),

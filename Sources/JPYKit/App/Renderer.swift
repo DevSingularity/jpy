@@ -167,6 +167,7 @@ enum Renderer {
             desk("tools-six", .tools) { $0.preferences.values.toolsOptions.tools = [.awake, .darkMode, .desktopIcons, .microphone, .output, .color] }
             desk("windows-first", .windows) { _ in }
         }
+        renderScript(to: folder)
         for shape in [MirrorOptions.Shape.tile, .whole, .circle] {
             for size in [ActivitySize.half, .full] {
                 for hasLight in [false, true] {
@@ -387,6 +388,42 @@ enum Renderer {
             let height: CGFloat = needs ? 1560 : 1300
             write(Form { GeneralSettings(services: services, navigation: SettingsNavigation(), access: access) }.formStyle(.grouped).frame(width: 540, height: height)
                 .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: height), to: folder.appending(path: "general-\(needs ? "needs-you" : "fine").png"))
+        }
+    }
+
+    /// Cards of every kind, side by side and alone, and what other programs are doing.
+    private static func renderScript(to folder: URL) {
+        func scene(_ name: String, isClosed: Bool = false, half: Bool = false, _ show: (Services) -> Void) {
+            let services = demoServices(), size = CGSize(width: 760, height: isClosed ? 60 : 240)
+            services.preferences.values.compactOrder = [.script]
+            services.preferences.values.pages = [Page(left: .script, right: half ? .timer : nil)]
+            (services.state.phase, services.state.pageIndex) = (isClosed ? .closed : .open, 0)
+            show(services)
+            write(NotchRootView(services: services).frame(width: size.width, height: size.height).background(alignment: .top) { Desktop() }, size: size, to: folder.appending(path: "script-\(name).png"))
+        }
+        for count in 1...4 {
+            scene("\(count)") { $0.preferences.values.scriptOptions.commands = ScriptModel.samples.prefix(count).map(\.command) }
+        }
+        for (index, sample) in ScriptModel.samples.enumerated() { scene("half-\(index + 1)", half: true) { $0.preferences.values.scriptOptions.selectedID = sample.command.id } }
+        let entries = ProgramProgress.samples()
+        for half in [true, false] {
+            let side = half ? "-half" : ""
+            scene("progress\(side)", half: half) { $0.script.progress.loadDemo(entries) }
+            for (index, name) in ["running", "bare", "failed", "done"].enumerated() { scene("progress-\(name)\(side)", half: half) { $0.script.progress.loadDemo([entries[index]]) } }
+            scene("odd\(side)", half: half) { $0.script.showOddSamples() }
+        }
+        scene("closed-chosen", isClosed: true) { _ in }
+        scene("closed-symbol", isClosed: true) { $0.preferences.values.scriptOptions.selectedID = ScriptModel.samples[1].command.id }
+        scene("closed-needs-you", isClosed: true) { $0.script.showOddSamples() }
+        for (index, name) in ["running", "bare"].enumerated() { scene("closed-\(name)", isClosed: true) { $0.script.progress.loadDemo([entries[index]]) } }
+        scene("closed-failed", isClosed: true) { $0.script.progress.loadDemo([entries[2]], justOver: entries[2]) }
+        scene("closed-done", isClosed: true) { $0.script.progress.loadDemo([entries[3]], justOver: entries[3]) }
+        scene("closed-left", isClosed: true) { $0.preferences.values.keepsRightSideFree = true; $0.script.progress.loadDemo([entries[0]]) }
+        for shows in [false, true] {
+            let services = demoServices()
+            services.preferences.values.scriptOptions.showsProgress = shows
+            write(Form { ScriptSettings(model: services.script, preferences: services.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 540, height: 1080), to: folder.appending(path: "script-settings\(shows ? "-progress" : "").png"))
         }
     }
 

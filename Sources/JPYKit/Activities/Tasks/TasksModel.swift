@@ -39,11 +39,12 @@ final class TasksModel: ActivityModel {
         var showsWhileClosed: Bool
     }
 
-    /// How long a ticked row stays, how long it can then be undone, and how long a message shows.
+    /// How long a ticked row stays, how long it can then be undone, how long a message shows, and how long Reminders gets to finish telling.
     enum Pause {
         static let leave = Duration.seconds(1.1)
         static let undo = Duration.seconds(5)
         static let note = Duration.seconds(5)
+        static let sync = Duration.seconds(0.3)
     }
 
     static let freshness: TimeInterval = 5 * 60
@@ -89,6 +90,7 @@ final class TasksModel: ActivityModel {
     @ObservationIgnored private var noteTimer: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var storeObserver: NSObjectProtocol?
+    @ObservationIgnored private var storeChange: Task<Void, Never>?
     @ObservationIgnored private var completionCount = 0
     @ObservationIgnored private let file: JSONFile<UnsentTasks>?
     @ObservationIgnored private var saved = UnsentTasks()
@@ -181,8 +183,12 @@ final class TasksModel: ActivityModel {
 
     var problems: [Problem] {
         connected.compactMap { id in
-            failures[id].map { Problem(id: id, text: loading.contains(id) ? "Trying \(id.title) again" : $0.text(for: id, calendar: calendar),
-                                         canRetry: !isPaused(id) && !loading.contains(id), needsToken: $0 == .refused || $0 == .missingToken) }
+            if let failure = failures[id] {
+                return Problem(id: id, text: loading.contains(id) ? "Trying \(id.title) again" : failure.text(for: id, calendar: calendar),
+                               canRetry: !isPaused(id) && !loading.contains(id), needsToken: failure == .refused || failure == .missingToken)
+            }
+            guard let list = lists[id], list.hasMore else { return nil }
+            return Problem(id: id, text: "\(id.title) has more than these \(list.items.count) tasks. The rest is only there.", canRetry: false, needsToken: false)
         }
     }
 
@@ -230,6 +236,7 @@ final class TasksModel: ActivityModel {
             (ticker, loads, loading) = (nil, [:], [])
             if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
             storeObserver = nil
+            storeChange?.cancel()
             return
         }
         now = clock()
@@ -279,7 +286,16 @@ final class TasksModel: ActivityModel {
 
     private func watchReminders() {
         storeObserver = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.load(.reminders) }
+            MainActor.assumeIsolated { self?.remindersChanged() }
+        }
+    }
+
+    /// One sync is told in many notices, so the read waits for the last of them.
+    func remindersChanged() {
+        storeChange?.cancel()
+        storeChange = Task { [weak self, pause] in
+            guard (try? await pause(Pause.sync)) != nil, !Task.isCancelled else { return }
+            self?.load(.reminders)
         }
     }
 
