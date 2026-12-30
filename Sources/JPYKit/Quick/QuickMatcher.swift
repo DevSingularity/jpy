@@ -193,8 +193,8 @@ struct QuickMatcher {
     /// Ten checkouts of a project hold ten files nobody can tell apart. One stands for those nobody opened.
     private var withoutCopies: [FileEntry] {
         let opened = files.filter { $0.lastUsed != nil }
-        var known = Set(opened.map(\.copyKey))
-        return opened + files.filter { $0.lastUsed == nil }.sorted { ($0.path.count, $0.path) < ($1.path.count, $1.path) }.filter { known.insert($0.copyKey).inserted }
+        var known = Set(opened.compactMap(\.copyKey))
+        return opened + files.filter { $0.lastUsed == nil }.sorted { ($0.path.count, $0.path) < ($1.path.count, $1.path) }.filter { $0.copyKey.map { known.insert($0).inserted } ?? true }
     }
 
     /// Every word has to begin a word in the image. Below files, because a name is the better match.

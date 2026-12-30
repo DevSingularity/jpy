@@ -363,6 +363,10 @@ private actor StubFiles: FileFinder {
         #expect(model.selected?.title == "Open Clocks")
         try await eventually("the files") { model.items.contains { $0.title == "Clocks.png" } }
         #expect(model.items.compactMap(\.file?.path) == [mine.path, "/Users/sam/Pictures/Clocks.png"], "The opened one stands for the rest")
+        let bills = ["Ana", "Leo"].map { FileEntry(path: "/Users/sam/Work/\($0)/2026/Invoices/March.pdf") }
+        let other = makeModel(finder: StubFiles(bills))
+        other.query = "march"
+        try await eventually("both") { other.items.count == 2 }
     }
 
     @Test func filesAreAnAsideUnderAGoodAnswerAndBuildOutputComesLast() async throws {

@@ -11,8 +11,9 @@ struct FileEntry: Equatable, Sendable {
     var isLikelyBuilt: Bool { lastUsed == nil && path.split(separator: "/").dropLast().contains { Self.built.contains(String($0)) } }
     private static let built: Set<String> = ["build", "dist", "target", "out", "obj", "vendor", "Pods", "Carthage", "coverage", "venv"]
 
-    /// The same in each copy of a project: the name and three folders above it.
-    var copyKey: String { path.split(separator: "/").suffix(4).joined(separator: "/") }
+    /// The same in each copy of a project: the name and two folders above it. Documents have none, because two clients can both have Invoices/March.pdf.
+    var copyKey: String? { Self.documents.contains((path as NSString).pathExtension.lowercased()) ? nil : path.split(separator: "/").suffix(3).joined(separator: "/") }
+    private static let documents: Set<String> = ["pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx", "pages", "numbers", "key", "rtf", "txt"]
 
     /// "~/Documents/Work", so two files with one name can be told apart.
     var folder: String { ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath }
