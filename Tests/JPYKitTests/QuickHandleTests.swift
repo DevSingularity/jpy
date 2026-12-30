@@ -174,6 +174,83 @@ import Testing
         #expect(model.hasMoreActions(try #require(model.selected)))
     }
 
+    // MARK: While the panel fades
+
+    @Test func nothingElseRunsUntilItIsOpenedAgain() throws {
+        model.opened()
+        model.query = "saf"
+        let item = try #require(model.selected)
+        // A double click, then Return.
+        model.click(item, paster: bench.paster)
+        model.click(item, paster: bench.paster)
+        bench.press()
+        model.copyPath(item, paster: bench.paster)
+        model.copyFile(item, paster: bench.paster)
+        model.quit(AppEntry(name: "Safari", path: "/Apps/Safari.app"), reopens: false, paster: bench.paster)
+        #expect(bench.opened == ["/Apps/Safari.app"] && bench.dismissals == 1 && bench.copied.isEmpty && bench.quits.isEmpty)
+        model.closed()
+        model.opened()
+        bench.enter("saf")
+        #expect(bench.opened.count == 2)
+    }
+
+    @Test func aCommandOfJPYAndTheLastBlankRunOnceToo() {
+        var commands = 0
+        model.perform = { _ in commands += 1 }
+        model.opened()
+        model.query = "jpy settings"
+        for _ in 0..<2 { bench.press() }
+        #expect(commands == 1)
+        model.save(Snippet(name: "Hello", text: #"Hi {argument name="Name"}"#))
+        model.opened()
+        bench.enter("hello")
+        model.typed = "Maya"
+        for _ in 0..<2 { bench.press() }
+        #expect(bench.dismissals == 1)
+    }
+
+    /// Opened again within a twentieth of a second, the view never left, so nobody says that it was opened.
+    @Test func typingAgainMeansItIsOpen() {
+        model.opened()
+        bench.enter("saf")
+        bench.enter("sla")
+        #expect(bench.opened == ["/Apps/Safari.app", "/Apps/Slack.app"])
+    }
+
+    @Test func aShortcutStillWorksWhileItFades() {
+        bench.preferences.values.searchHandles = [QuickHandle(id: safari, name: "Safari", shortcut: key)]
+        model.opened()
+        bench.enter("sla")
+        #expect(model.runShortcut(safari, paster: bench.paster) == .done && bench.opened == ["/Apps/Slack.app", "/Apps/Safari.app"])
+        bench.press()
+        #expect(bench.opened.count == 2)
+    }
+
+    /// The volume leaves Search open, but here Search was closing already.
+    @Test func aShortcutThatClosesNothingDoesNotEndTheFade() {
+        var steps = 0
+        let louder = QuickItem(content: .command(.volume(.up)))
+        let model = QuickModel(preferences: bench.preferences, folder: bench.folder, effects: QuickEffects(changeVolume: { _ in steps += 1; return AudioState(level: 0.5, isMuted: false) }, copy: { _ in }), finder: StubFiles())
+        model.perform = { _ in }
+        bench.preferences.values.searchHandles = [QuickHandle(id: louder.id, name: louder.title, shortcut: key)]
+        model.opened()
+        model.run(louder, paster: bench.paster)
+        model.copyPath(QuickItem(content: .app(AppEntry(name: "Safari", path: "/Apps/Safari.app"))), paster: bench.paster)
+        _ = model.runShortcut(louder.id, paster: bench.paster)
+        model.run(louder, paster: bench.paster)
+        #expect(steps == 2)
+    }
+
+    @Test func whatStaysOpenCanRunAgain() {
+        var steps = 0
+        let model = QuickModel(preferences: bench.preferences, folder: bench.folder, effects: QuickEffects(changeVolume: { _ in steps += 1; return AudioState(level: 0.5, isMuted: false) }), finder: StubFiles())
+        model.perform = { _ in }
+        model.opened()
+        model.query = "volume up"
+        for _ in 0..<3 { model.selected.map { model.run($0, paster: bench.paster) } }
+        #expect(steps == 3)
+    }
+
     @Test func eachResultGetsItsOwnNumber() {
         var numbers = HotKeyCenter.Numbers()
         let given = [HotKeyCenter.Action.quick, .result("a"), .result("b"), .result("a")].map { numbers.number(of: $0) }

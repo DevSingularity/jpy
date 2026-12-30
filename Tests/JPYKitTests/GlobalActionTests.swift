@@ -201,11 +201,11 @@ import Testing
         let titles = model.items.map(\.title)
         #expect(titles.contains("Quarterly review") && titles.contains("Review the contract"))
         for (query, expected) in [("join design", "join Design review"), ("dentist", "show Dentist"), ("contract", "open Review the contract")] {
-            model.query = query
+            model.typed = query
             model.run(try #require(model.selected), paster: paster)
             #expect(done.last == expected)
         }
-        model.query = "design"
+        model.typed = "design"
         model.run(try #require(model.selected), secondary: true, paster: paster)
         #expect(done.last == "show Design review")
         #expect(!model.hasUsage, "What is in the calendar is not written down")

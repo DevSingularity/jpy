@@ -131,6 +131,8 @@ final class QuickModel {
     @ObservationIgnored var say: (_ text: String, _ works: Bool) -> Void = { _, _ in }
     @ObservationIgnored private var scriptScan: Task<Void, Never>?
     @ObservationIgnored private var isOpen = false
+    /// Something ran and the panel fades. A second click or Return still reaches it, and may not run anything.
+    @ObservationIgnored private var isLeaving = false
     /// Its shortcut was pressed, and it has something to ask or to say first.
     @ObservationIgnored private var waiting: (title: String, item: QuickItem?, problem: String?)?
     /// The one whose shortcut opened Search. First in the list, because another can have the same name or its kind can be hidden.
@@ -229,7 +231,7 @@ final class QuickModel {
     /// Each visit starts blank, with a fresh look at what is installed.
     func opened() {
         guard !isDemo else { return }
-        isOpen = true
+        (isOpen, isLeaving) = (true, false)
         failure = nil
         asked = nil
         outcome = nil
@@ -262,7 +264,7 @@ final class QuickModel {
     func closed() {
         guard !isDemo else { return }
         // A script that runs goes on, and says how it ended in the notch.
-        (isOpen, output) = (false, nil)
+        (isOpen, isLeaving, output) = (false, false, nil)
         fileSearch?.cancel()
         files = []
         pictures = []
@@ -488,6 +490,8 @@ final class QuickModel {
     var typed: String {
         get { filling?.text ?? query }
         set {
+            // Opened again in the first moment of the fade, the view stays and nobody says so. Only an open panel has the keyboard.
+            isLeaving = false
             guard filling != nil else { return query = newValue }
             failure = nil
             filling?.text = newValue
@@ -536,7 +540,8 @@ final class QuickModel {
 
     /// `filled` are the answers once everything was asked.
     func run(_ item: QuickItem, secondary: Bool = false, filled: [String: String]? = nil, paster: Paster) {
-        guard !secondary || secondaryTitle(item, pastes: true) != nil else { return }
+        guard !isLeaving, !secondary || secondaryTitle(item, pastes: true) != nil else { return }
+        let paster = closing(paster)
         if case .script(let script) = item.content, !secondary, !isDemo {
             if scriptRuns[item.id] != nil {
                 select(item.id)
@@ -614,9 +619,9 @@ final class QuickModel {
         case .command(.restart(let app)):
             paster.dismiss()
             effects.quit(app, true)
-        case .command(.open(let activity, let place)): perform?(.open(activity, secondary ? place.other : place))
-        case .command(let command): perform?(command)
-        case .action(let action): act?(action)
+        case .command(.open(let activity, let place)): leave { perform?(.open(activity, secondary ? place.other : place)) }
+        case .command(let command): leave { perform?(command) }
+        case .action(let action): leave { act?(action) }
         case .event(let event):
             paster.dismiss()
             event.joins != secondary ? agendaSource?.join(event.event) : agendaSource?.show(event.event)
@@ -667,6 +672,16 @@ final class QuickModel {
             hasChosen = true
             run(item, paster: paster)
         }
+    }
+
+    /// Notices that the panel closes. Search that is not open has nothing to protect: a shortcut can run it again and again.
+    private func closing(_ paster: Paster) -> Paster {
+        Paster(preferences: paster.preferences, front: paster.front, aim: paster.aim) { [self] in leave(paster.dismiss) }
+    }
+
+    private func leave(_ act: () -> Void) {
+        isLeaving = isOpen
+        act()
     }
 
     /// Chooses it and runs it at once, unless there is something to see first.
@@ -740,9 +755,9 @@ final class QuickModel {
     }
 
     func copyOutput(_ paster: Paster) {
-        guard let output else { return }
+        guard !isLeaving, let output else { return }
         if isDemo { return paster.dismiss() }
-        copy(output.text, paster)
+        copy(output.text, closing(paster))
     }
 
     func scrollOutput(from line: Int, by offset: Int) {
@@ -772,21 +787,23 @@ final class QuickModel {
     private static let ejecting = "Ejecting. This can take a moment."
 
     func copyPath(_ item: QuickItem, paster: Paster) {
-        guard let path = item.path else { return }
+        guard !isLeaving, let path = item.path else { return }
         if isDemo { return paster.dismiss() }
-        copy(path, paster)
+        copy(path, closing(paster))
     }
 
     func copyFile(_ item: QuickItem, paster: Paster) {
+        guard !isLeaving else { return }
         guard let path = item.path, effects.exists(path) else { return failure = "\(item.title) is no longer there." }
         if !isDemo { effects.copyFile(path) }
-        paster.dismiss()
+        closing(paster).dismiss()
     }
 
     func isRunning(_ app: AppEntry) -> Bool { runningApps().contains { $0.path == app.path } }
 
     func quit(_ app: AppEntry, reopens: Bool, paster: Paster) {
-        paster.dismiss()
+        guard !isLeaving else { return }
+        closing(paster).dismiss()
         if !isDemo { effects.quit(app, reopens) }
     }
 
@@ -868,7 +885,11 @@ final class QuickModel {
             return .done
         }
         query = ""
+        // A shortcut is meant, whatever the panel does. It does not bring a closing panel back.
+        let wasLeaving = isLeaving
+        isLeaving = false
         run(item, paster: paster)
+        isLeaving = isLeaving || wasLeaving
         guard failure == nil else {
             waiting = (item.title, nil, failure)
             return .asks
