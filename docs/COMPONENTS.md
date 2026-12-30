@@ -40,7 +40,7 @@ Click the month to see all of it and jump to a day. When the last event of today
 
 ![Weather](images/weather.jpg)
 
-The weather now and in the coming hours or days, for any city. It says whether to take a jacket or an umbrella in the next twelve hours, and from when: an umbrella from a 40% chance of rain, a jacket when it feels colder than 15° (59°F). Hours of the night do not count. While closed, an umbrella takes the place of the weather symbol when you need one. When rain is about to start or stop within two hours, it says so. Click the city to choose another of your places, and the two arrows to change between hours and days.
+The weather now and in the coming hours or days, for any city. It says whether to take a jacket or an umbrella in the next twelve hours, and from when: an umbrella from a 40% chance of rain, a jacket when it feels colder than 15° (59°F). Hours of the night do not count. While closed, an umbrella takes the place of the weather symbol when you need one, also for rain that starts in the next quarter hours. When rain is about to start or stop within two hours, it says so. Click the city to choose another of your places, and the two arrows to change between hours and days.
 
 **Options:** how cold it has to feel for a jacket, your places, their order and your own names for them, hourly or daily, which details to show (rain, wind, UV index, humidity, air quality, sunrise and sunset), units for temperature, wind, rain and air quality, and whether the closed notch adds the chance of rain.
 

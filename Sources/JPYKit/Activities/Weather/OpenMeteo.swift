@@ -1,11 +1,12 @@
 import Foundation
 
 enum OpenMeteo {
-    private struct ClosedForecastResponse: Decodable {
+    struct ClosedForecastResponse: Decodable {
         var timezone: String
         var utcOffsetSeconds: Int
         var current: Forecast.Current
         var hourly: Hours
+        var rain: Forecast.Rain?
 
         struct Hours: Decodable {
             var time: [TimeInterval]
@@ -19,9 +20,16 @@ enum OpenMeteo {
             }
         }
 
+        var forecast: Forecast {
+            Forecast(timezone: timezone, utcOffsetSeconds: utcOffsetSeconds, current: current,
+                     hourly: .init(time: hourly.time, temperature: [], weatherCode: hourly.weatherCode, isDay: [], precipitationProbability: hourly.precipitationProbability),
+                     daily: .init(low: [], high: []), rain: rain)
+        }
+
         enum CodingKeys: String, CodingKey {
             case timezone, current, hourly
             case utcOffsetSeconds = "utc_offset_seconds"
+            case rain = "minutely_15"
         }
     }
 
@@ -80,15 +88,17 @@ enum OpenMeteo {
     static func closedForecast(for place: Place) async throws -> Forecast {
         let response: ClosedForecastResponse = try await request("api.open-meteo.com", "/v1/forecast", [
             "latitude": String(place.latitude), "longitude": String(place.longitude),
-            "current": "temperature_2m,weather_code,is_day,rain",
-            "hourly": "precipitation_probability,weather_code", "forecast_hours": "13",
             "timezone": "auto", "timeformat": "unixtime",
-        ])
-        return Forecast(timezone: response.timezone, utcOffsetSeconds: response.utcOffsetSeconds, current: response.current,
-                        hourly: .init(time: response.hourly.time, temperature: [], weatherCode: response.hourly.weatherCode,
-                                      isDay: [], precipitationProbability: response.hourly.precipitationProbability),
-                        daily: .init(low: [], high: []))
+        ].merging(closedFields) { $1 })
+        return response.forecast
     }
+
+    /// Enough for the closed notch. The quarter hours tell of rain that starts before the next hour.
+    static let closedFields = [
+        "current": "temperature_2m,weather_code,is_day,rain",
+        "hourly": "precipitation_probability,weather_code", "forecast_hours": "13",
+        "minutely_15": "rain", "forecast_minutely_15": "10",
+    ]
 
     static func search(_ query: String) async throws -> [Place] {
         let response: SearchResults = try await request("geocoding-api.open-meteo.com", "/v1/search", [
