@@ -117,7 +117,7 @@ extension ActivityID {
 
 private struct PageTab: View {
     let page: Page
-    /// Unselected tabs shrink to one dot per page when there are many.
+    /// With many pages the others stack their two symbols, so each one can still be recognised.
     let isCompact: Bool
     let isSelected: Bool
     let action: () -> Void
@@ -126,29 +126,33 @@ private struct PageTab: View {
     private var activities: [ActivityID] { [page.left, page.right].compactMap { $0 } }
     private var label: String { activities.map(\.title).joined(separator: " and ") }
 
+    @ViewBuilder private var symbols: some View {
+        if isCompact, !isSelected {
+            let isPair = activities.count > 1
+            VStack(spacing: 2) { ForEach(activities) { symbol($0, width: isPair ? 12 : 14, height: isPair ? 10 : 12) } }
+                .frame(minWidth: 16, maxWidth: 26)
+        } else {
+            HStack(spacing: 3) { ForEach(activities) { symbol($0, width: 14, height: 12) } }.padding(.horizontal, 6)
+        }
+    }
+
+    /// One box for all, because symbols of one font size differ by half in width.
+    private func symbol(_ activity: ActivityID, width: CGFloat, height: CGFloat) -> some View {
+        Image(systemName: activity.symbol)
+            .resizable()
+            .scaledToFit()
+            .symbolRenderingMode(.monochrome)
+            .fontWeight(.semibold)
+            .foregroundStyle(isSelected ? activity.tint : hovering ? Theme.primary : Theme.secondary)
+            .frame(width: width, height: height)
+    }
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 3) {
-                if isCompact, !isSelected {
-                    // Up to seven of them share the room left of the camera.
-                    Circle().fill(hovering ? Theme.primary : Theme.tertiary).frame(width: 6, height: 6).frame(minWidth: 16, maxWidth: 24)
-                } else {
-                    ForEach(activities) { activity in
-                        // One box for all, because symbols of one font size differ by half in width.
-                        Image(systemName: activity.symbol)
-                            .resizable()
-                            .scaledToFit()
-                            .symbolRenderingMode(.monochrome)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(isSelected ? activity.tint : Theme.secondary)
-                            .frame(width: 14, height: 12)
-                    }
-                }
-            }
-            .padding(.horizontal, isCompact && !isSelected ? 0 : 6)
-            .frame(height: 26)
-            .background(isSelected || (hovering && !isCompact) ? Theme.raisedHover : .clear, in: .capsule)
-            .contentShape([.interaction, .focusEffect], .capsule)
+            symbols
+                .frame(height: 26)
+                .background(isSelected || hovering ? Theme.raisedHover : .clear, in: .capsule)
+                .contentShape([.interaction, .focusEffect], .capsule)
         }
         .buttonStyle(BareButtonStyle())
         .onHover { hovering = $0 }
