@@ -22,11 +22,7 @@ struct ShareCard: View {
 
     @MainActor
     static func png(_ share: ClockShare) -> Data? {
-        let renderer = ImageRenderer(content: ShareCard(share: share))
-        renderer.scale = 2
-        renderer.isOpaque = true
-        // A height of half a pixel would leave a dark seam along the bottom.
-        return renderer.cgImage.flatMap { $0.cropping(to: CGRect(x: 0, y: 0, width: $0.width, height: $0.height - 1)) }.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+        ImageRenderer(content: ShareCard(share: share)).drawn().flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
     }
 
     private var places: [ClockPlace] { share.isSameTime ? [share.home] : [share.home, share.them] }

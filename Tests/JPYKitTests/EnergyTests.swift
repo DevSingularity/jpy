@@ -80,6 +80,18 @@ import Testing
     }
 }
 
+@MainActor @Suite struct PictureTests {
+    /// Drawn without the graphics processor, it still has no seam along an edge.
+    @Test(arguments: [true, false]) func theSharedPictureIsCompleteUpToTheEdges(isOneMoment: Bool) throws {
+        let home = ClockPlace(zone: "Europe/Berlin", city: "Berlin"), them = ClockPlace(zone: "Asia/Tokyo", city: "Tokyo"), start = Date(timeIntervalSince1970: 1_780_000_000)
+        let share = ClockShare(home: home, them: them, moment: start, blocks: isOneMoment ? [] : [DateInterval(start: start, duration: 5400)], format: ClockFormat(uses24Hour: true))
+        let picture = try #require(ShareCard.png(share).flatMap(NSBitmapImageRep.init))
+        #expect(picture.pixelsWide == 1120 && picture.pixelsHigh > 100)
+        let edges = (0..<picture.pixelsWide).flatMap { [($0, 0), ($0, picture.pixelsHigh - 1)] } + (0..<picture.pixelsHigh).flatMap { [(0, $0), (picture.pixelsWide - 1, $0)] }
+        #expect(edges.allSatisfy { picture.colorAt(x: $0.0, y: $0.1)?.alphaComponent == 1 })
+    }
+}
+
 @MainActor @Suite struct MemoryTests {
     /// Every look somebody tries makes a picture of a component.
     @Test func settingsTakesItsPicturesAlong() {

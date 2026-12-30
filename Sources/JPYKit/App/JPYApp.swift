@@ -357,9 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = ImageRenderer(content: Mark().fill(.black).frame(width: 18, height: 18))
-        image.scale = 2
-        let icon = image.nsImage
+        let icon = ImageRenderer(content: Mark().fill(.black).frame(width: 18, height: 18)).drawn().map { NSImage(cgImage: $0, size: NSSize(width: 18, height: 18)) }
         icon?.isTemplate = true
         item.button?.image = icon
         item.button?.setAccessibilityLabel("jpy")

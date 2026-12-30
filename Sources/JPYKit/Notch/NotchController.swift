@@ -124,8 +124,7 @@ final class NotchController {
             let panel = PanelView(services: services, metrics: primary.place.metrics, openSettings: { _ in }, close: {}, isRehearsal: true)
             let renderer = ImageRenderer(content: panel.appearance(services.preferences.values.appearanceOptions, hasCamera: primary.place.metrics.hasNotch).environment(\.colorScheme, .dark))
             // Symbols and letters are prepared for one sharpness only.
-            renderer.scale = primary.panel.backingScaleFactor
-            _ = renderer.cgImage
+            _ = renderer.drawn(scale: primary.panel.backingScaleFactor)
         }
     }
 
