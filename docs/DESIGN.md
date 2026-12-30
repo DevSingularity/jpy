@@ -134,7 +134,7 @@ One page for all of jpy, with three finished looks to start from: Original, Mono
 - **System:** one hero reading per resource, with a plain area graph and the top three apps.
 - **Agents:** remaining limit as the hero, with daily bars.
 - **Shelf:** real thumbnails in a row, on the tile.
-- **Mirror:** the picture fills the tile.
+- **Mirror:** the whole picture, as a call shows it. Filling the tile is a choice, because on a whole page it cuts off the head.
 - **Clipboard and Search:** the panel grows to 372 points. Search field on top, list left, preview right, key hints along the bottom. Row anatomy never changes: icon, title, detail, shortcut. Before you type, Search is the launcher: a grid of every component, the last used first, and the last two other things under it.
 
 ## Mark

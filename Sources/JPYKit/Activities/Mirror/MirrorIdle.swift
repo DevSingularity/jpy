@@ -8,7 +8,7 @@ struct MirrorIdle: View {
 
     var body: some View {
         switch options.shape {
-        case .tile:
+        case .tile, .whole:
             Tile(padding: 0) {
                 notice
                     .background { if options.hasLight { inner.fill(Theme.ink) } }
