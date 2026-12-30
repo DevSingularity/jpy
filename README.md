@@ -66,11 +66,11 @@ These two can take the place of a few other apps.
 
 ![Search](docs/images/search.jpg)
 
-**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, times and dates, pastes your snippets and opens your web links. Give any result a keyword or a shortcut with ⌘K, and add a folder of your own scripts. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "event lunch 1pm tomorrow", "join call". It can take over your snippets and quicklinks from Raycast. [How it compares](docs/SEARCH_COMPARED.md) also says what it does not do.
+**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, currencies, times and dates, translates, pastes your snippets and opens your web links. Give any result a keyword or a shortcut with ⌘K, and add a folder of your own scripts. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "event lunch 1pm tomorrow", "join call", "good morning in german", "20 usd in eur", "port 3000". It can take over your snippets and quicklinks from Raycast. [How it compares](docs/SEARCH_COMPARED.md) also says what it does not do.
 
 ![Clipboard history](docs/images/clipboard.jpg)
 
-**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front. ⌘J pastes a copy in another form, such as a link without its tracking, and ⌘D chooses several copies to paste together. Some apps use the same keys to paste without formatting. Choose others in Settings, **Shortcuts**.
+**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front. ⌘J pastes a copy in another form, such as a link without its tracking or a text in another language, and ⌘D chooses several copies to paste together. Some apps use the same keys to paste without formatting. Choose others in Settings, **Shortcuts**.
 
 With Tools and Windows, that covers the everyday part of a launcher, a clipboard manager, a snippet app, a window manager and a keep awake app.
 
@@ -111,14 +111,15 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 | `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add, complete or move |
 | `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token, and searches for your pull requests, with the owners and repositories you named |
 | `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
+| `www.ecb.europa.eu` | The first time each day you ask Search for a currency, and again if that failed | Nothing about you or your question, only a request for the exchange rates of the day |
 
-Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A command you save in Script may contact whatever you tell it to. Feedback opens a page on `github.com` in your browser, with your text in its address, only when you click **Continue on GitHub**. A web search, a link, a copied address or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
+Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A command you save in Script may contact whatever you tell it to. Feedback opens a page on `github.com` in your browser, with your text in its address, only when you click **Continue on GitHub**. A web search, a link, a copied address or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself. macOS also translates, on this Mac, so your words stay here. It downloads a language from Apple when you say so, and Apple may count which languages jpy translates, but not the text.
 
 These are all the places it keeps something:
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts and Claude Code limits. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
+| `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
 | `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
@@ -185,4 +186,4 @@ Want to change something? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-[MIT](LICENSE). Weather data by [Open-Meteo.com](https://open-meteo.com/), under CC BY 4.0. Air quality data by [CAMS](https://atmosphere.copernicus.eu/).
+[MIT](LICENSE). Weather data by [Open-Meteo.com](https://open-meteo.com/), under CC BY 4.0. Air quality data by [CAMS](https://atmosphere.copernicus.eu/). Exchange rates by the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html), free of charge. jpy works out the amounts from them.
