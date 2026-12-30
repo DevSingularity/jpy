@@ -43,6 +43,7 @@ import Testing
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()
         let navigation = SettingsNavigation()
+        TestWindows.refusesOtherProcesses
         let host = NSHostingView(rootView: SettingsView(services: services, navigation: navigation))
         let window = offscreen(host, CGSize(width: 760, height: 420))
         let sound = try #require(SettingsIndex.hits(for: "sound").first)

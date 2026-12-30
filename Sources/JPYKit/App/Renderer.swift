@@ -23,7 +23,7 @@ enum Renderer {
             island("closed-\(activity.rawValue)", height: 60) { $0.preferences.values.compactOrder = [activity] }
         }
         for (name, event) in HardwareMonitor.demoEvents {
-            island("hud-\(name)", height: 60) { $0.hud.show(event, for: 60) }
+            island("hud-\(name)", height: 60) { $0.preferences.values.replacesSystemAlerts = true; $0.hud.show(event, for: 60) }
         }
         island("hud-limit", height: 60) { $0.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
         for index in PreferenceValues().pages.indices {

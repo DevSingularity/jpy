@@ -16,6 +16,7 @@ import Testing
     private let services: Services
 
     init() {
+        TestWindows.refusesOtherProcesses
         let preferences = Preferences(defaults: nil), log = log, events = Events()
         preferences.values.pages = [Page(left: .weather, right: nil)]
         (preferences.values.pinned, preferences.values.compactOrder, preferences.values.timerSound) = ([], [], false)
@@ -68,7 +69,7 @@ import Testing
     }
 
     @Test func withoutAccessTheCalendarIsShownAndNothingIsAsked() async {
-        events.access = .notAsked
+        events.answer = .notAsked
         await run(.join)
         #expect(log.revealed == [.calendar] && events.asked == 0 && events.reads == 0 && log.joined.isEmpty)
     }
@@ -181,7 +182,7 @@ import Testing
     }
 
     @Test func readingForSearchNeverAsks() async {
-        events.access = .notAsked
+        events.answer = .notAsked
         #expect(await services.calendar.soonEvents() == nil)
         let reminders = Reminders()
         let tasks = TasksModel(connections: Connections(store: MemorySecretStore(), defaults: nil), reminders: reminders)
@@ -296,7 +297,8 @@ private final class Mic: AudioInputs, InputDevice {
 }
 
 private final class Events: EventReading, @unchecked Sendable {
-    var access = CalendarAccess.granted
+    var answer = CalendarAccess.granted
+    func access() async -> CalendarAccess { answer }
     var found: [CalendarEvent] = []
     var reads = 0
     var asked = 0

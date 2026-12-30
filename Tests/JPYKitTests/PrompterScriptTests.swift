@@ -216,8 +216,7 @@ import Testing
     // MARK: Options
 
     @MainActor @Test func oldTextSizeMovesIntoTheOptions() {
-        let name = "jpy-prompter-\(UUID().uuidString)", defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = MemoryDefaults()
         defaults.set("large", forKey: PrompterModel.sizeKey)
         let preferences = Preferences(defaults: nil), model = model(temporaryFolder(), preferences: preferences, defaults: defaults)
         #expect(preferences.values.prompterOptions.textSize == .large)

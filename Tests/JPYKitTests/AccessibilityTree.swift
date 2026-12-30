@@ -33,6 +33,10 @@ enum TestWindows {
         guard let type = NSClassFromString("NSRemoteViewController"), let method = class_getClassMethod(type, request) else { return }
         let refuse: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> AnyObject? = { _, _, _ in nil }
         method_setImplementation(method, imp_implementationWithBlock(refuse))
+        // A view that gets past that waits here for an answer, which arrives on another thread and aborts the run.
+        guard let view = NSClassFromString("NSRemoteView"), let inform = class_getInstanceMethod(view, NSSelectorFromString("_informAuxServiceOfSelf:")) else { return }
+        let silence: @convention(block) (AnyObject, AnyObject?) -> AnyObject? = { _, _ in nil }
+        method_setImplementation(inform, imp_implementationWithBlock(silence))
     }()
 }
 

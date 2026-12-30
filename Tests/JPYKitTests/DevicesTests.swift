@@ -275,8 +275,7 @@ private func device(_ name: String, _ level: Int? = nil, _ kind: Device.Kind = .
     }
 
     @Test func useSurvivesARestartAndForgetsWhatIsGone() throws {
-        let defaults = try #require(UserDefaults(suiteName: "jpy-test-\(UUID().uuidString)"))
-        defer { defaults.removeObject(forKey: DevicesModel.useKey) }
+        let defaults = MemoryDefaults()
         func make() -> DevicesModel { DevicesModel(preferences: Preferences(defaults: nil), reader: FakeReader(nil), watcher: FakeWatcher(), defaults: defaults) }
         let first = make(), start = Date(timeIntervalSinceReferenceDate: 0)
         for step in 0...20 { first.follow([device("Mouse", 90 - step), device("Away", nil, connected: false)], at: start + Double(step) * 600) }

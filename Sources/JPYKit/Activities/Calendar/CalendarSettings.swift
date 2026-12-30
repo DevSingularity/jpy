@@ -118,6 +118,7 @@ struct CalendarSettings: View {
 
     private var status: String {
         switch model.access {
+        case nil: "Checking"
         case .notAsked: "Not set up"
         case .denied: "Off"
         case .restricted: "Restricted"
@@ -131,7 +132,7 @@ struct CalendarSettings: View {
         switch model.access {
         case .notAsked where !model.requestFailed, .writeOnly where !model.requestFailed:
             Button("Allow full access", action: model.requestAccess)
-        case .granted: EmptyView()
+        case nil, .granted: EmptyView()
         default: Button("Open System Settings", action: CalendarLinks.openPrivacySettings)
         }
     }
