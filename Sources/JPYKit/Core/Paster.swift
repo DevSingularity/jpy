@@ -13,6 +13,7 @@ struct Paster {
         var pasteboard: () -> NSPasteboard = { Clipboard.general }
         var isAccepted: () async -> Bool = { await AppAccess.system.isAccepted(by: NSWorkspace.shared.frontmostApplication?.processIdentifier) }
         var pressKeys: () -> Void = Paster.pressCommandV
+        var stepBack: (Int) -> Void = Paster.pressLeft
     }
 
     let preferences: Preferences
@@ -35,7 +36,8 @@ struct Paster {
     /// Says that Command V is still needed. Set once at launch.
     static var onlyCopied: () -> Void = {}
 
-    func paste(_ write: (NSPasteboard) -> Void) {
+    /// `stepsBack` moves the caret back into what was pasted.
+    func paste(stepsBack: Int = 0, _ write: (NSPasteboard) -> Void) {
         Clipboard.write(to: front.pasteboard(), isOwn: true, write)
         dismiss()
         guard preferences.values.pastesDirectly else { return }
@@ -45,14 +47,23 @@ struct Paster {
             try? await Task.sleep(for: .milliseconds(80))
             guard await front.isAccepted() else { return Self.onlyCopied() }
             front.pressKeys()
+            // Further than anybody writes behind a caret, and holding the left arrow that long would be felt.
+            guard (1...Self.longestStep).contains(stepsBack) else { return }
+            try? await Task.sleep(for: .milliseconds(120))
+            front.stepBack(stepsBack)
         }
     }
 
-    private static func pressCommandV() {
+    private static let longestStep = 2000
+
+    private static func pressCommandV() { press(9, .maskCommand) }
+    private static func pressLeft(_ times: Int) { for _ in 0..<times { press(123, [.maskNumericPad, .maskSecondaryFn]) } }
+
+    private static func press(_ key: CGKeyCode, _ flags: CGEventFlags) {
         let source = CGEventSource(stateID: .combinedSessionState)
         for isDown in [true, false] {
-            let event = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: isDown)
-            event?.flags = .maskCommand
+            let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: isDown)
+            event?.flags = flags
             event?.post(tap: .cghidEventTap)
         }
     }

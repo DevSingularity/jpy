@@ -27,7 +27,9 @@ struct QuickView: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.items.isEmpty {
+        if let filling = model.filling {
+            QuickFillingView(filling: filling, model: model, paster: paster)
+        } else if model.items.isEmpty {
             empty
         } else if let grid = model.sections.first(where: \.isGrid) {
             launcher(grid)
@@ -43,8 +45,9 @@ struct QuickView: View {
 
     private var field: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
-            QuickSearchField(text: $model.query, placeholder: "Search apps, files, sums and more", onKey: handle)
+            Image(systemName: model.filling == nil ? "magnifyingglass" : "pencil").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            let title = model.filling?.blank.title
+            QuickSearchField(text: $model.typed, placeholder: title.map { "\($0)\(model.filling?.blank.usual.map { ", or \($0)" } ?? "")" } ?? "Search apps, files, sums and more", label: title ?? "Search", onKey: handle)
         }
         .padding(.horizontal, Theme.margin)
         .frame(height: 44)
@@ -133,6 +136,12 @@ struct QuickView: View {
         HStack(spacing: 4) {
             if let failure = model.failure {
                 Text(failure).font(.islandCaption).foregroundStyle(Theme.orange).lineLimit(1)
+            } else if let filling = model.filling {
+                KeyHint(keys: ["↩"], title: filling.isLast ? model.primaryTitle(filling.item, pastes: pastes) : "Next") { model.fill(paster: paster) }
+                if filling.isLast, let second = model.secondaryTitle(filling.item, pastes: pastes) {
+                    KeyHint(keys: ["⌘↩"], title: second) { model.fill(secondary: true, paster: paster) }
+                }
+                if filling.index > 0 { KeyHint(keys: ["⇧⇥"], title: "Previous") { model.previousBlank() } }
             } else if let item = model.selected {
                 KeyHint(keys: ["↩"], title: model.primaryTitle(item, pastes: pastes)) { model.run(item, paster: paster) }
                 if let second = model.secondaryTitle(item, pastes: pastes) {
@@ -144,16 +153,31 @@ struct QuickView: View {
                 }
             }
             Spacer(minLength: 0)
-            if model.items.count > 1 { KeyHint(keys: model.sections.contains(where: \.isGrid) ? ["↑↓←→"] : ["↑↓"], title: "Choose").accessibilityHidden(true) }
-            KeyHint(keys: ["esc"], title: model.query.isEmpty ? "Close" : "Clear") { if !model.escape() { paster.dismiss() } }
+            if model.filling == nil ? model.items.count > 1 : model.filling?.blank.choices.isEmpty == false { KeyHint(keys: model.filling == nil && model.sections.contains(where: \.isGrid) ? ["↑↓←→"] : ["↑↓"], title: "Choose").accessibilityHidden(true) }
+            KeyHint(keys: ["esc"], title: model.filling != nil ? "Back" : model.query.isEmpty ? "Close" : "Clear") { if !model.escape() { paster.dismiss() } }
         }
         .padding(.horizontal, 5)
         .frame(height: 24)
     }
 
     private func handle(_ key: QuickKey) {
+        if model.filling != nil {
+            switch key {
+            case .move(.up): model.moveInFilling(by: -1)
+            case .move(.down): model.moveInFilling(by: 1)
+            case .previous: model.previousBlank()
+            // Return after the last one, so Tab never pastes by accident.
+            case .next: if model.filling?.isLast == false { model.fill(paster: paster) }
+            case .run: model.fill(paster: paster)
+            case .second: model.fill(secondary: true, paster: paster)
+            default: break
+            }
+            return
+        }
         switch key {
         case .move(let direction): model.move(direction)
+        case .next: model.move(.down)
+        case .previous: model.move(.up)
         case .run: if let item = model.selected { model.run(item, paster: paster) }
         case .second: if let item = model.selected { model.run(item, secondary: true, paster: paster) }
         case .look: if let file = model.selected?.file { model.look(at: file) }

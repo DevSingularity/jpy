@@ -483,10 +483,10 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         #expect(quick.addSnippet(name: "Copied", text: text) && quick.addSnippet(name: "Again", text: text))
         #expect(quick.snippets.map(\.name) == ["Typed", "Copied"])
         let saved = try JSONDecoder().decode([Snippet].self, from: Data(contentsOf: folder.appending(path: "snippets.json")))
-        #expect(saved[1].expanded { Issue.record("read"); return "secret" } == text)
-        #expect(saved[0].expanded { "x" }.contains(" is x at "))
+        #expect(saved[1].expanded(from: .init { _ in Issue.record("read"); return "secret" }).text == text)
+        #expect(saved[0].expanded(from: .init { _ in "x" }).text.contains(" is x at "))
         let older = #"[{"id":"6F9619FF-8B86-D011-B42D-00CF4FC964FF","name":"n","keyword":"","text":"{clipboard}"}]"#
-        #expect(try JSONDecoder().decode([Snippet].self, from: Data(older.utf8))[0].expanded { "x" } == "x")
+        #expect(try JSONDecoder().decode([Snippet].self, from: Data(older.utf8))[0].expanded(from: .init { _ in "x" }).text == "x")
     }
 
     @Test func usedCopiesMoveUpOnlyWhenAskedFor() async throws {

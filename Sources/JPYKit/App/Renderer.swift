@@ -214,6 +214,20 @@ enum Renderer {
                 }
             }
         }
+        for look in Look.allCases {
+            for (name, step) in [("blanks", 0), ("choices", 1)] {
+                island("quick-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    services.quick.save(Snippet(name: "Reply to a customer", text: #"Hi {argument name="Name"},\n\nthanks for writing about {argument name="Topic" default="your order"}. I will be back to you by {date offset="+2d"}.\n\n{argument name="Ending" options="Best, Thanks, Speak soon"},\nSam"#.replacing("\\n", with: "\n")))
+                    services.quick.query = "reply"
+                    let paster = Paster(preferences: services.preferences) {}
+                    services.quick.selected.map { services.quick.run($0, paster: paster) }
+                    services.quick.typed = "Maya"
+                    if step == 1 { (1...2).forEach { _ in services.quick.fill(paster: paster) } }
+                }
+            }
+        }
         island("quick-component", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "clock" }
         for (name, query) in [("event", "design"), ("fallback", "xqzt call the printer"), ("setup", "use w"), ("focus", "focus")] {
             island("quick-\(name)", height: 440) { services in

@@ -234,7 +234,7 @@ struct QuickMatcher {
 
     /// The last row, so a search never ends in nothing.
     private func webSearch(_ text: String, unless sections: [QuickSection]) -> [QuickSection] {
-        guard shows(.links), text.count > 1, !Calculator.isSum(text), let link = links.first(where: \.takesQuery) else { return [] }
+        guard shows(.links), text.count > 1, !Calculator.isSum(text), let link = links.first(where: \.isSearch) else { return [] }
         let item = QuickItem(content: .link(link, query: text), isFallback: true)
         let isThere = sections.flatMap(\.items).contains { if case .link(let other, let query) = $0.content { other == link && !query.isEmpty } else { false } }
         return isThere ? [] : [QuickSection(title: "Web", items: [item])]

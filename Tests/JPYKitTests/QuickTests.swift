@@ -259,7 +259,7 @@ private let german = Locale(identifier: "de_DE")
     }
 }
 
-private actor StubFiles: FileFinder {
+actor StubFiles: FileFinder {
     private let all: [FileEntry]
     private(set) var asked: [[String]] = []
 
@@ -772,8 +772,8 @@ private actor StubFiles: FileFinder {
 
     @Test func placeholdersFillOnceAndOnlyReadTheClipboardWhenUsed() {
         let date = Date(timeIntervalSince1970: 0), zone = TimeZone(identifier: "UTC")!
-        func expand(_ text: String, _ clipboard: () -> String?) -> String {
-            Snippet(name: "", text: text).expanded(at: date, locale: Locale(identifier: "en_GB"), zone: zone, clipboard: clipboard)
+        func expand(_ text: String, _ clipboard: @escaping () -> String?) -> String {
+            Snippet(name: "", text: text).expanded(from: .init(date: date, locale: Locale(identifier: "en_GB"), zone: zone) { _ in clipboard() }).text
         }
         #expect(expand("{clipboard} {x} {", { "{date}" }) == "{date} {x} {")
         #expect(expand("{date} at {time}", { Issue.record("read"); return nil }) == "1 January 1970 at 0:00")

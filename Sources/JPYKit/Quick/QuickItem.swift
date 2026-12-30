@@ -238,7 +238,7 @@ struct QuickItem: Identifiable, Equatable {
         case .action(let action): action.title
         case .file(let file): file.name
         case .picture(_, let line): line
-        case .link(let link, let query): query.isEmpty ? link.name : "Search \(link.name) for “\(query)”"
+        case .link(let link, let query): query.isEmpty ? link.name : link.isSearch ? "Search \(link.name) for “\(query)”" : "\(link.name) with “\(query)”"
         case .emoji(let emoji): emoji.name
         case .event(let event): event.title
         case .task(let task, _): task.title
@@ -279,7 +279,7 @@ struct QuickItem: Identifiable, Equatable {
         switch content {
         case .app, .file: "Show in Finder"
         // What was copied is on the clipboard already.
-        case .link(let link, _): link == .maps ? nil : "Copy address"
+        case .link(let link, _): link == .maps ? nil : link.isFile ? "Show in Finder" : "Copy address"
         case .command(.open(_, let place)): "Open \(place.other.phrase)"
         case .command, .action, .task: nil
         case .event(let event): event.joins ? "Show in Calendar" : event.event.meeting == nil ? nil : "Join"

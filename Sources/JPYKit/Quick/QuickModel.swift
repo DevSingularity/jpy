@@ -9,6 +9,7 @@ struct QuickEffects {
     var openApp: (String) -> Void = { NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: $0), configuration: .init()) }
     var showInFinder: (String) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: $0)]) }
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    var openWith: (URL, _ app: String) -> Void = { NSWorkspace.shared.open([$0], withApplicationAt: URL(fileURLWithPath: $1), configuration: .init()) }
     /// False when macOS does not offer it.
     var lockScreen: () -> Bool = ScreenLock.lock
     var sleep: () -> Bool = MacControl.sleep
@@ -46,6 +47,7 @@ final class QuickModel {
         didSet {
             guard query != oldValue else { return }
             failure = nil
+            filling = nil
             asked = nil
             outcome = nil
             hasChosen = false
@@ -64,6 +66,8 @@ final class QuickModel {
     var preview: URL? { didSet { if (preview == nil) != (oldValue == nil) { holdOpen(preview != nil) } } }
     /// Why the last action did not work.
     private(set) var failure: String?
+    /// Set while the blanks of a result are asked. The field then belongs to them.
+    private(set) var filling: QuickFilling?
     private(set) var snippets: [Snippet] = []
     /// The first one that takes a query also ends every search.
     var links = QuickLink.standard {
@@ -192,6 +196,7 @@ final class QuickModel {
         failure = nil
         asked = nil
         outcome = nil
+        filling = nil
         running = nil
         query = ""
         findCopied()
@@ -227,6 +232,10 @@ final class QuickModel {
 
     /// Returns false when there was nothing to clear, so the panel should close.
     func escape() -> Bool {
+        guard filling == nil else {
+            (filling, failure) = (nil, nil)
+            return true
+        }
         guard !query.isEmpty else { return false }
         query = ""
         return true
@@ -264,6 +273,9 @@ final class QuickModel {
 
     func setApps(_ entries: [AppEntry]) { apps = entries.map(AppCandidate.init) }
 
+    /// To open a link with.
+    var appNames: [String] { apps.map(\.app.name) }
+
     // MARK: Files
 
     /// Waits for a pause in the typing. Files already found stay while they still match, so the list does not flicker.
@@ -291,7 +303,7 @@ final class QuickModel {
 
     var items: [QuickItem] { sections.flatMap(\.items) }
     /// Said aloud when the choice changes: the result, or why there is none.
-    var spokenSelection: String { question.map { "\($0) Press Return again." } ?? result ?? selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
+    var spokenSelection: String { filling.map(\.spoken) ?? question.map { "\($0) Press Return again." } ?? result ?? selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
     var selected: QuickItem? { items.first { $0.id == selectedID } }
 
     /// Set while the selected result waits for a second Return.
@@ -367,7 +379,57 @@ final class QuickModel {
     func primaryTitle(_ item: QuickItem, pastes: Bool) -> String { onlyReveals(item) ? "Show in Finder" : item.primaryTitle(pastes: pastes) }
     func secondaryTitle(_ item: QuickItem, pastes: Bool) -> String? { onlyReveals(item) ? nil : item.secondaryTitle(pastes: pastes) }
 
-    func run(_ item: QuickItem, secondary: Bool = false, paster: Paster) {
+    /// What the field shows: the words to look for, or the blank being filled in.
+    var typed: String {
+        get { filling?.text ?? query }
+        set {
+            guard filling != nil else { return query = newValue }
+            failure = nil
+            filling?.text = newValue
+        }
+    }
+
+    func moveInFilling(by offset: Int) {
+        failure = nil
+        filling?.move(by: offset)
+    }
+
+    func previousBlank() {
+        failure = nil
+        filling?.back()
+    }
+
+    /// On to the next blank, or runs the result after the last one.
+    func fill(secondary: Bool = false, paster: Paster) {
+        guard var next = filling else { return }
+        next.isSecondary = next.isSecondary || secondary
+        let step = next.next()
+        filling = next
+        switch step {
+        case .isMissing(let reason): failure = reason
+        case .asks: failure = nil
+        case .isDone: run(next.item, secondary: next.isSecondary, filled: next.values, paster: paster)
+        }
+    }
+
+    /// What was typed behind the keyword belongs in the first blank.
+    private func known(_ item: QuickItem) -> [String: String] {
+        guard case .link(let link, let query) = item.content, !query.isEmpty, let first = link.blanks.first else { return [:] }
+        return [first.id: query]
+    }
+
+    private var source: Template.Source { Template.Source(date: now, clipboard: copy(before:)) }
+
+    /// 0 is the clipboard itself, the others come from the history.
+    private func copy(before place: Int) -> String? {
+        if isDemo { return "Copied text" }
+        guard place > 0 else { return effects.clipboard() }
+        let copies = (clipboard?.items ?? []).filter { $0.kind != .image && $0.kind != .file }.sorted { $0.date > $1.date }
+        return copies.indices.contains(place) && !copies[place].isTruncated ? copies[place].text : nil
+    }
+
+    /// `filled` are the answers once everything was asked.
+    func run(_ item: QuickItem, secondary: Bool = false, filled: [String: String]? = nil, paster: Paster) {
         guard !secondary || secondaryTitle(item, pastes: true) != nil else { return }
         if case .command(let command) = item.content, command.question != nil {
             // The second click of a double click is not an answer.
@@ -378,15 +440,21 @@ final class QuickModel {
             }
             guard asked.time.duration(to: .now) > confirmDelay else { return }
         }
+        if filled == nil, let next = QuickFilling(item, blanks(item), known: known(item), isSecondary: secondary) {
+            return (filling, failure) = (next, nil)
+        }
         if isDemo { return paster.dismiss() }
+        let values = filled ?? known(item)
         switch item.content {
         case .app(let app) where !effects.exists(app.path):
             failure = "\(app.name) is no longer there."
             return rescan()
         case .file(let file) where !effects.exists(file.path):
             return failure = "\(file.name) is no longer there."
-        case .link(let link, let query) where link.url(for: query) == nil:
-            return failure = "The address of \(link.name) does not work. Check it in Settings."
+        case .link(let link, let query):
+            guard let url = address(link, query, values) else { return failure = "The address of \(link.name) does not work. Check it in Settings." }
+            guard !link.isFile || effects.exists(url.path(percentEncoded: false)) else { return failure = "\(url.lastPathComponent) is no longer there." }
+            guard link.app == nil || appPath(link) != nil else { return failure = "\(link.app ?? "") is not on this Mac. Choose another app in Settings." }
         default: break
         }
         if item.isRemembered {
@@ -436,19 +504,35 @@ final class QuickModel {
         case .picture(let picture, _):
             if secondary { clipboard?.copy(picture, dismiss: paster.dismiss) } else { clipboard?.paste(picture, with: paster) }
         case .link(let link, let query):
-            guard let url = link.url(for: query) else { return }
-            if secondary { return copy(url.absoluteString, paster) }
+            guard let url = address(link, query, values) else { return }
+            let path = url.path(percentEncoded: false)
+            if secondary, !link.isFile { return copy(url.absoluteString, paster) }
             paster.dismiss()
-            effects.open(url)
+            if link.isFile, secondary || link.app == nil && effects.isRisky(path) { return effects.showInFinder(path) }
+            if let app = appPath(link) { effects.openWith(url, app) } else { effects.open(url) }
         case .snippet(let snippet):
-            let text = snippet.expanded(clipboard: effects.clipboard)
-            if secondary { copy(text, paster) } else { paster.paste { $0.setString(text, forType: .string) } }
+            let (text, stepsBack) = snippet.expanded(values, from: source)
+            if secondary { copy(text, paster) } else { paster.paste(stepsBack: stepsBack) { $0.setString(text, forType: .string) } }
         case .emoji(let emoji):
             if secondary { copy(emoji.text, paster) } else { paster.paste { $0.setString(emoji.text, forType: .string) } }
         case .answer(let answer):
             if secondary { paster.paste { $0.setString(answer.copy, forType: .string) } } else { copy(answer.copy, paster) }
         }
     }
+
+    private func blanks(_ item: QuickItem) -> [Blank] {
+        switch item.content {
+        case .link(let link, _): link.isOnlyQuery ? [] : link.blanks
+        case .snippet(let snippet): snippet.blanks
+        default: []
+        }
+    }
+
+    private func address(_ link: QuickLink, _ query: String, _ values: [String: String]) -> URL? {
+        link.isOnlyQuery ? link.url(for: query) : link.url(values, from: source)
+    }
+
+    private func appPath(_ link: QuickLink) -> String? { link.app.flatMap { name in apps.first { $0.app.name == name }?.app.path } }
 
     private func ejectDisks(_ id: String) {
         guard outcome?.text != Self.ejecting else { return }
@@ -490,7 +574,15 @@ final class QuickModel {
     }
 
     /// Preview text for a snippet, with the placeholders filled in.
-    func preview(_ snippet: Snippet) -> String { snippet.expanded(at: now, clipboard: isDemo ? { "Copied text" } : effects.clipboard) }
+    func preview(_ snippet: Snippet) -> String { snippet.expanded(shown(snippet.blanks), from: source).text }
+
+    /// The address as it stands, with the blanks that were filled in.
+    func preview(_ link: QuickLink) -> String { link.url(shown(link.blanks), from: source).map { link.isFile ? $0.path(percentEncoded: false) : $0.absoluteString.removingPercentEncoding ?? $0.absoluteString } ?? link.address }
+
+    /// What is still open shows by its name.
+    private func shown(_ blanks: [Blank]) -> [String: String] {
+        Dictionary(blanks.map { ($0.id, filling?.shown($0) ?? $0.usual ?? "[\($0.title)]") }) { first, _ in first }
+    }
 
     // MARK: Snippets
 

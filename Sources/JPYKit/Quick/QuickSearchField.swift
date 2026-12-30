@@ -2,13 +2,14 @@ import AppKit
 import SwiftUI
 
 enum QuickKey: Equatable {
-    case move(QuickMove), run, second, look, copyPath, number(Int)
+    case move(QuickMove), next, previous, run, second, look, copyPath, number(Int)
 }
 
 /// An AppKit field, so arrows and Return reach Search while an input method is composing nothing.
 struct QuickSearchField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
+    var label = "Search"
     let onKey: (QuickKey) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -22,8 +23,6 @@ struct QuickSearchField: NSViewRepresentable {
         field.textColor = .white
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        // VoiceOver reads the cell, not the field.
-        field.cell?.setAccessibilityLabel("Search")
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
@@ -34,7 +33,9 @@ struct QuickSearchField: NSViewRepresentable {
         field.onKey = onKey
         let alignment: NSTextAlignment = context.environment.layoutDirection == .rightToLeft ? .right : .left
         let font = context.environment.letters.font(size: 17)
-        if field.alignment != alignment || field.font != font || field.placeholderAttributedString == nil {
+        if field.alignment != alignment || field.font != font || field.placeholderAttributedString?.string != placeholder {
+            // VoiceOver reads the cell, not the field.
+            field.cell?.setAccessibilityLabel(label)
             field.alignment = alignment
             field.font = font
             let paragraph = NSMutableParagraphStyle()
@@ -98,8 +99,10 @@ struct QuickSearchField: NSViewRepresentable {
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
-            case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.insertBacktab(_:)): parent.onKey(.move(.up))
-            case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.insertTab(_:)): parent.onKey(.move(.down))
+            case #selector(NSResponder.insertBacktab(_:)): parent.onKey(.previous)
+            case #selector(NSResponder.insertTab(_:)): parent.onKey(.next)
+            case #selector(NSResponder.moveUp(_:)): parent.onKey(.move(.up))
+            case #selector(NSResponder.moveDown(_:)): parent.onKey(.move(.down))
             // With text in the field these move the caret.
             case #selector(NSResponder.moveLeft(_:)) where textView.string.isEmpty: parent.onKey(.move(.left))
             case #selector(NSResponder.moveRight(_:)) where textView.string.isEmpty: parent.onKey(.move(.right))

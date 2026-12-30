@@ -32,17 +32,17 @@ struct SnippetEditor: View {
                         .accessibilityLabel("Text")
                     HStack {
                         Text("Add").foregroundStyle(.secondary)
-                        ForEach(Snippet.Placeholder.allCases) { placeholder in
-                            Button(placeholder.rawValue.capitalized) { snippet.text += placeholder.token }
+                        ForEach(Snippet.parts, id: \.0) { name, part in
+                            Button(name) { snippet.text += part }
                                 .disabled(snippet.keepsPlaceholders == true)
                         }
                     }
                     .controlSize(.small)
                     if snippet.keepsPlaceholders == true || Snippet.hasPlaceholder(snippet.text) {
-                        Toggle("Fill in date, time and clipboard", isOn: fills)
+                        Toggle("Fill in what stands in braces", isOn: fills)
                     }
                 } header: { Text("Text") } footer: {
-                    SectionNote(snippet.keepsPlaceholders == true ? "Pasted exactly as written." : "Date, time and clipboard are filled in when you paste.")
+                    SectionNote(snippet.keepsPlaceholders == true ? "Pasted exactly as written." : "Filled in when you paste. Search asks for each blank first, and the caret ends up at the cursor. Dates can shift and have a format of their own: {date offset=\"+2d\" format=\"yyyy-MM-dd\"}.")
                 }
             }
             .formStyle(.grouped)
