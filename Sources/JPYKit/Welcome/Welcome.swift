@@ -32,7 +32,7 @@ enum WelcomeNeed: String, CaseIterable, Identifiable {
         case .focus: "Study or focus"
         case .code: "Code with Codex or Claude"
         case .camera: "Speak on camera"
-        case .clipboard: "Replace my clipboard manager"
+        case .clipboard: "Copy, paste and move files"
         case .mac: "Keep an eye on my Mac"
         }
     }

@@ -118,9 +118,4 @@ final class WelcomeModel {
     func islandChanged(from old: WelcomeGesture.Snapshot, to new: WelcomeGesture.Snapshot) {
         if step == .open, let gesture = WelcomeGesture.performed(from: old, to: new) { done.insert(gesture) }
     }
-
-    /// A right-click menu on the open island.
-    func menuOpened() {
-        if step == .open, services.state.phase == .open, services.state.tall == nil { done.insert(.customize) }
-    }
 }
