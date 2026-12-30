@@ -25,9 +25,9 @@ struct ClipboardSettings: View {
             }
         } footer: {
             if preferences.values.running.contains(.clipboard) {
-                SectionNote("Set its shortcuts under Search.")
+                SectionNote("Set its shortcuts under Shortcuts.")
             } else {
-                SectionNote("Starts once Clipboard is on a page or has a shortcut under Search.")
+                SectionNote("Starts once Clipboard is on a page or has a shortcut under Shortcuts.")
             }
         }
         pasting
