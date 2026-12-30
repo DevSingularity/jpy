@@ -111,6 +111,20 @@ extension Check {
         await wait(0.1)
         expectInPlace("volume while open changes nothing")
         await closed()
+        enter(CGPoint(x: Self.laptop.axis, y: 945))
+        _ = await until { isOpen }
+        expect("opened by hover, Escape stays with the app in front", isOpen && !controller.takesEscape && !escapeKey.isTaken)
+        await closed()
+        await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
+        expect("opened by a click, the panel takes Escape", controller.takesEscape && escapeKey.isTaken == nobodyTypes)
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: nil)
+        expect("a menu gets Escape first", !escapeKey.isTaken && !controller.takesEscape)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: nil)
+        expect("and gives it back", controller.takesEscape)
+        // What macOS calls when the key goes down.
+        escapeKey.press()
+        expect("Escape closes it and goes back to the app in front", !isOpen && !escapeKey.isTaken)
+        await closed()
         await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
         expect("a click opens the page with the timer it shows", isOpen && state.pageIndex == 1, "page \(state.pageIndex)")
         await closed()
@@ -157,10 +171,12 @@ extension Check {
             expect("a click beside \(activity.title) leaves the keyboard alone", isOpen && !laptop.panel.isKeyWindow, "open \(isOpen), key \(laptop.panel.isKeyWindow), \(type(of: laptop.panel.firstResponder!))")
         }
         await open { $0.solo = .clocks }
+        if let next = find("Next day") { await click(next, in: laptop.panel) } else { expect("Clocks has an arrow to the next day", false) }
+        expect("a click on the day arrow in Clocks leaves the keyboard with the app in front", isOpen && !laptop.panel.isKeyWindow)
         if let time = find("Time to compare") { await click(time, in: laptop.panel) }
         await wait(0.3)
         let focused = laptop.panel.firstResponder as? NSView
-        expect("a click on the day in Clocks takes it", laptop.panel.isKeyWindow,
+        expect("a click on the hours in Clocks takes it", laptop.panel.isKeyWindow,
                "\(type(of: laptop.panel.firstResponder!)), under the pointer \(focused.map { $0.bounds.contains($0.convert(laptop.panel.convertPoint(fromScreen: pointer), from: nil)) } ?? false), \(whoAsked)")
         let compared = services.clocks.localEntry.spokenTime
         await press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124, with: [.function, .numericPad])

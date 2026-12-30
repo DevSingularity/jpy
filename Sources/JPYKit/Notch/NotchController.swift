@@ -18,6 +18,9 @@ final class NotchController {
     private var pointerHasEntered = false
     private var holds = HoldCount()
     private var isMenuOpen = false
+    /// By a click, a swipe, a shortcut or the menu. The pointer resting on the camera is no reason to take a key from the app in front.
+    private var isWanted = false
+    private let escapeKey: EscapeKey
     private var swipe = SwipeTracker()
     private var eventMonitor: Any?
     private var choiceWatch: ChoiceWatch<Choices>?
@@ -50,12 +53,14 @@ final class NotchController {
     }
 
     init(services: Services, connected: @escaping @MainActor () -> [NotchDisplay] = NotchDisplay.connected, pointer: Pointer = Pointer(),
-         openSettings: @escaping (SettingsSection) -> Void) {
+         escapeKey: EscapeKey = EscapeKey(), openSettings: @escaping (SettingsSection) -> Void) {
         self.services = services
         self.connected = connected
         self.pointer = pointer
+        self.escapeKey = escapeKey
         self.openSettings = openSettings
         placeIslands()
+        escapeKey.press = { [weak self] in self?.escape() }
     }
 
     func start() {
@@ -70,7 +75,7 @@ final class NotchController {
             // An open shelf window takes the drop.
             if services.standalone.open[.shelf] == nil { show(on: island(for: nil), solo: .shelf) }
         }
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown, .leftMouseDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
         }
     }
@@ -168,12 +173,15 @@ final class NotchController {
 
     private func followTheMac() {
         observe(NotificationCenter.default, [NSApplication.didChangeScreenParametersNotification]) { $0.placeIslands() }
-        observe(NotificationCenter.default, [NSMenu.didBeginTrackingNotification]) { $0.isMenuOpen = true }
-        observe(NotificationCenter.default, [NSMenu.didEndTrackingNotification]) { $0.isMenuOpen = false }
+        observe(NotificationCenter.default, [NSMenu.didBeginTrackingNotification]) { $0.menu(isOpen: true) }
+        observe(NotificationCenter.default, [NSMenu.didEndTrackingNotification]) { $0.menu(isOpen: false) }
         // Settings and other windows of this app do not reach the global click monitor.
         observe(NotificationCenter.default, [NSWindow.didBecomeKeyNotification]) { controller in
             if controller.openIsland?.panel.isKeyWindow == false { controller.closeIfPointerOutside() }
+            controller.syncEscape()
         }
+        // Until the next turn the old window still counts as the one with the keyboard.
+        observe(NotificationCenter.default, [NSWindow.didResignKeyNotification]) { controller in Task { controller.syncEscape() } }
         observe(NSWorkspace.shared.notificationCenter, [NSWorkspace.didActivateApplicationNotification]) { $0.closeIfPointerOutside() }
         observe(NSWorkspace.shared.notificationCenter, [NSWorkspace.activeSpaceDidChangeNotification]) { $0.islands.values.forEach($0.arrange) }
         closeWhenNobodyIsThere()
@@ -191,7 +199,7 @@ final class NotchController {
 
     /// Displays can come back a moment after the Mac does, so the second look catches what the first one missed.
     func recover() {
-        isMenuOpen = false
+        menu(isOpen: false)
         recovery?.cancel()
         recovery = Task { [weak self] in
             for wait in [0.0, 2] {
@@ -215,7 +223,7 @@ final class NotchController {
 
     /// Asked for from the menu or by a component. It takes the keyboard, so Escape closes it.
     func open(takingKeyboard: Bool = true) {
-        show(on: island(for: nil))
+        show(on: island(for: nil), onPurpose: true)
         if takingKeyboard { openIsland.map(takeKeyboard) }
     }
 
@@ -227,15 +235,15 @@ final class NotchController {
     }
 
     /// Opens on what the closed island shows at this point.
-    func openShown(on island: Island, at point: CGPoint? = nil) {
+    func openShown(on island: Island, at point: CGPoint? = nil, onPurpose: Bool = true) {
         let layout = services.layout(at: island.place)
         let isOnBubble = layout.hasBubble && point.map { $0.x > layout.islandFrame(on: island.display).maxX } == true
         let activity = state.phase == .closed ? services.activityToOpen(onBubble: isOnBubble) : nil
         activity.map(services.present)
-        show(on: island)
+        show(on: island, onPurpose: onPurpose)
     }
 
-    func show(on island: Island?, solo: ActivityID? = nil) {
+    func show(on island: Island?, solo: ActivityID? = nil, onPurpose: Bool = false) {
         guard let island else { return }
         let tall = state.tall
         if state.phase == .open, !isOpen(on: island) {
@@ -243,6 +251,7 @@ final class NotchController {
             state.tall = tall
         }
         hover.end()
+        defer { if onPurpose { want() } }
         if let solo { state.solo = solo }
         guard state.phase == .closed else { return }
         // A view still fading out gives its hold back in a moment, so that one is not forgotten.
@@ -261,6 +270,8 @@ final class NotchController {
         guard state.phase == .open else { return }
         let island = openIsland
         outside.stop()
+        isWanted = false
+        syncEscape()
         closedAt = ProcessInfo.processInfo.systemUptime
         state.phase = .closed
         state.solo = nil
@@ -283,6 +294,32 @@ final class NotchController {
         if isStarted { island.panel.makeKey() }
     }
 
+    /// Any window of this app with the keyboard gets the key by itself, such as a file picker, and so does an open menu.
+    var takesEscape: Bool {
+        isWanted && !isMenuOpen && openIsland?.panel.isKeyWindow == false && NSApplication.shared.keyWindow == nil
+    }
+
+    private func want() {
+        isWanted = state.phase == .open
+        syncEscape()
+    }
+
+    private func menu(isOpen: Bool) {
+        isMenuOpen = isOpen
+        syncEscape()
+    }
+
+    private func syncEscape() { escapeKey.take(isStarted && takesEscape) }
+
+    /// One step back: what is open on the page, then the panel.
+    func escape() {
+        guard state.phase == .open else { return }
+        switch state.tall {
+        case .quick where services.quick.escape(), .clipboard where services.clipboard.finder.escape(), nil where services.escape(): break
+        default: close()
+        }
+    }
+
     /// True while the pointer or clicks outside are being followed.
     var isWatching: Bool { outside.isRunning }
 
@@ -294,7 +331,7 @@ final class NotchController {
         hover.move(to: pointer.location(), isInside: isReaching(for: island), isDragging: pointer.isPressed() || pointer.hasJustDropped(),
                    delay: services.preferences.values.hoverDelay) { [weak self] in
             guard let self, state.phase == .closed, !pointer.isPressed(), isReaching(for: island) else { return }
-            openShown(on: island, at: pointer.location())
+            openShown(on: island, at: pointer.location(), onPurpose: false)
         }
     }
 
@@ -343,18 +380,22 @@ final class NotchController {
     private func handle(_ event: NSEvent) -> Bool {
         guard let window = event.window, let island = island(for: window) else { return false }
         let isOpen = isOpen(on: island)
+        // Hovering opens before the click arrives, so a click on the panel says the same as one on the closed island.
+        if event.type == .leftMouseDown {
+            if isOpen { want() }
+            return false
+        }
         if event.type == .keyDown {
             // Escape belongs to the input method while it composes a word.
             guard event.keyCode == 53, isOpen, (window.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
-            if state.tall == .quick, services.quick.escape() { return true }
-            if state.tall == .clipboard, services.clipboard.finder.escape() { return true }
-            if state.tall == nil, services.escape() { return true }
-            close()
+            escape()
             return true
         }
         // Search and the clipboard have no pages, and lists that scroll.
         let hasPages = isOpen && state.tall == nil
-        switch swipe.consume(event) {
+        let direction = swipe.consume(event)
+        if isOpen, direction != nil { want() }
+        switch direction {
         case .left where hasPages: services.step(by: 1)
         case .right where hasPages: services.step(by: -1)
         case .down where !isOpen: openShown(on: island, at: pointer.location())
