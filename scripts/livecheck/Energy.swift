@@ -137,7 +137,8 @@ extension Check {
         }
         let end = usage().megabytes
         expect(String(format: "a day of use: %.1f MB, then %.1f MB", start, end), end - start < 15, "grew by \(end - start) MB")
-        expect("no window left", NSApp.windows.filter { $0 is StandalonePanel || $0 is SettingsWindow }.isEmpty, "\(NSApp.windows.map { type(of: $0) })")
+        // SwiftUI lets go of the last Settings window only when the next one is made.
+        expect("no window left", NSApp.windows.filter { $0 is StandalonePanel }.count + max(0, NSApp.windows.filter { $0 is SettingsWindow }.count - 1) == 0, "\(NSApp.windows.map { type(of: $0) })")
         leaks()
     }
 
@@ -148,6 +149,9 @@ extension Check {
             context.setFillColor(CGColor(red: .random(in: 0...1), green: .random(in: 0...1), blue: .random(in: 0...1), alpha: 1))
             context.fill([CGRect(x: .random(in: 0...2500), y: .random(in: 0...1500), width: 500, height: 500)])
         }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        ("Boarding gate 7" as NSString).draw(at: CGPoint(x: 200, y: 900), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 200), .backgroundColor: NSColor.white])
+        NSGraphicsContext.current = nil
         pasteboard.clearContents()
         pasteboard.setData(context.makeImage().flatMap { $0.encoded(as: .png, quality: 1) } ?? Data(), forType: .png)
         await services.clipboard.caughtUp()
@@ -209,9 +213,11 @@ extension Check {
             await rest()
             sizes.append(usage().megabytes)
         }
+        if part == "pictures" { expect("the words in a picture are found", services.clipboard.items.first?.found?.contains("Boarding gate 7") == true, services.clipboard.items.first?.found ?? "nothing") }
         malloc_zone_pressure_relief(nil, 0)
         sizes.append(usage().megabytes)
         print("  use   \(part): " + zip(["started", "used once", "six times", "free memory given back"], sizes).map { String(format: "%@ %.1f MB", $0, $1) }.joined(separator: ", "))
+        // Time to look at it with heap or vmmap.
         if arguments.count > 3 { await wait(Double(arguments[3])!) }
     }
 
@@ -229,8 +235,10 @@ extension Check {
         guard (try? process.run()) != nil else { return print("  skip  leaks is not there") }
         let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         try? text.write(to: folder.appending(path: "leaks.txt"), atomically: true, encoding: .utf8)
-        guard let line = text.split(separator: "\n").first(where: { $0.contains(" leaks for ") }), let count = line.split(separator: ":").last?.split(separator: " ").first.flatMap({ Int($0) })
+        guard let line = text.split(separator: "\n").first(where: { $0.contains(" total leaked bytes") }), let bytes = line.split(separator: " ").compactMap({ Int($0) }).last
         else { return print("  skip  leaks gave no answer") }
-        expect("leaked blocks: \(count)", count < 200, String(line))
+        // macOS leaks a few small blocks of its own in every app.
+        let own = text.split(separator: "\n").filter { $0.contains("JPYKit.") }
+        expect("nothing of jpy is leaked, and \(bytes / 1024) KB by macOS", own.isEmpty && bytes < 100_000, own.prefix(5).joined(separator: "\n") + line)
     }
 }
