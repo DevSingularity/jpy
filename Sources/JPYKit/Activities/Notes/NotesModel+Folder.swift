@@ -184,7 +184,8 @@ extension NotesModel {
     }
 
     func open(_ file: NoteFile) {
-        if let note = notes.first(where: { $0.file?.url.path == file.url.path }) { return select(note.id) }
+        // The number too, because most disks find Plan.md under plan.md.
+        if let note = notes.first(where: { $0.file?.url.path == file.url.path || $0.file?.number == file.number }) { return select(note.id) }
         insert(Note(id: newID, name: file.name, file: file))
         loadSelected()
         cursor = (text as NSString).length

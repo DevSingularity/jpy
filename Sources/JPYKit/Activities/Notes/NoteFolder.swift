@@ -111,9 +111,17 @@ struct NoteFolder: Sendable {
         case .text(let disk, _) where disk == saved || disk.isEmpty: return (try replace(file.url, with: text), false)
         // The cloud took the words away to save space, and nobody changed them.
         case .inCloud(let now) where now.stamp == file.stamp: return (try replace(file.url, with: text), false)
-        case .missing: return (try create(text, name: name, ending: ending, in: place), false)
+        case .missing:
+            // Somebody gave it another name meanwhile. The words belong there, not in a second file under the old one.
+            if let moved = Self.moved(file, in: place) { return try save(text, to: moved, knowing: saved, name: name, ending: ending) }
+            return (try create(text, name: name, ending: ending, in: place), false)
         default: return (try create(text, name: name, ending: ending, in: place), true)
         }
+    }
+
+    private static func moved(_ file: NoteFile, in place: URL) -> NoteFile? {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: place.path)) ?? []
+        return names.lazy.filter(isNote).compactMap { NoteFile(place.appending(path: $0, directoryHint: .notDirectory)) }.first { $0.number == file.number }
     }
 
     /// Never touches a file that is there: the next free name is taken.
