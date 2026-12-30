@@ -315,7 +315,11 @@ final class QuickModel {
         guard !secondary || secondaryTitle(item, pastes: true) != nil else { return }
         if case .command(let command) = item.content, command.question != nil {
             // The second click of a double click is not an answer.
-            guard let asked, asked.id == item.id else { return self.asked = (item.id, .now) }
+            guard let asked, asked.id == item.id else {
+                // Command and a digit can run a row that is not chosen, and the question shows on the chosen one.
+                select(item.id)
+                return self.asked = (item.id, .now)
+            }
             guard asked.time.duration(to: .now) > confirmDelay else { return }
         }
         if isDemo { return paster.dismiss() }

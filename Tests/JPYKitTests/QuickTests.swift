@@ -303,6 +303,19 @@ private actor StubFiles: FileFinder {
         #expect(!model.hasUsage, "Never offered before typing")
     }
 
+    @Test func aNumberedCommandShowsItsConfirmationBeforeItCanRun() throws {
+        let model = makeModel()
+        model.query = "quit"
+        let other = try #require(model.numbered.first { $0.id != model.selectedID })
+        guard case .command(.quit(let app)) = other.content else { Issue.record("Expected a numbered Quit command"); return }
+        model.confirmDelay = .zero
+        model.run(other, paster: paster)
+        #expect(model.selectedID == other.id && model.question != nil)
+        #expect(quits.isEmpty)
+        model.run(try #require(model.selected), paster: paster)
+        #expect(quits == ["\(app.name) false"])
+    }
+
     @Test func sleepsAtOnceAndEmptiesTheClipboardAfterAsking() {
         let model = makeModel()
         model.confirmDelay = .zero
@@ -664,6 +677,8 @@ private actor StubFiles: FileFinder {
     }
 
     @Test func fieldKeysReachSearch() throws {
+        // The field asks it for the current event.
+        _ = NSApplication.shared
         var keys: [QuickKey] = [], text = ""
         let coordinator = QuickSearchField(text: .init { text } set: { text = $0 }, placeholder: "") { keys.append($0) }.makeCoordinator()
         let field = NSTextField(), editor = NSTextView()
