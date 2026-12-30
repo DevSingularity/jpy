@@ -74,6 +74,10 @@ struct CalendarSettings: View {
                 Text("Widen for calls")
                 Text("Shows the title and Join from a minute before until you join, for ten minutes at most.")
             }
+            Toggle(isOn: options.offersMirror) {
+                Text("Offer Mirror before calls")
+                Text("Three minutes before, while Mirror is in jpy and no other app uses the camera.")
+            }
             Toggle(isOn: options.keepsWorkingHours) {
                 Text("Only in working hours")
                 Text("Not at weekends either. The tile still shows everything.")

@@ -129,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             paused ? HotKeyCenter.Action.allCases.forEach { self.hotKeys?.set(nil, for: $0) } : applyShortcuts()
         }
+        services.reveal = { [weak self] in self?.reveal($0) }
         services.quick.pauseShortcuts = pause
         services.windows.pauseShortcuts = pause
         services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }

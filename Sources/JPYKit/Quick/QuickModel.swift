@@ -95,6 +95,9 @@ final class QuickModel {
     @ObservationIgnored var act: ((QuickAction) -> Void)? { didSet { refresh() } }
     /// Events and tasks. Until it is set, Search leaves them out.
     @ObservationIgnored var agendaSource: QuickAgendaSource?
+    /// What fits the newest copy in the history. The clipboard itself is not read for this, or macOS would ask.
+    @ObservationIgnored private var copied: QuickItem?
+    @ObservationIgnored private var demoCopy: ClipboardItem?
     /// Keeps the panel open while Quick Look has the keyboard.
     @ObservationIgnored var holdOpen: (Bool) -> Void = { _ in }
     /// The history whose images are searched. Until it is set, Search leaves them out.
@@ -176,6 +179,13 @@ final class QuickModel {
         refresh()
     }
 
+    /// As if this had been copied a minute ago, for renders.
+    func offerDemo(_ text: String) {
+        demoCopy = ClipboardItem(id: "demo", kind: .text, text: text, source: .unknown, date: now.addingTimeInterval(-60))
+        findCopied()
+        refresh()
+    }
+
     /// Each visit starts blank, with a fresh look at what is installed.
     func opened() {
         guard !isDemo else { return }
@@ -184,6 +194,7 @@ final class QuickModel {
         outcome = nil
         running = nil
         query = ""
+        findCopied()
         loadPictures()
         refresh()
         rescan()
@@ -192,6 +203,15 @@ final class QuickModel {
         // Ready before anyone types a colon.
         Task.detached(priority: .utility) { _ = EmojiIndex.shared }
     }
+
+    /// Once for each visit, so nothing moves while someone looks.
+    func findCopied() {
+        // Used copies can stand above newer ones.
+        let newest = demoCopy ?? clipboard?.items.prefix(9).max { $0.date < $1.date }
+        copied = options.offersCopied && options.showsRecent ? CopiedOffer.item(for: newest, at: now, acting: acting) : nil
+    }
+
+    private var acting: Set<ActivityID> { act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse }
 
     /// Nothing may search once the panel is gone.
     func closed() {
@@ -202,6 +222,7 @@ final class QuickModel {
         preview = nil
         agendaLoad?.cancel()
         agenda = QuickAgenda()
+        copied = nil
     }
 
     /// Returns false when there was nothing to clear, so the panel should close.
@@ -306,8 +327,8 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures, usage: usage, options: options, hasCommands: perform != nil,
-                     acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures, usage: usage, options: options, hasCommands: perform != nil,
+                     acting: acting,
                      place: preferences.values.place, now: now)
     }
 

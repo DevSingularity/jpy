@@ -55,6 +55,8 @@ struct QuickOptions: Codable, Equatable {
     var keepsOrder = false
     /// Before typing. Off keeps habits private while sharing a screen.
     var showsRecent = true
+    /// A date or an address copied just now gets a row of its own.
+    var offersCopied = true
 
     var shown: [QuickKind] { order.filter { !hidden.contains($0) } }
 
@@ -75,6 +77,7 @@ extension QuickOptions {
         hidden = Set(kinds(.hidden))
         if hidden.count == QuickKind.allCases.count { hidden = [] }
         keepsOrder = (try? values.decode(Bool.self, forKey: .keepsOrder)) ?? false
+        offersCopied = (try? values.decode(Bool.self, forKey: .offersCopied)) ?? true
         showsRecent = (try? values.decode(Bool.self, forKey: .showsRecent)) ?? true
     }
 }

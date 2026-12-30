@@ -10,6 +10,8 @@ enum QuickAction: Equatable {
     case note(String)
     /// What was typed, and how it was understood.
     case event(String, NewEvent)
+    /// Taken from a copy, so it is only filled in for the person to check.
+    case eventDraft(String)
     /// nil keeps the Mac awake until turned off.
     case awake(KeepAwake.Span)
 
@@ -18,7 +20,7 @@ enum QuickAction: Equatable {
         case .timer, .stopTimer: .timer
         case .task: .tasks
         case .note: .notes
-        case .event: .calendar
+        case .event, .eventDraft: .calendar
         case .awake: .tools
         }
     }
@@ -30,6 +32,7 @@ enum QuickAction: Equatable {
         case .task(let text): "Add “\(text)” as a task"
         case .note(let text): "Add “\(text)” as a note"
         case .event(_, let event): "Add “\(event.title)” to Calendar"
+        case .eventDraft(let text): "Add “\(text)” as an event"
         case .awake(.endless): "Keep this Mac awake"
         case .awake(let span): "Keep this Mac awake for \(span.spoken)"
         }
@@ -42,6 +45,7 @@ enum QuickAction: Equatable {
         case .task: "For today, unless you type a date such as tomorrow at 5pm."
         case .note: "Goes at the end of the note you have open."
         case .event(_, let event): Self.when(event)
+        case .eventDraft: "Opens Calendar with it filled in. Nothing is saved until you press Return there."
         case .awake(.endless): "Until you turn it off in Tools."
         case .awake: "Then it sleeps as usual."
         }
@@ -52,6 +56,7 @@ enum QuickAction: Equatable {
         case .timer: "Start"
         case .stopTimer: "Stop"
         case .task, .note, .event: "Add"
+        case .eventDraft: "Fill in"
         case .awake: "Keep awake"
         }
     }

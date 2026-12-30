@@ -122,6 +122,8 @@ struct PreferenceValues: Codable, Equatable {
 
     var setups: [Setup] = []
     var activeSetup: UUID?
+    /// Set while a setup is due by itself.
+    var setupVisit: SetupVisit?
 }
 
 extension PreferenceValues {

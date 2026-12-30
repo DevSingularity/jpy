@@ -38,6 +38,12 @@ final class Services {
     /// Run once when the component is next on screen.
     var onAppear: [ActivityID: () -> Void] = [:]
     private var timerWatch: ChoiceWatch<[Bool]>?
+    /// Shows a component and leaves the keyboard where it is. Set by whoever owns the windows.
+    var reveal: (ActivityID) -> Void = { _ in }
+    private(set) lazy var alerts = HeldAlerts { [hud] in hud.show($0, for: $1) }
+    private var alertWatch: ChoiceWatch<[Bool]>?
+    private var callWatch: ChoiceWatch<Bool>?
+    private var setupSwitcher: SetupSwitcher?
 
     init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil, shelf: ShelfModel? = nil,
          tools: ToolsModel? = nil, prompter: PrompterModel? = nil) {
@@ -217,17 +223,33 @@ final class Services {
     }
 
     func start() {
-        agents.warn = { [hud] in hud.show($0.event, for: 6) }
-        devices.warn = { [hud] in hud.show($0.event, for: 4) }
+        agents.warn = { [alerts] in alerts.say($0.event, for: 6) }
+        // Headphones that connect answer what the person just did.
+        devices.warn = { [hud, alerts] in $0.reason == .low ? alerts.say($0.event, for: 4) : hud.show($0.event, for: 4) }
         clipboard.warnBlocked = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: "lock.fill", tint: Theme.orange, level: nil, text: "Copies blocked"), for: 6) }
         clipboard.say = { [hud] in hud.show($0, for: 3) }
         Paster.onlyCopied = { [hud] in hud.show(.onlyCopied, for: 3) }
-        pulls.warn = { [hud] in hud.show($0, for: 6) }
-        countdown.warn = { [hud] in hud.show($0, for: 6) }
+        pulls.warn = { [alerts] in alerts.say($0, for: 6) }
+        countdown.warn = { [alerts] in alerts.say($0, for: 6) }
+        connectComponents()
         syncRunning()
         quick.start()
         // Slow to set up, so the island is drawn first.
         Task { hardware.start() }
+    }
+
+    /// What one component does because of another.
+    private func connectComponents() {
+        alertWatch = ChoiceWatch { [weak self] in [self?.holdsAlerts == true, self?.state.phase == .open] } onChange: { [alerts] in
+            (alerts.isHolding, alerts.isCovered) = ($0[0], $0[1])
+        }
+        callWatch = ChoiceWatch { [calendar] in calendar.comingCall != nil } onChange: { [weak self] in if $0 { self?.lookForCamera() } }
+        let switcher = SetupSwitcher(preferences: preferences, isBusy: { [state] in state.phase == .open }) { [hud] setup in
+            hud.show(HUDEvent(kind: .limit, symbol: SettingsSection.setups.symbol, tint: Theme.primary, level: nil, text: NextEvent.short(setup.name)), for: 2)
+            AccessibilityNotification.Announcement("\(setup.name) is in use.").post()
+        }
+        switcher.start()
+        setupSwitcher = switcher
     }
 
     /// Starts components the user added and stops the ones they removed.
@@ -248,6 +270,7 @@ final class Services {
     func loadDemo() {
         ActivityID.allCases.forEach { model(for: $0).loadDemo() }
         quick.loadDemo()
+        state.hasFreeCamera = true
         hardware.loadDemo()
     }
 }

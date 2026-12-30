@@ -105,6 +105,13 @@ final class CalendarModel: ActivityModel {
         options.announcesCalls && access == .granted ? NextEvent.startingCall(in: announced, at: now) : nil
     }
 
+    /// The event beside the camera has a call that starts in a few minutes.
+    var comingCall: CalendarEvent? {
+        guard startingCall == nil, access == .granted, let next = NextEvent.due(in: announced, at: now, notice: options.notice), next.meeting != nil else { return nil }
+        let wait = next.start.timeIntervalSince(now)
+        return wait > NextEvent.headsUp && wait <= NextEvent.lookAhead ? next : nil
+    }
+
     func join(_ event: CalendarEvent) {
         guard let meeting = event.meeting else { return }
         joinedID = event.id

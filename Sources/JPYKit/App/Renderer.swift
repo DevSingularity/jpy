@@ -205,6 +205,15 @@ enum Renderer {
                 services.quick.query = "clock"
             }
         }
+        for (name, text) in [("date", "Lunch with Sam at Harbour Cafe, Thursday 1pm"), ("address", "1 Infinite Loop, Cupertino, CA 95014")] {
+            for look in Look.allCases {
+                island("quick-copied-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    services.quick.offerDemo(text)
+                }
+            }
+        }
         island("quick-component", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "clock" }
         for (name, query) in [("event", "design"), ("fallback", "xqzt call the printer"), ("setup", "use w"), ("focus", "focus")] {
             island("quick-\(name)", height: 440) { services in
@@ -246,6 +255,13 @@ enum Renderer {
                 ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
                 $0.calendar.showDemoCall(minutesLate: 4)
             }
+            for look in Look.allCases {
+                island("closed-mirror\(side)-\(look.rawValue)", height: 60) {
+                    ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
+                    $0.preferences.values.appearanceOptions = look.options
+                    $0.calendar.showDemoCall(minutesLate: -2)
+                }
+            }
             for isCall in [true, false] {
                 let services = demoServices(), place = IslandPlace(display: 1, metrics: services.state.metrics)
                 (place.showsOnlyAlerts, services.preferences.values.keepsRightSideFree) = (true, isOneSided)
@@ -262,6 +278,7 @@ enum Renderer {
         }
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
+        renderSetups(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()
@@ -293,6 +310,20 @@ enum Renderer {
         services.preferences.values[shortcut: .act(.join)] = HotKey(keyCode: 38, modifiers: [.control, .option])
         write(Form { ShortcutsSettings(quick: services.quick, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 960)
             .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 960), to: folder.appending(path: "shortcuts-clash.png"))
+    }
+
+    /// Setups that come by themselves.
+    private static func renderSetups(to folder: URL) {
+        let services = demoServices()
+        for name in ["Laptop", "Desk", "Work"] { services.preferences.values.addSetup(named: name) }
+        services.preferences.values.setups[1].moment = SetupMoment(kind: .display)
+        services.preferences.values.setups[2].moment = SetupMoment(kind: .hours)
+        for (name, form) in [("timer", AnyView(TimerSettings(model: services.timer, preferences: services.preferences))), ("calendar", AnyView(CalendarSettings(model: services.calendar, preferences: services.preferences))), ("search", AnyView(QuickSettings(model: services.quick)))] {
+            write(Form { form }.formStyle(.grouped).frame(width: 540, height: 1500).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 540, height: 1500), to: folder.appending(path: "options-\(name).png"))
+        }
+        write(SetupsView(preferences: services.preferences, navigation: SettingsNavigation()).frame(width: 540, height: 560)
+            .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 560), to: folder.appending(path: "setups-moments.png"))
     }
 
     /// Fills its frame as the camera picture does, with a border that shows what gets cut off.

@@ -40,6 +40,17 @@ Clipboard history is what many people keep a launcher for, so it is a first-clas
 
 Search (Option Space) opens apps and files, does sums and conversions, pastes snippets and runs jpy's own commands. It also finds events for today and tomorrow and tasks due today, only from what this Mac may already read. It quits or restarts an app, puts the Mac to sleep and empties the clipboard, and asks once before it ends or deletes anything. When nothing matches, it offers to use what was typed. It covers what people pay clipboard, snippet, window and keep-awake apps for. It is not a launcher platform.
 
+## Working together
+
+What one app cannot do alone. One quiet offer at the right moment, each with its own switch, and nothing is worked out anywhere but on this Mac.
+
+- Mirror beside the camera before a call, only while Mirror is in jpy and the camera is free.
+- Alerts wait for the end of a focus round. Calls do not.
+- Search offers Calendar for a copied date and Maps for a copied address. It never comes first, so Return stays what it was, and it never opens anything by itself. It asks the clipboard history, not the clipboard, so macOS has nothing to ask.
+- A setup comes with an external display or at set hours. Only the start and end of that moment switch, so a choice in between stays, and pages that are in no setup are never replaced.
+
+Left out: files from the shelf in an event, because macOS has no public way to attach one, and a setup that changes with a call, because the notch would change just as people look at it.
+
 ## Google Calendar
 
 macOS already syncs Google accounts both ways, including invitations and repeating events. jpy opens the right page of System Settings, then reads and writes through the system calendar. Signing in to Google directly would need Google's app verification, and an unverified app is limited to 100 users for the life of the project. It can be added later without changing the Calendar component.

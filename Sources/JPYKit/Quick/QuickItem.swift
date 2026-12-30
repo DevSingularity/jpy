@@ -273,7 +273,8 @@ struct QuickItem: Identifiable, Equatable {
     func secondaryTitle(pastes: Bool) -> String? {
         switch content {
         case .app, .file: "Show in Finder"
-        case .link: "Copy address"
+        // What was copied is on the clipboard already.
+        case .link(let link, _): link == .maps ? nil : "Copy address"
         case .command(.open(_, let place)): "Open \(place.other.phrase)"
         case .command, .action, .task: nil
         case .event(let event): event.joins ? "Show in Calendar" : event.event.meeting == nil ? nil : "Join"

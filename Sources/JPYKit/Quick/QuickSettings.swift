@@ -96,6 +96,11 @@ struct QuickSettings: View {
                 Text("Recent things before you type")
                 Text("Turn this off if you often share your screen.")
             }
+            Toggle(isOn: $model.options.offersCopied) {
+                Text("Offer what fits a copy")
+                Text("For five minutes after you copy a date or an address, Search offers Calendar or Maps. It is worked out on this Mac.")
+            }
+            .disabled(!model.options.showsRecent)
             LabeledContent {
                 Button("Forget", action: model.forgetUsage).disabled(!model.hasUsage)
             } label: {

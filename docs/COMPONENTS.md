@@ -25,11 +25,11 @@ Right-click a component to customize it, show it while closed, or remove it. One
 
 ![Calendar](images/calendar.jpg)
 
-Your week, the next event, and a button to join its call. The button also shows beside the camera, from a minute before the start until you join, for up to ten minutes. Type "Lunch 1pm tomorrow" to add an event.
+Your week, the next event, and a button to join its call. The button also shows beside the camera, from a minute before the start until you join, for up to ten minutes. For the two minutes before that there is a button for Mirror instead, if Mirror is in jpy and no other app uses the camera. Type "Lunch 1pm tomorrow" to add an event.
 
 Click the month to see all of it and jump to a day. When the last event of today is over, tomorrow shows below it. Click an event for its place, people and notes, with links you can open. The note button starts a note of your own with the name and date of the event, and opens the same one next time. You can also copy the link to the call. A right-click on an event does these things too. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
 
-**Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
+**Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, the offer of Mirror, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
 
 **Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings. Settings, Connections walks you through it for Google and notices when it worked. An invitation you have not answered has a hollow mark. Answer opens it in Calendar, because macOS does not let jpy answer for you.
 
@@ -49,7 +49,9 @@ The weather now and in the coming hours or days, for any city. It says whether t
 
 A timer that starts with one press on a length, or that you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch, and **+5 min** makes it longer, also right after it ended. A round says where you are before the long break, and a break can be skipped. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
 
-**Options:** length of focus and breaks, a long break after several rounds, whether breaks start by themselves, up to four presets, the end sound, and time left or end time while closed.
+During a focus round, alerts from Agents, Pull requests and Countdowns and low device batteries wait. The last three come one after another when the round is over. Calls, and what you do yourself, still show at once.
+
+**Options:** length of focus and breaks, a long break after several rounds, whether breaks start by themselves, whether alerts wait, up to four presets, the end sound, and time left or end time while closed.
 
 **Needs:** nothing.
 
@@ -233,7 +235,9 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script", "dark mode" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
 
-**Options:** your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
+Copy "Dinner with Ana Friday 7pm" or an address, open Search within five minutes, and a row offers Calendar or Maps. ⌘1 takes it. Calendar opens with the event filled in and saves nothing until you press Return. The row uses your clipboard history, so without a history there is none.
+
+**Options:** your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things and what fits a copy appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
 
 **Needs:** nothing for most of it. A web link opens in your browser. What it learns about your habits stays on this Mac.
 

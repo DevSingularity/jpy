@@ -31,6 +31,8 @@ final class NotchState {
     /// The display that shows the open panel. The others keep the closed island.
     var openDisplay: CGDirectDisplayID?
     var metrics = NotchMetrics.sample
+    /// For the offer of Mirror before a call.
+    var hasFreeCamera = false
     /// Above zero while a menu, picker or share sheet must keep the panel open.
     var holds = 0
 }
@@ -180,7 +182,7 @@ extension Services {
         case .calendar:
             return calendar.startingCall.map { [calendar] call in
                 ClosedOffer(title: "Join", label: "Join the call", tint: Theme.red) { calendar.join(call) }
-            }
+            } ?? mirrorOffer
         case .timer:
             return timer.nextRound.map { [timer] next in
                 next.isFocus ? ClosedOffer(title: "Focus", label: "Start the next focus round", tint: Theme.orange, action: timer.startFocus)

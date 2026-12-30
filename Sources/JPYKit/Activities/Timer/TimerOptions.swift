@@ -32,6 +32,8 @@ struct TimerOptions: Codable, Equatable {
     var longBreakEvery = 4
     var longBreakMinutes = 15
     var startsBreaks = true
+    /// Alerts that can wait come after the focus round.
+    var holdsAlerts = true
     var endSound = "Glass"
     var closedText = ClosedText.timeLeft
 }

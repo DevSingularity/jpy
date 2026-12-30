@@ -31,7 +31,10 @@ struct SetupsView: View {
                 if values.setups.isEmpty { Text("No setups yet").foregroundStyle(.secondary) }
                 Button("Import…") { isImporting = true }.disabled(isFull)
             } header: { Text("Your setups") } footer: {
-                SectionNote("Your own things, such as places and shortcuts, are the same in every setup. Exports leave them out, like tokens, notes, commands, copies and device names. To take everything to another Mac, use Back up in General.")
+                VStack(alignment: .leading, spacing: 8) {
+                    if !values.setups.isEmpty { SectionNote("The three dots can let a setup come by itself, with an external display or at set hours. The one before returns after that. A setup you choose in between stays.") }
+                    SectionNote("Your own things, such as places and shortcuts, are the same in every setup. Exports leave them out, like tokens, notes, commands, copies and device names. To take everything to another Mac, use Back up in General.")
+                }
             }
         }
         .formStyle(.grouped)
@@ -61,6 +64,7 @@ struct SetupsView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: setup.name).fontWeight(.medium).lineLimit(2)
                 ArrangementStrip(values: values.previewing(setup))
+                if let moment = setup.moment { SetupMomentRow(name: setup.name, moment: moment) { set($0, for: setup) } }
             }
             Spacer(minLength: 0)
             if isActive {
@@ -71,6 +75,11 @@ struct SetupsView: View {
             Menu("More for \(setup.name)", systemImage: "ellipsis.circle") {
                 Button("Rename…") { (newName, renaming) = (setup.name, setup) }
                 Button("Export…") { exported = SetupDocument(file: SetupFile(Setup(name: setup.name, fields: values.previewing(setup).fields))) }
+                Picker("Use by itself", selection: Binding { setup.moment?.kind } set: { kind in set(kind.map { SetupMoment(kind: $0) }, for: setup) }) {
+                    Text("Never").tag(SetupMoment.Kind?.none)
+                    Text("With an external display").tag(Optional(SetupMoment.Kind.display))
+                    Text("During set hours").tag(Optional(SetupMoment.Kind.hours))
+                }
                 Divider()
                 Button("Delete", role: .destructive) {
                     navigation.perform("\(setup.name) is deleted. Your pages and options stay.", on: preferences, touching: ["setups", "activeSetup"].contains) { $0.removeSetup(setup.id) }
@@ -82,6 +91,11 @@ struct SetupsView: View {
             .fixedSize()
         }
         .padding(.vertical, 2)
+    }
+
+    private func set(_ moment: SetupMoment?, for setup: Setup) {
+        guard let index = values.setups.firstIndex(where: { $0.id == setup.id }) else { return }
+        preferences.values.setups[index].moment = moment
     }
 
     private func save() {
@@ -107,6 +121,40 @@ struct SetupsView: View {
 
     private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
         Binding { value.wrappedValue != nil } set: { if !$0 { value.wrappedValue = nil } }
+    }
+}
+
+/// Says when it comes, with the hours to change.
+private struct SetupMomentRow: View {
+    let name: String
+    let moment: SetupMoment
+    let change: (SetupMoment) -> Void
+
+    var body: some View {
+        switch moment.kind {
+        case .display: Text(moment.text).font(.callout).foregroundStyle(.secondary)
+        case .hours:
+            HStack(spacing: 6) {
+                Text("By itself on weekdays").foregroundStyle(.secondary)
+                hours("From", \.from, 0..<moment.until)
+                Text("to").foregroundStyle(.secondary)
+                hours("Until", \.until, moment.from + 1..<25)
+            }
+            .font(.callout)
+            .lineLimit(1)
+        }
+    }
+
+    private func hours(_ title: String, _ hour: WritableKeyPath<SetupMoment, Int>, _ range: Range<Int>) -> some View {
+        Picker("\(title), \(name)", selection: Binding { moment[keyPath: hour] } set: { new in
+            var moment = moment
+            moment[keyPath: hour] = new
+            change(moment)
+        }) {
+            ForEach(range, id: \.self) { Text(SetupMoment.name(ofHour: $0)).tag($0) }
+        }
+        .labelsHidden()
+        .fixedSize()
     }
 }
 

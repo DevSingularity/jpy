@@ -39,7 +39,7 @@ enum SettingsIndex {
         .appearance: ["Look", "Theme", "Style", "Colour", "Original", "Mono", "Accent"],
         .library: ["Add component", "Remove component", "Widgets"],
         .pages: ["Arrange", "Order", "Header shortcuts", "While closed", "Beside the camera", "Bubble", "Halves", "Whole page"],
-        .setups: ["Profiles", "Work", "Recording", "Travel", "Export", "Import", "Share", "Save arrangement"],
+        .setups: ["Profiles", "Work", "Recording", "Travel", "Export", "Import", "Share", "Save arrangement", "Use by itself", "Automatic", "Schedule", "External display"],
         .connections: ["Accounts", "Tokens", "GitHub", "Todoist", "Linear", "Reminders", "Google Calendar", "Subscribe to a calendar"],
         .shortcuts: ["Hotkeys", "Keyboard", "Global keys"],
         .alerts: ["Volume", "Brightness", "Overlay"],
@@ -65,7 +65,7 @@ enum SettingsIndex {
         (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
         (.search, [
             ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
-            ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("What you use", "Forget, Privacy, Habits"),
+            ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("Offer what fits a copy", "Clipboard, Date, Address, Suggestion"), ("What you use", "Forget, Privacy, Habits"),
             ("Import from Raycast", "Choose file, Snippets, Quicklinks"),
         ]),
         (.shortcuts, [
@@ -79,7 +79,7 @@ enum SettingsIndex {
             ("Preview alert", "Sample"), ("Play preview", "Example"), ("Replace system alerts", "Media keys, Overlay"), (AppAccess.system.name, "Permission, Accessibility"),
         ]),
         (.component(.calendar), [
-            ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Only in working hours", "Quiet, Weekend"),
+            ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Offer Mirror before calls", "Camera, Meeting, Suggestion"), ("Only in working hours", "Quiet, Weekend"),
             ("Day strip", "Week, Monday, Sunday"), ("List", "Days ahead"), ("All-day events", ""), ("Declined events", ""), ("Open calls in", "Browser, Join, Meeting, Google Meet, Safari, Chrome, Firefox"), ("Add new events to", "Default calendar"), ("Sync accounts", "Refresh"),
         ]),
         (.component(.weather), [
@@ -89,7 +89,7 @@ enum SettingsIndex {
             ("Rain amount", "Millimeters, Inches, Unit"), ("Air quality index", "US AQI, European AQI"), ("Air quality data by CAMS", "Air quality, Attribution"),
         ]),
         (.component(.timer), [
-            ("Focus", "Pomodoro, Length"), ("Break", "Pomodoro, Length"), ("Long break", "Pomodoro, Rounds"), ("Long break length", ""), ("Start breaks by themselves", "Automatic"), ("Add preset", ""),
+            ("Focus", "Pomodoro, Length"), ("Break", "Pomodoro, Length"), ("Long break", "Pomodoro, Rounds"), ("Long break length", ""), ("Start breaks by themselves", "Automatic"), ("Hold alerts during focus", "Do not disturb, Quiet, Notifications"), ("Add preset", ""),
             ("Sound", "Alarm, Ring"), ("Beside the camera", "While closed, End time"),
         ]),
         (.component(.tasks), [

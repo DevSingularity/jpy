@@ -7,6 +7,8 @@ struct Setup: Codable, Identifiable, Equatable {
 
     var id = UUID()
     var name: String
+    /// nil waits for you to choose it. Stays out of exports.
+    var moment: SetupMoment?
     /// JSON by path. Kept as data, so setups saved by another version still load.
     private var saved: Data
 
