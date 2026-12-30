@@ -145,9 +145,11 @@ It runs only the commands you saved in Settings, and only while you can see it o
 
 Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them.
 
+Far from the notch? Shake the file while you drag it and the shelf opens beside the pointer. It leaves again if you drop nothing.
+
 Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. Zips, new pictures and pasted ones are saved in a folder named jpy in Pictures, and stay there until you delete them. A document with several pages gives one picture for each page, and animations are left alone. Undo goes back one removal at a time until the shelf closes.
 
-**Options:** clear after a day, a week, a month or never, keep things after you drag them out, open when you start dragging a file, and extra places to drop on: AirDrop, Copy path and Zip.
+**Options:** clear after a day, a week, a month or never, keep things after you drag them out, open while you drag a file (never, when shaken or always), and extra places to drop on: AirDrop, Copy path and Zip.
 
 **Needs:** nothing.
 

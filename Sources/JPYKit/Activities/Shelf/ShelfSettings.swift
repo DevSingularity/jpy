@@ -13,9 +13,11 @@ struct ShelfSettings: View {
                              removals: { model.items.expired(afterDays: $0, now: .now).count }, noun: ("older item", "older items"))
             Toggle("Keep items after dragging them out", isOn: $preferences.values.shelfOptions.keepsAfterDragOut)
             if model.onDrag != nil {
-                Toggle(isOn: $preferences.values.shelfOptions.opensOnDrag) {
-                    Text("Open when a drag starts")
-                    Text("Files and links, from any app.")
+                Picker(selection: $preferences.values.shelfOptions.opensOnDrag) {
+                    ForEach(ShelfOpening.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Text("Open while dragging")
+                    Text("Shake a file or link and the shelf opens beside the pointer. Always opens it in the notch as soon as you drag.")
                 }
             }
         } footer: {
