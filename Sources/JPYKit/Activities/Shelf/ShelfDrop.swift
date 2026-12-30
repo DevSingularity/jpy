@@ -91,7 +91,7 @@ struct ShelfDropView: View {
         let shape = RoundedRectangle(cornerRadius: Theme.tileRadius - ShelfDropZone.margin, style: .continuous)
         return content()
             .symbolRenderingMode(.monochrome)
-            .foregroundStyle(isActive ? Theme.primary : Theme.secondary)
+            .foregroundStyle(Theme.primary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(isActive ? Theme.blue.opacity(0.24) : Theme.raised, in: shape)
             .overlay { if isActive { shape.strokeBorder(Theme.blue, lineWidth: 1.5) } }

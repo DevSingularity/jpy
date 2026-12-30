@@ -130,7 +130,7 @@ private struct SpanChips: View {
             ForEach(KeepAwake.Span.allCases, id: \.self) { span in
                 let isSelected = awake.session?.span == span
                 Button { awake.turnOn(span) } label: {
-                    Text(span.title).font(.islandBody).fixedSize().foregroundStyle(isSelected ? Color.black : Theme.primary).padding(.horizontal, 8).frame(minWidth: 28).frame(height: 28)
+                    Text(span.title).font(.islandBody).fixedSize().foregroundStyle(isSelected ? Color.black : Theme.primary).padding(.horizontal, 8).frame(minWidth: 28).fixedSize().frame(height: 28)
                 }
                 .buttonStyle(ChipStyle(fill: isSelected ? Theme.orange : Theme.raised, hover: isSelected ? Theme.orange.opacity(0.88) : Theme.raisedHover, radius: 14))
                 .overlay { if span == usual, awake.session == nil { Capsule(style: .circular).strokeBorder(Theme.secondary, lineWidth: 1).allowsHitTesting(false) } }

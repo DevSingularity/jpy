@@ -20,7 +20,7 @@ struct NotesView: View {
                     if size == .half, hasSeveral, showsList {
                         NoteList(model: model) { showsList = false }
                     } else {
-                        editor.padding(.horizontal, Theme.margin).padding(.top, 12)
+                        editor.padding(.horizontal, Theme.margin).padding(.top, 10)
                     }
                     Rectangle().fill(Theme.raised).frame(height: 1).padding(.horizontal, Theme.margin)
                     NoteFooter(model: model, state: state, size: size, showsList: $showsList)
