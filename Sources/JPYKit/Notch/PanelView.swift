@@ -12,19 +12,14 @@ struct PanelView: View {
     private var state: NotchState { services.state }
     private var shown: (tall: NotchState.Tall?, solo: ActivityID?) { state.shown }
 
-    @State private var lastPage = 0
+    @State private var lastPage: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The old content leaves before the new one is readable, so the two never lie on top of each other, and soon enough that the panel never goes black.
-    private static let swap = arrival(from: 0)
+    private static let swap = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.04)), removal: .opacity.animation(.easeOut(duration: 0.07)))
 
-    private static func arrival(from x: CGFloat) -> AnyTransition {
-        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.04)).combined(with: .offset(x: x).animation(.smooth(duration: 0.3))),
-                    removal: .opacity.animation(.easeOut(duration: 0.07)))
-    }
-
-    /// Pages lie side by side, so the next one comes a little from its own side.
-    private var turn: AnyTransition { reduceMotion ? Self.swap : Self.arrival(from: CGFloat((state.pageIndex - lastPage).signum()) * 16) }
+    /// Pages lie side by side, so the next one comes a little from its own side. It is there at once: the tiles stand in the same places, and fading them looks like a blink.
+    private var side: CGFloat { reduceMotion ? 0 : CGFloat((state.pageIndex - (lastPage ?? state.pageIndex)).signum()) * 12 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,12 +90,17 @@ struct PanelView: View {
             host(solo, .full).id(solo).transition(Self.swap)
         } else {
             let page = services.currentPage
-            HStack(spacing: Theme.gap) {
-                host(page.left, page.right == nil ? .full : .half)
-                if let right = page.right { host(right, .half) }
+            // The stack stays while pages turn, and only comes and goes with Search or a single component.
+            ZStack {
+                HStack(spacing: Theme.gap) {
+                    host(page.left, page.right == nil ? .full : .half)
+                    if let right = page.right { host(right, .half) }
+                }
+                .modifier(SlideIn(from: side))
+                .id(page.id)
+                .transition(.identity)
             }
-            .id(page.id)
-            .transition(turn)
+            .transition(Self.swap)
             .onChange(of: state.pageIndex, initial: true) { lastPage = state.pageIndex }
         }
     }
@@ -123,6 +123,17 @@ struct PanelView: View {
             }
             .onAppear { if !isRehearsal { services.viewAppeared(activity) } }
             .onDisappear { if !isRehearsal { services.viewDisappeared(activity) } }
+    }
+}
+
+/// A transition would not do: the side is known only until the new page is there, and a transition follows what it becomes.
+private struct SlideIn: ViewModifier {
+    @State private var x: CGFloat
+
+    init(from x: CGFloat) { _x = State(initialValue: x) }
+
+    func body(content: Content) -> some View {
+        content.offset(x: x).onAppear { withAnimation(.smooth(duration: 0.3)) { x = 0 } }
     }
 }
 
