@@ -247,8 +247,9 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
         await model.settle()
         model.setVisible(false)
         #expect(control.requests == 0 && control.performed.isEmpty && !model.hasAccess)
+        #expect(!model.hasAsked)
         model.requestAccess()
-        #expect(control.requests == 1)
+        #expect(control.requests == 1 && model.hasAsked)
     }
 
     @Test func saysWhyAWindowStayed() async {

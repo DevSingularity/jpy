@@ -19,6 +19,9 @@ struct WindowsView: View {
         if AccessMemory.shared.isForgotten {
             Notice(symbol: "lock.fill", title: "Accessibility access is off", message: AccessMemory.explanation,
                    actionTitle: "Open System Settings") { openURL(AccessMemory.settingsPage) }
+        } else if model.hasAsked {
+            Notice(symbol: "lock.fill", title: "Accessibility access is off", message: "Turn on jpy under Accessibility in System Settings.",
+                   actionTitle: "Open System Settings") { openURL(AccessMemory.settingsPage) }
         } else {
             firstQuestion
         }

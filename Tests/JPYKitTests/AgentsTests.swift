@@ -3,6 +3,15 @@ import Testing
 @testable import JPYKit
 
 @Suite struct AgentsTests {
+    @Test func knowsWhetherAnybodyCodesHere() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "jpy-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let paths = AgentPaths.local(home: home, environment: [:])
+        #expect(!paths.isUsed)
+        try FileManager.default.createDirectory(at: paths.claude, withIntermediateDirectories: true)
+        #expect(paths.isUsed)
+    }
+
     @Test func claudeUsesLastReportForMessageAndRequestAcrossNestedLogs() async throws {
         let fixture = try AgentFixture()
         defer { fixture.remove() }

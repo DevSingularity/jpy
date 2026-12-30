@@ -187,11 +187,31 @@ import Testing
 
     @MainActor @Test func powerAlertsHaveTheirOwnSwitch() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        services.preferences.values.showsHUD = false
+        #expect(!services.preferences.values.showsLevels)
         for (name, event) in HardwareMonitor.demoEvents {
             services.hud.show(event)
             #expect((services.visibleHUD != nil) == (name == "power"))
         }
+    }
+
+    @Test func volumeAndBrightnessComeWithReplacingTheirs() throws {
+        var values = PreferenceValues()
+        #expect(values.showsHUD && values.showsChargingHUD && !values.showsLevels)
+        values.showsHUD = false
+        values.replacesSystemAlerts = true
+        #expect(values.showsLevels && values.replacesSystemAlerts)
+        values.hudOptions.showsLevels = false
+        #expect(!values.replacesSystemAlerts)
+        #expect(Preferences.decode(Preferences.encode(values)) == values)
+    }
+
+    @Test(arguments: [true, false]) func olderPreferencesKeepTheirVolumeAlerts(wereOn: Bool) throws {
+        var values = PreferenceValues()
+        values.showsHUD = wereOn
+        var saved = try #require(Preferences.object(values))
+        saved["hudOptions"] = [String: Any]()
+        #expect(Preferences.decode(try JSONSerialization.data(withJSONObject: saved)).showsLevels == wereOn)
+        #expect(!Preferences.decode(Preferences.encode(PreferenceValues())).showsLevels)
     }
 
     @MainActor @Test func swipingWorksAfterPagesAreRemoved() {

@@ -18,11 +18,11 @@ struct InstallOffer {
         return switch plan {
         case .copy:
             Words(title: "Move jpy to Applications?",
-                  text: "\(reason) It can copy itself to Applications and reopen. macOS may ask once more whether you want to open it.",
+                  text: "\(reason) It can copy itself to Applications and reopen. If macOS refuses again, click Open Anyway once more in System Settings, Privacy & Security.",
                   yes: "Move and reopen")
         case .replace(let old):
             Words(title: "Replace jpy \(old) in Applications?",
-                  text: "\(reason) It can take the place of the older one, which goes to the Trash. macOS may ask once more whether you want to open it.",
+                  text: "\(reason) It can take the place of the older one, which goes to the Trash. If macOS refuses again, click Open Anyway once more in System Settings, Privacy & Security.",
                   yes: "Replace and reopen")
         case .openInstalled(let version):
             Words(title: "jpy is already in Applications",
@@ -61,7 +61,7 @@ struct InstallOffer {
         configuration.arguments = [SingleInstance.takeoverFlag, String(getpid())]
         NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
             Task { @MainActor in
-                if error != nil { tell("jpy is in Applications", "macOS did not open it. Open it from there yourself.") }
+                if error != nil { tell("jpy is in Applications", "macOS did not open it. Open it from there, and click Open Anyway in System Settings, Privacy & Security, if macOS refuses.") }
                 NSApp.terminate(nil)
             }
         }

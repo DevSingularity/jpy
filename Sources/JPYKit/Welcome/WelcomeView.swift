@@ -9,10 +9,6 @@ struct WelcomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let finish: () -> Void
 
-    init(services: Services, finish: @escaping () -> Void) {
-        self.init(model: WelcomeModel(services: services), finish: finish)
-    }
-
     init(model: WelcomeModel, finish: @escaping () -> Void) {
         _model = State(initialValue: model)
         self.finish = finish
@@ -20,7 +16,12 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WelcomeIsland(stage: model.stage)
+            if model.step.opensIsland {
+                WelcomeIsland(stage: model.stage)
+                if model.step == .hello { Text("Sample data. Yours comes later.").font(.callout).foregroundStyle(.secondary).padding(.top, 6) }
+            } else {
+                Color.clear.frame(height: 24)
+            }
             VStack(spacing: 0) {
                 if model.step == .hello {
                     heading.frame(maxHeight: .infinity)
@@ -79,7 +80,7 @@ struct WelcomeView: View {
     private var subtitle: String {
         switch model.step {
         case .hello: "It turns the notch into a place for the things you check all day."
-        case .choose: "Pick any. You can change it all later, and the Library in Settings has more."
+        case .choose: "Pick any, or keep the pages above. What is in them is sample data."
         case .permissions: model.permissions.isEmpty ? "What you picked works without permissions." : "All of it is optional, and you can allow it later."
         case .open: model.services.state.metrics.hasNotch ? "Try it now on the notch at the top of your screen." : "Try it now on the black island at the top of your screen."
         }
@@ -93,10 +94,8 @@ struct WelcomeView: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(model.step.previous == nil)
                 Spacer()
-                if model.step.next != nil {
-                    Button("Skip setup", action: finish)
-                        .help("Keeps what you chose so far")
-                }
+                // The last step says what is on and where Quit is, so nobody skips past it.
+                if let next = model.step.next, next != .open { Button("Skip") { move(to: .open) }.help("Keeps what you chose so far") }
                 Button(model.step.next == nil ? "Done" : "Continue") { model.step.next == nil ? finish() : move(to: model.step.next) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)

@@ -58,6 +58,14 @@ struct WeatherView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Choose weather place, \(model.place.name)")
                 .accessibilityValue(choosesPlace ? "Expanded" : "Collapsed")
+            } else if model.isGuess, let choose = model.openSettings {
+                Text(model.place.name).lineLimit(1)
+                Button("Change", action: choose)
+                    .buttonStyle(.plain)
+                    .font(.islandCaption)
+                    .foregroundStyle(Theme.secondary)
+                    .help("Guessed from your time zone")
+                    .accessibilityLabel("Change the city, guessed from your time zone")
             } else {
                 Text(model.place.name).lineLimit(1)
             }
