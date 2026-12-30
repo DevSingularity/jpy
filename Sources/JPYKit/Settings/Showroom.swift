@@ -26,6 +26,8 @@ enum Showroom {
         // Trying colours makes many. A few looks of every component are enough to keep.
         if pictures.count > 80 { pictures = [:] }
         services.preferences.values.appearanceOptions = appearance
+        // The script breaks its lines when it appears, which is too late for a picture.
+        if activity == .prompter { services.prompter.breakLines(isFull: size == .full) }
         let extent = CGSize(width: size == .full ? Theme.fullWidth : Theme.halfWidth, height: Theme.contentHeight)
         let host = NSHostingView(rootView: services.view(for: activity, size: size).foregroundStyle(Theme.primary).appearance(appearance, hasCamera: false).environment(\.colorScheme, .dark)
             .frame(width: extent.width, height: extent.height))

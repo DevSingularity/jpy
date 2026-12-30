@@ -29,8 +29,18 @@ import Testing
         var alerts = LimitAlerts()
         let limits = [AgentTool.codex: AgentLimits(weekly: limit(used: 20, resetsIn: 12)),
                       .claude: AgentLimits(fiveHour: limit(used: 90, resetsIn: 3))]
-        #expect(alerts.next(limits: limits, tools: [.codex, .claude], now: now)?.event.text == "Codex 80% unused")
-        #expect(alerts.next(limits: limits, tools: [.codex, .claude], now: now)?.event.text == "Claude 10% left")
+        #expect(alerts.next(limits: limits, tools: [.codex, .claude], now: now)?.event.words == "Codex 80% unused")
+        #expect(alerts.next(limits: limits, tools: [.codex, .claude], now: now)?.event.words == "Claude 10% left")
         #expect(alerts.next(limits: limits, tools: [.codex, .claude], now: now) == nil)
     }
+
+    /// Menu bar icons stand right beside the island.
+    @Test func aWarningIsNoWiderThanItsWords() {
+        let event = LimitAlert(tool: .codex, reason: .runsOut, remaining: 0).event
+        #expect(NotchLayout.closed(.sample, items: [], hud: event).wing < 90)
+    }
+}
+
+private extension HUDEvent {
+    var words: String { "\(leading ?? "") \(text)" }
 }

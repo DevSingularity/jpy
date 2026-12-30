@@ -30,7 +30,7 @@ enum WelcomeNeed: String, CaseIterable, Identifiable {
         case .calls: "Join calls on time"
         case .zones: "Work with people in other time zones"
         case .focus: "Study or focus"
-        case .code: "Code with Codex or Claude Code"
+        case .code: "Code with Codex or Claude"
         case .camera: "Speak on camera"
         case .clipboard: "Replace my clipboard manager"
         case .mac: "Keep an eye on my Mac"
