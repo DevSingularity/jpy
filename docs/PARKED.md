@@ -83,7 +83,7 @@ git merge origin/parked/capture
 scripts/test.sh
 ```
 
-If the README conflicts, keep both sides. It brings its own section for `COMPONENTS.md` and its lines for the README. Run `scripts/screenshots.sh` for the pictures in the docs. The welcome does not mention Capture yet, on purpose: asking for Screen Recording in the first minute puts people off. Add it to a need in `Welcome.swift` if you disagree.
+One conflict today, in `QuickItem.swift`: both sides add lines to the same list, so keep both. Then give `verb` in the same file a case for Capture, `case .capture: "Capture"`, and drop the old one in `primaryTitle`. It brings its own section for `COMPONENTS.md` and its lines for the README. Run `scripts/screenshots.sh` for the pictures in the docs. The welcome does not mention Capture yet, on purpose: asking for Screen Recording in the first minute puts people off. Add it to a need in `Welcome.swift` if you disagree.
 
 ---
 
