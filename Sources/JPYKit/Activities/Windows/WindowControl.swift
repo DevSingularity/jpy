@@ -98,7 +98,7 @@ actor AccessibilityWindows: WindowControl {
     private func window(of pid: pid_t) throws -> AXUIElement {
         guard AppAccess.system.reach != .nothing else { throw WindowFailure.noAccess }
         guard let window = AXUIElement.frontWindow(of: pid) else {
-            throw AXUIElement.focusError(of: pid) == .apiDisabled ? WindowFailure.noAccess : .noWindow
+            throw AppAccess.system.isRefusal(AXUIElement.focusError(of: pid)) ? WindowFailure.noAccess : .noWindow
         }
         return window
     }
