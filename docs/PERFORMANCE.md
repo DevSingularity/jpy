@@ -80,3 +80,119 @@ The source was searched for reads, decoding, pictures, date formats, regular exp
 - Files were 200,000 made-up names. The gain in reading Spotlight was measured on system folders.
 - All numbers come from one M5.
 - The limits for a virtual Mac were tried here with the counter switched off, not on GitHub.
+
+# Energy, memory and size
+
+What jpy costs while nobody uses it, before and after the work of 30 December 2026.
+
+## Check it
+
+```sh
+scripts/livecheck.sh --measure   # wake-ups, memory and a day of use, against their budgets
+scripts/livecheck.sh --energy    # every component closed, open, in a window and with the display off
+scripts/measure.sh               # also fails when the program grows over 13.5 MB
+```
+
+They run real components with an empty home folder and a clipboard of their own. The budgets are in `scripts/livecheck/Energy.swift`. A state over its budget is measured once more before it fails: macOS wakes every app at once now and then, but a forgotten timer is still there the second time.
+
+## Closed, with nobody at the Mac
+
+Release builds, old and new at the same time, 40 seconds each. A wake-up is one time that jpy pulls a processor out of its sleep.
+
+| | Wake-ups a second | Processor | Memory | Budget |
+|---|---|---|---|---|
+| As it comes | 5.4 → 0.5 | 0.047% → 0.006% | 20 → 13 MB | 1.5, 0.1% |
+| Display off, or the Mac locked | 0.4 → 0.1 | 0.004% → 0.001% | 20 → 13 MB | 0.3, 0.05% |
+| Nothing on | 0.5 → 0.1 | 0.002% → 0.001% | 19 → 13 MB | 0.3, 0.05% |
+| System beside the camera | 2.9 → 0.6 | 0.08% → 0.02% | 20 → 12 MB | |
+| A running timer beside the camera | 4.6 → 4.5 | 0.16% | 23 → 16 MB | 9, 0.6% |
+
+Then for an hour, old and new side by side, as it comes:
+
+| | Before | After |
+|---|---|---|
+| Wake-ups a second | 5.86 | 0.55 |
+| Processor | 0.056% | 0.010% |
+| Memory at the end | 21.2 MB | 13.4 MB |
+| Written to the disk | 0 KB | 0 KB |
+| Network connections, looked at six times | none | none |
+
+An AppKit program that only waits also wakes 0.1 times a second, so with nothing on there is nothing left to save. A text that changes every second takes three to seven wake-ups in any app, which is the timer.
+
+What did it:
+
+- **The clipboard** was asked five times a second, day and night. Now that is only for three seconds after a key or a click, then once a second, and after a minute every two seconds. The first copy after a rest can be noticed up to 2.5 seconds later than before. Opening the history looks at once, so nobody finds it missing there.
+- **`ImageRenderer.cgImage`** starts the graphics processor, and that wakes the app every three seconds until it quits. jpy did it at launch, for the icon in the menu bar and to draw the panel once ahead.
+- **Out of sight** nothing is read for the closed notch: display off, Mac locked, another user, or a full screen app on every display. One place decides, `Preferences.isNotchSeen`.
+- **Low Power Mode** makes the closed notch ask less often: System every 15 seconds, Agents every 2 minutes, Pull requests every 15 minutes.
+- **A percentage** going over and under ten moved the whole notch. It has room for two digits now.
+- **Tolerance** of a tenth lets macOS join wake-ups. Apple asks for that much at least.
+
+## Open
+
+| | Processor | Wake-ups a second | Power | Memory |
+|---|---|---|---|---|
+| A running timer, in the notch | 5.0% → 0.24% | 73 → 10 | 68 → 2 mW | 107 → 18 MB |
+| A running timer, in its own window | 4.8% → 0.17% | 69 → 4 | 69 → 2 mW | 109 → 19 MB |
+| System, in its own window | 0.36% | 2.6 → 2.4 | 4.5 mW | 29 → 20 MB |
+
+The seconds of the timer rolled, and its tape was a `Canvas`. A `Canvas` holds 47 MB for the graphics processor while it is on screen, and shapes hold nothing. The seconds swap now, and roll only when somebody changes the time.
+
+All other components take 5 wake-ups a second in the open notch, because it looks where the pointer is, and under 0.6 in a window, except a running stopwatch with 60: it shows tenths. No component wrote to the disk at rest.
+
+## Memory
+
+A fresh jpy took 27 MB in the check and 54 MB in the real app. Nothing leaked. The real one had been used, and what it once needed stayed.
+
+| | Before | After |
+|---|---|---|
+| Fresh, closed | 22 MB | 13 MB |
+| After 18 large pictures were copied | 154 MB | 14 MB |
+| After Settings was open | 157 MB | 61 MB |
+| After Search | 43 MB | 31 MB |
+| After every component had its window | 36 MB | 20 MB |
+| After a day of use: 4,000 copies, 35 large pictures, 160 openings, every screen | 267 MB | 73 MB |
+
+In that day the first round, which opens every screen once, ends at 69 MB. The four rounds after it stay between 72 and 74. The budget is 15 MB of growth.
+
+- **Words in pictures.** macOS keeps 75 MB of models in a process that has read one picture, until it quits. Now jpy starts itself a second time to read the picture, and that one ends with its answer. It takes about 0.3 seconds of processor time more for each picture.
+- **Freed memory.** macOS keeps most of what an app gives back, for later. `MallocSpaceEfficient` in `Info.plist` makes it return that. [Apple's source](https://github.com/apple-oss-distributions/libmalloc/blob/main/src/malloc.c) calls it the policy of devices with little memory, "that trade some amount of time efficiency for space efficiency". The counts of `scripts/speed.sh` did not change. Raycast and Telegram set it too. A macOS that no longer knows it ignores it.
+- **Settings** let go of its window but not of the pictures of every component. SwiftUI still keeps the last closed window until the next one opens.
+- **Icons** in Search were kept at the size of the preview, 150 KB each. A row now keeps 9 KB.
+
+`leaks` finds nothing of jpy after that day, and 16 KB that macOS leaks itself.
+
+## Size
+
+| | Before | After |
+|---|---|---|
+| Program, for each kind of processor | 11.7 MB | 10.3 MB |
+| Disk image, both kinds | 10.5 MB | 7.3 MB |
+
+The program got smaller although features came in between. Built for size (`-Osize`), the same code is 11% smaller, and leaving out all names another 13%. `scripts/speed.sh` counts the same as for a build for speed. The disk image is packed with LZMA, which macOS has read since 10.15. "Before" for the disk image is the new content in the old format.
+
+`scripts/package.sh` also leaves `dist/jpy-<version>-symbols.zip`, made with the app. Keep it with each release: with it `atos` turns an address in a crash report into a file and a line.
+
+Most of the program is views, evenly spread, so there is no single thing to take out. The pictures in `docs/images` are not in the app, and its icon is 91 KB.
+
+## What others are criticised for
+
+| Complaint | In jpy |
+|---|---|
+| Boring Notch: 5% of the battery an hour at rest ([#338](https://github.com/TheBoredTeam/boring.notch/issues/338)), extreme energy use ([#1607](https://github.com/TheBoredTeam/boring.notch/issues/1607)) | 0.5 wake-ups a second at rest, 0.1 with the display off |
+| Boring Notch: 284 to 338 MB ([#1637](https://github.com/TheBoredTeam/boring.notch/issues/1637)) | 13 MB fresh, 73 MB after a day |
+| Atoll: a whole core, 20% of the battery in an hour ([#641](https://github.com/Ebullioscopic/Atoll/issues/641)), 35 times all other apps together, from background checks that never rest ([#853](https://github.com/Ebullioscopic/Atoll/issues/853)) | One check for each component and state, with the display off as one of them |
+| Maccy: memory grows with every copy, up to gigabytes ([#384](https://github.com/p0deje/Maccy/issues/384), [#1240](https://github.com/p0deje/Maccy/issues/1240)) | Pictures stay on disk. 3,000 more copies added 2 MB |
+| MeetingBar: high energy at rest ([#655](https://github.com/leits/MeetingBar/issues/655)), gigabytes after days ([#721](https://github.com/leits/MeetingBar/issues/721)) | Calendar sleeps until the next event, and a day of use is a check |
+| Ice: the window server grows, blamed on asking for pictures of the screen ([#819](https://github.com/jordanbaird/Ice/issues/819)) | jpy never takes a picture of the screen by itself |
+
+Apple's guidance: [more than one wake-up a second at rest is worth a look, and forgotten timers waste the most](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/Timers.html), and [stop work nobody can see](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/WorkWhenVisible.html).
+
+## Not proven
+
+- The real app was not opened. That Finder hands `MallocSpaceEfficient` to it was not seen, only that a program signed like a release follows it.
+- The display never went off by itself while jpy was running, the Mac was never locked and Low Power Mode never on. The check sends the messages macOS would send. When jpy starts with the display already off, it takes it for on until it next goes off.
+- What the window server spends on jpy is not counted.
+- The day of use took three minutes. Memory after a real day was not measured.
+- Mirror was not measured, because it needs the camera, and neither were connected accounts.
+- Power is the estimate macOS makes for each process, on one M5.
