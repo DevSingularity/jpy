@@ -64,7 +64,8 @@ private struct CalendarDay: View {
                     DayStripView(model: model, count: 7)
                 }
                 .frame(width: 260)
-                pane(isWide: true)
+                .focusSection()
+                pane(isWide: true).focusSection()
             }
         } else {
             HStack(alignment: .top, spacing: 10) {
@@ -77,10 +78,12 @@ private struct CalendarDay: View {
                     actions
                 }
                 .frame(width: 84, alignment: .leading)
+                .focusSection()
                 VStack(spacing: 8) {
-                    if model.draft == nil, model.month == nil, model.opened == nil { DayStripView(model: model, count: 5) }
-                    pane(isWide: false)
+                    if model.draft == nil, model.month == nil, model.opened == nil { DayStripView(model: model, count: 5).focusSection() }
+                    pane(isWide: false).focusSection()
                 }
+                .focusSection()
             }
         }
     }
@@ -109,8 +112,11 @@ private struct CalendarDay: View {
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(model.month == nil ? 0 : 180))
             }
             .foregroundStyle(Theme.secondary)
+            .frame(height: 24)
         }
         .buttonStyle(ChipStyle(fill: .clear, radius: 6))
+        // Room to hit it, without pushing the lines around it apart.
+        .padding(.vertical, -4)
         .help(model.month == nil ? "Pick a day in the month" : "Back to the day")
         .accessibilityHint(model.month == nil ? "Shows the whole month" : "Hides the month")
     }

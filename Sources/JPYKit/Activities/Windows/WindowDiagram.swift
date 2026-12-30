@@ -19,7 +19,6 @@ struct WindowDiagram: View {
             .frame(width: size.width, height: size.height)
             // Left is left on a display, also where text runs from the right.
             .environment(\.layoutDirection, .leftToRight)
-            .accessibilityHidden(true)
     }
 
     private var space: CGFloat { action.unitRect == nil ? 0 : CGFloat(gap) / 16 * size.height / 22 }

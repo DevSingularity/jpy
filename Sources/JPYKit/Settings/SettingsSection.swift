@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum SettingsSection: Hashable, Identifiable {
-    case general, appearance, library, pages, setups, connections, search, alerts, about
+    case general, appearance, library, pages, setups, connections, search, shortcuts, alerts, about
     case component(ActivityID)
 
-    static let main: [SettingsSection] = [.general, .appearance, .library, .pages, .setups, .connections, .search, .alerts, .about]
+    static let main: [SettingsSection] = [.general, .appearance, .library, .pages, .setups, .connections, .search, .shortcuts, .alerts, .about]
 
     var id: Self { self }
 
@@ -17,6 +17,7 @@ enum SettingsSection: Hashable, Identifiable {
         case .setups: "Setups"
         case .connections: "Connections"
         case .search: "Search"
+        case .shortcuts: "Shortcuts"
         case .alerts: "Alerts"
         case .about: "About"
         case .component(let activity): activity.title
@@ -32,6 +33,7 @@ enum SettingsSection: Hashable, Identifiable {
         case .setups: "square.stack.fill"
         case .connections: "link"
         case .search: "magnifyingglass"
+        case .shortcuts: "keyboard.fill"
         case .alerts: "speaker.wave.2.fill"
         case .about: "info"
         case .component(let activity): activity.symbol
@@ -47,6 +49,7 @@ enum SettingsSection: Hashable, Identifiable {
         case .setups: Theme.violet
         case .connections: Theme.green
         case .search: Theme.yellow
+        case .shortcuts: Theme.orange
         case .alerts: Theme.red
         case .component(let activity): activity.tint
         }

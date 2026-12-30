@@ -4,10 +4,20 @@ extension Place {
     static let sanFrancisco = Place(name: "San Francisco", region: "California", latitude: 37.7749, longitude: -122.4194)
 
     /// The city this Mac's time zone is named after. A first guess that needs no location access.
-    static let local = named(after: .current, in: zoneTable) ?? sanFrancisco
+    static let local = named(after: .current, in: zoneTable) ?? renamed(.current).flatMap { named(after: $0, in: zoneTable) } ?? sanFrancisco
 
     /// Comes with every Mac: country, coordinates and time zone, separated by tabs.
     static let zoneTable = (try? String(contentsOfFile: "/usr/share/zoneinfo/zone.tab", encoding: .utf8)) ?? ""
+
+    /// The name in use today for a zone an older Mac was set to, such as America/Montreal, which is now America/Toronto.
+    static func renamed(_ zone: TimeZone, in links: String = (try? String(contentsOfFile: "/usr/share/zoneinfo/tzdata.zi", encoding: .utf8)) ?? "") -> TimeZone? {
+        // "L America/Toronto America/Montreal"
+        for line in links.split(separator: "\n") where line.hasPrefix("L ") {
+            let parts = line.split(separator: " ").map(String.init)
+            if parts.count == 3, parts[2] == zone.identifier { return TimeZone(identifier: parts[1]) }
+        }
+        return nil
+    }
 
     static func named(after zone: TimeZone, in table: String) -> Place? {
         // Compared by city, because Foundation still uses old names such as Asia/Calcutta.

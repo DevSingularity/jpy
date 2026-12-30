@@ -105,7 +105,7 @@ private struct ItemEditor: View {
             }
         } label: {
             HStack {
-                CountdownGlyph(icon: item.icon, tint: item.tint.color)
+                CountdownGlyph(icon: item.icon, tint: item.tint.color).accessibilityHidden(true)
                 VStack(alignment: .leading) {
                     Text(item.title).lineLimit(1)
                     Text("\(model.count(item).text), \(model.detail(item))").font(.callout).foregroundStyle(.secondary).lineLimit(1)

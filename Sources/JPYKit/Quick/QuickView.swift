@@ -13,24 +13,30 @@ struct QuickView: View {
     var body: some View {
         VStack(spacing: 10) {
             field
-            if model.items.isEmpty {
-                empty
-            } else if let grid = model.sections.first(where: \.isGrid) {
-                launcher(grid)
-            } else {
-                HStack(spacing: Theme.gap) {
-                    results
-                    if let item = model.selected {
-                        Tile { QuickPreview(item: item, model: model) }.frame(width: 226)
-                    }
-                }
-            }
+            content.filled()
             hints
         }
+        .filled()
         .onAppear(perform: model.opened)
         .onDisappear(perform: model.closed)
         // The keyboard stays in the field, so VoiceOver would not notice what the arrows chose.
         .onChange(of: model.spokenSelection) { _, text in AccessibilityNotification.Announcement(text).post() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if model.items.isEmpty {
+            empty
+        } else if let grid = model.sections.first(where: \.isGrid) {
+            launcher(grid)
+        } else {
+            HStack(spacing: Theme.gap) {
+                results
+                if let item = model.selected {
+                    Tile { QuickPreview(item: item, model: model) }.filled().frame(width: 226)
+                }
+            }
+        }
     }
 
     private var field: some View {
@@ -74,14 +80,32 @@ struct QuickView: View {
     }
 
     private func rows(_ sections: [QuickSection]) -> some View {
-        let numbers = Dictionary(uniqueKeysWithValues: model.numbered.enumerated().map { ($1.id, $0 + 1) })
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(sections) { section in
-                heading(section.title)
-                ForEach(section.items) { item in
-                    QuickRow(item: item, number: numbers[item.id], isSelected: item.id == model.selectedID) { run(item) }.id(item.id)
+        let lines = Line.list(sections)
+        // Named by place, so a keystroke fills the rows that are there. Making new ones takes longer than a frame.
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(lines.indices, id: \.self) { place in
+                switch lines[place] {
+                case .heading(let title): heading(title)
+                case .item(let item, let number):
+                    QuickRow(item: item, number: number <= 9 ? number : nil, isSelected: item.id == model.selectedID) { run(item) }
                 }
             }
+        }
+    }
+
+    private enum Line {
+        case heading(String)
+        case item(QuickItem, number: Int)
+
+        static func list(_ sections: [QuickSection]) -> [Line] {
+            var number = 0
+            return sections.flatMap { section in
+                [.heading(section.title)] + section.items.map { number += 1; return .item($0, number: number) }
+            }
+        }
+
+        func isItem(_ id: String?) -> Bool {
+            if case .item(let item, _) = self { item.id == id } else { false }
         }
     }
 
@@ -95,7 +119,8 @@ struct QuickView: View {
             FadingScroll { rows(model.sections) }
             .onChange(of: model.selectedID) { _, id in
                 // The first row brings its heading back with it.
-                if id == model.items.first?.id { proxy.scrollTo(id, anchor: .bottom) } else { proxy.scrollTo(id) }
+                guard let place = Line.list(model.sections).firstIndex(where: { $0.isItem(id) }) else { return }
+                proxy.scrollTo(place == 1 ? 0 : place)
             }
         }
     }

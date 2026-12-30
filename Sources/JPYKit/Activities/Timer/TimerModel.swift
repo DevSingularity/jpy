@@ -44,13 +44,17 @@ final class TimerModel: ActivityModel {
 
     var compact: CompactItem? {
         if countdown.isRunning {
-            return item(closedText, symbol: "timer", progress: countdown.fractionLeft(at: now))
+            return item(closedText, symbol: "timer", progress: countdown.fractionLeft(at: now), spoken: "\(TimerFormat.spoken(countdown.secondsLeft(at: now))) left")
         }
         if case .paused = countdown.phase {
-            return CompactItem(activity: .timer, symbol: "pause.fill", tint: Theme.secondary, text: TimerFormat.clock(countdown.secondsLeft(at: now)))
+            return CompactItem(activity: .timer, symbol: "pause.fill", tint: Theme.secondary, text: TimerFormat.clock(countdown.secondsLeft(at: now)),
+                               spoken: "Paused, \(TimerFormat.spoken(countdown.secondsLeft(at: now))) left")
         }
         if announcesEnd { return item("Done", symbol: "bell.fill") }
-        if stopwatch.isRunning { return item(TimerFormat.clock(Int(stopwatch.elapsed(at: now))), symbol: "stopwatch.fill") }
+        if stopwatch.isRunning {
+            let seconds = Int(stopwatch.elapsed(at: now))
+            return item(TimerFormat.clock(seconds), symbol: "stopwatch.fill", spoken: "Stopwatch, \(TimerFormat.spoken(seconds))")
+        }
         return nil
     }
 
@@ -59,8 +63,8 @@ final class TimerModel: ActivityModel {
         return end.formatted(date: .omitted, time: .shortened)
     }
 
-    private func item(_ text: String, symbol: String, progress: Double? = nil) -> CompactItem {
-        CompactItem(activity: .timer, symbol: symbol, tint: Theme.orange, text: text, progress: progress)
+    private func item(_ text: String, symbol: String, progress: Double? = nil, spoken: String? = nil) -> CompactItem {
+        CompactItem(activity: .timer, symbol: symbol, tint: Theme.orange, text: text, progress: progress, spoken: spoken)
     }
 
     func start() {

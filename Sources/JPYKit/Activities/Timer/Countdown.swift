@@ -21,6 +21,14 @@ struct Countdown: Codable, Equatable {
     /// Seconds this run lasts.
     var total: Int { session?.seconds ?? duration }
 
+    /// Running or paused.
+    var isUnderway: Bool {
+        switch phase {
+        case .running, .paused: true
+        default: false
+        }
+    }
+
     var isRunning: Bool {
         if case .running = phase { true } else { false }
     }

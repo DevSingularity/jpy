@@ -93,7 +93,6 @@ struct CountdownGlyph: View {
             }
         }
         .frame(width: side, height: side)
-        .accessibilityHidden(true)
     }
 }
 
@@ -175,11 +174,13 @@ private struct CountText: View {
 private struct CountdownList: View {
     let model: CountdownModel
     let items: [CountdownItem]
+    @FocusState private var focused: CountdownItem.ID?
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(items) { CountdownRow(model: model, item: $0) }
+            ForEach(items) { CountdownRow(model: model, item: $0).focused($focused, equals: $0.id) }
         }
+        .arrowKeys(through: items.map(\.id), focus: $focused, remove: model.delete)
     }
 }
 
