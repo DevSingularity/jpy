@@ -6,22 +6,18 @@ struct FadingScroll<Content: View>: View {
     @State private var hasMore = false
 
     private let fade: CGFloat = 24
-    private let space = "fading-scroll"
 
     var body: some View {
-        GeometryReader { viewport in
+        // Takes the space there is. A bare ScrollView asks for the height of all its rows.
+        GeometryReader { _ in
             ScrollView(.vertical) {
-                content.background {
-                    GeometryReader { Color.clear.preference(key: ScrollEnd.self, value: $0.frame(in: .named(space)).maxY) }
-                }
+                // Not a preference: that is collected from every row of the list, each time.
+                content.onGeometryChange(for: Bool.self) { content in
+                    content.bounds(of: .scrollView).map { content.size.height > $0.maxY + 1 } ?? false
+                } action: { hasMore = $0 }
             }
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
-            .coordinateSpace(.named(space))
-            .onPreferenceChange(ScrollEnd.self) { end in
-                let isMore = end > viewport.size.height + 1
-                if isMore != hasMore { hasMore = isMore }
-            }
             .mask {
                 VStack(spacing: 0) {
                     Color.black
@@ -30,9 +26,4 @@ struct FadingScroll<Content: View>: View {
             }
         }
     }
-}
-
-private struct ScrollEnd: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
