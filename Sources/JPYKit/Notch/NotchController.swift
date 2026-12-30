@@ -317,10 +317,7 @@ final class NotchController {
         isWanted = false
         syncEscape()
         closedAt = ProcessInfo.processInfo.systemUptime
-        state.phase = .closed
-        state.solo = nil
-        state.tall = nil
-        state.isDropTarget = false
+        state.close()
         hover.end()
         guard let island else { return }
         // Closing with Escape while the pointer rests on the island must not open it again.

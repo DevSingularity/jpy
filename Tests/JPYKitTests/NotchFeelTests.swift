@@ -122,6 +122,21 @@ import Testing
         controller.close()
     }
 
+    /// A page made only to fade away took longer than opening Search.
+    @Test func whatFadesAwayIsWhatWasThere() throws {
+        controller.toggle(.quick)
+        #expect(services.state.shown.tall == .quick)
+        controller.close()
+        #expect(services.state.tall == nil && services.state.shown.tall == .quick)
+        controller.show(on: try laptop(), solo: .notes)
+        #expect(services.state.shown.tall == nil && services.state.shown.solo == .notes)
+        controller.close()
+        #expect(services.state.solo == nil && services.state.shown.solo == .notes)
+        controller.show(on: try laptop())
+        #expect(services.state.shown.tall == nil && services.state.shown.solo == nil)
+        controller.close()
+    }
+
     // MARK: Files
 
     @Test func onlyAFileOnItsWayCounts() {
