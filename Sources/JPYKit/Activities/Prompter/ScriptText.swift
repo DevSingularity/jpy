@@ -15,7 +15,9 @@ enum ScriptText {
 
     /// "# Pricing" names the part that follows. It is shown, never read out.
     static func heading(_ paragraph: String) -> String? {
-        paragraph.wholeMatch(of: #/\s*#{1,6}\s+(\S.*?)\s*/#).map { String($0.1) }
+        let text = paragraph.trimmingCharacters(in: .whitespacesAndNewlines), marks = text.prefix { $0 == "#" }.count
+        guard (1...6).contains(marks), text.dropFirst(marks).first?.isWhitespace == true else { return nil }
+        return text.dropFirst(marks).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func cues(in text: NSString) -> [NSRange] {
