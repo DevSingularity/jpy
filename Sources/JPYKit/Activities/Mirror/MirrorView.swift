@@ -6,11 +6,6 @@ struct MirrorView: View {
     @State private var hovering = false
     @Environment(\.openURL) private var openURL
 
-    init(model: MirrorModel, size: ActivitySize) {
-        self.model = model
-        self.size = size
-    }
-
     /// Feedback has to be seen even after the pointer moved on.
     private var showsControls: Bool { hovering || model.photo != .idle }
 

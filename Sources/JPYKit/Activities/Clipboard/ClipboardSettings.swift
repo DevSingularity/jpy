@@ -9,11 +9,6 @@ struct ClipboardSettings: View {
     @State private var canPaste = Paster.canPaste
     @State private var asksToClear = false
 
-    init(model: ClipboardModel, preferences: Preferences) {
-        self.model = model
-        self.preferences = preferences
-    }
-
     var body: some View {
         Section {
             Toggle(isOn: $preferences.values.clipboardOptions.keepsHistory) {
