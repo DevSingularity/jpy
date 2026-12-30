@@ -9,21 +9,46 @@ final class WeatherModel: ActivityModel {
     }
 
     private static let refreshInterval: TimeInterval = 15 * 60
+    private static let closedInterval: TimeInterval = 30 * 60
     private static let defaultPlace = PreferenceValues().places[0]
     private let preferences: Preferences
+    private let fetchForecast: (Place) async throws -> Forecast
+    private let fetchClosedForecast: (Place) async throws -> Forecast
     private var cache: [String: Cached] = [:]
+    private var closedCache: [String: Cached] = [:]
+    private var airCache: [String: (report: AirQuality, fetchedAt: Date)] = [:]
     private(set) var isDemo = false
     private var demoIndex = 0
     private(set) var isRefreshing = false
     private var failedPlaces: Set<String> = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var airTask: Task<Void, Never>?
     @ObservationIgnored private var isVisible = false
+    @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isObserving = false
     @ObservationIgnored private var requestedPlaceID: String?
+    @ObservationIgnored private var requestedFullForecast = false
+    @ObservationIgnored private var requestedAirID: String?
 
-    init(preferences: Preferences) { self.preferences = preferences }
+    convenience init(preferences: Preferences) {
+        self.init(preferences: preferences, fetchForecast: OpenMeteo.forecast, fetchClosedForecast: OpenMeteo.closedForecast)
+    }
 
-    var compact: CompactItem? { nil }
+    init(preferences: Preferences, fetchForecast: @escaping (Place) async throws -> Forecast,
+         fetchClosedForecast: ((Place) async throws -> Forecast)? = nil) {
+        self.preferences = preferences
+        self.fetchForecast = fetchForecast
+        self.fetchClosedForecast = fetchClosedForecast ?? fetchForecast
+    }
+
+    var compact: CompactItem? {
+        guard showsWhileClosed, let forecast = freshest(for: place.id)?.forecast else { return nil }
+        let temperature = unit.format(forecast.current.temperature)
+        let chance = options.closed == .temperatureAndRain ? forecast.rainChance(at: forecastTime) : nil
+        return CompactItem(activity: .weather, symbol: forecast.current.condition.symbol, tint: ActivityID.weather.tint,
+                           text: chance.map { "\($0)%" } ?? temperature, progress: nil,
+                           leading: chance == nil ? nil : temperature)
+    }
     var places: [Place] {
         if isDemo { return Self.demoPlaces }
         let saved = preferences.values.places
@@ -35,28 +60,65 @@ final class WeatherModel: ActivityModel {
     }
 
     var place: Place { places[placeIndex] }
-    var unit: TemperatureUnit { isDemo ? .celsius : preferences.values.temperatureUnit }
+    var options: WeatherOptions { preferences.values.weatherOptions }
+    var unit: TemperatureUnit { preferences.values.temperatureUnit }
     var forecast: Forecast? { cache[place.id]?.forecast }
+    var airQuality: AirQuality? { airCache[place.id]?.report }
     var forecastTime: Date { isDemo ? Self.demoTime : .now }
     var refreshFailed: Bool { failedPlaces.contains(place.id) }
+    private var showsWhileClosed: Bool { preferences.values.showsWhileClosed(.weather) }
+    private var samplesForecast: Bool { isStarted && (isVisible || showsWhileClosed) }
+    private var samplesAir: Bool { isStarted && isVisible && options.details.contains(.airQuality) }
 
     func start() {
-        guard !isDemo, !isObserving else { return }
-        isObserving = true
-        observePlace()
+        guard !isDemo, !isStarted else { return }
+        isStarted = true
+        if !isObserving {
+            isObserving = true
+            observePreferences()
+        }
+        syncSampling()
+    }
+
+    func stop() {
+        isStarted = false
+        isVisible = false
+        syncSampling()
     }
 
     func setVisible(_ visible: Bool) {
         guard !isDemo, isVisible != visible else { return }
         isVisible = visible
-        if visible {
-            start()
-            refreshIfNeeded()
+        if visible && !isStarted { start() } else { syncSampling(reschedule: true) }
+    }
+
+    func displayName(for place: Place) -> String {
+        options.placeNames[place.id] ?? place.name
+    }
+
+    func setName(_ name: String, for place: Place) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty || name == place.name {
+            preferences.values.weatherOptions.placeNames.removeValue(forKey: place.id)
         } else {
-            refreshTask?.cancel()
-            refreshTask = nil
-            isRefreshing = false
+            preferences.values.weatherOptions.placeNames[place.id] = name
         }
+    }
+
+    func setPeriod(_ period: WeatherPeriod) {
+        preferences.values.weatherOptions.period = period
+    }
+
+    func movePlace(_ choice: Place, by offset: Int) {
+        var saved = places
+        guard !isDemo, let index = saved.firstIndex(where: { $0.id == choice.id }),
+              saved.indices.contains(index + offset) else { return }
+        let selected = place.id
+        saved.swapAt(index, index + offset)
+        var values = preferences.values
+        values.places = saved
+        values.placeIndex = saved.firstIndex { $0.id == selected } ?? 0
+        preferences.values = values
     }
 
     func selectPlace(_ choice: Place) {
@@ -85,53 +147,111 @@ final class WeatherModel: ActivityModel {
         var values = preferences.values
         values.places = saved
         values.placeIndex = index
+        values.weatherOptions.placeNames.removeValue(forKey: choice.id)
         preferences.values = values
         cache.removeValue(forKey: choice.id)
+        closedCache.removeValue(forKey: choice.id)
+        airCache.removeValue(forKey: choice.id)
         failedPlaces.remove(choice.id)
     }
 
     func refresh() {
         guard isVisible, !isDemo else { return }
         refreshIfNeeded(force: true)
+        refreshAir(force: true)
     }
 
-    private func observePlace() {
-        withObservationTracking { _ = place.id } onChange: { [weak self] in
+    private func observePreferences() {
+        withObservationTracking { _ = preferences.values } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, !self.isDemo else { return }
-                if self.isVisible, self.requestedPlaceID != self.place.id { self.refreshIfNeeded() }
-                self.observePlace()
+                self.syncSampling()
+                self.observePreferences()
             }
         }
     }
 
-    private func refreshIfNeeded(force: Bool = false) {
+    private func syncSampling(reschedule: Bool = false) {
+        if samplesForecast {
+            if requestedPlaceID != place.id || requestedFullForecast != isVisible || (reschedule && !isRefreshing) {
+                refreshIfNeeded()
+            }
+        } else {
+            refreshTask?.cancel()
+            refreshTask = nil
+            requestedPlaceID = nil
+            isRefreshing = false
+        }
+        refreshAir()
+    }
+
+    private func refreshIfNeeded(force: Bool = false, retryAfter: TimeInterval? = nil) {
         let location = place
+        let full = isVisible
         requestedPlaceID = location.id
+        requestedFullForecast = full
         refreshTask?.cancel()
-        let timeLeft = cache[location.id].map { $0.fetchedAt.timeIntervalSinceNow + Self.refreshInterval } ?? 0
-        let delay = force || refreshFailed ? 0 : max(0, timeLeft)
+        let interval = full ? Self.refreshInterval : Self.closedInterval
+        let previous = full ? cache[location.id] : freshest(for: location.id)
+        let timeLeft = previous.map { $0.fetchedAt.timeIntervalSinceNow + interval } ?? 0
+        let delay = retryAfter ?? (force || (full && refreshFailed) ? 0 : max(0, timeLeft))
         isRefreshing = delay == 0
         refreshTask = Task { [weak self] in
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            guard !Task.isCancelled, self?.place.id == location.id else { return }
+            guard !Task.isCancelled, self?.samplesForecast == true, self?.place.id == location.id else { return }
             self?.isRefreshing = true
             do {
-                let report = try await OpenMeteo.forecast(for: location)
-                guard !Task.isCancelled, let self, place.id == location.id else { return }
-                cache[location.id] = Cached(forecast: report, fetchedAt: .now)
-                failedPlaces.remove(location.id)
+                guard let fetch = full ? self?.fetchForecast : self?.fetchClosedForecast else { return }
+                let report = try await fetch(location)
+                guard !Task.isCancelled, let self, samplesForecast, place.id == location.id else { return }
+                let entry = Cached(forecast: report, fetchedAt: .now)
+                if full {
+                    cache[location.id] = entry
+                    failedPlaces.remove(location.id)
+                } else {
+                    closedCache[location.id] = entry
+                }
                 refreshIfNeeded()
+                refreshAir()
             } catch {
                 guard !Task.isCancelled, let self, place.id == location.id else { return }
                 isRefreshing = false
-                failedPlaces.insert(location.id)
+                if full { failedPlaces.insert(location.id) }
+                refreshIfNeeded(retryAfter: isVisible ? Self.refreshInterval : Self.closedInterval)
             }
+        }
+    }
+
+    private func freshest(for id: String) -> Cached? {
+        [cache[id], closedCache[id]].compactMap { $0 }.max { $0.fetchedAt < $1.fetchedAt }
+    }
+
+    private func refreshAir(force: Bool = false) {
+        guard samplesAir else {
+            airTask?.cancel()
+            airTask = nil
+            requestedAirID = nil
+            return
+        }
+        let location = place
+        if requestedAirID != location.id {
+            airTask?.cancel()
+            airTask = nil
+            requestedAirID = location.id
+        }
+        let fresh = airCache[location.id].map { Date.now.timeIntervalSince($0.fetchedAt) < Self.closedInterval } ?? false
+        guard force || (!fresh && airTask == nil) else { return }
+        airTask?.cancel()
+        airTask = Task { [weak self] in
+            let report = try? await OpenMeteo.airQuality(for: location)
+            guard !Task.isCancelled, let self, samplesAir, place.id == location.id else { return }
+            airTask = nil
+            if let report { airCache[location.id] = (report, .now) }
         }
     }
 
     func loadDemo() {
-        setVisible(false)
+        stop()
         isDemo = true
         failedPlaces = []
         demoIndex = 0
@@ -142,12 +262,19 @@ final class WeatherModel: ActivityModel {
             let codes: [Int?] = second ? [3, 3, 61, 61, 3, 2, 2, 0] : [2, 1, 0, 0, 1, 2, 2, 3]
             let forecast = Forecast(timezone: second ? "Europe/Copenhagen" : "America/Los_Angeles", utcOffsetSeconds: 0,
                                     current: .init(time: time, temperature: second ? 12 : 17, apparentTemperature: second ? 10 : 16,
-                                                   weatherCode: second ? 3 : 2, isDay: second ? 0 : 1, windSpeed: second ? 19 : 14),
+                                                   weatherCode: second ? 3 : 2, isDay: second ? 0 : 1, windSpeed: second ? 19 : 14,
+                                                   rain: 0, humidity: second ? 82 : 64, uvIndex: second ? 0 : 4),
                                     hourly: .init(time: (1...8).map { time - 600 + Double($0) * 3600 },
                                                   temperature: temperatures, weatherCode: codes,
-                                                  isDay: second ? [0, 0, 0, 0, 0, 0, 0, 0] : [1, 1, 1, 1, 1, 1, 1, 1]),
-                                    daily: .init(low: [second ? 8 : 13], high: [second ? 14 : 19]))
+                                                  isDay: second ? [0, 0, 0, 0, 0, 0, 0, 0] : [1, 1, 1, 1, 1, 1, 1, 1],
+                                                  precipitationProbability: second ? [48, 62, 75, 80, 30, 25, 15, 8] : [20, 10, 5, 5, 10, 15, 15, 20]),
+                                    daily: .init(low: [second ? 8 : 13, 14, 16, 14, 17, 15, 15],
+                                                 high: [second ? 14 : 19, 23, 24, 20, 18, 21, 22],
+                                                 time: (0..<7).map { time - 36000 + Double($0) * 86400 },
+                                                 code: [2, 1, 0, 3, 61, 2, 1], sunrise: [time - 19000], sunset: [time + 37500]),
+                                    rain: second ? .init(time: [time + 900, time + 1800, time + 2700], rain: [0, 0, 0.3]) : nil)
             cache[location.id] = Cached(forecast: forecast, fetchedAt: Self.demoTime)
+            airCache[location.id] = (AirQuality(us: second ? 28 : 43, european: second ? 15 : 27), Self.demoTime)
         }
     }
 

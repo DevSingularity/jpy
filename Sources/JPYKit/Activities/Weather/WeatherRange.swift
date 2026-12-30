@@ -7,7 +7,7 @@ struct WeatherRange: View {
     let tint: Color
 
     var body: some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 1) {
             row { hour in
                 HStack(spacing: 4) {
                     Image(systemName: hour.condition.symbol)
@@ -20,6 +20,7 @@ struct WeatherRange: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(report.hourLabel(for: hour.time)), \(hour.condition.title), \(unit.format(hour.temperature))")
             }
+            .frame(height: 15)
 
             Canvas { context, size in
                 let temperatures = hours.map(\.temperature)
@@ -37,7 +38,7 @@ struct WeatherRange: View {
                     context.fill(Path(ellipseIn: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4)), with: .color(tint))
                 }
             }
-            .frame(height: 14)
+            .frame(height: 9)
             .accessibilityHidden(true)
 
             row { hour in
@@ -45,6 +46,7 @@ struct WeatherRange: View {
                     .lineLimit(1)
                     .foregroundStyle(Theme.secondary)
             }
+            .frame(height: 13)
             .accessibilityHidden(true)
         }
         .font(.islandCaption)
@@ -56,5 +58,39 @@ struct WeatherRange: View {
                 content(hour).frame(maxWidth: .infinity)
             }
         }
+    }
+}
+
+struct DailyWeatherRange: View {
+    let days: [Forecast.Day]
+    let report: Forecast
+    let unit: TemperatureUnit
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(days) { day in
+                let name = day.time.formatted(Date.FormatStyle(timeZone: report.timeZone).weekday(.abbreviated))
+                let high = unit.format(day.high)
+                let low = unit.format(day.low)
+                VStack(spacing: 0) {
+                    Image(systemName: day.condition.symbol)
+                        .symbolRenderingMode(.monochrome)
+                        .foregroundStyle(tint)
+                        .frame(height: 13)
+                    HStack(spacing: 3) {
+                        Text(high)
+                        Text(low).foregroundStyle(Theme.secondary)
+                    }
+                    .lineLimit(1)
+                    .frame(height: 13)
+                    Text(name).foregroundStyle(Theme.secondary).frame(height: 13)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name), \(day.condition.title), high \(high), low \(low)")
+            }
+        }
+        .font(.islandCaption)
     }
 }

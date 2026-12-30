@@ -39,11 +39,15 @@ struct HUDView: View {
     private var accessibilityText: String {
         switch event.kind {
         case .volume:
-            event.symbol == "speaker.slash.fill" ? "Volume muted" : "Volume \(event.text) percent"
+            if event.symbol == "headphones" { "Headphones \(event.text.lowercased())" }
+            else if event.symbol == "speaker.slash.fill" { "Volume muted" }
+            else { "Volume \(event.text) percent" }
         case .brightness:
-            "Brightness \(event.text) percent"
+            event.symbol == "light.max" ? "Keyboard light \(event.text) percent" : "Brightness \(event.text) percent"
         case .power:
-            event.symbol == "bolt.fill" ? "Power connected, battery \(event.text)" : "Power disconnected, battery \(event.text)"
+            if event.tint == Theme.red { "Low battery, \(event.text)" }
+            else if event.symbol == "bolt.fill" { "Power connected, battery \(event.text)" }
+            else { "Power disconnected, battery \(event.text)" }
         }
     }
 }

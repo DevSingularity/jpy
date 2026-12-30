@@ -18,10 +18,15 @@ final class HardwareMonitor {
     @ObservationIgnored private var audioState: AudioState?
     @ObservationIgnored private var routeListener: AudioListener?
     @ObservationIgnored private var outputListeners: [AudioListener] = []
+    @ObservationIgnored private var headphoneListener: AudioListener?
+    @ObservationIgnored private var headphoneState: Bool?
+    @ObservationIgnored private var watchesVolume = false
     @ObservationIgnored private var display: DisplayBrightness?
     @ObservationIgnored private var brightness: Double?
+    @ObservationIgnored private var keyboardLight: KeyboardLight?
+    @ObservationIgnored private var watchesKeyboardLight = false
     @ObservationIgnored private var powerSource: CFRunLoopSource?
-    @ObservationIgnored private var pluggedIn: Bool?
+    @ObservationIgnored private var previousPower: PowerReading?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var mediaTap: MediaKeyTap?
 
@@ -60,6 +65,7 @@ final class HardwareMonitor {
         }
 
         checkAccessibility()
+        syncAlerts()
         observe(NSApplication.didBecomeActiveNotification) { [weak self] in self?.checkAccessibility() }
         trackPreferences()
     }
@@ -85,13 +91,16 @@ final class HardwareMonitor {
     }
 
     private var shouldInterceptKeys: Bool {
-        preferences.values.replacesSystemHUD && preferences.values.showsHUD && accessibilityGranted
+        let values = preferences.values
+        return values.replacesSystemHUD && values.showsHUD && accessibilityGranted &&
+            (values.hudOptions.volume || values.hudOptions.brightness)
     }
 
     private func trackPreferences() {
         withObservationTracking { _ = preferences.values } onChange: { [weak self] in
             Task { @MainActor in
                 self?.checkAccessibility()
+                self?.syncAlerts()
                 self?.trackPreferences()
             }
         }
@@ -116,6 +125,7 @@ final class HardwareMonitor {
     private func handle(_ key: MediaKey.Key, fine: Bool, pointer: CGPoint) -> Bool {
         switch key {
         case .volumeUp, .volumeDown, .mute:
+            guard preferences.values.hudOptions.volume else { return false }
             switchOutput()
             guard let output, output.apply(key, fine: fine) else { return false }
             if let state = output.state {
@@ -123,6 +133,7 @@ final class HardwareMonitor {
                 show(Self.volumeEvent(state))
             }
         case .brightnessUp, .brightnessDown:
+            guard preferences.values.hudOptions.brightness else { return false }
             guard let display, let level = display.step(up: key == .brightnessUp, fine: fine, pointer: pointer) else { return false }
             brightness = level
             show(Self.brightnessEvent(level))
@@ -134,9 +145,61 @@ final class HardwareMonitor {
         let device = AudioOutput.defaultDevice
         guard device != output?.device else { return }
         outputListeners = []
+        headphoneListener = nil
         output = device.map(AudioOutput.init)
         audioState = output?.state
+        if watchesVolume { listenToVolume() }
+        if showsHeadphones {
+            listenToHeadphones()
+            headphonesChanged()
+        }
+    }
+
+    private var showsHeadphones: Bool {
+        preferences.values.showsHUD && preferences.values.hudOptions.headphones
+    }
+
+    private func syncAlerts() {
+        let values = preferences.values
+        let volume = values.showsHUD && values.hudOptions.volume
+        if volume != watchesVolume {
+            watchesVolume = volume
+            audioState = output?.state
+            if volume { listenToVolume() } else { outputListeners = [] }
+        }
+        if showsHeadphones {
+            if headphoneState == nil {
+                headphoneState = output?.usesHeadphones
+                listenToHeadphones()
+            }
+        } else {
+            headphoneListener = nil
+            headphoneState = nil
+        }
+        let keyboard = values.showsHUD && values.hudOptions.keyboardLight
+        if keyboard != watchesKeyboardLight {
+            watchesKeyboardLight = keyboard
+            keyboardLight = keyboard ? KeyboardLight { [weak self] level in
+                guard let self, self.preferences.values.hudOptions.keyboardLight else { return }
+                self.show(Self.brightnessEvent(level, symbol: "light.max"))
+            } : nil
+        }
+    }
+
+    private func listenToVolume() {
         outputListeners = output?.observe { [weak self] in self?.audioChanged() } ?? []
+    }
+
+    private func listenToHeadphones() {
+        headphoneListener = output?.observeHeadphoneSource { [weak self] in self?.headphonesChanged() }
+    }
+
+    private func headphonesChanged() {
+        guard showsHeadphones else { return }
+        let next = output?.usesHeadphones == true
+        defer { headphoneState = next }
+        guard let before = headphoneState, before != next else { return }
+        show(Self.headphoneEvent(connected: next))
     }
 
     private func audioChanged() {
@@ -147,7 +210,7 @@ final class HardwareMonitor {
         }
         let state = output.state
         defer { audioState = state }
-        guard let previous = audioState, let state, previous != state else { return }
+        guard preferences.values.hudOptions.volume, let previous = audioState, let state, previous != state else { return }
         if previous.isMuted != state.isMuted || abs(previous.level - state.level) >= 0.001 {
             show(Self.volumeEvent(state))
         }
@@ -161,22 +224,30 @@ final class HardwareMonitor {
     private func brightnessChanged() {
         let level = display?.level
         defer { brightness = level }
-        guard let previous = brightness, let level, DisplayBrightness.isClearStep(from: previous, to: level) else { return }
+        guard preferences.values.hudOptions.brightness, let previous = brightness, let level,
+              DisplayBrightness.isClearStep(from: previous, to: level) else { return }
         show(Self.brightnessEvent(level))
     }
 
     private func updatePower() {
         let reading = PowerReading.read()
-        let previous = pluggedIn
-        pluggedIn = reading?.isPluggedIn
+        let previous = previousPower
+        previousPower = reading
         if battery != reading?.battery { battery = reading?.battery }
 
-        guard let reading, let previous, previous != reading.isPluggedIn, preferences.values.showsChargingHUD else { return }
-        show(Self.powerEvent(level: reading.battery.level, pluggedIn: reading.isPluggedIn))
+        guard let reading, let previous else { return }
+        let options = preferences.values.hudOptions
+        if options.lowBattery && reading.justReachedLowBattery(from: previous, threshold: options.threshold) {
+            show(Self.lowBatteryEvent(reading.battery.level))
+        } else if previous.isPluggedIn != reading.isPluggedIn && preferences.values.showsChargingHUD {
+            show(Self.powerEvent(level: reading.battery.level, pluggedIn: reading.isPluggedIn))
+        }
     }
 
     private func show(_ event: HUDEvent) {
-        if preferences.values.showsHUD { hud.show(event) }
+        let values = preferences.values
+        guard event.kind == .power || values.showsHUD else { return }
+        hud.show(values.hudOptions.style.apply(to: event), for: values.hudOptions.duration.seconds)
     }
 
     private static func volumeEvent(_ state: AudioState) -> HUDEvent {
@@ -185,9 +256,19 @@ final class HardwareMonitor {
                         text: String(Int((level * 100).rounded())))
     }
 
-    private static func brightnessEvent(_ level: Double) -> HUDEvent {
-        HUDEvent(kind: .brightness, symbol: "sun.max.fill", tint: Theme.yellow, level: level,
+    private static func brightnessEvent(_ level: Double, symbol: String = "sun.max.fill") -> HUDEvent {
+        HUDEvent(kind: .brightness, symbol: symbol, tint: Theme.yellow, level: level,
                  text: String(Int((level * 100).rounded())))
+    }
+
+    private static func headphoneEvent(connected: Bool) -> HUDEvent {
+        HUDEvent(kind: .volume, symbol: "headphones", tint: Theme.primary, level: nil,
+                 text: connected ? "Connected" : "Disconnected")
+    }
+
+    private static func lowBatteryEvent(_ level: Double) -> HUDEvent {
+        HUDEvent(kind: .power, symbol: "battery.25percent", tint: Theme.red, level: nil,
+                 text: "\(Int((level * 100).rounded()))%")
     }
 
     private static func powerEvent(level: Double, pluggedIn: Bool) -> HUDEvent {
@@ -205,6 +286,9 @@ final class HardwareMonitor {
     static let demoEvents: [(String, HUDEvent)] = [
         ("volume", volumeEvent(AudioState(level: 1, isMuted: false))),
         ("brightness", brightnessEvent(0.63)),
+        ("keyboard-light", brightnessEvent(0.38, symbol: "light.max")),
         ("power", powerEvent(level: 0.82, pluggedIn: true)),
+        ("headphones", headphoneEvent(connected: true)),
+        ("low-battery", lowBatteryEvent(0.2)),
     ]
 }

@@ -5,29 +5,59 @@ struct HUDSettings: View {
     let monitor: HardwareMonitor
     @Bindable var preferences: Preferences
     @State private var windowVisible = false
+    @State private var preview = "volume"
+
+    private var canReplaceSystemHUD: Bool {
+        preferences.values.showsHUD &&
+            (preferences.values.hudOptions.volume || preferences.values.hudOptions.brightness)
+    }
 
     var body: some View {
+        HUDPreview(options: preferences.values, selection: $preview)
+
         Section("Alerts") {
-            Toggle("Show hardware alerts", isOn: $preferences.values.showsHUD)
+            Toggle("Sound and brightness alerts", isOn: $preferences.values.showsHUD)
+            Group {
+                Toggle("Volume", isOn: $preferences.values.hudOptions.volume)
+                Toggle("Display brightness", isOn: $preferences.values.hudOptions.brightness)
+                Toggle("Keyboard light", isOn: $preferences.values.hudOptions.keyboardLight)
+                Toggle("Headphones", isOn: $preferences.values.hudOptions.headphones)
+            }
+            .disabled(!preferences.values.showsHUD)
+        }
+
+        Section("Battery") {
             Toggle("Show when power is connected or disconnected", isOn: $preferences.values.showsChargingHUD)
-                .disabled(!preferences.values.showsHUD)
+            Toggle("Low battery alert", isOn: $preferences.values.hudOptions.lowBattery)
+            if preferences.values.hudOptions.lowBattery {
+                Stepper("Alert at \(threshold.wrappedValue)%", value: threshold, in: 5...50)
+            }
+        }
+
+        Section("Appearance") {
+            Picker("Display", selection: $preferences.values.hudOptions.style) {
+                ForEach(HUDStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker("Duration", selection: $preferences.values.hudOptions.duration) {
+                ForEach(HUDDuration.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
         }
 
         Section {
             Toggle("Replace system alerts", isOn: $preferences.values.replacesSystemHUD)
-                .disabled(!preferences.values.showsHUD)
+                .disabled(!canReplaceSystemHUD)
 
             LabeledContent("Accessibility", value: monitor.accessibilityGranted ? "Granted" : "Not granted")
             if !monitor.accessibilityGranted {
                 Button("Request accessibility access", action: monitor.requestAccessibility)
-            } else if preferences.values.showsHUD && preferences.values.replacesSystemHUD && !monitor.mediaKeyTapAvailable {
+            } else if canReplaceSystemHUD && preferences.values.replacesSystemHUD && !monitor.mediaKeyTapAvailable {
                 Text("Media keys are unavailable. macOS still handles volume and brightness.")
                     .foregroundStyle(.secondary)
             }
         } header: {
             Text("Media keys")
         } footer: {
-            Text("Accessibility access lets jpy handle volume and brightness keys.")
+            SectionNote("Accessibility access lets jpy handle volume and brightness keys.")
         }
         .background {
             if monitor.isRunning {
@@ -42,6 +72,12 @@ struct HUDSettings: View {
                 monitor.checkAccessibility()
                 try? await Task.sleep(for: .seconds(1))
             }
+        }
+    }
+
+    private var threshold: Binding<Int> {
+        Binding { Int((preferences.values.hudOptions.threshold * 100).rounded()) } set: {
+            preferences.values.hudOptions.batteryThreshold = $0
         }
     }
 }

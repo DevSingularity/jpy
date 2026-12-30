@@ -10,6 +10,10 @@ struct PowerReading {
     var battery: BatteryStatus
     var isPluggedIn: Bool
 
+    func justReachedLowBattery(from previous: PowerReading, threshold: Double) -> Bool {
+        !isPluggedIn && battery.level <= threshold && (previous.isPluggedIn || previous.battery.level > threshold)
+    }
+
     static func read() -> Self? {
         guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
