@@ -91,7 +91,7 @@ struct SystemMemory: Sendable {
         case 1: "Pressure normal"
         case 2: "Pressure high"
         case 4: "Pressure critical"
-        default: "Pressure unavailable"
+        default: "Pressure unknown"
         }
     }
 }
@@ -139,11 +139,11 @@ struct SystemEnergy: Sendable {
 
     var thermalLabel: String {
         switch thermal {
-        case .nominal: "Thermal normal"
-        case .fair: "Thermal fair"
-        case .serious: "Thermal serious"
-        case .critical: "Thermal critical"
-        @unknown default: "Thermal state unavailable"
+        case .nominal: "Not hot"
+        case .fair: "A little warm"
+        case .serious: "Hot, may slow down"
+        case .critical: "Too hot, slowed down"
+        @unknown default: "Heat unknown"
         }
     }
 }
@@ -226,9 +226,9 @@ enum SystemRanking: Sendable {
         for (path, value) in readings where value > 0 {
             totals[path, default: 0] += value
         }
-        return .readings(totals.map { SystemAppValue(id: $0.key, value: $0.value) }.sorted {
-            $0.value == $1.value ? $0.id < $1.id : $0.value > $1.value
-        }.prefix(3).map { $0 })
+        let apps = totals.map { SystemAppValue(id: $0.key, value: $0.value) }
+        let ranked = apps.sorted { a, b in a.value == b.value ? a.id < b.id : a.value > b.value }
+        return .readings(Array(ranked.prefix(3)))
     }
 }
 

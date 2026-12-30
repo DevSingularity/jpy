@@ -2,13 +2,6 @@ import Foundation
 import Testing
 @testable import JPYKit
 
-/// Never touches disk.
-private final class MemoryDefaults: UserDefaults {
-    var stored: [String: Data] = [:]
-    override func data(forKey key: String) -> Data? { stored[key] }
-    override func set(_ value: Any?, forKey key: String) { stored[key] = value as? Data }
-}
-
 @Suite struct TimerTests {
     let t0 = Date(timeIntervalSinceReferenceDate: 1_000_000)
 
@@ -177,12 +170,12 @@ private final class MemoryDefaults: UserDefaults {
 
     @Test func roundsStartOverEachDay() {
         var log = FocusLog()
-        log.add(at: t0)
-        log.add(at: t0)
+        log.addRound(at: t0)
+        log.addRound(at: t0)
         #expect(log.rounds(on: t0) == 2)
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: t0)!
         #expect(log.rounds(on: tomorrow) == 0)
-        log.add(at: tomorrow)
+        log.addRound(at: tomorrow)
         #expect(log.rounds(on: tomorrow) == 1)
     }
 
@@ -209,5 +202,224 @@ private final class MemoryDefaults: UserDefaults {
         #expect(focus.countdown.total == 300)
         focus.cancelTimer()
         #expect(focus.countdown == Countdown(duration: 60))
+    }
+    // MARK: Options
+
+    @Test func savedOptionsFromBeforeStillLoad() throws {
+        let values = Preferences.decode(Data(#"{"focusMinutes":40,"timerSound":false,"timerOptions":{"longBreakEvery":0}}"#.utf8))
+        #expect(values.focusMinutes == 40 && !values.timerSound && values.timerOptions.longBreakEvery == 0)
+        #expect(values.timerOptions.longBreakMinutes == 15 && values.timerOptions.presets.isEmpty)
+        var changed = PreferenceValues()
+        changed.timerOptions.addPreset()
+        #expect(Preferences.decode(Preferences.encode(changed)) == changed)
+
+        let old = try JSONDecoder().decode(FocusLog.self, from: Data(#"{"day":1000000,"rounds":3}"#.utf8))
+        #expect(old.rounds(on: t0) == 3 && old.seconds(on: WallDay(t0, in: .current)) == 0)
+    }
+
+    // MARK: A week of focus
+
+    private let berlin = TimeZone(identifier: "Europe/Berlin")!
+    private func at(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
+
+    @Test func focusPastMidnightCountsForBothDays() {
+        var log = FocusLog()
+        // 23:50 to 00:15 in Berlin.
+        log.add(from: at("2026-03-10T22:50:00Z"), to: at("2026-03-10T23:15:00Z"), in: berlin)
+        #expect(log.seconds(on: WallDay(2026, 3, 10)!) == 600 && log.seconds(on: WallDay(2026, 3, 11)!) == 900)
+        #expect(TimerFormat.total(4500) == "1h 15m" && TimerFormat.total(7200) == "2h" && TimerFormat.total(600) == "10m")
+        // The night the clocks change is an hour short, and no time is lost or made up.
+        log.add(from: at("2026-03-28T22:30:00Z"), to: at("2026-03-29T01:30:00Z"), in: berlin)
+        #expect(log.seconds(on: WallDay(2026, 3, 28)!) == 1800 && log.seconds(on: WallDay(2026, 3, 29)!) == 9000)
+    }
+
+    @Test func daysStayPutAfterAFlight() {
+        var log = FocusLog()
+        log.add(from: at("2026-03-10T08:00:00Z"), to: at("2026-03-10T09:00:00Z"), in: berlin)
+        log.add(from: at("2026-03-11T01:00:00Z"), to: at("2026-03-11T01:30:00Z"), in: TimeZone(identifier: "America/Los_Angeles")!)
+        #expect(log.seconds(on: WallDay(2026, 3, 10)!) == 5400 && log.seconds(on: WallDay(2026, 3, 11)!) == 0)
+    }
+
+    @Test func onlyNinetyDaysAreKept() throws {
+        var log = FocusLog()
+        let start = at("2026-03-10T08:00:00Z")
+        for day in 0..<100 { log.add(from: start + Double(day) * 86_400, to: start + Double(day) * 86_400 + 60, in: .gmt) }
+        let last = WallDay(2026, 3, 10)!.adding(99)
+        #expect((0..<100).filter { log.seconds(on: last.adding(-$0)) == 60 } == Array(0..<90))
+        #expect(try JSONDecoder().decode(FocusLog.self, from: JSONEncoder().encode(log)) == log)
+    }
+
+    @Test func aClockSetWrongForAMomentErasesNothing() {
+        var log = FocusLog()
+        log.add(from: at("2026-03-10T08:00:00Z"), to: at("2026-03-10T09:00:00Z"), in: .gmt)
+        log.add(from: at("2031-01-01T08:00:00Z"), to: at("2031-01-01T08:01:00Z"), in: .gmt)
+        #expect(log.seconds(on: WallDay(2026, 3, 10)!) == 3600)
+    }
+
+    @Test func aWeekStartsWhereTheCalendarSays() {
+        var log = FocusLog()
+        // Monday 9 March to Sunday 15 March. The Sunday before belongs to last week, or to this one.
+        for (day, hours) in [(8, 1), (9, 2), (11, 4)] {
+            let start = WallDay(2026, 3, day)!.start(in: .gmt)
+            log.add(from: start, to: start + Double(hours) * 3600, in: .gmt)
+        }
+        let monday = FocusWeek(log, today: WallDay(2026, 3, 11)!, firstWeekday: 2)
+        #expect(monday.total == 6 * 3600 && monday.lastTotal == 3600 && monday.days.map(\.day.day) == Array(9...15))
+        #expect(monday.days.map(monday.level) == [0.5, 0, 1, 0, 0, 0, 0])
+        let sunday = FocusWeek(log, today: WallDay(2026, 3, 11)!, firstWeekday: 1)
+        #expect(sunday.total == 7 * 3600 && sunday.lastTotal == 0)
+    }
+
+    /// A focus round that began `ago` seconds ago and has not been counted.
+    @MainActor private func focusing(for ago: TimeInterval, _ defaults: MemoryDefaults = MemoryDefaults()) throws -> TimerModel {
+        let start = Date() - ago
+        let saved = Countdown(phase: .running(end: start + 1500), session: .focus(minutes: 25), uncounted: start)
+        defaults.set(try JSONEncoder().encode(saved), forKey: TimerModel.storageKey)
+        let model = TimerModel(preferences: quiet(), defaults: defaults)
+        model.start()
+        return model
+    }
+
+    /// Both days, so the test also passes around midnight.
+    @MainActor private func counted(_ model: TimerModel) -> Int {
+        let today = WallDay(Date(), in: .current)
+        return model.focusLog.seconds(on: today) + model.focusLog.seconds(on: today.adding(-1))
+    }
+
+    @MainActor @Test func aRoundCutShortCountsWhatWasSpent() throws {
+        let model = try focusing(for: 600)
+        model.pauseTimer()
+        #expect((600...605).contains(counted(model)) && model.roundsToday == 0)
+        model.pauseTimer()
+        model.cancelTimer()
+        #expect((600...605).contains(counted(model)), "A pause is not counted twice")
+        let restarted = try focusing(for: 300)
+        restarted.restartTimer()
+        restarted.cancelTimer()
+        #expect((300...305).contains(counted(restarted)))
+        [model, restarted].forEach { $0.stop() }
+    }
+
+    @MainActor @Test func aFinishedRoundCountsItsLengthOnce() throws {
+        let model = try focusing(for: 1600)
+        #expect(counted(model) == 1500 && model.roundsToday == 1)
+        model.cancelTimer()
+        #expect(counted(model) == 1500)
+        model.stop()
+    }
+
+    @MainActor @Test func timeAsleepIsNotFocus() throws {
+        let defaults = MemoryDefaults(), model = try focusing(for: 600, defaults)
+        model.macWillSleep()
+        #expect((600...605).contains(counted(model)) && model.countdown.uncounted == nil)
+        model.stop()
+        // Woken after the end, with jpy started again: only the part before the sleep counts.
+        var slept = model.countdown
+        slept.phase = .running(end: Date() - 1)
+        defaults.set(try JSONEncoder().encode(slept), forKey: TimerModel.storageKey)
+        let later = TimerModel(preferences: quiet(), defaults: defaults)
+        later.start()
+        #expect((600...605).contains(counted(later)) && later.roundsToday == 1)
+        later.stop()
+    }
+
+    @MainActor @Test func erasedFocusIsNotWrittenAgain() async throws {
+        let defaults = MemoryDefaults(), model = try focusing(for: 600, defaults)
+        model.pauseTimer()
+        #expect(defaults.data(forKey: TimerModel.focusKey) != nil)
+        model.resumeTimer()
+        // What Erase everything does: stop every model, then clear all defaults.
+        model.stop()
+        defaults.stored = [:]
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(defaults.stored.isEmpty)
+    }
+
+    @Test func longBreakComesAfterEveryNthRound() {
+        var options = TimerOptions()
+        #expect((0...8).filter(options.isLongBreak) == [4, 8])
+        options.longBreakEvery = 0
+        #expect(!(0...8).contains(where: options.isLongBreak))
+    }
+
+    @Test func fourPresetsAtMostWithDifferentNames() {
+        var options = TimerOptions()
+        (0..<6).forEach { _ in options.addPreset() }
+        #expect(options.presets.count == 4 && Set(options.presets.map(\.name)).count == 4)
+        #expect(FocusPreset(name: "  ", focus: 50, rest: 10).title == "50/10")
+    }
+
+    @MainActor @Test func presetSetsBothLengths() {
+        let model = TimerModel(preferences: Preferences(defaults: nil), defaults: nil)
+        model.preferences.values.timerOptions.presets = [FocusPreset(name: "Deep", focus: 50, rest: 10)]
+        #expect(model.preset == nil)
+        model.use(model.options.presets[0])
+        #expect(model.focusMinutes == 50 && model.breakMinutes == 10 && model.preset?.name == "Deep")
+    }
+
+    /// A focus round that ends in a moment, with `rounds` already done today.
+    @MainActor private func focusEnding(after rounds: Int, _ preferences: Preferences) throws -> TimerModel {
+        let defaults = MemoryDefaults()
+        var log = FocusLog()
+        (0..<rounds).forEach { _ in log.addRound(at: Date()) }
+        defaults.set(try JSONEncoder().encode(log), forKey: TimerModel.focusKey)
+        let saved = Countdown(duration: 60, phase: .running(end: Date() + 0.2), session: .focus(minutes: 25))
+        defaults.set(try JSONEncoder().encode(saved), forKey: TimerModel.storageKey)
+        let model = TimerModel(preferences: preferences, defaults: defaults)
+        model.start()
+        return model
+    }
+
+    @MainActor @Test func breaksStartByThemselvesUnlessTurnedOff() async throws {
+        let preferences = quiet()
+        #expect(preferences.values.timerOptions.startsBreaks)
+        let short = try focusEnding(after: 0, preferences)
+        try await eventually("starts a break") { short.countdown.session == .rest(minutes: 5) }
+        #expect(short.countdown.isRunning && short.roundsToday == 1 && short.compact?.text != "Done")
+        let long = try focusEnding(after: 3, preferences)
+        try await eventually("starts a long break") { long.countdown.session == .rest(minutes: 15) }
+        short.stop()
+        long.stop()
+
+        preferences.values.timerOptions.startsBreaks = false
+        let waits = try focusEnding(after: 3, preferences)
+        try await eventually("ends") { waits.announcesEnd }
+        #expect(!waits.countdown.isRunning && waits.isLongBreakNext && waits.nextRound == .rest(minutes: 15))
+        waits.setVisible(true)
+        #expect(waits.nextRound == nil, "The tile has its own button")
+        waits.stop()
+    }
+
+    @MainActor @Test func closedTextFollowsTheOption() {
+        let model = TimerModel(preferences: Preferences(defaults: nil), defaults: nil)
+        model.setDuration(600)
+        model.startTimer()
+        #expect(model.compact?.text == "10:00")
+        model.preferences.values.timerOptions.closedText = .endTime
+        guard case .running(let end) = model.countdown.phase else { return }
+        #expect(model.compact?.text == end.formatted(date: .omitted, time: .shortened))
+        model.pauseTimer()
+        #expect(model.compact?.text == "10:00")
+        model.cancelTimer()
+    }
+
+    @MainActor @Test func secondsTickOnlyWhileSomethingShowsThem() async throws {
+        let preferences = quiet()
+        preferences.values.compactOrder = []
+        let model = TimerModel(preferences: preferences, defaults: MemoryDefaults())
+        model.start()
+        #expect(!model.isTicking)
+        model.setDuration(600)
+        model.startTimer()
+        #expect(!model.isTicking)
+        preferences.values.compactOrder = [.timer]
+        try await eventually("ticks once shown") { model.isTicking }
+        preferences.values.compactOrder = []
+        try await eventually("rests") { !model.isTicking }
+        model.setVisible(true)
+        #expect(model.isTicking)
+        model.setVisible(false)
+        #expect(!model.isTicking && model.countdown.isRunning)
+        model.stop()
     }
 }

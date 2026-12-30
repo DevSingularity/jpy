@@ -41,8 +41,8 @@ struct IslandButtonStyle: ButtonStyle {
                 .padding(.horizontal, 12)
                 .frame(minWidth: 32, minHeight: 32)
                 .background(background, in: .capsule)
-                .contentShape(.capsule)
-                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+                .contentShape([.interaction, .focusEffect], .capsule)
+                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : Theme.disabled)
                 .onHover { hovering = $0 }
                 .animation(Theme.content, value: hovering)
         }
@@ -56,26 +56,41 @@ struct IslandButtonStyle: ButtonStyle {
     }
 }
 
+/// For labels that draw themselves. Adds only the pressed and disabled looks.
+struct BareButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : Theme.disabled)
+    }
+}
+
 /// Round 28pt icon button.
 struct IconButton: View {
     let symbol: String
     let label: String
     var tint: Color = Theme.secondary
     var isSelected = false
+    /// Filled like a selected one, for the main action. VoiceOver does not call it selected.
+    var isProminent = false
     let action: () -> Void
     @State private var hovering = false
+
+    private var isFilled: Bool { isSelected || isProminent }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .symbolRenderingMode(.monochrome)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.black : (hovering ? Theme.primary : tint))
+                .foregroundStyle(isFilled ? Color.black : (hovering ? Theme.primary : tint))
                 .frame(width: 28, height: 28)
-                .background(isSelected ? tint : (hovering ? Theme.raisedHover : .clear), in: .circle)
-                .contentShape(.circle)
+                .background(isFilled ? tint : (hovering ? Theme.raisedHover : .clear), in: .circle)
+                .contentShape([.interaction, .focusEffect], .circle)
+                // A checkmark would otherwise be read as "selected". Hiding it would hide the keyboard focus too.
+                .accessibilityRemoveTraits(.isSelected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle())
         .onHover { hovering = $0 }
         .animation(Theme.content, value: hovering)
         .help(label)
@@ -102,9 +117,9 @@ struct Segments<Value: Hashable>: View {
                         .padding(.horizontal, 10)
                         .frame(height: 24)
                         .background(selected ? tint : .clear, in: .capsule)
-                        .contentShape(.capsule)
+                        .contentShape([.interaction, .focusEffect], .capsule)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BareButtonStyle())
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
@@ -113,6 +128,7 @@ struct Segments<Value: Hashable>: View {
     }
 }
 
+/// Always beside its number, so VoiceOver skips it.
 struct LevelBar: View {
     let level: Double
     var tint: Color = Theme.primary
@@ -122,14 +138,13 @@ struct LevelBar: View {
         GeometryReader { proxy in
             Capsule().fill(Theme.track)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(tint)
+                    Capsule().fill(Theme.lit(tint))
                         .frame(width: proxy.size.width * min(max(level, 0), 1))
                 }
                 .clipShape(.capsule)
         }
         .frame(height: height)
-        .accessibilityElement()
-        .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
+        .accessibilityHidden(true)
     }
 }
 
@@ -142,7 +157,7 @@ struct Ring: View {
         Circle().stroke(Theme.track, lineWidth: lineWidth)
             .overlay {
                 Circle().trim(from: 0, to: min(max(progress, 0), 1))
-                    .stroke(tint, style: .init(lineWidth: lineWidth, lineCap: .round))
+                    .stroke(Theme.lit(tint), style: .init(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
             .padding(lineWidth / 2)
@@ -156,18 +171,39 @@ struct Notice: View {
     var message: String?
     var actionTitle: String?
     var action: (() -> Void)?
+    /// A quieter way out beside the main one.
+    var other: (title: String, action: () -> Void)?
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.secondary)
-            Text(title).font(.islandTitle).foregroundStyle(Theme.primary)
-            if let message {
-                Text(message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+            VStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                Text(title).font(.islandTitle).foregroundStyle(Theme.primary)
+                if let message {
+                    Text(message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+                }
             }
+            .accessibilityElement(children: .combine)
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(IslandButtonStyle()).padding(.top, 2)
+                HStack(spacing: 6) {
+                    if let other { Button(other.title, action: other.action).buttonStyle(IslandButtonStyle()) }
+                    Button(actionTitle, action: action).buttonStyle(IslandButtonStyle(kind: .filled))
+                }
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension View {
+    /// The top line of a tile. Its icons end on the tile's margin and every title sits at the same height.
+    func tileHeader() -> some View { frame(height: 28).padding(.top, -6).padding(.trailing, -6) }
+
+    /// One line to type in, inside a tile.
+    func tileField(isFocused: Bool) -> some View {
+        frame(height: 32)
+            .background(Theme.raised, in: .capsule(style: .circular))
+            .overlay { Capsule(style: .circular).strokeBorder(isFocused ? Theme.tertiary : .clear, lineWidth: 1) }
     }
 }

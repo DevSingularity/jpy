@@ -17,18 +17,3 @@ enum FocusSession: Codable, Equatable {
         if case .focus = self { true } else { false }
     }
 }
-
-/// Finished focus rounds for one day.
-struct FocusLog: Codable, Equatable {
-    private(set) var day = Date.distantPast
-    private(set) var rounds = 0
-
-    func rounds(on date: Date, calendar: Calendar = .current) -> Int {
-        calendar.isDate(day, inSameDayAs: date) ? rounds : 0
-    }
-
-    mutating func add(at date: Date, calendar: Calendar = .current) {
-        rounds = rounds(on: date, calendar: calendar) + 1
-        day = date
-    }
-}

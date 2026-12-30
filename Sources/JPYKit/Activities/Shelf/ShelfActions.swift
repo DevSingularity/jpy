@@ -7,23 +7,37 @@ final class ShelfActions: NSObject {
     enum Hold { case menu, share, openPanel, preview }
 
     weak var state: NotchState?
-    weak var keyboard: NSView?
-    weak var shareAnchor: NSView?
+    /// The notch and a window can both show the shelf. Each adds its views here.
+    let keyboards = NSHashTable<NSView>.weakObjects()
+    let shareAnchors = NSHashTable<NSView>.weakObjects()
+    private var keyboard: NSView? { inUse(keyboards) }
+    private var shareAnchor: NSView? { inUse(shareAnchors) }
     private unowned let model: ShelfModel
-    private var holds: Set<Hold> = []
+    /// With whom each hold was taken, so the same one gets it back.
+    private var holds: [Hold: Holder] = [:]
+    private struct Holder { weak var state: NotchState? }
     private var picker: NSSharingServicePicker?
+    private var draggedOut: Set<UUID> = []
 
     init(model: ShelfModel) { self.model = model }
 
     // MARK: Holds
 
-    /// Safe to call twice, so the count can never drift.
+    /// Safe to call twice, so the count can never drift. A window that closed no longer counts as holding.
     func hold(_ reason: Hold) {
-        if holds.insert(reason).inserted { state?.holds += 1 }
+        guard holds[reason]?.state == nil, let state = (keyboard as? ShelfKeyboard.KeyView)?.state ?? state else { return }
+        holds[reason] = Holder(state: state)
+        state.holds += 1
     }
 
     func release(_ reason: Hold) {
-        if holds.remove(reason) != nil { state?.holds -= 1 }
+        holds.removeValue(forKey: reason)?.state?.holds -= 1
+    }
+
+    /// The one in the window that was just used.
+    private func inUse(_ views: NSHashTable<NSView>) -> NSView? {
+        let shown = views.allObjects.filter { $0.window != nil }, window = NSApplication.shared.currentEvent?.window
+        return shown.first { $0.window === window } ?? shown.first { $0.window?.isKeyWindow == true } ?? shown.first
     }
 
     func viewDisappeared() {
@@ -46,8 +60,29 @@ final class ShelfActions: NSObject {
     func copySelection() {
         let items = model.usableSelection
         guard !items.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects(items.map(\.payload))
+        Clipboard.write { $0.writeObjects(items.map(\.payload)) }
+    }
+
+    /// Returns false when this Mac cannot send them.
+    @discardableResult
+    func airDrop(_ items: [ShelfItem]) -> Bool {
+        let payload = items.map(\.payload)
+        guard let service = NSSharingService(named: .sendViaAirDrop), service.canPerform(withItems: payload) else { return false }
+        NSApp.activate(ignoringOtherApps: true)
+        service.perform(withItems: payload)
+        return true
+    }
+
+    /// Paths for files, addresses for links, and text as it is.
+    func copyPaths(of items: [ShelfItem], to pasteboard: NSPasteboard = Clipboard.general) {
+        let lines = items.map { item in
+            switch item.content {
+            case .file(let file): file.path
+            case .link(let link): link.url.absoluteString
+            case .text(let text): text
+            }
+        }
+        Clipboard.write(to: pasteboard) { $0.setString(lines.joined(separator: "\n"), forType: .string) }
     }
 
     func removeSelection() { model.remove(model.selection) }
@@ -58,7 +93,7 @@ final class ShelfActions: NSObject {
     }
 
     func addFiles() {
-        guard !holds.contains(.openPanel) else { return }
+        guard holds[.openPanel] == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
@@ -99,15 +134,25 @@ final class ShelfActions: NSObject {
 
     func beginDrag(of id: UUID, from view: NSView, event: NSEvent) {
         if !model.selection.contains(id) { model.select(id) }
-        let items = model.usableSelection
+        carry(model.usableSelection, from: view, frame: view.bounds, event: event)
+    }
+
+    /// Everything at once, fanned out under the pointer.
+    func beginDragOfAll(from view: NSView, event: NSEvent) {
+        let point = view.convert(event.locationInWindow, from: nil)
+        carry(model.carried, from: view, frame: CGRect(x: point.x - 36, y: point.y - 36, width: 72, height: 72), event: event)
+    }
+
+    private func carry(_ items: [ShelfItem], from view: NSView, frame: CGRect, event: NSEvent) {
         guard !items.isEmpty else { return }
         let dragged = items.enumerated().map { index, item in
             let image = model.thumbnails[item.id]?.image ?? Self.placeholder(for: item)
             let offset = CGFloat(min(index, 4)) * 6
             let dragItem = NSDraggingItem(pasteboardWriter: item.payload)
-            dragItem.setDraggingFrame(Self.fit(image.size, in: view.bounds).offsetBy(dx: offset, dy: offset), contents: image)
+            dragItem.setDraggingFrame(Self.fit(image.size, in: frame).offsetBy(dx: offset, dy: offset), contents: image)
             return dragItem
         }
+        draggedOut = Set(items.map(\.id))
         let session = view.beginDraggingSession(with: dragged, event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
     }
@@ -145,6 +190,21 @@ final class ShelfActions: NSObject {
         add("Show in Finder", isEnabled: hasFiles) { [self] in showInFinder() }
         menu.addItem(.separator())
         add("Copy", isEnabled: !items.isEmpty) { [self] in copySelection() }
+        if hasFiles {
+            add("Copy path", isEnabled: true) { [self] in copyPaths(of: model.usableSelection) }
+            add("Zip", isEnabled: true) { [self] in model.zip(model.usableSelection.compactMap { $0.file?.url }) }
+        }
+        let pictures = items.compactMap { $0.file?.url }.filter(ShelfPicture.canChange)
+        if !pictures.isEmpty {
+            let kinds = NSMenu()
+            for kind in ShelfPicture.Kind.allCases {
+                kinds.addItem(ActionMenuItem(title: kind.title) { [self] in model.makePictures(kind, from: pictures) })
+            }
+            let parent = NSMenuItem(title: pictures.count == 1 ? "New picture" : "New pictures", action: nil, keyEquivalent: "")
+            parent.submenu = kinds
+            menu.addItem(parent)
+        }
+        add("AirDrop", isEnabled: !items.isEmpty) { [self] in airDrop(model.usableSelection) }
         add("Share…", isEnabled: !items.isEmpty) { [self, weak view] in share(from: view) }
         menu.addItem(.separator())
         add("Remove from shelf", isEnabled: true) { [self] in removeSelection() }
@@ -156,6 +216,12 @@ extension ShelfActions: NSDraggingSource {
     /// Copy only, so Finder never moves the original.
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .outsideApplication ? .copy : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        // Empty when the drop was refused or cancelled.
+        if !operation.isEmpty { model.draggedOut(draggedOut) }
+        draggedOut = []
     }
 
     func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }

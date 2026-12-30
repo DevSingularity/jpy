@@ -2,26 +2,33 @@ import Foundation
 
 /// What Search asks the rest of jpy to do.
 enum QuickCommand: Hashable {
-    case open(ActivityID), clipboard, settings, library, lockScreen, window(WindowAction)
+    case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, lockScreen, window(WindowAction), act(GlobalAction), setup(Setup.ID, name: String)
+    case sleep, emptyClipboard, quit(AppEntry), restart(AppEntry)
 
-    static let all: [QuickCommand] = [.clipboard, .settings, .library, .lockScreen]
-        + ActivityID.allCases.map(QuickCommand.open)
+    static let all: [QuickCommand] = [.clipboard, .settings, .library, .lockScreen, .sleep, .emptyClipboard] + GlobalAction.allCases.map(QuickCommand.act)
+        + ActivityID.allCases.map { .open($0) }
         + WindowAction.allCases.map(QuickCommand.window)
 
     var id: String {
         switch self {
-        case .open(let activity): "open.\(activity.rawValue)"
+        case .open(let activity, _): "open.\(activity.rawValue)"
         case .clipboard: "clipboard"
         case .settings: "settings"
         case .library: "library"
         case .lockScreen: "lock"
         case .window(let action): "window.\(action.rawValue)"
+        case .act(let action): "act.\(action.rawValue)"
+        case .setup(let id, _): "setup.\(id.uuidString)"
+        case .sleep: "sleep"
+        case .emptyClipboard: "emptyClipboard"
+        case .quit(let app): "quit.\(app.path)"
+        case .restart(let app): "restart.\(app.path)"
         }
     }
 
     var title: String {
         switch self {
-        case .open(let activity): "Open \(activity.title)"
+        case .open(let activity, _): "Open \(activity.title)"
         case .clipboard: "Clipboard history"
         case .settings: "jpy settings"
         case .library: "Component library"
@@ -31,53 +38,112 @@ enum QuickCommand: Hashable {
         case .window(.nextDisplay): "Move to next display"
         case .window(.restore): "Restore window"
         case .window(let action): action.title
+        case .act(let action): action.title
+        case .setup(_, let name): "Use \(name)"
+        case .sleep: "Put this Mac to sleep"
+        case .emptyClipboard: "Empty the clipboard"
+        case .quit(let app): "Quit \(app.name)"
+        case .restart(let app): "Restart \(app.name)"
         }
     }
 
     var detail: String {
         switch self {
+        case .open(_, let place): place == .notch ? "In the notch" : "In a window"
         case .window: "Front window"
-        case .lockScreen: "Mac"
+        case .lockScreen, .sleep: "Mac"
+        case .emptyClipboard: "Clipboard"
+        case .quit, .restart: "Running app"
+        case .act(let action): action.activity.title
+        case .setup: "Setup"
         default: "jpy"
         }
     }
 
     var summary: String {
         switch self {
-        case .open(let activity): activity.summary
+        case .open(let activity, _): activity.summary
         case .clipboard: "Everything you copied lately. Find it, then paste it."
         case .settings: "Pages, shortcuts, connections and snippets."
-        case .library: "Choose which components live in the notch."
+        case .library: "Add or remove components."
         case .lockScreen: "Locks this Mac at once. Your apps keep running."
         case .window(let action): action.summary
+        case .act(let action): action.summary
+        case .setup: "Changes your pages and options to this setup. The one you leave remembers how it was."
+        case .sleep: "Sleeps at once, also while Tools keeps it awake. Nothing is closed."
+        case .emptyClipboard: "What you copied last can no longer be pasted. Your history stays."
+        case .quit: "It asks you first if something is not saved."
+        case .restart: "Quits it, then opens it again. It asks you first if something is not saved."
         }
+    }
+
+    /// What to confirm before it ends or deletes something. nil for the rest.
+    var question: String? {
+        switch self {
+        case .emptyClipboard, .quit, .restart: "\(title)?"
+        default: nil
+        }
+    }
+
+    var verb: String {
+        switch self {
+        case .open(_, let place): "Open \(place.phrase)"
+        case .clipboard, .settings, .library: "Open"
+        case .lockScreen: "Lock"
+        case .window: "Move"
+        case .act(.join): "Join"
+        case .act: "Switch"
+        case .setup: "Use"
+        case .sleep: "Sleep"
+        case .emptyClipboard: "Empty"
+        case .quit: "Quit"
+        case .restart: "Restart"
+        }
+    }
+
+    /// Only for an app that runs, and only once the verb is typed, so an app's own name still means opening it.
+    static func forApps(_ key: String, _ apps: () -> [AppEntry]) -> [(command: QuickCommand, app: AppEntry, rest: String)] {
+        let words = key.split(separator: " ", maxSplits: 1).map(String.init)
+        guard let verb = words.first, ["quit", "close", "restart", "relaunch"].contains(verb) else { return [] }
+        let quits = verb == "quit" || verb == "close"
+        return apps().map { (quits ? .quit($0) : .restart($0), $0, words.count > 1 ? words[1] : "") }
     }
 
     var symbol: String {
         switch self {
-        case .open(let activity): activity.symbol
+        case .open(let activity, _): activity.symbol
         case .clipboard: "clock.arrow.circlepath"
         case .settings: "gearshape.fill"
         case .library: "square.grid.2x2.fill"
         case .lockScreen: "lock.fill"
         case .window: ActivityID.windows.symbol
+        case .act(let action): action.symbol
+        case .setup: SettingsSection.setups.symbol
+        case .sleep: "moon.fill"
+        case .emptyClipboard: "clipboard"
+        case .quit: "xmark"
+        case .restart: "arrow.clockwise"
         }
     }
 
     /// Other words people type for the same thing.
     var aliases: [String] {
         switch self {
-        case .open(let activity): [activity.title]
+        case .open(let activity, _): [activity.title] + activity.searchWords
         case .clipboard: ["Paste history", "Copied"]
         case .settings: ["Preferences"]
         case .library: ["Add component"]
-        case .lockScreen: ["Sleep"]
+        case .lockScreen, .quit, .restart: []
+        case .sleep: ["Sleep"]
+        case .emptyClipboard: ["Clear clipboard"]
         case .window(let action): ["Window \(action.title)", "Snap \(action.title)"] + action.aliases
+        case .act(let action): action.aliases
+        case .setup(_, let name): [name, "Setup \(name)", "Switch to \(name)"]
         }
     }
 }
 
-struct AppEntry: Equatable, Sendable {
+struct AppEntry: Hashable, Sendable {
     var name: String
     var path: String
     var version: String?
@@ -102,9 +168,19 @@ struct QuickAnswer: Equatable {
 struct QuickItem: Identifiable, Equatable {
     enum Content: Equatable {
         case app(AppEntry), command(QuickCommand), snippet(Snippet), answer(QuickAnswer)
+        case action(QuickAction), file(FileEntry), link(QuickLink, query: String), emoji(Emoji)
+        case event(QuickEvent), task(TaskItem, due: String?)
     }
 
+    /// What VoiceOver says for a result.
+    var spoken: String { [title, detail].compactMap { $0 }.joined(separator: ", ") }
+
+    static let filePrefix = "file:"
+    static let emojiPrefix = "emoji:"
+
     var content: Content
+    /// Offered for whatever was typed, below the results or in place of them.
+    var isFallback = false
 
     var id: String {
         switch content {
@@ -112,6 +188,12 @@ struct QuickItem: Identifiable, Equatable {
         case .command(let command): "command:\(command.id)"
         case .snippet(let snippet): "snippet:\(snippet.id.uuidString)"
         case .answer: "answer"
+        case .action(let action): isFallback ? "action:\(action.activity.rawValue)" : "action"
+        case .event(let event): "event:\(event.event.id)"
+        case .task(let task, _): "task:\(task.id)"
+        case .file(let file): Self.filePrefix + file.path
+        case .link(let link, _): isFallback ? "web" : "link:\(link.id.uuidString)"
+        case .emoji(let emoji): Self.emojiPrefix + emoji.text
         }
     }
 
@@ -121,6 +203,12 @@ struct QuickItem: Identifiable, Equatable {
         case .command(let command): command.title
         case .snippet(let snippet): snippet.name
         case .answer(let answer): answer.result
+        case .action(let action): action.title
+        case .file(let file): file.name
+        case .link(let link, let query): query.isEmpty ? link.name : "Search \(link.name) for “\(query)”"
+        case .emoji(let emoji): emoji.name
+        case .event(let event): event.title
+        case .task(let task, _): task.title
         }
     }
 
@@ -130,35 +218,84 @@ struct QuickItem: Identifiable, Equatable {
         case .command(let command): command.detail
         case .snippet(let snippet): snippet.keyword.isEmpty ? nil : snippet.keyword
         case .answer: nil
+        case .action(let action): action.activity.title
+        case .file(let file): file.folder
+        case .link(let link, let query): query.isEmpty && !link.keyword.isEmpty ? link.keyword : nil
+        case .emoji: nil
+        case .event(let event): event.when
+        case .task(let task, let due): due ?? task.source.title
         }
     }
 
     /// `pastes` is false when jpy can only copy.
     func primaryTitle(pastes: Bool) -> String {
         switch content {
-        case .app, .command(.open), .command(.clipboard), .command(.settings), .command(.library): "Open"
-        case .command(.lockScreen): "Lock"
-        case .command(.window): "Move"
-        case .snippet: pastes ? "Paste" : "Copy"
+        case .command(let command): command.verb
+        case .app: "Open"
+        case .snippet, .emoji: pastes ? "Paste" : "Copy"
         case .answer: "Copy"
+        case .action(let action): action.verb
+        case .file, .link: "Open"
+        case .event(let event): event.joins ? "Join" : "Show in Calendar"
+        case .task(let task, _): "Open in \(task.source.title)"
         }
     }
 
     func secondaryTitle(pastes: Bool) -> String? {
         switch content {
-        case .app: "Show in Finder"
-        case .command: nil
-        case .snippet: pastes ? "Copy" : nil
+        case .app, .file: "Show in Finder"
+        case .link: "Copy address"
+        case .command(.open(_, let place)): "Open \(place.other.phrase)"
+        case .command, .action, .task: nil
+        case .event(let event): event.joins ? "Show in Calendar" : event.event.meeting == nil ? nil : "Join"
+        case .snippet, .emoji: pastes ? "Copy" : nil
         case .answer: pastes ? "Paste" : nil
         }
     }
 
-    /// Answers are never remembered.
-    var isRemembered: Bool { if case .answer = content { false } else { true } }
+    var component: ActivityID? { if case .command(.open(let activity, _)) = content { activity } else { nil } }
+
+    var isLink: Bool { if case .link = content { true } else { false } }
+
+    /// Only things that will still be there next time.
+    var isRemembered: Bool {
+        switch content {
+        case .answer, .action, .event, .task, .command(.quit), .command(.restart): false
+        default: !isFallback
+        }
+    }
 }
 
 struct QuickSection: Identifiable, Equatable {
     var title: String
     var items: [QuickItem]
+    /// Drawn as a grid instead of rows.
+    var isGrid = false
     var id: String { title }
+}
+
+extension ActivityID {
+    /// What people type when they do not remember the name.
+    var searchWords: [String] {
+        switch self {
+        case .calendar: ["Meetings", "Agenda", "Events", "Schedule"]
+        case .weather: ["Forecast", "Temperature", "Rain"]
+        case .timer: ["Stopwatch", "Pomodoro", "Focus session", "Alarm"]
+        case .shelf: ["Files", "Drop zone", "Tray"]
+        case .agents: ["Claude", "Codex", "Tokens", "Usage limits"]
+        case .system: ["CPU", "Memory", "RAM", "Network", "Activity"]
+        case .mirror: ["Camera", "Webcam"]
+        case .tasks: ["To do", "Todo", "Reminders", "Todoist", "Linear"]
+        case .pulls: ["PR", "GitHub", "Code review"]
+        case .clipboard: ["Pasteboard", "Copies"]
+        case .notes: ["Scratchpad", "Checklist", "Memo"]
+        case .clocks: ["Time zones", "World clock", "Planner"]
+        case .tools: ["Keep awake", "Caffeine", "Colour picker", "Color picker", "Mute microphone", "Eject disks"]
+        case .windows: ["Snap", "Tiling", "Layouts"]
+        case .prompter: ["Prompter", "Autocue", "Speech"]
+        case .script: ["Shell command", "Terminal"]
+        case .devices: ["Battery", "Bluetooth", "Headphones", "AirPods"]
+        case .countdown: ["Days until", "Birthday", "Anniversary"]
+        }
+    }
 }

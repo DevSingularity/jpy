@@ -21,7 +21,7 @@ struct Place: Codable, Equatable, Identifiable {
 }
 
 enum DisplayChoice: String, Codable, CaseIterable {
-    case notch, main
+    case notch, main, every
 }
 
 struct HotKey: Codable, Equatable {
@@ -39,6 +39,7 @@ struct HotKey: Codable, Equatable {
 struct PreferenceValues: Codable, Equatable {
     static let pageLimit = 8
     static let closedLimit = 3
+    static let headerLimit = 4
 
     var pages: [Page] = [
         Page(left: .calendar, right: .weather),
@@ -46,7 +47,7 @@ struct PreferenceValues: Codable, Equatable {
         Page(left: .agents, right: nil),
         Page(left: .shelf, right: .mirror),
     ]
-    var pinned: [ActivityID] = [.shelf, .timer, .system, .agents]
+    var pinned: [ActivityID] = [.clipboard]
     /// Order in which running activities claim the closed notch.
     var compactOrder: [ActivityID] = [.timer, .agents, .calendar]
     var opensOnHover = true
@@ -59,7 +60,7 @@ struct PreferenceValues: Codable, Equatable {
     /// Handles the media keys itself so the system overlay stays hidden. Needs Accessibility.
     var replacesSystemHUD = false
     var showsChargingHUD = true
-    var places: [Place] = [Place(name: "San Francisco", region: "California", latitude: 37.7749, longitude: -122.4194)]
+    var places: [Place] = [.local]
     var placeIndex = 0
     var temperatureUnit: TemperatureUnit = Locale.current.measurementSystem == .us ? .fahrenheit : .celsius
     var hiddenCalendars: Set<String> = []
@@ -67,6 +68,8 @@ struct PreferenceValues: Codable, Equatable {
     var calmMotion = false
     var hidesInFullscreen = true
     var display = DisplayChoice.notch
+    /// The closed notch grows to the left only, away from menu bar icons.
+    var keepsRightSideFree = false
     var focusMinutes = 25
     var breakMinutes = 5
     /// EventKit identifier. nil uses the system default.
@@ -80,11 +83,14 @@ struct PreferenceValues: Codable, Equatable {
     var pastesDirectly = true
     var quickShortcut: HotKey? = HotKey(keyCode: 49, modifiers: [.option])
     var clipboardShortcut: HotKey? = HotKey(keyCode: 9, modifiers: [.command, .shift])
+    /// Empty until someone records one.
+    var actionShortcuts: [GlobalAction: HotKey] = [:]
     /// Words per minute.
     var prompterSpeed = 130.0
     var scriptCommand = ""
     var scriptMinutes = 5
     var pullsRepositories: [String] = []
+    var checksForUpdates = false
 
     var calendarOptions = CalendarOptions()
     var weatherOptions = WeatherOptions()
@@ -102,6 +108,14 @@ struct PreferenceValues: Codable, Equatable {
     var windowsOptions = WindowsOptions()
     var prompterOptions = PrompterOptions()
     var scriptOptions = ScriptOptions()
+    var hudOptions = HUDOptions()
+    var devicesOptions = DevicesOptions()
+    var countdownOptions = CountdownOptions()
+    var standaloneOptions = StandaloneOptions()
+    var appearanceOptions = AppearanceOptions()
+
+    var setups: [Setup] = []
+    var activeSetup: UUID?
 }
 
 extension PreferenceValues {
@@ -110,18 +124,25 @@ extension PreferenceValues {
         Set(pages.flatMap { [$0.left, $0.right].compactMap { $0 } } + pinned + compactOrder)
     }
 
-    /// The clipboard shortcut works without the component on a page.
-    var running: Set<ActivityID> { clipboardShortcut == nil ? inUse : inUse.union([.clipboard]) }
+    /// The clipboard shortcuts work without the component on a page.
+    var running: Set<ActivityID> {
+        clipboardShortcut == nil && clipboardOptions.pasteNextShortcut == nil ? inUse : inUse.union([.clipboard])
+    }
 
     func isOnPage(_ activity: ActivityID) -> Bool {
         pages.contains { $0.left == activity || $0.right == activity }
+    }
+
+    /// What makes room when one more is shown while closed.
+    func replacedWhileClosed(by activity: ActivityID) -> ActivityID? {
+        showsWhileClosed(activity) || compactOrder.count < Self.closedLimit ? nil : compactOrder.last
     }
 
     func showsWhileClosed(_ activity: ActivityID) -> Bool { compactOrder.contains(activity) }
 
     mutating func setShowsWhileClosed(_ activity: ActivityID, _ shows: Bool) {
         compactOrder.removeAll { $0 == activity }
-        if shows, compactOrder.count < Self.closedLimit { compactOrder.append(activity) }
+        if shows { compactOrder = [activity] + compactOrder.prefix(Self.closedLimit - 1) }
     }
 
     var hasRoom: Bool { pages.count < Self.pageLimit || pages.contains { $0.right == nil && $0.left != .agents } }
@@ -162,7 +183,8 @@ final class Preferences {
     var values: PreferenceValues { didSet { if values != oldValue { save() } } }
 
     @ObservationIgnored private let defaults: UserDefaults?
-    private static let key = "preferences"
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    static let key = "preferences"
 
     /// Pass nil to keep everything in memory.
     init(defaults: UserDefaults?) {
@@ -170,7 +192,19 @@ final class Preferences {
         values = Self.decode(defaults?.data(forKey: Self.key))
     }
 
+    /// Waits a moment, so dragging a slider writes once.
     private func save() {
+        guard defaults != nil, saving == nil else { return }
+        saving = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { self?.flush() }
+        }
+    }
+
+    func flush() {
+        guard saving != nil else { return }
+        saving?.cancel()
+        saving = nil
         defaults?.set(Self.encode(values), forKey: Self.key)
     }
 
@@ -194,22 +228,52 @@ final class Preferences {
     nonisolated static func decode(_ data: Data?) -> PreferenceValues {
         let fallback = PreferenceValues()
         guard let data, let base = object(fallback),
-              let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+              let saved = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]).map(withoutUnknownComponents)
         else { return fallback }
         // One unreadable value only loses itself.
         var values = values(from: overlay(saved, on: base))
             ?? values(from: overlay(saved.filter { self.values(from: overlay([$0.key: $0.value], on: base)) != nil }, on: base))
             ?? fallback
         if values.pages.isEmpty { values.pages = fallback.pages }
+        // Saved before this option existed, when volume and brightness always came with the rest.
+        if saved["showsHUD"] != nil, (saved["hudOptions"] as? [String: Any])?["showsLevels"] == nil { values.hudOptions.showsLevels = true }
         return values
     }
 
-    private nonisolated static func object(_ values: PreferenceValues) -> [String: Any]? {
+    /// A component this version does not have only loses its own place, not every page.
+    private nonisolated static func withoutUnknownComponents(_ saved: [String: Any]) -> [String: Any] {
+        func known(_ name: Any?) -> String? { (name as? String).flatMap(ActivityID.init)?.rawValue }
+        var saved = saved
+        if let pages = saved["pages"] as? [[String: Any]] {
+            saved["pages"] = pages.compactMap { page in
+                let halves = [page["left"], page["right"]].compactMap(known)
+                guard let left = halves.first else { return nil as [String: Any]? }
+                return page.merging(["left": left, "right": halves.count > 1 ? halves[1] : NSNull()]) { $1 }
+            }
+        }
+        for key in ["pinned", "compactOrder"] {
+            if let names = saved[key] as? [Any] { saved[key] = names.compactMap(known) }
+        }
+        return saved
+    }
+
+    nonisolated static func object(_ values: PreferenceValues) -> [String: Any]? {
         (try? JSONEncoder().encode(values)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
     private nonisolated static func values(from object: [String: Any]) -> PreferenceValues? {
-        (try? JSONSerialization.data(withJSONObject: object)).flatMap { try? JSONDecoder().decode(PreferenceValues.self, from: $0) }
+        guard isReasonable(object) else { return nil }
+        return (try? JSONSerialization.data(withJSONObject: object)).flatMap { try? JSONDecoder().decode(PreferenceValues.self, from: $0) }
+    }
+
+    /// Minutes become seconds in many places, and a number near the largest one would stop the app at every start.
+    private nonisolated static func isReasonable(_ value: Any) -> Bool {
+        switch value {
+        case let number as NSNumber: abs(number.doubleValue) <= 1e12
+        case let object as [String: Any]: object.values.allSatisfy(isReasonable)
+        case let list as [Any]: list.allSatisfy(isReasonable)
+        default: true
+        }
     }
 
     private nonisolated static func overlay(_ saved: [String: Any], on base: [String: Any]) -> [String: Any] {

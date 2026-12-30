@@ -16,167 +16,142 @@ struct ClipboardBrowser: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            search
-            if model.isBlocked, !model.items.isEmpty { ClipboardAccessBanner() }
+            top
+            if !model.items.isEmpty { ClipboardPausedBanner(model: model) }
             if model.saveFailed {
                 Text("New copies could not be saved. Check that this Mac has free space.")
                     .font(.islandCaption).foregroundStyle(Theme.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
             }
-            content.frame(maxHeight: .infinity)
-            ClipboardHints(model: model, item: finder.selected, perform: perform)
+            content.filled()
+            ClipboardHints(model: model, perform: perform)
         }
+        .filled()
         .onAppear { model.browserOpened() }
         .onDisappear { model.browserClosed() }
         .onChange(of: finder.selected?.id) {
             // The keyboard stays in the search field, so VoiceOver would not hear the list move.
             if let item = finder.selected { AccessibilityNotification.Announcement(item.spokenLabel).post() }
         }
+        .onChange(of: model.message) { _, message in
+            if let message { AccessibilityNotification.Announcement(message).post() }
+        }
     }
 
-    private var search: some View {
+    private var top: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.islandTitle).foregroundStyle(Theme.secondary).accessibilityHidden(true)
-            ClipboardField(text: $finder.query, perform: perform)
-            if !finder.query.isEmpty {
-                IconButton(symbol: "xmark.circle.fill", label: "Clear the search") { finder.query = "" }
+            switch finder.pane {
+            case .preview, .actions: search
+            case .edit:
+                symbol("pencil")
+                Text("Edit, then \(model.verbs.use.lowercased())").font(.islandTitle)
+                Spacer(minLength: 0)
+                Text("The original stays in your history").font(.islandCaption).foregroundStyle(Theme.secondary).padding(.trailing, 8)
+            case .name:
+                symbol("tag.fill")
+                ClipboardField(text: $finder.draft, prompt: "Name this copy", perform: perform)
+                if finder.subject?.name != nil {
+                    Text("Leave it empty to remove the name").font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize().padding(.trailing, 8)
+                }
+            case .snippet:
+                symbol("text.quote")
+                ClipboardField(text: $finder.draft, prompt: "Name this snippet", perform: perform)
+                Text("Find it by this name in Search").font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize().padding(.trailing, 8)
             }
-            Segments(options: ClipboardFilter.allCases.map { ($0, $0.title) }, selection: $finder.filter, tint: Theme.cyan)
-                .fixedSize()
         }
         .padding(.leading, Theme.margin)
         .padding(.trailing, 6)
-        .frame(height: 40)
-        .background(Theme.surface, in: .capsule)
-        .overlay { Capsule().strokeBorder(Theme.rim, lineWidth: 0.5) }
+        .frame(height: 44)
+        .background(Theme.surface, in: .rect(cornerRadius: Theme.tileRadius, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous).strokeBorder(Theme.rim, lineWidth: 0.5) }
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var search: some View {
+        symbol("magnifyingglass")
+        ClipboardField(text: $finder.query, perform: perform)
+        if !finder.query.isEmpty {
+            IconButton(symbol: "xmark.circle.fill", label: "Clear the search") { finder.query = "" }
+        }
+        Segments(options: ClipboardFilter.allCases.map { ($0, $0.title) }, selection: $finder.filter, tint: Theme.cyan)
+            .fixedSize()
     }
 
     @ViewBuilder
     private var content: some View {
-        if model.items.isEmpty {
+        if finder.pane == .edit {
+            Tile(padding: 0) { ClipboardEditor(text: $finder.draft, perform: perform) }
+        } else if model.items.isEmpty {
             ClipboardEmptyNotice(model: model)
-        } else if let selected = finder.selected {
+        } else if let selected = finder.selected ?? finder.slots.lazy.compactMap(\.item).first {
             HStack(spacing: 8) {
                 list.frame(width: Self.listWidth)
-                ClipboardPreview(item: selected, model: model)
+                Group {
+                    if finder.pane == .actions, let item = finder.subject {
+                        ClipboardActionList(item: item, model: model, paster: paster)
+                    } else {
+                        ClipboardPreview(item: finder.subject ?? selected, model: model)
+                    }
+                }
+                .filled()
             }
-        } else {
-            Notice(symbol: "magnifyingglass", title: "Nothing found", message: finder.query.isEmpty
-                ? "There are no \(finder.filter.title.lowercased()) in your history."
-                : "Try fewer letters\(finder.filter == .all ? "" : " or look in all kinds").",
-                   actionTitle: finder.filter == .all ? nil : "Show all kinds") { finder.filter = .all }
-        }
+            // Kept for when something is found again.
+            .unseen(finder.selected == nil)
+            .overlay { if finder.selected == nil { nothing } }
+        } else { nothing }
+    }
+
+    private var nothing: some View {
+        Notice(symbol: "magnifyingglass", title: "Nothing found", message: finder.query.isEmpty
+            ? "There are no \(finder.filter.title.lowercased()) in your history."
+            : "Try fewer letters\(finder.filter == .all ? "" : " or look in all kinds").",
+               actionTitle: finder.filter == .all ? nil : "Show all kinds") { finder.filter = .all }
     }
 
     private var list: some View {
         ScrollViewReader { proxy in
-            ScrollView(.vertical) {
+            FadingScroll {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(finder.rows) { row in
-                        switch row {
-                        case .header(let title):
-                            Text(title).font(.islandCaption).foregroundStyle(Theme.secondary)
-                                .padding(.leading, 8).frame(height: 24)
-                                .accessibilityAddTraits(.isHeader)
-                        case .item(let item, let index):
-                            ClipboardRow(item: item, index: index, isSelected: index == finder.index, model: model, paster: paster)
-                                .onAppear { if row == finder.rows.last { finder.showMore() } }
+                    // Named by place, so a keystroke fills the rows that are there. Making new ones takes longer than a frame.
+                    ForEach(finder.slots.indices, id: \.self) { place in
+                        let row = finder.slots[place]
+                        Group {
+                            switch row {
+                            case .header(let title, _):
+                                Text(title).font(.islandCaption).foregroundStyle(Theme.secondary)
+                                    .padding(.leading, 10).frame(height: 24)
+                                    .accessibilityAddTraits(.isHeader)
+                            case .item(let item, let index):
+                                ClipboardRow(item: item, index: index, isSelected: index == finder.index, model: model, paster: paster)
+                                    .onAppear { if row == finder.rows.last { finder.showMore() } }
+                            }
                         }
+                        .unseen(place >= finder.rows.count)
                     }
                 }
             }
-            .scrollIndicators(.never)
-            .onAppear { reveal(in: proxy) }
-            .onChange(of: finder.selected?.id) { reveal(in: proxy) }
+            .onAppear { reveal(in: proxy, isMovingDown: true) }
+            .onChange(of: Shown(id: finder.selected?.id, index: finder.index)) { old, new in
+                reveal(in: proxy, isMovingDown: new.index > old.index)
+            }
         }
     }
 
-    private func reveal(in proxy: ScrollViewProxy) {
-        guard let id = finder.selected?.id else { return }
+    private struct Shown: Equatable {
+        let id: String?
+        let index: Int
+    }
+
+    private func reveal(in proxy: ScrollViewProxy, isMovingDown: Bool) {
+        guard let id = finder.selected?.id, let place = finder.rows.firstIndex(where: { $0.id == id }) else { return }
+        // Going down, the row after it comes into view as well, so the selection is never in the fade.
+        if isMovingDown, finder.index > 0, finder.rows.indices.contains(place + 1) { return proxy.scrollTo(place + 1) }
         // The first heading comes back into view with the first row.
-        proxy.scrollTo(finder.index == 0 ? finder.rows.first?.id ?? id : id)
+        proxy.scrollTo(finder.index == 0 ? 0 : place)
     }
 
-    private func perform(_ command: ClipboardCommand) {
-        switch command {
-        case .move(let offset): finder.move(by: offset)
-        case .filter(let offset): finder.stepFilter(by: offset)
-        case .escape: if !finder.escape() { paster.dismiss() }
-        case .undo: model.undoDelete()
-        case .pick(let index):
-            guard finder.results.indices.contains(index) else { return }
-            finder.select(at: index)
-            model.paste(finder.results[index], with: paster)
-        case .use, .usePlain, .copy, .pin, .delete:
-            guard let item = finder.selected else { return }
-            switch command {
-            case .use: model.paste(item, with: paster)
-            case .usePlain: model.paste(item, plain: true, with: paster)
-            case .copy: model.copy(item, dismiss: paster.dismiss)
-            case .pin: model.togglePin(item)
-            default: model.delete(item)
-            }
-        }
-    }
-}
-
-/// Shown keys are also buttons, so everything works with the pointer.
-private struct ClipboardHints: View {
-    let model: ClipboardModel
-    let item: ClipboardItem?
-    let perform: (ClipboardCommand) -> Void
-
-    var body: some View {
-        HStack(spacing: 2) {
-            if let item {
-                let verb = model.pastesDirectly ? "Paste" : "Copy"
-                hint("↩", verb, .use)
-                if item.kind != .image {
-                    hint("⇧↩", "\(verb) plain", .usePlain)
-                } else if item.found?.isEmpty == false {
-                    hint("⇧↩", "\(verb) its text", .usePlain)
-                }
-                if model.pastesDirectly { hint("⌘C", "Copy", .copy) }
-                hint("⌘P", item.isPinned ? "Unpin" : "Pin", .pin)
-                hint("⌘⌫", "Delete", .delete)
-            }
-            Spacer(minLength: 0)
-            if model.deleted != nil {
-                hint("⌘Z", "Undo delete", .undo)
-            } else {
-                hint("⇥", "Next kind", .filter(1))
-            }
-        }
-        .frame(height: 24)
-    }
-
-    private func hint(_ keys: String, _ title: String, _ command: ClipboardCommand) -> some View {
-        Button { perform(command) } label: {
-            HStack(spacing: 5) {
-                KeyCap(keys)
-                Text(title).font(.islandCaption)
-            }
-        }
-        .buttonStyle(HintStyle())
-        .accessibilityLabel(title)
-    }
-}
-
-private struct HintStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Chrome(configuration: configuration) }
-
-    private struct Chrome: View {
-        let configuration: Configuration
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .foregroundStyle(hovering ? Theme.primary : Theme.secondary)
-                .padding(.horizontal, 5)
-                .frame(height: 24)
-                .background(hovering ? Theme.raised : .clear, in: .rect(cornerRadius: 8, style: .continuous))
-                .opacity(configuration.isPressed ? 0.7 : 1)
-                .contentShape(.rect)
-                .onHover { hovering = $0 }
-        }
-    }
+    private func perform(_ command: ClipboardCommand) { model.perform(command, with: paster) }
 }

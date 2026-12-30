@@ -38,11 +38,16 @@ final class ColorPicker {
     }
 
     static func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        Clipboard.write { $0.setString(text, forType: .string) }
     }
 
     var latest: PickedColor? { saved.colors.first }
+
+    /// Between the last two, since that is how people pick text and what is behind it.
+    var contrast: ContrastGrade? {
+        guard saved.colors.count > 1 else { return nil }
+        return ContrastGrade(ratio: saved.colors[0].contrast(with: saved.colors[1]))
+    }
 
     /// The panel stays open while the loupe is out, since the pointer leaves it.
     func pick(holding state: NotchState) {
@@ -80,7 +85,8 @@ final class ColorPicker {
         }
     }
 
-    func nextFormat() { saved.format = saved.format.next }
+    func nextFormat() { setFormat(saved.format.next) }
+    func setFormat(_ format: ColorFormat) { saved.format = format }
 
     private func save() {
         guard !isDemo, let data = try? JSONEncoder().encode(saved) else { return }

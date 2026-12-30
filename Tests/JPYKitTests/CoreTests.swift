@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 @testable import JPYKit
 
@@ -22,20 +23,55 @@ import Testing
         #expect(restored == values)
     }
 
+    @MainActor @Test func changesAreWrittenOnceAndOnQuit() async throws {
+        let defaults = MemoryDefaults()
+        let preferences = Preferences(defaults: defaults)
+        preferences.values.hoverDelay = 0.4
+        #expect(defaults.data(forKey: Preferences.key) == nil)
+        preferences.flush()
+        #expect(Preferences(defaults: defaults).values.hoverDelay == 0.4)
+        preferences.values.hoverDelay = 0.7
+        try await eventually("saved by itself") { Preferences(defaults: defaults).values.hoverDelay == 0.7 }
+    }
+
     @Test func oneUnreadablePreferenceOnlyLosesItself() {
         let values = Preferences.decode(Data(#"{"hoverDelay":0.5,"display":"projector"}"#.utf8))
         #expect(values.hoverDelay == 0.5)
         #expect(values.display == .notch)
     }
 
+    @Test func absurdNumbersOnlyLoseThemselves() {
+        let values = Preferences.decode(Data(#"{"focusMinutes":9000000000000000000,"calendarOptions":{"notice":9000000000000000000},"places":[{"name":"x","region":"","latitude":1e300,"longitude":0}],"hoverDelay":0.5}"#.utf8))
+        #expect(values.focusMinutes == 25 && values.calendarOptions.notice == 15 && values.places.count == 1 && values.places[0].name != "x")
+        #expect(values.hoverDelay == 0.5)
+    }
+
+    @Test func aComponentThisVersionLacksOnlyLosesItsPlace() {
+        let id = "6F9619FF-8B86-D011-B42D-00CF4FC964FF"
+        func page(_ halves: String) -> String { #"{"id":"\#(id)",\#(halves)}"# }
+        let pages = [#""left":"notes","right":"hologram""#, #""left":"hologram","right":"clocks""#, #""left":"hologram""#, #""left":"timer","right":"tasks""#].map(page)
+        let saved = #"{"pages":[\#(pages.joined(separator: ","))],"pinned":["hologram","shelf"],"compactOrder":["timer","hologram"],"hologramOptions":{"size":3},"hoverDelay":0.5}"#
+        let values = Preferences.decode(Data(saved.utf8))
+        #expect(values.pages.map(\.left) == [.notes, .clocks, .timer])
+        #expect(values.pages.map(\.right) == [nil, nil, .tasks])
+        #expect(values.pinned == [.shelf] && values.compactOrder == [.timer] && values.hoverDelay == 0.5)
+        #expect(!Preferences.decode(Data(#"{"pages":[\#(page(#""left":"hologram""#))]}"#.utf8)).pages.isEmpty)
+    }
+
     @Test func threeComponentsShowWhileClosed() {
         var values = PreferenceValues()
         values.compactOrder = [.timer, .agents, .calendar]
+        #expect(values.replacedWhileClosed(by: .clocks) == .calendar)
         values.setShowsWhileClosed(.clocks, true)
-        #expect(!values.showsWhileClosed(.clocks))
-        values.setShowsWhileClosed(.agents, false)
-        values.setShowsWhileClosed(.clocks, true)
-        #expect(values.compactOrder == [.timer, .calendar, .clocks])
+        #expect(values.compactOrder == [.clocks, .timer, .agents])
+        #expect(values.replacedWhileClosed(by: .clocks) == nil)
+    }
+
+    @MainActor @Test func aRunningTimerComesBeforeTheClocks() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        services.preferences.values.compactOrder = [.clocks, .timer]
+        #expect(services.compactItems.map(\.activity) == [.timer, .clocks])
     }
 
     @Test func offPagesKeepsTheOtherPlaces() {
@@ -50,6 +86,25 @@ import Testing
         let narrow = NotchLayout.closed(.sample, items: [item], hud: nil).wing
         item.leading = "NYC 12:41 PM"
         #expect(NotchLayout.closed(.sample, items: [item], hud: nil).wing > narrow)
+    }
+
+    @MainActor @Test func onlyAnOpenScriptIsHiddenFromCapture() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.state.solo = .prompter
+        #expect(!services.hidesFromCapture)
+        services.state.phase = .open
+        #expect(services.hidesFromCapture)
+        services.state.solo = .notes
+        #expect(!services.hidesFromCapture)
+        services.state.solo = .prompter
+        services.preferences.values.prompterOptions.hidesFromScreenSharing = false
+        #expect(!services.hidesFromCapture)
+    }
+
+    @Test func everyShortcutHasItsOwnNumber() {
+        let actions = HotKeyCenter.Action.allCases
+        #expect(Set(actions.map(\.id)).count == actions.count)
+        #expect(actions.allSatisfy { HotKeyCenter.Action(id: $0.id) == $0 })
     }
 
     @Test func idleIslandMatchesTheNotch() {
@@ -96,22 +151,67 @@ import Testing
         let connections = Connections(store: store, defaults: nil)
         try connections.connect(.github, token: "t")
         #expect(connections.token(for: .github) == "t")
-        connections.disconnect(.github)
+        try connections.disconnect(.github)
         #expect(connections.token(for: .github) == nil && store.secret(for: .github) == nil)
     }
 
+    @MainActor @Test func failedDisconnectStaysConnected() throws {
+        struct StuckStore: SecretStore {
+            func secret(for connector: ConnectorID) -> String? { "t" }
+            func setSecret(_ secret: String?, for connector: ConnectorID) throws { if secret == nil { throw KeychainError(status: errSecInteractionNotAllowed) } }
+        }
+        let connections = Connections(store: StuckStore(), defaults: nil)
+        try connections.connect(.github, token: "t")
+        #expect(throws: KeychainError.self) { try connections.disconnect(.github) }
+        #expect(connections.connected == [.github] && connections.token(for: .github) == "t")
+    }
+
+    @Test func dataFolderIsClosedToOtherAccounts() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "jpy-folder-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func mode(_ url: URL) throws -> Int? { try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int }
+        let new = root.appending(path: "new"), old = root.appending(path: "old")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        for folder in [new, old] {
+            AppFolder.makePrivate(folder)
+            #expect(try mode(folder) == 0o700)
+        }
+    }
+
     @Test func calendarLinksOpenInCalendar() {
-        #expect(CalendarLink.subscription(from: "https://a.com/x.ics")?.absoluteString == "webcal://a.com/x.ics")
-        #expect(CalendarLink.subscription(from: "file:///etc/passwd") == nil)
+        #expect(CalendarLink("https://a.com/x.ics") == .paste("https://a.com/x.ics"))
+        #expect(CalendarLink("webcal://a.com/x.ics?key=1") == .open(URL(string: "webcal://a.com/x.ics?key=1")!))
+        #expect(CalendarLink("http://a.com/x.ics") == nil)
+        #expect(CalendarLink("file:///etc/passwd") == nil)
     }
 
     @MainActor @Test func powerAlertsHaveTheirOwnSwitch() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        services.preferences.values.showsHUD = false
+        #expect(!services.preferences.values.showsLevels)
         for (name, event) in HardwareMonitor.demoEvents {
             services.hud.show(event)
             #expect((services.visibleHUD != nil) == (name == "power"))
         }
+    }
+
+    @Test func volumeAndBrightnessComeWithReplacingTheirs() throws {
+        var values = PreferenceValues()
+        #expect(values.showsHUD && values.showsChargingHUD && !values.showsLevels)
+        values.showsHUD = false
+        values.replacesSystemAlerts = true
+        #expect(values.showsLevels && values.replacesSystemAlerts)
+        values.hudOptions.showsLevels = false
+        #expect(!values.replacesSystemAlerts)
+        #expect(Preferences.decode(Preferences.encode(values)) == values)
+    }
+
+    @Test(arguments: [true, false]) func olderPreferencesKeepTheirVolumeAlerts(wereOn: Bool) throws {
+        var values = PreferenceValues()
+        values.showsHUD = wereOn
+        var saved = try #require(Preferences.object(values))
+        saved["hudOptions"] = [String: Any]()
+        #expect(Preferences.decode(try JSONSerialization.data(withJSONObject: saved)).showsLevels == wereOn)
+        #expect(!Preferences.decode(Preferences.encode(PreferenceValues())).showsLevels)
     }
 
     @MainActor @Test func swipingWorksAfterPagesAreRemoved() {

@@ -5,6 +5,8 @@ struct AgentPaths: Sendable {
     let codex: URL
     let claude: URL
     let claudeLimits: URL
+    /// Numbers from earlier readings. nil keeps nothing.
+    var tokenStore: URL?
     var executableDirectories: [URL] = []
 
     static func local(home: URL, environment: [String: String]) -> Self {
@@ -20,17 +22,23 @@ struct AgentPaths: Sendable {
             codex: base("CODEX_HOME", defaultName: ".codex").appending(path: "sessions"),
             claude: base("CLAUDE_CONFIG_DIR", defaultName: ".claude").appending(path: "projects"),
             claudeLimits: home.appending(path: "Library/Application Support/jpy/claude-limits.json"),
+            tokenStore: home.appending(path: "Library/Application Support/jpy/agent-tokens"),
             executableDirectories: path + [
                 home.appending(path: ".local/bin"), URL(fileURLWithPath: "/usr/local/bin"), URL(fileURLWithPath: "/opt/homebrew/bin"),
             ]
         )
     }
 
+    static var standard: Self { local(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment) }
+
+    /// Whether Codex or Claude Code ever kept a session here.
+    var isUsed: Bool { AgentTool.allCases.contains { FileManager.default.fileExists(atPath: self[$0].path) } }
+
     subscript(tool: AgentTool) -> URL { tool == .codex ? codex : claude }
 }
 
-struct AgentLogInfo {
-    struct Identity: Hashable {
+struct AgentLogInfo: Sendable {
+    struct Identity: Hashable, Sendable {
         let device: dev_t
         let inode: ino_t
     }
@@ -93,101 +101,5 @@ struct AgentLogInventory {
             files.append(file)
         }
         self.incomplete = incomplete
-    }
-}
-
-struct AgentLogState {
-    var offset: UInt64 = 0
-    var lastReadSize: UInt64?
-    var lastModified: Date?
-    var project: String?
-    var verb: AgentVerb = .thinking
-    var claudeUsage: [ClaudeUsageKey: AgentUsage] = [:]
-    var codexUsage: [CodexUsageKey: CodexUsageSample] = [:]
-    var codexLimits: (date: Date, limits: AgentLimits)?
-    private var boundaryHash: Int?
-    private var codexTotal: AgentTokens?
-
-    var hasSummary: Bool { !claudeUsage.isEmpty || !codexUsage.isEmpty || codexLimits != nil }
-
-    mutating func read(_ file: AgentLogInfo, tool: AgentTool, parser: AgentLogParser) throws {
-        guard lastReadSize != file.size || lastModified != file.modified else { return }
-        let handle = try file.open()
-        defer { try? handle.close() }
-
-        let rewritten = lastReadSize.map { file.size <= $0 } ?? false
-        if rewritten || (offset > 0 && (try? fingerprint(handle)) != boundaryHash) {
-            self = Self()
-        }
-
-        try handle.seek(toOffset: offset)
-        var cursor = offset
-        var unfinished = Data()
-        while cursor < file.size, !Task.isCancelled {
-            let bytesRead = try autoreleasepool {
-                let length = Int(min(file.size - cursor, 256 * 1024))
-                guard let chunk = try handle.read(upToCount: length), !chunk.isEmpty else { return 0 }
-                var remaining = chunk[...]
-                while let newline = remaining.firstIndex(of: 0x0A) {
-                    let line = remaining.prefix(upTo: newline)
-                    if unfinished.isEmpty {
-                        if let entry = parser.parse(line, tool: tool) { absorb(entry) }
-                    } else {
-                        unfinished.append(line)
-                        if let entry = parser.parse(unfinished, tool: tool) { absorb(entry) }
-                        unfinished = Data()
-                    }
-                    offset = cursor + UInt64(newline - chunk.startIndex + 1)
-                    remaining = remaining.suffix(from: newline + 1)
-                }
-                unfinished.append(remaining)
-                return chunk.count
-            }
-            guard bytesRead > 0 else { break }
-            cursor += UInt64(bytesRead)
-        }
-
-        boundaryHash = try fingerprint(handle)
-        if cursor == file.size {
-            lastReadSize = file.size
-            lastModified = file.modified
-        }
-    }
-
-    private func fingerprint(_ handle: FileHandle) throws -> Int? {
-        guard offset > 0 else { return nil }
-        let count = Int(min(offset, 64))
-        try handle.seek(toOffset: offset - UInt64(count))
-        return try handle.read(upToCount: count)?.hashValue
-    }
-
-    private mutating func absorb(_ entry: AgentLogEntry) {
-        switch entry {
-        case let .claude(usage, key, project, verb):
-            if let usage, let key { claudeUsage[key] = usage }
-            if let project { self.project = project }
-            if let verb { self.verb = verb }
-        case let .codexUsage(date, total, last, limits):
-            if let limits, codexLimits.map({ $0.date <= date }) ?? true {
-                codexLimits = (date, limits)
-            }
-            guard let total else { return }
-            let previous = codexTotal
-            codexTotal = total
-            let sample: CodexUsageSample
-            if total == previous {
-                sample = CodexUsageSample(tokens: 0, origin: .repeated)
-            } else if let increase = previous.flatMap({ total.increase(over: $0) }) ?? last {
-                sample = CodexUsageSample(tokens: increase.countedTokens, origin: previous == nil ? .baseline : .measured)
-            } else {
-                return
-            }
-            let key = CodexUsageKey(date: date, total: total)
-            codexUsage[key] = codexUsage[key].map { .preferred($0, sample) } ?? sample
-        case .project(let project):
-            self.project = project
-        case .verb(let verb):
-            self.verb = verb
-        }
     }
 }

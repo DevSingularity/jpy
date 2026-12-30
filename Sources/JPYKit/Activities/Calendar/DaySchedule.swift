@@ -1,9 +1,25 @@
 import Foundation
 
 enum DayStrip {
+    /// `count` days around `day`, or its whole week when that starts on a fixed weekday.
+    static func days(for strip: CalendarOptions.Strip, showing day: Date, count: Int, calendar: Calendar) -> [Date] {
+        guard let first = strip.firstWeekday else { return days(around: day, count: count, calendar: calendar) }
+        let past = (calendar.component(.weekday, from: day) - first + 7) % 7
+        return (0..<7).compactMap { shift(day, by: $0 - past, calendar: calendar) }
+    }
+
     /// `count` days with `day` in the middle. Counts calendar days, which are not always 24 hours.
     static func days(around day: Date, count: Int, calendar: Calendar) -> [Date] {
         (0..<count).compactMap { shift(day, by: $0 - count / 2, calendar: calendar) }
+    }
+
+    /// The whole weeks that `day`'s month touches.
+    static func month(of day: Date, firstWeekday: Int, calendar: Calendar) -> [[Date]] {
+        guard let month = calendar.dateInterval(of: .month, for: day), let count = calendar.range(of: .day, in: .month, for: day)?.count else { return [] }
+        let lead = (calendar.component(.weekday, from: month.start) - firstWeekday + 7) % 7
+        return stride(from: 0, to: lead + count, by: 7).map { week in
+            (0..<7).compactMap { shift(month.start, by: week + $0 - lead, calendar: calendar) }
+        }
     }
 
     static func shift(_ day: Date, by days: Int, calendar: Calendar) -> Date? {
@@ -40,7 +56,7 @@ struct DaySchedule: Equatable {
     /// Up to three calendars for the dots in the strip.
     var dots: [CalendarEvent] {
         var seen: Set<String> = []
-        return Array(events.filter { seen.insert($0.calendarID).inserted }.prefix(3))
+        return Array(events.filter { !$0.isDeclined && seen.insert($0.calendarID).inserted }.prefix(3))
     }
 
     /// Index of the first event below the line for now. nil when the day is not today.

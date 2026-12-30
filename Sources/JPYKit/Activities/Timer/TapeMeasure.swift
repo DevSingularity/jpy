@@ -84,11 +84,24 @@ struct TapeDial: View {
             }
             .animation(Theme.content, value: isHovering)
             .contentShape(.rect)
+            .help("Drag it, or use the arrow keys")
             .onHover { hovering in
                 isHovering = hovering
                 hovering ? NSCursor.resizeLeftRight.set() : NSCursor.arrow.set()
             }
             .gesture(DragGesture(minimumDistance: 0).onChanged(follow).onEnded { _ in settle() })
+            // Before the focus, or VoiceOver is not told that it is here.
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityValue(TimerFormat.spoken(seconds))
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: step(1)
+                case .decrement: step(-1)
+                @unknown default: break
+                }
+            }
             .focusable()
             .focused($isFocused)
             .focusEffectDisabled()
@@ -100,16 +113,6 @@ struct TapeDial: View {
             }
             .onKeyPress(keys: [.leftArrow, .downArrow], phases: [.down, .repeat]) { _ in step(-1) }
             .onKeyPress(keys: [.rightArrow, .upArrow], phases: [.down, .repeat]) { _ in step(1) }
-            .accessibilityElement()
-            .accessibilityLabel(label)
-            .accessibilityValue(TimerFormat.spoken(seconds))
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: step(1)
-                case .decrement: step(-1)
-                @unknown default: break
-                }
-            }
     }
 
     private func follow(_ gesture: DragGesture.Value) {

@@ -14,9 +14,9 @@ struct SystemAppList: View {
                 .foregroundStyle(Theme.secondary)
             switch ranking {
             case .loading:
-                status("Collecting app data")
+                status("Reading apps")
             case .unavailable:
-                status("App data unavailable")
+                status("Could not read apps")
             case .readings(let apps):
                 if apps.isEmpty {
                     status("No app activity")

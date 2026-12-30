@@ -5,11 +5,12 @@ struct EventList: View {
     let isWide: Bool
 
     private static let nowID = "now"
+    @FocusState private var focused: CalendarEvent.ID?
 
     var body: some View {
-        if let schedule = model.schedule(for: model.selectedDay) {
-            if !schedule.events.isEmpty {
-                list(schedule)
+        if let agenda = model.agenda(), let first = agenda.first {
+            if agenda.contains(where: { !$0.events.isEmpty }) {
+                list(first, later: agenda.dropFirst())
             } else if model.hidesEverything {
                 message("All calendars are hidden")
             } else {
@@ -24,24 +25,34 @@ struct EventList: View {
         Text(text).font(.islandBody).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func list(_ schedule: DaySchedule) -> some View {
+    private func list(_ schedule: DaySchedule, later: ArraySlice<DaySchedule>) -> some View {
         let nowIndex = schedule.nowIndex(at: model.now)
         return ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: isWide ? 2 : 6) {
+            FadingScroll {
+                VStack(alignment: .leading, spacing: isWide ? 0 : 6) {
                     ForEach(Array(schedule.events.enumerated()), id: \.element.id) { index, event in
                         if index == nowIndex { NowLine().id(Self.nowID) }
-                        EventRow(event: event, time: schedule.timeText(for: event), isPast: schedule.isPast(event, at: model.now), isWide: isWide,
-                                 offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
-                                 isLive: NextEvent.isLive(event, at: model.now))
+                        row(event, in: schedule)
                     }
                     if nowIndex == schedule.events.count { NowLine().id(Self.nowID) }
+                    ForEach(later, id: \.interval) { day in
+                        DayHeader(day: day.interval.start, today: model.today, calendar: model.calendar)
+                        ForEach(day.events) { row($0, in: day) }
+                    }
                 }
             }
-            .scrollIndicators(.never)
+            .arrowKeys(through: (schedule.events + later.flatMap(\.events)).map(\.id), focus: $focused)
+            .onChange(of: focused) { if let focused { proxy.scrollTo(focused) } }
             .onAppear { reveal(schedule, proxy) }
         }
         .id(model.selectedDay)
+    }
+
+    private func row(_ event: CalendarEvent, in schedule: DaySchedule) -> some View {
+        EventRow(event: event, time: schedule.timeText(for: event), isPast: schedule.isPast(event, at: model.now), isWide: isWide,
+                 offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
+                 isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice), focus: $focused,
+                 open: { model.open(event) }, join: { model.join(event) })
     }
 
     /// Skips what is over, so the list opens on what matters.
@@ -76,14 +87,43 @@ private struct EmptyDay: View {
     }
 }
 
+private struct DayHeader: View {
+    let day: Date
+    let today: Date
+    let calendar: Calendar
+
+    private var isTomorrow: Bool { day == DayStrip.shift(today, by: 1, calendar: calendar) }
+
+    var body: some View {
+        Text(isTomorrow ? "Tomorrow" : day.formatted(.dateTime.weekday(.wide).day()))
+            .font(.islandCaption)
+            .foregroundStyle(Theme.secondary)
+            .padding(.top, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 private struct NowLine: View {
     var body: some View {
         HStack(spacing: 0) {
             Circle().fill(Theme.red).frame(width: 5, height: 5)
             Rectangle().fill(Theme.red).frame(height: 1.5)
         }
-        .accessibilityElement()
-        .accessibilityLabel("Now")
+        .accessibilityHidden(true)
+    }
+}
+
+/// The calendar's color, hollow while an invitation is open.
+struct EventMark: View {
+    let event: CalendarEvent
+    let width: CGFloat
+
+    var body: some View {
+        if event.openAnswer == nil {
+            Capsule().fill(event.color).frame(width: width)
+        } else {
+            Capsule().strokeBorder(event.color, lineWidth: 1.5).frame(width: width)
+        }
     }
 }
 
@@ -94,12 +134,15 @@ private struct EventRow: View {
     let isWide: Bool
     let offersCall: Bool
     let isLive: Bool
+    let focus: FocusState<CalendarEvent.ID?>.Binding
+    let open: () -> Void
+    let join: () -> Void
 
     var body: some View {
         HStack(spacing: 6) {
-            Button { CalendarLinks.open(event) } label: {
+            Button(action: open) {
                 HStack(spacing: 8) {
-                    Capsule().fill(event.color).opacity(isPast ? 0.4 : 1).frame(width: 3)
+                    EventMark(event: event, width: isOpen ? 5 : 3).opacity(isFaint ? 0.4 : 1)
                     if isWide {
                         title
                         Spacer(minLength: 8)
@@ -113,16 +156,17 @@ private struct EventRow: View {
                     }
                 }
                 .padding(.vertical, isWide ? 2 : 0)
-                .frame(height: isWide ? 22 : 30)
+                .frame(height: isWide ? 24 : 30)
             }
+            .focused(focus, equals: event.id)
             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
             .help(event.title)
-            .accessibilityLabel("\(event.title), \(time)")
-            .accessibilityHint("Opens in Calendar")
+            .accessibilityLabel([event.title, time, event.isDeclined ? "declined" : openAnswer].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityHint("Shows place, people and notes")
             if offersCall, let meeting = event.meeting {
-                Button { CalendarLinks.join(meeting) } label: {
+                Button(action: join) {
                     Text("Join").font(.islandCaption).foregroundStyle(isLive ? Color.black : Theme.primary)
-                        .frame(width: 42, height: isWide ? 20 : 24)
+                        .frame(width: 42, height: 24)
                 }
                 .buttonStyle(isLive ? ChipStyle(fill: Theme.red, hover: Theme.red.opacity(0.88)) : ChipStyle())
                 .help("Join on \(meeting.service)")
@@ -131,8 +175,19 @@ private struct EventRow: View {
         }
     }
 
+    /// Only while there is still something to decide.
+    private var openAnswer: String? { isPast ? nil : event.openAnswer }
+    private var isOpen: Bool { openAnswer != nil }
+    private var isFaint: Bool { isPast || event.isDeclined }
     private var title: some View {
-        Text(event.title).font(.islandTitle).foregroundStyle(isPast ? Theme.tertiary : Theme.primary).lineLimit(1)
+        Text(event.title).font(.islandTitle).strikethrough(event.isDeclined).foregroundStyle(isFaint ? Theme.tertiary : Theme.primary).lineLimit(1)
     }
-    private var timeLabel: some View { Text(time).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1) }
+    /// Beside Join there may be no room for the answer. The hollow mark still says it.
+    private var timeLabel: some View {
+        ViewThatFits(in: .horizontal) {
+            Text([openAnswer, time].compactMap { $0 }.joined(separator: " · "))
+            Text(time)
+        }
+        .font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+    }
 }

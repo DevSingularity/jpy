@@ -12,7 +12,10 @@ final class ClipboardPictures {
     /// Drawn sample pictures by item id.
     var samples: [String: NSImage] = [:]
 
-    init() { cache.countLimit = 300 }
+    /// One large preview takes about 2 MB, a row thumbnail 20 KB.
+    static let memoryLimit = 48 << 20
+
+    init() { cache.totalCostLimit = Self.memoryLimit }
 
     func appIcon(_ bundleID: String?) -> NSImage? {
         guard let bundleID else { return nil }
@@ -38,17 +41,13 @@ final class ClipboardPictures {
         let picture = await Task.detached(priority: .userInitiated) { Self.shrink(url, to: size.rawValue) }.value
         guard let picture else { return nil }
         let image = NSImage(cgImage: picture, size: .zero)
-        cache.setObject(image, forKey: Self.key(item, size))
+        cache.setObject(image, forKey: Self.key(item, size), cost: picture.bytesPerRow * picture.height)
         return image
     }
 
     private static func key(_ item: ClipboardItem, _ size: Size) -> NSString { "\(size.rawValue) \(item.id)" as NSString }
 
     private nonisolated static func shrink(_ url: URL, to pixels: Int) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: pixels,
-        ] as CFDictionary)
+        CGImageSourceCreateWithURL(url as CFURL, nil)?.picture(upTo: pixels)
     }
 }
