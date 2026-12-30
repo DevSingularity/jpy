@@ -11,7 +11,7 @@ Everything you can put in jpy, what you can change about it, and what it needs. 
 
 - **On a page.** A page holds two components side by side, or one with more room. Agents always gets a page to itself. You can have up to eight pages.
 - **In the header.** Up to four shortcuts beside the page tabs.
-- **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Clocks, Countdowns, Agents, Tools and Devices have something to show there.
+- **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Weather, Clocks, Countdowns, Agents, System, Script, Tools and Devices have something to show there.
 - **In a window of its own.** Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Script has no link.
 
 Right-click a component to customize it, show it while closed, or remove it. One that is in none of these places does no work, except that a running timer and keep awake carry on when their window closes. Clipboard is the exception: it keeps collecting while one of its shortcuts is set.
@@ -34,11 +34,11 @@ Click the month to see all of it and jump to a day. Click an event for its place
 
 ![Weather](images/weather.jpg)
 
-The weather now and in the coming hours, for any city.
+The weather now and in the coming hours or days, for any city. When rain is about to start or stop within two hours, it says so. Click the city to choose another of your places, and the two arrows to change between hours and days.
 
-**Options:** your places, Celsius or Fahrenheit.
+**Options:** your places, their order and your own names for them, hourly or daily, which details to show (rain, wind, UV index, humidity, air quality, sunrise and sunset), units for temperature, wind, rain and air quality, and whether the closed notch adds the chance of rain.
 
-**Needs:** an internet connection. It starts with the city your time zone is named after. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/).
+**Needs:** an internet connection. It starts with the city your time zone is named after. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/), and air quality by [CAMS](https://atmosphere.copernicus.eu/).
 
 ## Timer
 
@@ -216,6 +216,6 @@ Press ⌥Space in any app. Open apps, find files by name in your home folder, wo
 
 Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Replace system alerts**, because macOS shows its own. Agents, Devices and Countdowns show their warnings there too, each with its own option.
 
-**Options:** alerts on or off, volume and brightness, an alert when power is connected or disconnected, and whether they replace the ones macOS shows.
+**Options:** each alert on or off (volume, brightness, keyboard light, headphones, power connected or disconnected, low battery and at what level), a bar or only the number, how long they stay, and whether they replace the ones macOS shows.
 
 **Needs:** nothing to show them. Replacing the macOS display needs Accessibility.

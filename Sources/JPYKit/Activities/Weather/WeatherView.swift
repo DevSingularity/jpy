@@ -3,9 +3,6 @@ import SwiftUI
 struct WeatherView: View {
     let model: WeatherModel
     let size: ActivitySize
-    @State private var choosesPlace = false
-    @State private var showsDetails = false
-    @State private var overlayID = UUID()
     @FocusState private var focusedPlace: String?
 
     private let tint = ActivityID.weather.tint
@@ -33,7 +30,7 @@ struct WeatherView: View {
                             Spacer(minLength: 0)
                             forecastRange(report)
                         }
-                        WeatherDetails(readings: readings, size: size) { showsDetails = true }
+                        WeatherDetails(readings: readings, size: size) { model.list = .details }
                     }
                 } else if model.refreshFailed {
                     Notice(symbol: "cloud.slash", title: "No weather",
@@ -44,27 +41,16 @@ struct WeatherView: View {
             }
             .focusSection()
         }
-        .onChange(of: choosesPlace || showsDetails) { _, open in
-            if open {
-                let choosing = $choosesPlace
-                let details = $showsDetails
-                model.presentsOverlay(overlayID) {
-                    choosing.wrappedValue = false
-                    details.wrappedValue = false
-                }
-            } else {
-                model.dismissesOverlay(overlayID)
-            }
-        }
-        .onDisappear { model.dismissesOverlay(overlayID) }
     }
+
+    private var choosesPlace: Bool { model.list == .places }
+    private var showsDetails: Bool { model.list == .details }
 
     private var header: some View {
         HStack(spacing: 6) {
             if model.places.count > 1 {
                 Button {
-                    showsDetails = false
-                    choosesPlace.toggle()
+                    model.list = choosesPlace ? nil : .places
                 } label: {
                     HStack(spacing: 6) {
                         Text(model.displayName(for: model.place)).lineLimit(1)
@@ -94,7 +80,7 @@ struct WeatherView: View {
 
             Spacer(minLength: 4)
             if showsDetails {
-                Button { showsDetails = false } label: {
+                Button { model.list = nil } label: {
                     Text("Done").frame(height: 24).contentShape(Rectangle())
                 }
                     .buttonStyle(.plain)
@@ -139,12 +125,12 @@ struct WeatherView: View {
     }
 
     private var placeMenu: some View {
-        ScrollView {
+        FadingScroll {
             VStack(spacing: 2) {
                 ForEach(model.places) { place in
                     Button {
                         model.selectPlace(place)
-                        choosesPlace = false
+                        model.list = nil
                     } label: {
                         HStack(spacing: 8) {
                             Text(model.displayName(for: place)).font(.islandTitle).lineLimit(1)

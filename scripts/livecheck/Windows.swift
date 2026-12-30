@@ -104,6 +104,16 @@ extension Check {
         await escape(in: history)
         expect("and then closes", windows.open.isEmpty)
 
+        windows.show(.weather)
+        await wait(0.3)
+        let weather = windows.open[.weather]!.panel!
+        if let city = find("Choose weather place, \(services.weather.place.name)", in: weather) { await click(city, in: weather) }
+        expect("a click on the city lists the places", services.weather.list == .places)
+        await escape(in: weather)
+        expect("Escape leaves the list first", services.weather.list == nil && windows.open[.weather] != nil)
+        await escape(in: weather)
+        expect("then the window", windows.open.isEmpty)
+
         for (link, activity) in [("jpy://open/clocks", ActivityID.clocks), ("jpy://open/script", nil), ("jpy://open/clocks?x=1", nil), ("jpy://OPEN/clocks", nil)] {
             URL(string: link).flatMap(ActivityID.init(link:)).map { windows.show($0) }
             await wait(0.2)

@@ -23,6 +23,18 @@ struct WeatherTests {
         #expect(!model.isGuess)
     }
 
+    @MainActor @Test func escapeClosesAnOpenListFirst() {
+        let model = WeatherModel(preferences: Preferences(defaults: nil))
+        #expect(!model.escape())
+        for list in [WeatherList.places, .details] {
+            model.list = list
+            #expect(model.escape() && model.list == nil && !model.escape())
+        }
+        model.list = .details
+        model.stop()
+        #expect(!model.escape(), "Nothing on a hidden tile takes the key.")
+    }
+
     @Test func decodesForecastFields() throws {
         let forecast = try JSONDecoder().decode(Forecast.self, from: Data(response.utf8))
         #expect(forecast.current.temperature == 11.4)

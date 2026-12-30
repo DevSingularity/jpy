@@ -31,6 +31,7 @@ final class HardwareMonitor {
     @ObservationIgnored private var powerRead: Task<Void, Never>?
     @ObservationIgnored private var previousPower: PowerReading?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var accessObserver: NSObjectProtocol?
     @ObservationIgnored private var mediaTap: MediaKeyTap?
     @ObservationIgnored private var trustCheck: Task<Void, Never>?
     @ObservationIgnored private var wantedReplacement = false
@@ -42,6 +43,7 @@ final class HardwareMonitor {
 
     deinit {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        if let accessObserver { DistributedNotificationCenter.default().removeObserver(accessObserver) }
         if let displayObserver { NotificationCenter.default.removeObserver(displayObserver) }
     }
 
@@ -60,6 +62,15 @@ final class HardwareMonitor {
         }
         observe(NSApplication.didChangeScreenParametersNotification) { [weak self] in self?.updateDisplay() }
         observe(NSApplication.didBecomeActiveNotification) { [weak self] in self?.checkAccessibility() }
+        // Sent when the Accessibility list changes, a moment before the new answer is ready.
+        accessObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                self?.checkAccessibility()
+            }
+        }
         syncPreferences()
         trackPreferences()
     }

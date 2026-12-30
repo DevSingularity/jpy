@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+enum WeatherList { case places, details }
+
 @MainActor @Observable
 final class WeatherModel: ActivityModel {
     private struct Cached {
@@ -20,6 +22,8 @@ final class WeatherModel: ActivityModel {
     private(set) var isDemo = false
     private var demoIndex = 0
     private(set) var isRefreshing = false
+    /// The list that is open over the forecast.
+    var list: WeatherList?
     private var failedPlaces: Set<String> = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var airTask: Task<Void, Never>?
@@ -28,7 +32,6 @@ final class WeatherModel: ActivityModel {
     @ObservationIgnored private var requestedPlaceID: String?
     @ObservationIgnored private var requestedFullForecast = false
     @ObservationIgnored private var requestedAirID: String?
-    @ObservationIgnored private var overlay: (id: UUID, close: () -> Void)?
     @ObservationIgnored var openSettings: (() -> Void)?
 
     convenience init(preferences: Preferences) {
@@ -83,28 +86,19 @@ final class WeatherModel: ActivityModel {
     func stop() {
         observation = nil
         isVisible = false
-        _ = escape()
+        list = nil
         syncSampling()
     }
 
-    func presentsOverlay(_ id: UUID, close: @escaping () -> Void) {
-        overlay = (id, close)
-    }
-
-    func dismissesOverlay(_ id: UUID) {
-        if overlay?.id == id { overlay = nil }
-    }
-
     func escape() -> Bool {
-        guard let overlay else { return false }
-        self.overlay = nil
-        overlay.close()
-        return true
+        defer { list = nil }
+        return list != nil
     }
 
     func setVisible(_ visible: Bool) {
         guard !isDemo, isVisible != visible else { return }
         isVisible = visible
+        if !visible { list = nil }
         if visible && observation == nil { start() } else { syncSampling(reschedule: true) }
     }
 
@@ -287,7 +281,7 @@ final class WeatherModel: ActivityModel {
                                     daily: .init(low: [second ? 8 : 13, 14, 16, 14, 17, 15, 15],
                                                  high: [second ? 14 : 19, 23, 24, 20, 18, 21, 22],
                                                  time: (0..<7).map { time - 36000 + Double($0) * 86400 },
-                                                 code: [2, 1, 0, 3, 61, 2, 1], sunrise: [time - 19000], sunset: [time + 37500]),
+                                                 code: [2, 1, 0, 3, 61, 2, 1], sunrise: [time - (second ? 55500 : 19000)], sunset: [time + (second ? 7300 : 37500)]),
                                     rain: second ? .init(time: [time + 900, time + 1800, time + 2700], rain: [0, 0, 0.3]) : nil)
             cache[location.id] = Cached(forecast: forecast, fetchedAt: Self.demoTime)
             airCache[location.id] = (AirQuality(us: second ? 28 : 43, european: second ? 15 : 27), Self.demoTime)

@@ -80,12 +80,13 @@ struct DailyWeatherRange: View {
                         .symbolRenderingMode(.monochrome)
                         .foregroundStyle(tint)
                         .frame(height: 13)
-                    HStack(spacing: 3) {
-                        Text(high)
-                        Text(low).foregroundStyle(Theme.secondary)
+                    // Side by side, seven days in Fahrenheit run into each other.
+                    let limits = size == .full ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 3))
+                    limits {
+                        Text(high).frame(height: 13)
+                        Text(low).foregroundStyle(Theme.secondary).frame(height: 13)
                     }
                     .lineLimit(1)
-                    .frame(height: 13)
                     Text(name).foregroundStyle(Theme.secondary).frame(height: 13)
                 }
                 .frame(maxWidth: .infinity)

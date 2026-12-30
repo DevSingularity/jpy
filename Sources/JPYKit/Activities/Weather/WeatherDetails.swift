@@ -89,11 +89,14 @@ struct WeatherDetailList: View {
     let readings: [WeatherReading]
 
     var body: some View {
-        ScrollView {
+        FadingScroll {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 ForEach(readings) { reading in
                     GridRow {
-                        Label(reading.detail.title, systemImage: reading.detail.symbol)
+                        HStack(spacing: 8) {
+                            Image(systemName: reading.detail.symbol).frame(width: 16).accessibilityHidden(true)
+                            Text(reading.detail.title)
+                        }
                         Text(reading.value)
                             .foregroundStyle(Theme.secondary)
                     }

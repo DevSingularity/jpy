@@ -59,6 +59,22 @@ enum Renderer {
             calendar("event") { $0.showDemoEvent() }
         }
         for isHalf in [true, false] {
+            func weather(_ name: String, _ show: (Services) -> Void) {
+                island("weather-\(name)\(isHalf ? "-half" : "")") { services in
+                    services.state.phase = .open
+                    if isHalf { services.state.pageIndex = 0 } else { services.state.solo = .weather }
+                    // The second place has rain on the way.
+                    services.weather.selectPlace(services.weather.places[1])
+                    services.preferences.values.weatherOptions.details = WeatherDetail.allCases
+                    show(services)
+                }
+            }
+            weather("rain") { _ in }
+            weather("daily") { $0.preferences.values.weatherOptions.period = .daily; $0.preferences.values.temperatureUnit = .fahrenheit }
+            weather("places") { $0.weather.list = .places }
+            weather("details") { $0.weather.list = .details }
+        }
+        for isHalf in [true, false] {
             island("agents-recent\(isHalf ? "-half" : "")") { services in
                 services.preferences.values.agentsOptions.hero = .sessions
                 services.preferences.values.pages = [Page(left: .agents, right: isHalf ? .calendar : nil)]
