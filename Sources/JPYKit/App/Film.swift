@@ -43,11 +43,15 @@ enum Film {
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             _ = window.contentView.flatMap(Renderer.snapshot)
             var cues = take.cues[...]
+            // Building what comes first takes long in a debug build, and a movement starts with its first frame.
+            cues.removeFirst().act(services)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.001))
+            _ = window.contentView.flatMap(Renderer.snapshot)
             let start = ProcessInfo.processInfo.systemUptime
             var frames: [(Int, Data)] = []
             while true {
                 let now = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
-                if now > 800 { break }
+                if now > 700 { break }
                 while let cue = cues.first, cue.at <= now { cue.act(services); cues.removeFirst() }
                 if let picture = window.contentView.flatMap(Renderer.snapshot) { frames.append((now, picture)) }
                 RunLoop.main.run(until: Date().addingTimeInterval(0.004))
