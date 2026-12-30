@@ -36,7 +36,7 @@ extension PreferenceValues {
         "places", "placeIndex", "clocks", "clocksOptions.places", "clocksOptions.homeName", "clocksOptions.homeLabel", "clocksOptions.homeHours",
         "clipboardDays", "clipboardIgnoredApps", "clipboardOptions.limit", "clipboardOptions.groups", "shelfOptions.clearsAfterDays",
         "scriptCommand", "pullsRepositories", "devicesOptions.names", "timerOptions.presets",
-        "quickShortcut", "clipboardShortcut", "clipboardOptions.pasteNextShortcut", "checksForUpdates", "windowsOptions.shortcuts", "standaloneOptions.shortcuts", "notchHeightAdjustment", "flatHeight",
+        "quickShortcut", "clipboardShortcut", "clipboardOptions.pasteNextShortcut", "actionShortcuts", "checksForUpdates", "windowsOptions.shortcuts", "standaloneOptions.shortcuts", "notchHeightAdjustment", "flatHeight",
         "setups", "activeSetup",
     ]
 }
@@ -71,5 +71,6 @@ extension PreferenceValues {
     mutating func reset(_ activity: ActivityID) {
         let changed = customized(activity)
         self = setting(PreferenceValues().fields.filter { changed[$0.key] != nil })
+        appearanceOptions.componentColours[activity] = nil
     }
 }

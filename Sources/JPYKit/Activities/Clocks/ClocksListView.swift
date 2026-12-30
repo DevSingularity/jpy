@@ -50,6 +50,7 @@ private struct ClockCard: View {
     let entry: ClockEntry
     let remove: () -> Void
     @State private var isHovering = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -57,18 +58,20 @@ private struct ClockCard: View {
                 WorkDot(entry: entry)
                 Text(entry.name).font(.islandTitle).lineLimit(1)
                 Spacer(minLength: 0)
-                if isHovering { RemoveButton(name: entry.name, action: remove) }
             }
+            .padding(.trailing, isHovering || isFocused ? 24 : 0)
             .frame(height: 18)
             ClockTime(entry: entry, font: .islandValue)
             Text([entry.otherDay, entry.offsetLabel].compactMap { $0 }.joined(separator: ", "))
                 .font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .overlay(alignment: .topTrailing) {
+            RemoveButton(name: entry.name, action: remove).focused($isFocused).opacity(isHovering || isFocused ? 1 : 0).offset(y: -3)
+        }
         .contentShape(.rect)
         .onHover { isHovering = $0 }
-        .accessibilityElement(children: .combine)
-        .accessibilityAction(named: "Remove \(entry.name)", remove)
     }
 }
 
@@ -76,24 +79,26 @@ private struct ClockCell: View {
     let entry: ClockEntry
     let remove: () -> Void
     @State private var isHovering = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
             WorkDot(entry: entry)
             Text(entry.name).font(.islandBody).lineLimit(1)
             Spacer(minLength: 0)
-            if isHovering {
-                RemoveButton(name: entry.name, action: remove)
-            } else if let day = entry.otherDay {
+            if let day = entry.otherDay, !isHovering, !isFocused {
                 Text(day).font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize()
             }
             ClockTime(entry: entry)
         }
+        .padding(.trailing, isHovering || isFocused ? 28 : 0)
         .frame(height: 24)
+        .accessibilityElement(children: .combine)
+        .overlay(alignment: .trailing) {
+            RemoveButton(name: entry.name, action: remove).focused($isFocused).opacity(isHovering || isFocused ? 1 : 0)
+        }
         .contentShape(.rect)
         .onHover { isHovering = $0 }
-        .accessibilityElement(children: .combine)
-        .accessibilityAction(named: "Remove \(entry.name)", remove)
     }
 }
 
@@ -108,9 +113,10 @@ private struct RemoveButton: View {
                 .foregroundStyle(Theme.secondary)
                 .frame(width: 18, height: 18)
                 .background(Theme.raisedHover, in: .circle)
-                .contentShape(.circle)
+                .frame(width: 24, height: 24)
+                .contentShape([.interaction, .focusEffect], .circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle())
         .help("Remove \(name)")
         .accessibilityLabel("Remove \(name)")
     }

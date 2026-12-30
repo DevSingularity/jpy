@@ -32,13 +32,6 @@ struct ScriptReader: View {
             .overlay {
                 ScriptPointer(onMove: { model.move(by: -$0 / lineHeight) }, onClick: click)
             }
-            .focusable()
-            .focused($isFocused)
-            .focusEffectDisabled()
-            .overlay { focusRing }
-            .onChange(of: isFocused) { if !isFocused { usesPointer = false } }
-            .onKeyPress(keys: [.space, .upArrow, .downArrow, .leftArrow, .rightArrow], phases: [.down, .repeat], action: press)
-            .onChange(of: [width, fontSize], initial: true) { model.use(width: width, fontSize: fontSize) }
             // The lines run past the tile. What VoiceOver outlines should not.
             .contentShape(.accessibility, .rect)
             .accessibilityElement()
@@ -48,6 +41,16 @@ struct ScriptReader: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.toggle(holding: state) }
             .accessibilityAdjustableAction { model.move(by: $0 == .increment ? 1 : -1) }
+            // After the lines above, or VoiceOver is not told that the focus is here.
+            .focusable()
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .overlay { focusRing }
+            .onChange(of: isFocused) { if !isFocused { usesPointer = false } }
+            .onKeyPress(keys: [.space, .upArrow, .downArrow, .leftArrow, .rightArrow], phases: [.down, .repeat], action: press)
+            .onChange(of: [width, fontSize], initial: true) { model.use(width: width, fontSize: fontSize) }
+            // The button that started it is about to hide, and Space has to stop it again.
+            .onChange(of: model.showsControls) { if !model.showsControls, NSApp.currentEvent?.type == .keyDown { isFocused = true } }
     }
 
     private var script: some View {
@@ -115,6 +118,8 @@ struct ScriptReader: View {
                 let distance = lines[index].top + 0.5 - position
                 Text(Self.styled(lines[index], word: index == current ? word : nil))
                     .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                    // `ScriptLayout` measured the lines in these letters.
+                    .fontDesign(.rounded)
                     .fixedSize()
                     .frame(height: lineHeight)
                     .opacity(Self.brightness(distance))

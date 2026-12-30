@@ -55,8 +55,12 @@ final class Microphone {
         refresh()
     }
 
-    func toggle() {
-        guard !isDemo, let device = inputs.current, case .ready(_, let isMuted) = Self.status(of: device) else { return }
+    /// Works without listening, so a shortcut costs nothing until it is pressed.
+    @discardableResult
+    func toggle() -> Status {
+        guard !isDemo else { return status }
+        defer { refresh() }
+        guard let device = inputs.current, case .ready(_, let isMuted) = Self.status(of: device) else { return Self.status(of: inputs.current) }
         if device.mute != nil {
             device.setMute(!isMuted)
         } else if isMuted {
@@ -65,7 +69,7 @@ final class Microphone {
             remember(device.volume, for: device.id)
             device.setVolume(0)
         }
-        refresh()
+        return Self.status(of: device)
     }
 
     private func refresh() { status = Self.status(of: inputs.current) }

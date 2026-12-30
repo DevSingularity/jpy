@@ -11,11 +11,6 @@ struct QuickSearchField: NSViewRepresentable {
     let placeholder: String
     let onKey: (QuickKey) -> Void
 
-    static let font: NSFont = {
-        let system = NSFont.systemFont(ofSize: 17, weight: .medium)
-        return system.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 17) } ?? system
-    }()
-
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> Field {
@@ -24,7 +19,6 @@ struct QuickSearchField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = Self.font
         field.textColor = .white
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
@@ -39,12 +33,14 @@ struct QuickSearchField: NSViewRepresentable {
         context.coordinator.parent = self
         field.onKey = onKey
         let alignment: NSTextAlignment = context.environment.layoutDirection == .rightToLeft ? .right : .left
-        if field.alignment != alignment || field.placeholderAttributedString == nil {
+        let font = context.environment.letters.font(size: 17)
+        if field.alignment != alignment || field.font != font || field.placeholderAttributedString == nil {
             field.alignment = alignment
+            field.font = font
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = alignment
             field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-                .font: Self.font, .foregroundColor: NSColor.white.withAlphaComponent(0.55), .paragraphStyle: paragraph,
+                .font: font, .foregroundColor: Strength.tertiary.nsColor, .paragraphStyle: paragraph,
             ])
         }
         if field.stringValue != text { field.stringValue = text }

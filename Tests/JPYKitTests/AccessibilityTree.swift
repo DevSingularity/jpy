@@ -26,13 +26,21 @@ struct AXItem {
     }
 }
 
+enum TestWindows {
+    /// AppKit offers passwords for a focused field in a view from another process. That view expects a running app and aborts the test run.
+    static let refusesOtherProcesses: Void = {
+        let request = NSSelectorFromString("requestViewController:connectionHandler:")
+        guard let type = NSClassFromString("NSRemoteViewController"), let method = class_getClassMethod(type, request) else { return }
+        let refuse: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> AnyObject? = { _, _, _ in nil }
+        method_setImplementation(method, imp_implementationWithBlock(refuse))
+    }()
+}
+
 /// Reads what SwiftUI tells VoiceOver, through the public NSAccessibility calls.
 @MainActor
 enum AccessibilityTree {
     static func read(_ view: some View, size: CGSize) -> [AXItem] {
-        // SwiftUI builds the tree only for an assistive app. VoiceOver says it is there in this way.
-        _ = NSApplication.shared
-        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+        wake()
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -40,7 +48,23 @@ enum AccessibilityTree {
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         defer { window.contentView = nil }
-        return children(of: host).flatMap { walk($0, depth: 0) }
+        return items(in: host)
+    }
+
+    static func items(in host: NSView) -> [AXItem] { children(of: host).flatMap { walk($0, depth: 0) } }
+
+    /// SwiftUI builds the tree only for an assistive app. VoiceOver says it is there in this way.
+    static func wake() {
+        TestWindows.refusesOtherProcesses
+        _ = NSApplication.shared
+        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+    }
+
+    static func label(of element: AnyObject) -> String {
+        // Form rows name a control through the text beside it.
+        let linked = (element.accessibilityTitleUIElement?() ?? nil).map { name(of: $0 as AnyObject) }
+        let label: String? = element.accessibilityLabel?() ?? nil, title: String? = element.accessibilityTitle?() ?? nil
+        return [label, title, linked].compactMap { $0 }.first { !$0.isEmpty } ?? ""
     }
 
     private static func name(of title: AnyObject) -> String {
@@ -62,16 +86,12 @@ enum AccessibilityTree {
     private static func walk(_ element: AnyObject, depth: Int) -> [AXItem] {
         guard depth < 40, let object = element as? NSObject else { return [] }
         let role = (element.accessibilityRole?() ?? nil)?.rawValue ?? ""
-        let label = (element.accessibilityLabel?() ?? nil) ?? ""
-        let title = (element.accessibilityTitle?() ?? nil) ?? ""
         let read = #selector(NSAccessibilityProtocol.accessibilityValue as (NSAccessibilityProtocol) -> () -> Any?)
         let value = object.responds(to: read) ? object.perform(read)?.takeUnretainedValue() : nil
-        // Form rows name a control through the text beside it.
-        let linked = (element.accessibilityTitleUIElement?() ?? nil).map { name(of: $0 as AnyObject) } ?? ""
         var actions: [String] = []
         for (name, selector) in actionSelectors where element.isAccessibilitySelectorAllowed?(selector) == true { actions.append(name) }
         actions += ((element.accessibilityCustomActions?() ?? nil) ?? []).map(\.name)
-        let item = AXItem(role: role, label: [label, title, linked].first { !$0.isEmpty } ?? "",
+        let item = AXItem(role: role, label: label(of: element),
                           value: value.map { ($0 as? NSAttributedString)?.string ?? "\($0)" } ?? "",
                           hint: ((element.accessibilityHelp?() ?? nil) ?? ""),
                           frame: element.accessibilityFrame?() ?? .zero, actions: actions,

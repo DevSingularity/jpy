@@ -29,32 +29,44 @@ enum SettingsIndex {
 
     private static let all: [(hit: SettingsHit, title: SearchText, words: [SearchText])] = {
         let sections = SettingsSection.main.map { SettingsHit(section: $0, row: nil, words: pages[$0] ?? []) }
-            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: [$0.summary, "Reset \($0.title)", "Undo", "In its own window", "Link"]) }
+            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: [$0.summary, "Reset \($0.title)", "Undo", "In its own window", "Link"] + ($0.hue == nil ? [] : ["Colour"])) }
         let rows = options.flatMap { section, rows in rows.map { SettingsHit(section: section, row: $0.0, words: $0.1.isEmpty ? [] : $0.1.components(separatedBy: ", ")) } }
         return (sections + rows).map { ($0, SearchText($0.title), $0.words.map(SearchText.init)) }
     }()
 
     private static let pages: [SettingsSection: [String]] = [
+        .appearance: ["Look", "Theme", "Style", "Colour", "Original", "Mono", "Accent"],
         .library: ["Add component", "Remove component", "Widgets"],
         .pages: ["Arrange", "Order", "Header shortcuts", "While closed", "Beside the camera", "Bubble", "Halves", "Whole page"],
         .setups: ["Profiles", "Work", "Recording", "Travel", "Export", "Import", "Share", "Save arrangement"],
         .connections: ["Accounts", "Tokens", "GitHub", "Todoist", "Linear", "Reminders", "Google Calendar", "Subscribe to a calendar"],
+        .shortcuts: ["Hotkeys", "Keyboard", "Global keys"],
         .alerts: ["Volume", "Brightness", "Overlay"],
         .about: ["Version", "License", "Source code"],
     ]
 
     private static let options: [(SettingsSection, [(String, String)])] = [
         (.general, [
-            ("Open at login", "Start, Launch, Startup"), ("Open on hover", "Pointer, Mouse"), ("Hover delay", "Speed, Wait"), ("Calm motion", "Animation, Bounce, Reduce motion"),
-            ("Hide in full screen", "Fullscreen, Video, Games"), ("Show on", "Every display, Monitor, External screen"), ("Extra height", "Notch, Size"), ("Height without a notch", "Size, External display"),
+            ("Open at login", "Start, Launch, Startup"), ("Open on hover", "Pointer, Mouse"), ("Hover delay", "Speed, Wait"),
+            ("Hide in full screen", "Fullscreen, Video, Games"), ("Show on", "Every display, Monitor, External screen"),
             ("Check for updates", "Version, New version, Release"), ("Check once a week", "Update, Automatic"),
             ("Your data", "Folder, Show in Finder, Files"), ("Leaving jpy", "Uninstall, Delete, Erase everything, Remove"),
         ]),
+        (.appearance, [
+            ("Colours", "Accent, Monochrome, Black and white"), ("White while closed", "Monochrome, Colour"), ("Letters", "Font, Typeface, Rounded"),
+            ("Surface", "Graphite, Black, External display"), ("Shape", "Floating, Pill, Corners, Notch"), ("Height", "Size, External display"),
+            ("Calm motion", "Animation, Bounce, Reduce motion"), ("Extra height", "Notch, Size"),
+        ]),
         (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
+        (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
         (.search, [
-            ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Paste one after another", "Shortcut, Paste next, Clipboard"), ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Files", "Spotlight"),
+            ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("What you use", "Forget, Privacy, Habits"),
             ("Import from Raycast", "Choose file, Snippets, Quicklinks"),
+        ]),
+        (.shortcuts, [
+            ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Paste one after another", ""),
         ]),
         (.alerts, [("Show hardware alerts", "Volume, Brightness, Sound"), ("Show when power is plugged in or out", "Charging, Battery, Connected"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission")]),
         (.component(.calendar), [

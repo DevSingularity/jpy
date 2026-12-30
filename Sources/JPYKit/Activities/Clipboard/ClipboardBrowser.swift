@@ -22,9 +22,10 @@ struct ClipboardBrowser: View {
                 Text("New copies could not be saved. Check that this Mac has free space.")
                     .font(.islandCaption).foregroundStyle(Theme.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
             }
-            content.frame(maxHeight: .infinity)
+            content.filled()
             ClipboardHints(model: model, perform: perform)
         }
+        .filled()
         .onAppear { model.browserOpened() }
         .onDisappear { model.browserClosed() }
         .onChange(of: finder.selected?.id) {
@@ -88,11 +89,14 @@ struct ClipboardBrowser: View {
         } else if let selected = finder.selected {
             HStack(spacing: 8) {
                 list.frame(width: Self.listWidth)
-                if finder.pane == .actions, let item = finder.subject {
-                    ClipboardActionList(item: item, model: model, paster: paster)
-                } else {
-                    ClipboardPreview(item: finder.subject ?? selected, model: model)
+                Group {
+                    if finder.pane == .actions, let item = finder.subject {
+                        ClipboardActionList(item: item, model: model, paster: paster)
+                    } else {
+                        ClipboardPreview(item: finder.subject ?? selected, model: model)
+                    }
                 }
+                .filled()
             }
         } else {
             Notice(symbol: "magnifyingglass", title: "Nothing found", message: finder.query.isEmpty
@@ -106,7 +110,9 @@ struct ClipboardBrowser: View {
         ScrollViewReader { proxy in
             FadingScroll {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(finder.rows) { row in
+                    // Named by place, so a keystroke fills the rows that are there. Making new ones takes longer than a frame.
+                    ForEach(finder.rows.indices, id: \.self) { place in
+                        let row = finder.rows[place]
                         switch row {
                         case .header(let title, _):
                             Text(title).font(.islandCaption).foregroundStyle(Theme.secondary)
@@ -132,13 +138,11 @@ struct ClipboardBrowser: View {
     }
 
     private func reveal(in proxy: ScrollViewProxy, isMovingDown: Bool) {
-        guard let id = finder.selected?.id else { return }
+        guard let id = finder.selected?.id, let place = finder.rows.firstIndex(where: { $0.id == id }) else { return }
         // Going down, the row after it comes into view as well, so the selection is never in the fade.
-        if isMovingDown, finder.index > 0, let place = finder.rows.firstIndex(where: { $0.id == id }), finder.rows.indices.contains(place + 1) {
-            return proxy.scrollTo(finder.rows[place + 1].id)
-        }
+        if isMovingDown, finder.index > 0, finder.rows.indices.contains(place + 1) { return proxy.scrollTo(place + 1) }
         // The first heading comes back into view with the first row.
-        proxy.scrollTo(finder.index == 0 ? finder.rows.first?.id ?? id : id)
+        proxy.scrollTo(finder.index == 0 ? 0 : place)
     }
 
     private func perform(_ command: ClipboardCommand) { model.perform(command, with: paster) }

@@ -43,6 +43,7 @@ struct PagesView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             picture()
+                .appearance(values.appearanceOptions, hasCamera: false)
                 .environment(\.colorScheme, .dark)
                 .frame(maxWidth: .infinity)
                 .background(alignment: .top) {
@@ -63,13 +64,14 @@ struct PagesView: View {
                 HStack(spacing: 0) {
                     glyph(activity, item).frame(width: 34)
                     Spacer(minLength: 90)
-                    Text(values.keepsRightSideFree ? "" : item?.text ?? "").font(.islandTitle).foregroundStyle(item?.tint ?? Theme.primary).lineLimit(1).padding(.trailing, 10)
+                    Text(values.keepsRightSideFree ? "" : item?.text ?? "").font(.islandTitle).foregroundStyle(item?.tint ?? Theme.primary).environment(\.component, activity).lineLimit(1).padding(.trailing, 10)
                 }
             }
+            .environment(\.palette, values.appearanceOptions.closedPalette)
             .frame(width: 200, height: 32)
             .background(Theme.ink, in: UnevenRoundedRectangle(bottomLeadingRadius: 11, bottomTrailingRadius: 11, style: .continuous))
-            closedPlace(1) { glyph($0, Showroom.compact($0)) }.frame(width: 32, height: 32).background(Theme.ink, in: .circle).opacity(others)
-            closedPlace(2) { glyph($0, Showroom.compact($0)) }.frame(width: 32, height: 32).background(Theme.ink.opacity(0.45), in: .circle).opacity(others)
+            closedPlace(1) { glyph($0, Showroom.compact($0)) }.environment(\.palette, values.appearanceOptions.closedPalette).frame(width: 32, height: 32).background(Theme.ink, in: .circle).opacity(others)
+            closedPlace(2) { glyph($0, Showroom.compact($0)) }.environment(\.palette, values.appearanceOptions.closedPalette).frame(width: 32, height: 32).background(Theme.ink.opacity(0.45), in: .circle).opacity(others)
         }
         .padding(.bottom, 18)
     }
@@ -181,7 +183,7 @@ struct PagesView: View {
         return BoardCell(label: "\(activity.title), \(isWhole ? "whole" : side == .left ? "left half of" : "right half of") page \(number)", item: .component(activity, from: spot), radius: 9,
                          choices: { choices(at: spot) }, pickUp: { dragged = $0 }, remove: { drop(.component(activity, from: spot), at: .tray) }) {
             VStack(spacing: 5) {
-                ComponentPicture(activity: activity, size: isWhole ? .full : .half).frame(maxWidth: .infinity).frame(height: 56)
+                ComponentPicture(activity: activity, size: isWhole ? .full : .half, appearance: values.appearanceOptions).frame(maxWidth: .infinity).frame(height: 56)
                 HStack(spacing: 4) {
                     Image(systemName: activity.symbol).symbolRenderingMode(.monochrome).foregroundStyle(activity.tint)
                     Text(activity.title).lineLimit(1).minimumScaleFactor(0.9)

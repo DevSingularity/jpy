@@ -1,4 +1,5 @@
 import AppKit
+import EventKit
 import SwiftUI
 
 @MainActor
@@ -7,6 +8,7 @@ public enum JPYApp {
 
     /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
+        Task.detached(priority: .userInitiated, operation: wakeSystemServices)
         MainActor.assumeIsolated {
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
@@ -22,12 +24,25 @@ public enum JPYApp {
                 Renderer.renderDiskImage(to: URL(fileURLWithPath: arguments[index + 1]))
                 return
             }
+            var report: LaunchReport?
+            if let index = arguments.firstIndex(of: "--measure"), arguments.indices.contains(index + 1) {
+                report = LaunchReport(home: arguments[index + 1])
+                guard report != nil else { return print("Run scripts/measure.sh. It uses an empty home folder.") }
+            }
             Clipboard.isLive = true
-            let delegate = AppDelegate(isDemo: arguments.contains("--demo"))
+            let delegate = AppDelegate(isDemo: arguments.contains("--demo"), report: report)
             self.delegate = delegate
             app.delegate = delegate
             app.run()
         }
+    }
+
+    /// The first question to each of these waits for another process. Asked here, that wait does not hold up the main thread.
+    private nonisolated static func wakeSystemServices() async {
+        async let calendar = EKEventStore.authorizationStatus(for: .event)
+        async let sound = AudioOutput.defaultDevice
+        async let access: Void = AccessMemory.wake()
+        _ = await (calendar, sound, access)
     }
 }
 
@@ -42,28 +57,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsWindow: NSWindow?
     private var welcomeWindow: NSWindow?
     private let settings = SettingsNavigation()
+    private let report: LaunchReport?
     /// A link can start jpy, and arrives before anything is ready.
     private var waitingLinks: [URL]? = []
+    /// Another copy was here first, so it gets the links.
+    private var isLeaving = false
+    private var relay: LinkRelay?
 
-    init(isDemo: Bool) {
+    init(isDemo: Bool, report: LaunchReport? = nil) {
+        self.report = report
         services = Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
+        report?.mark("models made")
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if !services.isDemo {
-            if let first = SingleInstance.alreadyRunning() { return SingleInstance.handOver(to: first) }
+        report?.beginTurn()
+        report?.mark("app ready")
+        if !services.isDemo, report == nil {
+            if let first = SingleInstance.alreadyRunning() {
+                isLeaving = true
+                return SingleInstance.handOver(to: first, links: waitingLinks ?? [])
+            }
             if InstallOffer.makeIfDue() { return }
+        }
+        if !services.isDemo {
             AppFolder.makePrivate()
-            AccessMemory.shared.refresh()
             services.updates.followChoice(in: services.preferences)
         }
         // Asked first, because starting a component can save preferences.
         let isNew = !services.isDemo && Welcome.isDue(hasSeen: UserDefaults.standard.bool(forKey: Welcome.seenKey),
                                                       savedPreferences: UserDefaults.standard.data(forKey: Preferences.key))
-        services.isDemo ? services.loadDemo() : services.start()
+        if services.isDemo { services.loadDemo() }
         let notch = NotchController(services: services) { [weak self] in self?.showSettings($0) }
-        notch.start()
         self.notch = notch
+        if let report {
+            report.mark("windows made")
+            report.draw(notch.islands.values.map(\.panel))
+            startTheRest()
+            return report.printWhenIdle()
+        }
+        notch.start()
+        // Everything below can wait until the island is on screen.
+        CATransaction.flush()
+        startTheRest()
         let hotKeys = HotKeyCenter { [weak self] in self?.perform($0) }
         self.hotKeys = hotKeys
         syncShortcuts()
@@ -84,17 +120,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         services.agents.openSettings = { [weak self] in self?.showSettings(.component(.agents)) }
-        installStatusItem()
-        installMainMenu()
         if isNew { showWelcome() }
         let links = waitingLinks ?? []
         waitingLinks = nil
         application(NSApp, open: links)
+        if !services.isDemo { relay = LinkRelay { [weak self] link in self?.application(NSApp, open: [link]) } }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        if isLeaving { return LinkRelay.pass(on: urls) }
         guard waitingLinks == nil else { return waitingLinks! += urls }
-        urls.compactMap(ActivityID.init(link:)).forEach(services.standalone.show)
+        urls.compactMap(ActivityID.init(link:)).forEach { services.standalone.show($0) }
+    }
+
+    /// One thing at a time, with a pause in between, so a click or a frame never waits for all of it.
+    private func startTheRest() {
+        let isDemo = services.isDemo
+        let steps: [(String, () -> Void)] = [
+            ("components started", { [services] in if !isDemo { services.start() } }),
+            ("menu bar icon", { [self] in if report == nil { installStatusItem() } }),
+            ("menu", { [self] in installMainMenu() }),
+            ("access checked", { if !isDemo { AccessMemory.shared.refresh() } }),
+        ]
+        Task {
+            for (name, step) in steps {
+                try? await Task.sleep(for: .milliseconds(1))
+                step()
+                report?.mark(name)
+            }
+        }
     }
 
     private func showWelcome() {
@@ -160,14 +214,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func applyShortcuts() {
         guard let hotKeys else { return }
-        hotKeys.set(services.preferences.values.quickShortcut, for: .quick)
-        hotKeys.set(services.preferences.values.clipboardShortcut, for: .clipboard)
         let values = services.preferences.values
-        hotKeys.set(values.running.contains(.clipboard) ? values.clipboardOptions.pasteNextShortcut : nil, for: .pasteNext)
-        for action in WindowAction.allCases {
-            hotKeys.set(values.inUse.contains(.windows) ? values.windowsOptions.shortcuts[action] : nil, for: .window(action))
-        }
-        for activity in ActivityID.allCases { hotKeys.set(values.standaloneOptions.shortcuts[activity], for: .component(activity)) }
+        for action in HotKeyCenter.Action.allCases { hotKeys.set(values.activeShortcut(action), for: action) }
         services.quick.unavailableShortcuts = hotKeys.unavailable
         services.windows.unavailableShortcuts = Set(WindowAction.allCases.filter { hotKeys.unavailable.contains(.window($0)) })
     }
@@ -177,11 +225,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .quick: notch?.toggle(.quick)
         case .clipboard: notch?.toggle(.clipboard)
         case .pasteNext:
-            let paster = Paster(preferences: services.preferences) { [weak self] in self?.notch?.close() }
+            let paster = Paster(preferences: services.preferences) { [weak self] in
+                self?.notch?.close()
+                self?.services.standalone.releaseKeyboard()
+            }
             services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
         case .component(let activity): services.standalone.toggle(activity)
+        case .act(let action): run(action)
         }
+    }
+
+    private func run(_ action: GlobalAction) {
+        Task { await services.run(action) { [weak self] in self?.reveal($0) } }
+    }
+
+    /// The keyboard stays with the app in front, which may be the slides or the recorder.
+    private func reveal(_ activity: ActivityID) {
+        if services.standalone.open[activity] != nil || services.preferences.values.place(of: activity) == .window {
+            return services.standalone.show(activity, takingKeyboard: false)
+        }
+        services.state.tall = nil
+        // Coming from another display closes the panel there, which forgets what it showed.
+        notch?.open(takingKeyboard: false)
+        services.state.solo = activity
     }
 
     /// Without Accessibility access nothing can move, so show the tile that asks for it.
@@ -209,6 +276,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .window(let action):
             if services.windows.perform(action) { return notch?.close() ?? () }
             showWindowsAccess()
+        case .act(let action):
+            // The notch shows what happened once it is closed.
+            if action != .script { notch?.close() }
+            run(action)
+        case .setup(let id, _):
+            services.preferences.values.switchTo(id)
+            notch?.close()
         case .lockScreen:
             break
         }
@@ -244,6 +318,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// An accessory app has no menu bar, but text fields still need these shortcuts.
     private func installMainMenu() {
         let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")

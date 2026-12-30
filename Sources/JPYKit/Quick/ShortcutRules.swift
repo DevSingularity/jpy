@@ -15,19 +15,56 @@ enum ShortcutProblem: Equatable {
     }
 }
 
-/// Everything in jpy a global shortcut can start.
-enum ShortcutOwner: Equatable {
-    case quick, clipboard, pasteNext, window(WindowAction), component(ActivityID)
+extension HotKeyCenter.Action {
+    /// As written on the shortcuts page, and in the middle of a sentence about a clash.
+    var title: String {
+        switch self {
+        case .quick: "Search"
+        case .clipboard: "Clipboard history"
+        case .pasteNext: "Paste one after another"
+        case .act(let action): action.title
+        case .window(let action): action.title
+        case .component(let activity): "\(activity.title) window"
+        }
+    }
 }
 
 extension PreferenceValues {
-    /// Recorded shortcuts other than `owner`'s, to catch two that are the same.
-    func namedShortcuts(except owner: ShortcutOwner) -> [(name: String, key: HotKey)] {
-        let main: [(ShortcutOwner, String, HotKey?)] = [(.quick, "Search", quickShortcut), (.clipboard, "Clipboard history", clipboardShortcut),
-                                                        (.pasteNext, "Paste one after another", clipboardOptions.pasteNextShortcut)]
-        let windows = WindowAction.allCases.map { (ShortcutOwner.window($0), $0.title, windowsOptions.shortcuts[$0]) }
-        let components = ActivityID.allCases.map { (ShortcutOwner.component($0), "the \($0.title) window", standaloneOptions.shortcuts[$0]) }
-        return (main + windows + components).filter { $0.0 != owner }.compactMap { entry in entry.2.map { (entry.1, $0) } }
+    /// Every global shortcut in one place, wherever it is stored.
+    subscript(shortcut action: HotKeyCenter.Action) -> HotKey? {
+        get {
+            switch action {
+            case .quick: quickShortcut
+            case .clipboard: clipboardShortcut
+            case .pasteNext: clipboardOptions.pasteNextShortcut
+            case .act(let action): actionShortcuts[action]
+            case .window(let action): windowsOptions.shortcuts[action]
+            case .component(let activity): standaloneOptions.shortcuts[activity]
+            }
+        }
+        set {
+            switch action {
+            case .quick: quickShortcut = newValue
+            case .clipboard: clipboardShortcut = newValue
+            case .pasteNext: clipboardOptions.pasteNextShortcut = newValue
+            case .act(let action): actionShortcuts[action] = newValue
+            case .window(let action): windowsOptions.shortcuts[action] = newValue
+            case .component(let activity): standaloneOptions.shortcuts[activity] = newValue
+            }
+        }
+    }
+
+    /// Windows and Clipboard only answer while they are in use. Everything else always does.
+    func activeShortcut(_ action: HotKeyCenter.Action) -> HotKey? {
+        switch action {
+        case .pasteNext where !running.contains(.clipboard), .window where !inUse.contains(.windows): nil
+        default: self[shortcut: action]
+        }
+    }
+
+    /// Recorded shortcuts other than this one, to catch two that are the same.
+    func namedShortcuts(except owner: HotKeyCenter.Action) -> [(name: String, key: HotKey)] {
+        HotKeyCenter.Action.allCases.filter { $0 != owner }.compactMap { action in self[shortcut: action].map { (action.title, $0) } }
     }
 }
 

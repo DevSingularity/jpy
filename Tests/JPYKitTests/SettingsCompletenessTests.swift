@@ -8,9 +8,11 @@ import Testing
     private static let shared: Set<String> = [
         "Search settings", "Half", "Whole page", "On a page", "While closed", "In its own window", "More", "Allow", "Show in Finder", "Erase everything", "Forget", "Refresh now", "Open System Settings", "Connect", "Add",
         "Copy undo", "Copy command", "What it does", "Choose file…", "Add link", "Add snippet", "Name", "Start", "End", "Weather data by Open-Meteo.com",
+        "The usual one", "Same as this Mac", "Another colour", "Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Violet",
     ]
     /// People's own things, from the demo.
     private static let samples: [SettingsSection: Set<String>] = [
+        .appearance: ["With a camera", "Without", "Original look", "Mono look", "Accent look"],
         .search: ["Google", "YouTube", "Wikipedia", "GitHub", "Meeting notes", "Email sign-off"],
         .component(.calendar): ["Family", "Home", "Work", "Birthdays"],
         .component(.weather): ["San Francisco", "Copenhagen"],
@@ -19,6 +21,7 @@ import Testing
         .component(.countdown): ["Lisbon", "Version 2 launch", "Maya's birthday", "Morning runs"],
         .component(.clipboard): ["Passwords", "Keychain Access", "1Password", "Bitwarden"],
         .component(.windows): Set(WindowAction.allCases.map(\.title)),
+        .shortcuts: Set((1...40).map { "\($0) without a shortcut" }),
         .component(.devices): ["Desk mouse", "Maya's earbuds", "Keyboard", "Kitchen speaker"],
     ]
     /// Not lists of options: a gallery, a board, a manager and a page to read.

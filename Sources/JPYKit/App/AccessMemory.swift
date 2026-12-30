@@ -21,6 +21,9 @@ final class AccessMemory {
         isForgotten = !isTrusted && new != nil
     }
 
+    /// Both answers are kept or quick once asked.
+    nonisolated static func wake() { _ = (AXIsProcessTrusted(), build) }
+
     /// The last build that was allowed. nil once this same build was refused, because then the person chose that.
     nonisolated static func remembered(_ old: String?, build: String, isTrusted: Bool) -> String? {
         isTrusted ? build : old == build ? nil : old
