@@ -11,7 +11,7 @@ struct AppBackup: Codable, Equatable {
         var message: String {
             switch self {
             case .notABackup: "This is not a jpy backup."
-            case .tooLarge: "This file is too large to be a jpy backup."
+            case .tooLarge: "This is too large for a jpy backup, which takes 64 MB."
             case .tooNew: "A newer jpy made this backup. Update jpy on this Mac first."
             case .unreadable(let name): "jpy could not read \(name), so it stopped. Nothing changed."
             case .unsaved: "jpy could not save your latest notes or scripts. Check that this Mac has free space."
@@ -42,7 +42,7 @@ struct AppBackup: Codable, Equatable {
     init(folder: URL, defaults: UserDefaults, app: AppVersion? = .current, now: Date = .now) throws(Failure) {
         (format, version, self.app, made) = (Self.format, Self.version, app, now)
         var files: [String: Data] = [:]
-        for name in Self.names(in: folder) {
+        for name in try Self.names(in: folder) {
             guard let data = try? Data(contentsOf: folder.appending(path: name)) else { throw .unreadable(name) }
             files[name] = data
         }
@@ -50,11 +50,14 @@ struct AppBackup: Codable, Equatable {
         settings = Self.settingKeys.reduce(into: [:]) { $0[$1] = defaults.data(forKey: $1) }
     }
 
+    /// Fails when it would be larger than what can be opened again.
     var data: Data {
         get throws {
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
-            return try encoder.encode(self)
+            let data = try encoder.encode(self)
+            guard data.count <= Self.sizeLimit else { throw Failure.tooLarge }
+            return data
         }
     }
 
@@ -91,29 +94,47 @@ struct AppBackup: Codable, Equatable {
         let kept = folder.appending(path: "Before restoring \(day).jpybackup", directoryHint: .notDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try old.data.write(to: kept, options: .atomic)
-        do {
-            try write(to: folder)
-        } catch {
-            try? old.write(to: folder)
-            throw error
-        }
+        try replaceFiles(in: folder)
         for key in Self.settingKeys { defaults.set(settings[key], forKey: key) }
         return kept
     }
 
-    private func write(to folder: URL) throws {
+    /// Writes all of it beside the old files before it touches one of them. After that files only change places, which works on a full disk too, also back again.
+    private func replaceFiles(in folder: URL) throws {
+        let stage = folder.appending(path: ".restoring-\(UUID().uuidString)"), new = stage.appending(path: "new"), before = stage.appending(path: "before")
+        defer { try? FileManager.default.removeItem(at: stage) }
         for (name, data) in files {
-            let url = folder.appending(path: name)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
+            try Self.makeRoom(for: new.appending(path: name))
+            try data.write(to: new.appending(path: name))
         }
-        for name in Self.names(in: folder) where files[name] == nil { try FileManager.default.removeItem(at: folder.appending(path: name)) }
+        var moved: [(from: URL, to: URL)] = []
+        func move(_ name: String, from: URL, to: URL) throws {
+            let (from, to) = (from.appending(path: name), to.appending(path: name))
+            try Self.makeRoom(for: to)
+            try FileManager.default.moveItem(at: from, to: to)
+            moved.append((from, to))
+        }
+        do {
+            for name in try Self.names(in: folder) { try move(name, from: folder, to: before) }
+            for name in files.keys { try move(name, from: new, to: folder) }
+        } catch {
+            for (from, to) in moved.reversed() { try? FileManager.default.moveItem(at: to, to: from) }
+            throw error
+        }
+    }
+
+    private static func makeRoom(for file: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     }
 
     // MARK: Names
 
-    private static func names(in folder: URL) -> [String] {
-        let notes = (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "notes").path)) ?? []
+    private static func names(in folder: URL) throws(Failure) -> [String] {
+        let path = folder.appending(path: "notes").path
+        var isFolder: ObjCBool = false, notes: [String] = []
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue {
+            do { notes = try FileManager.default.contentsOfDirectory(atPath: path) } catch { throw .unreadable("notes") }
+        }
         return (topFiles + notes.map { "notes/\($0)" }).filter { isOurs($0) && FileManager.default.fileExists(atPath: folder.appending(path: $0).path) }
     }
 

@@ -61,10 +61,10 @@ struct BackupSettings: View {
 
     private func make() {
         isSaved = false
-        do throws(AppBackup.Failure) {
-            made = BackupDocument(backup: try AppBackup.current(services))
-        } catch { problem = error.message }
+        do { made = try BackupDocument(AppBackup.current(services)) } catch { problem = message(error) }
     }
+
+    private func message(_ error: any Error) -> String { (error as? AppBackup.Failure)?.message ?? error.localizedDescription }
 
     private func open(_ url: URL) {
         do throws(AppBackup.Failure) { opened = try AppBackup(contentsOf: url) } catch { problem = error.message }
@@ -107,12 +107,15 @@ struct BackupSettings: View {
 
 struct BackupDocument: FileDocument {
     static let readableContentTypes = [AppBackup.type]
-    let backup: AppBackup
+    let data: Data
+    let fileName: String
 
-    init(backup: AppBackup) { self.backup = backup }
-    init(configuration: ReadConfiguration) throws { backup = try AppBackup(configuration.file.regularFileContents ?? Data()) }
+    init(_ backup: AppBackup) throws {
+        data = try backup.data
+        fileName = "jpy \(backup.made.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()))"
+    }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: try backup.data) }
+    init(configuration: ReadConfiguration) throws { try self.init(AppBackup(configuration.file.regularFileContents ?? Data())) }
 
-    var fileName: String { "jpy \(backup.made.formatted(.iso8601.year().month().day()))" }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }

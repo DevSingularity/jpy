@@ -15,7 +15,7 @@ struct GeneralSettings: View {
     }
 
     var body: some View {
-        StatusSettings(status: status, services: services) { navigation.section = .shortcuts }
+        StatusSettings(status: status, services: services) { navigation.section = $0 }
         Section {
             LoginToggle(item: login)
             UpdateSettings(model: services.updates, preferences: preferences, isDemo: services.isDemo)

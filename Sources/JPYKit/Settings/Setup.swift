@@ -73,6 +73,8 @@ extension PreferenceValues {
     mutating func removeSetup(_ id: Setup.ID) {
         setups.removeAll { $0.id == id }
         if activeSetup == id { activeSetup = nil }
+        // Taken back, it still knows which setup was there before it.
+        if setupVisit?.setup == id { setupVisit = nil }
     }
 
     /// After a deletion was taken back.

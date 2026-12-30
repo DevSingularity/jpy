@@ -226,6 +226,30 @@ import Testing
         #expect(!at(11, 8) && at(11, 9) && at(11, 17) && !at(11, 18) && !at(14, 12))
     }
 
+    /// jpy would stop at every start, before anybody can change them.
+    @Test(arguments: [(18, 9), (9, 9), (-3, 4), (30, 40), (0, 99)])
+    func hoursThatMakeNoSenseBecomeTheUsualOnes(from: Int, until: Int) throws {
+        let moment = try JSONDecoder().decode(SetupMoment.self, from: Data(#"{"kind": "hours", "from": \#(from), "until": \#(until)}"#.utf8))
+        #expect(moment == SetupMoment(kind: .hours))
+        _ = moment.isNow(.now, hasDisplay: true, calendar: .current)
+    }
+
+    @Test func aDeletionTakenBackStillKnowsTheWayHome() {
+        let preferences = Preferences(defaults: nil), navigation = SettingsNavigation()
+        // Two without a moment, and the second one was in use.
+        preferences.values = setups(nil, nil, SetupMoment(kind: .display))
+        let home = preferences.values.setups[1].id, desk = preferences.values.setups[2].id
+        preferences.values.switchTo(home)
+        _ = preferences.values.followMoment(desk)
+        navigation.perform("Deleted", on: preferences, touching: ["setups", "activeSetup", "setupVisit"].contains) { $0.removeSetup(desk) }
+        _ = preferences.values.followMoment(nil)
+        navigation.takeBack(on: preferences)
+        _ = preferences.values.followMoment(desk)
+        #expect(preferences.values.activeSetup == desk)
+        _ = preferences.values.followMoment(nil)
+        #expect(preferences.values.activeSetup == home)
+    }
+
     @Test func theMomentIsKeptButNeverShared() throws {
         let defaults = MemoryDefaults(), preferences = Preferences(defaults: defaults)
         preferences.values = setups(nil, SetupMoment(kind: .hours, from: 7, until: 12))
