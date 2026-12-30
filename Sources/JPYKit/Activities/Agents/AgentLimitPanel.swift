@@ -176,12 +176,17 @@ struct AgentLimitPanel: View {
             else if runout != nil { "Week \(percent(limit)) · At risk" }
             else { "Week \(percent(limit)) left" }
         let detail = expired ? status : "\(status) · Resets \(reset)"
-        return Text(size == .full ? detail : status)
-            .font(.islandCaption)
-            .foregroundStyle(!expired && options.isLow(limit) ? Theme.orange : Theme.secondary)
-            .lineLimit(1)
-            .help(detail)
-            .accessibilityLabel(detail)
+        return ViewThatFits(in: .horizontal) {
+            if size == .full { Text(detail) }
+            // With a 12-hour clock.
+            if size == .full, !expired { Text("\(status) · \(reset)") }
+            Text(status)
+        }
+        .font(.islandCaption)
+        .foregroundStyle(!expired && options.isLow(limit) ? Theme.orange : Theme.secondary)
+        .lineLimit(1)
+        .help(detail)
+        .accessibilityLabel(detail)
     }
 
     private func fiveHourDetail(_ limit: AgentLimit, warning: Date?) -> String {
