@@ -23,6 +23,10 @@ final class NotchController {
     private var choiceWatch: ChoiceWatch<Choices>?
     private var fullscreen: FullscreenWatch?
     private var filled: Set<CGDirectDisplayID> = []
+    private(set) lazy var alerts = FullscreenAlerts(services: services, filled: { [weak self] in self?.filled ?? [] }) { [weak self] in
+        guard let self else { return }
+        islands.values.forEach(arrange)
+    }
     private var hideTasks: [CGDirectDisplayID: Task<Void, Never>] = [:]
     /// Outlives the script by the time it takes to fade.
     private var hidesFromCapture = false
@@ -62,6 +66,7 @@ final class NotchController {
         isStarted = true
         choiceWatch = ChoiceWatch { [services] in Choices(services.preferences.values) } onChange: { [weak self] in self?.apply($0) }
         privacy = ChoiceWatch { [services] in services.hidesFromCapture } onChange: { [weak self] in self?.scriptIsShown($0) }
+        alerts.start()
         followTheMac()
         rehearse()
         services.shelf.onDrag = { [weak self] started in
@@ -117,13 +122,17 @@ final class NotchController {
 
     /// Shows or hides one window, depending on what fills its display.
     private func arrange(_ island: Island) {
-        guard isStarted else { return }
         let isFilled = filled.contains(island.display.id), hides = services.preferences.values.hidesInFullscreen
-        // Opened on purpose over a fullscreen app, the panel has to be allowed there.
+        let isOver = isFilled && (isOpen(on: island) || alerts.shown.contains(island.display.id))
+        if island.place.showsOnlyAlerts != isFilled { island.place.showsOnlyAlerts = isFilled }
+        // Out of sight, the view does not report its size.
+        if isOver { island.fit(services.layout(at: island.place)) }
+        guard isStarted else { return }
+        // Opened on purpose over a fullscreen app, or there for a call, the panel has to be allowed there.
         island.panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle,
-                                           hides && !(isFilled && isOpen(on: island)) ? .fullScreenNone : .fullScreenAuxiliary]
+                                           hides && !isOver ? .fullScreenNone : .fullScreenAuxiliary]
         if hidesFromCapture { island.hideFromCapture(true) }
-        if isFilled, !isOpen(on: island) {
+        if isFilled, !isOver {
             island.panel.orderOut(nil)
         } else {
             island.panel.orderFrontRegardless()
@@ -137,6 +146,7 @@ final class NotchController {
             fullscreen?.stop()
             fullscreen = nil
             filled = []
+            alerts.look()
         }
         placeIslands()
     }
@@ -148,6 +158,7 @@ final class NotchController {
     func fill(_ now: Set<CGDirectDisplayID>) {
         let added = now.subtracting(filled)
         filled = now
+        alerts.look()
         if state.phase == .open, let open = state.openDisplay, added.contains(open) { close() }
         islands.values.forEach(arrange)
     }
@@ -230,7 +241,7 @@ final class NotchController {
     func openShown(on island: Island, at point: CGPoint? = nil) {
         let layout = services.layout(at: island.place)
         let isOnBubble = layout.hasBubble && point.map { $0.x > layout.islandFrame(on: island.display).maxX } == true
-        let activity = state.phase == .closed ? services.activityToOpen(onBubble: isOnBubble) : nil
+        let activity = state.phase == .closed ? services.activityToOpen(onBubble: isOnBubble, at: island.place) : nil
         activity.map(services.present)
         show(on: island)
     }

@@ -368,9 +368,38 @@ extension Check {
         controller.close()
         await wait(1)
         expect("and hidden again", !laptop.panel.isVisible)
+        await fullscreen()
         controller.fill([])
         await wait(0.1)
         expectInPlace("back at once afterwards")
+    }
+
+    /// Only this: `livecheck <folder> fullscreen`.
+    func fullscreen() async {
+        var isBusy = false
+        controller.alerts.isBusy = { _ in isBusy }
+        controller.fill([1])
+        await wait(0.1)
+        expect("hidden without a call or a timer", !laptop.panel.isVisible)
+        services.timer.showDemoEnd(of: .focus(minutes: 25))
+        expect("comes back for a timer that ended", await until { laptop.panel.isVisible } != nil && laptop.panel.collectionBehavior.contains(.fullScreenAuxiliary))
+        await wait(1)
+        expectInPlace("as large as what it shows")
+        expect("without the keyboard", !laptop.panel.isKeyWindow && !isOpen)
+        picture("fullscreen-timer")
+        isBusy = true
+        await wait(1.5)
+        expect("gone when a film starts", !laptop.panel.isVisible)
+        isBusy = false
+        await wait(1.5)
+        expect("back when it is over", laptop.panel.isVisible)
+        if let button = services.layout(at: laptop.place).joinFrame(on: Self.laptop) { await click(CGPoint(x: button.midX, y: button.midY), in: laptop.panel) }
+        await wait(0.5)
+        expect("Dismiss puts it away, opens nothing and leaves the keyboard", !laptop.panel.isVisible && !isOpen && !laptop.panel.isKeyWindow && services.timer.countdown.phase == .idle)
+        controller.fill([])
+        await wait(0.5)
+        expectInPlace("back to normal out of full screen")
+        controller.alerts.isBusy = DisplayUse.isBusy
     }
 
     private func settings() async {

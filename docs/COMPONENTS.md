@@ -12,6 +12,7 @@ Everything you can put in jpy, what you can change about it, and what it needs. 
 - **On a page.** A page holds two components side by side, or one with more room. Agents always gets a page to itself. You can have up to eight pages.
 - **In the header.** Up to four shortcuts beside the page tabs.
 - **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Weather, Clocks, Countdowns, Agents, Pull requests, System, Script, Tools and Devices have something to show there.
+- **In full screen** the notch hides. It comes back for a call, from a minute before the start to a minute after, and for up to a minute when a timer ended. It shows only the time and **Join** or **Dismiss**, never a title. It stays away while the display is mirrored, while macOS reports that the screen is recorded or shared, and while another app keeps the display on, as films, slides and video calls do. The timer has to be one that shows while closed, or one you started from Search or a shortcut. Switch it off in Settings, **General**, "Except calls and timers".
 - **In a window of its own.** Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Script has no link.
 
 Settings, Appearance has three finished looks and the colours, letters and shape behind them. Each component can also have a colour of its own.
