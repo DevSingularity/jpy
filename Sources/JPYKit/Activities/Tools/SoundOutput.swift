@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-struct OutputDevice: Identifiable, Equatable, Sendable {
+struct OutputDevice: Identifiable, Hashable, Sendable {
     let id: UInt32
     let name: String
 }

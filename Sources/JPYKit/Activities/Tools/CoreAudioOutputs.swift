@@ -9,7 +9,9 @@ final class CoreAudioOutputs: AudioOutputs {
 
     var current: UInt32? { AudioOutput.defaultDevice }
 
-    var all: [OutputDevice] {
+    var all: [OutputDevice] { Self.list() }
+
+    nonisolated static func list() -> [OutputDevice] {
         AudioObject.devices()
             .filter { AudioObject.read($0, AudioObject.address(kAudioDevicePropertyDeviceCanBeDefaultDevice, scope: kAudioObjectPropertyScopeOutput), UInt32(0)) == 1
                 && AudioObject.read($0, AudioObject.address(kAudioDevicePropertyIsHidden), UInt32(0)) != 1 }

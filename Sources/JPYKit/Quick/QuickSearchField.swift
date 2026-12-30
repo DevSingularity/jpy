@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum QuickKey: Equatable {
-    case move(QuickMove), run, second, number(Int)
+    case move(QuickMove), run, second, look, copyPath, number(Int)
 }
 
 /// An AppKit field, so arrows and Return reach Search while an input method is composing nothing.
@@ -74,7 +74,11 @@ struct QuickSearchField: NSViewRepresentable {
         }
 
         static func key(for event: NSEvent) -> QuickKey? {
-            guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command else { return nil }
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift]), letter = event.charactersIgnoringModifiers?.lowercased()
+            // The keys Finder uses.
+            if modifiers == [.command, .option], letter == "c" { return .copyPath }
+            guard modifiers == .command else { return nil }
+            if letter == "y" { return .look }
             if event.keyCode == 36 || event.keyCode == 76 { return .second }
             guard let digit = event.charactersIgnoringModifiers.flatMap({ Int($0) }), (1...9).contains(digit) else { return nil }
             return .number(digit)

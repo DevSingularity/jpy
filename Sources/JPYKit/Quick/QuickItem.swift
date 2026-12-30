@@ -3,9 +3,9 @@ import Foundation
 /// What Search asks the rest of jpy to do.
 enum QuickCommand: Hashable {
     case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, lockScreen, window(WindowAction), act(GlobalAction), setup(Setup.ID, name: String)
-    case sleep, emptyClipboard, quit(AppEntry), restart(AppEntry)
+    case sleep, emptyClipboard, quit(AppEntry), restart(AppEntry), ejectDisks, volume(VolumeChange), output(OutputDevice)
 
-    static let all: [QuickCommand] = [.clipboard, .settings, .library, .lockScreen, .sleep, .emptyClipboard] + GlobalAction.allCases.map(QuickCommand.act)
+    static let all: [QuickCommand] = [.clipboard, .settings, .library, .lockScreen, .sleep, .emptyClipboard, .ejectDisks, .volume(.up), .volume(.down), .volume(.mute)] + GlobalAction.allCases.map(QuickCommand.act)
         + ActivityID.allCases.map { .open($0) }
         + WindowAction.allCases.map(QuickCommand.window)
 
@@ -23,6 +23,9 @@ enum QuickCommand: Hashable {
         case .emptyClipboard: "emptyClipboard"
         case .quit(let app): "quit.\(app.path)"
         case .restart(let app): "restart.\(app.path)"
+        case .ejectDisks: "ejectDisks"
+        case .volume(let change): "volume.\(change.id)"
+        case .output(let device): "output.\(device.id)"
         }
     }
 
@@ -44,6 +47,9 @@ enum QuickCommand: Hashable {
         case .emptyClipboard: "Empty the clipboard"
         case .quit(let app): "Quit \(app.name)"
         case .restart(let app): "Restart \(app.name)"
+        case .ejectDisks: "Eject all disks"
+        case .volume(let change): change.title
+        case .output(let device): "Play sound on \(device.name)"
         }
     }
 
@@ -51,7 +57,9 @@ enum QuickCommand: Hashable {
         switch self {
         case .open(_, let place): place == .notch ? "In the notch" : "In a window"
         case .window: "Front window"
-        case .lockScreen, .sleep: "Mac"
+        case .lockScreen, .sleep, .ejectDisks: "Mac"
+        case .volume: "Sound"
+        case .output: "Sound output"
         case .emptyClipboard: "Clipboard"
         case .quit, .restart: "Running app"
         case .act(let action): action.activity.title
@@ -73,6 +81,10 @@ enum QuickCommand: Hashable {
         case .sleep: "Sleeps at once, also while Tools keeps it awake. Nothing is closed."
         case .emptyClipboard: "What you copied last can no longer be pasted. Your history stays."
         case .quit: "It asks you first if something is not saved."
+        case .ejectDisks: "Drives, cards and disk images. One that is in use stays."
+        case .volume(.up), .volume(.down): "One step. Press Return again for more."
+        case .volume: "For the sound output in use now."
+        case .output: "Calls and music move there too."
         case .restart: "Quits it, then opens it again. It asks you first if something is not saved."
         }
     }
@@ -98,6 +110,12 @@ enum QuickCommand: Hashable {
         case .emptyClipboard: "Empty"
         case .quit: "Quit"
         case .restart: "Restart"
+        case .ejectDisks: "Eject"
+        case .volume(.up): "Turn up"
+        case .volume(.down): "Turn down"
+        case .volume(.mute): "Switch"
+        case .volume(.set): "Set"
+        case .output: "Use"
         }
     }
 
@@ -123,6 +141,9 @@ enum QuickCommand: Hashable {
         case .emptyClipboard: "clipboard"
         case .quit: "xmark"
         case .restart: "arrow.clockwise"
+        case .ejectDisks: "eject.fill"
+        case .volume(let change): change.symbol
+        case .output: "hifispeaker.fill"
         }
     }
 
@@ -136,6 +157,9 @@ enum QuickCommand: Hashable {
         case .lockScreen, .quit, .restart: []
         case .sleep: ["Sleep"]
         case .emptyClipboard: ["Clear clipboard"]
+        case .ejectDisks: ["Eject disks", "Unmount disks"]
+        case .volume(let change): change.aliases
+        case .output(let device): [device.name, "Sound output \(device.name)", "Switch sound to \(device.name)"]
         case .window(let action): ["Window \(action.title)", "Snap \(action.title)"] + action.aliases
         case .act(let action): action.aliases
         case .setup(_, let name): [name, "Setup \(name)", "Switch to \(name)"]
@@ -170,6 +194,8 @@ struct QuickItem: Identifiable, Equatable {
         case app(AppEntry), command(QuickCommand), snippet(Snippet), answer(QuickAnswer)
         case action(QuickAction), file(FileEntry), link(QuickLink, query: String), emoji(Emoji)
         case event(QuickEvent), task(TaskItem, due: String?)
+        /// A copied image, by the line in it that was looked for.
+        case picture(ClipboardItem, line: String)
     }
 
     /// What VoiceOver says for a result.
@@ -192,6 +218,7 @@ struct QuickItem: Identifiable, Equatable {
         case .event(let event): "event:\(event.event.id)"
         case .task(let task, _): "task:\(task.id)"
         case .file(let file): Self.filePrefix + file.path
+        case .picture(let item, _): "picture:\(item.id)"
         case .link(let link, _): isFallback ? "web" : "link:\(link.id.uuidString)"
         case .emoji(let emoji): Self.emojiPrefix + emoji.text
         }
@@ -205,6 +232,7 @@ struct QuickItem: Identifiable, Equatable {
         case .answer(let answer): answer.result
         case .action(let action): action.title
         case .file(let file): file.name
+        case .picture(_, let line): line
         case .link(let link, let query): query.isEmpty ? link.name : "Search \(link.name) for “\(query)”"
         case .emoji(let emoji): emoji.name
         case .event(let event): event.title
@@ -220,6 +248,7 @@ struct QuickItem: Identifiable, Equatable {
         case .answer: nil
         case .action(let action): action.activity.title
         case .file(let file): file.folder
+        case .picture(let item, _): "\(item.source.name), \(item.shortTime)"
         case .link(let link, let query): query.isEmpty && !link.keyword.isEmpty ? link.keyword : nil
         case .emoji: nil
         case .event(let event): event.when
@@ -232,7 +261,7 @@ struct QuickItem: Identifiable, Equatable {
         switch content {
         case .command(let command): command.verb
         case .app: "Open"
-        case .snippet, .emoji: pastes ? "Paste" : "Copy"
+        case .snippet, .emoji, .picture: pastes ? "Paste" : "Copy"
         case .answer: "Copy"
         case .action(let action): action.verb
         case .file, .link: "Open"
@@ -248,19 +277,21 @@ struct QuickItem: Identifiable, Equatable {
         case .command(.open(_, let place)): "Open \(place.other.phrase)"
         case .command, .action, .task: nil
         case .event(let event): event.joins ? "Show in Calendar" : event.event.meeting == nil ? nil : "Join"
-        case .snippet, .emoji: pastes ? "Copy" : nil
+        case .snippet, .emoji, .picture: pastes ? "Copy" : nil
         case .answer: pastes ? "Paste" : nil
         }
     }
 
     var component: ActivityID? { if case .command(.open(let activity, _)) = content { activity } else { nil } }
 
+    var file: FileEntry? { if case .file(let file) = content { file } else { nil } }
+
     var isLink: Bool { if case .link = content { true } else { false } }
 
     /// Only things that will still be there next time.
     var isRemembered: Bool {
         switch content {
-        case .answer, .action, .event, .task, .command(.quit), .command(.restart): false
+        case .answer, .action, .event, .task, .command(.quit), .command(.restart), .command(.output), .command(.volume(.set)), .picture: false
         default: !isFallback
         }
     }
