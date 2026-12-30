@@ -30,6 +30,12 @@ struct CalendarSettings: View {
         }
         MoreSettings {
             quiet
+            Section {
+                Toggle(isOn: options.showsDeclined) {
+                    Text("Declined events")
+                    Text("Crossed out, and never announced.")
+                }
+            }
             if hasAccess {
                 access
                 Section {
@@ -99,10 +105,6 @@ struct CalendarSettings: View {
                 ForEach(CalendarOptions.reaches, id: \.self) { Text(reach($0)).tag($0) }
             }
             Toggle("All-day events", isOn: options.showsAllDay)
-            Toggle(isOn: options.showsDeclined) {
-                Text("Declined events")
-                Text("Crossed out, and never announced.")
-            }
         }
     }
 

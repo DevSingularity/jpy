@@ -126,6 +126,9 @@ final class TimerModel: ActivityModel {
         defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
     }
 
+    /// What was saved last, also while the model does not run.
+    var wasRunning: Bool { (saved(Self.storageKey) as Countdown?)?.isRunning == true }
+
     func macWillSleep() {
         countFocus(until: clock())
         countdown.uncounted = nil

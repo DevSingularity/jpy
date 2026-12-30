@@ -4,12 +4,9 @@ import SwiftUI
 struct EventPane: View {
     let model: CalendarModel
     let event: CalendarEvent
-    @State private var late = Late.closed
     @State private var hasCopiedLink = false
 
     @FocusState private var isOnBack: Bool
-
-    private enum Late { case closed, asking, copied }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -25,7 +22,7 @@ struct EventPane: View {
                 EventMark(event: event, width: event.openAnswer == nil ? 3 : 5).frame(height: 16)
                 Text(event.title).font(.islandTitle).lineLimit(1).help(event.title).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                IconButton(symbol: "note.text", label: "Write a note") { model.writeNote(event.noteHeading(calendar: model.calendar)) }
+                IconButton(symbol: "note.text", label: "Write a note") { model.startNote(for: event) }
                     .frame(height: 24)
             }
             FadingScroll {
@@ -76,27 +73,13 @@ struct EventPane: View {
 
     @ViewBuilder
     private var actions: some View {
-        if late == .asking {
-            Text("Late by").font(.islandCaption).foregroundStyle(Theme.secondary)
-            ForEach([5, 10, 20], id: \.self) { minutes in
-                chip("\(minutes)", label: "Copy a text that you are \(minutes) minutes late") {
-                    model.copyLate(event, minutes: minutes)
-                    late = .copied
-                }
-            }
-            Text("min").font(.islandCaption).foregroundStyle(Theme.secondary)
-        } else {
-            if let meeting = event.meeting, event.end > model.now {
-                chip("Join", label: "Join on \(meeting.service)") { model.join(event) }
-            }
-            // macOS lets no other app answer an invitation.
-            if event.isUnanswered, event.end > model.now { chip("Answer", label: "Answer in Calendar") { CalendarLinks.open(event) } }
-            if event.canBeLate(at: model.now) {
-                chip(late == .copied ? "Text copied" : "Running late", label: "Copy a text that you are running late") { late = .asking }
-            }
-            Spacer(minLength: 0)
-            IconButton(symbol: "arrow.up.forward.square", label: "Open in Calendar") { CalendarLinks.open(event) }
+        if let meeting = event.meeting, event.end > model.now {
+            chip("Join", label: "Join on \(meeting.service)") { model.join(event) }
         }
+        // macOS lets no other app answer an invitation.
+        if event.isUnanswered, event.end > model.now { chip("Answer", label: "Answer in Calendar") { CalendarLinks.open(event) } }
+        Spacer(minLength: 0)
+        IconButton(symbol: "arrow.up.forward.square", label: "Open in Calendar") { CalendarLinks.open(event) }
     }
 
     private func chip(_ title: String, label: String, _ action: @escaping () -> Void) -> some View {

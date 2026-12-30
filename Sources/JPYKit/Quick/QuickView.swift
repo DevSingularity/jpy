@@ -113,7 +113,7 @@ struct QuickView: View {
                 switch lines[place] {
                 case .heading(let title): heading(title)
                 case .item(let item, let number):
-                    QuickRow(item: item, number: number <= 9 ? number : nil, isSelected: item.id == model.selectedID, detail: model.detail(of: item)) { run(item) }
+                    QuickRow(item: item, number: number <= 9 ? number : nil, isSelected: item.id == model.selectedID, title: model.rowTitle(item), detail: model.detail(of: item)) { run(item) }
                 }
             }
         }
@@ -227,7 +227,7 @@ struct QuickView: View {
         case .copyPath: if let item = model.selected { model.copyPath(item, paster: paster) }
         case .number(let number):
             guard model.numbered.indices.contains(number - 1) else { return }
-            model.run(model.numbered[number - 1], paster: paster)
+            model.click(model.numbered[number - 1], paster: paster)
         }
     }
 }

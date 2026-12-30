@@ -32,7 +32,7 @@ struct QuickPreview: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         case .link(let link, let query):
-            centred(title: item.title, note: Self.note(link, query, model)) { QuickIcon(item: item, size: 72) }
+            centred(title: model.question ?? item.title, note: model.question == nil ? Self.note(link, query, model) : "Press Return again.") { QuickIcon(item: item, size: 72) }
         case .emoji(let emoji):
             centred(title: emoji.name, note: emoji.code) { QuickIcon(item: item, size: 96) }
         case .event(let event):

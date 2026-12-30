@@ -76,7 +76,7 @@ final class Services {
         wireAgenda()
         quick.clipboard = self.clipboard
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
-        self.calendar.writeNote = { [weak self] in self?.writeNote($0) }
+        self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
         guard !isDemo else { return }
         timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd] } onChange: { [weak self] _ in self?.timerChanged() }
     }
@@ -178,9 +178,9 @@ final class Services {
     /// Brings a component on screen from another one. The app sets it, for those that open in a window.
     @ObservationIgnored lazy var bring: (ActivityID) -> Void = { [weak self] in self?.present($0) }
 
-    func writeNote(_ heading: String) {
+    func writeNote(_ heading: String, known: [String]) {
         visit(.notes)
-        notes.open(heading: heading)
+        notes.open(heading: heading, known: known)
         let type: () -> Void = { [notes] in Task { await notes.takeKeyboard() } }
         if isShown(.notes) { type() } else { onAppear[.notes] = type }
         bring(.notes)
@@ -234,9 +234,17 @@ final class Services {
         timer.warn = { [alerts] in alerts.say($0, for: 6) }
         connectComponents()
         syncRunning()
+        resumeTimer()
         quick.start()
         // Slow to set up, so the island is drawn first.
         Task { hardware.start() }
+    }
+
+    /// A timer without a place in the notch goes on after a restart, or says when it ended.
+    func resumeTimer() {
+        guard timer.wasRunning else { return }
+        visit(.timer)
+        leave(.timer)
     }
 
     /// What one component does because of another.
