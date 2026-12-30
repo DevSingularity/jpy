@@ -27,9 +27,12 @@ enum SettingsIndex {
 
     static var rows: [SettingsHit] { all.map(\.hit).filter { $0.row != nil } }
 
+    /// Every option of a component and the other words for it.
+    static func words(of activity: ActivityID) -> [String] { rows.filter { $0.section == .component(activity) }.flatMap { [$0.title] + $0.words } }
+
     private static let all: [(hit: SettingsHit, title: SearchText, words: [SearchText])] = {
         let sections = SettingsSection.main.map { SettingsHit(section: $0, row: nil, words: pages[$0] ?? []) }
-            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: [$0.summary, "Reset \($0.title)", "Undo", "In its own window", "Link"] + ($0.hue == nil ? [] : ["Colour"])) }
+            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: $0.searchWords + [$0.summary, "Reset \($0.title)", "Undo", "In its own window", "Link"] + ($0.hue == nil ? [] : ["Colour"])) }
         let rows = options.flatMap { section, rows in rows.map { SettingsHit(section: section, row: $0.0, words: $0.1.isEmpty ? [] : $0.1.components(separatedBy: ", ")) } }
         return (sections + rows).map { ($0, SearchText($0.title), $0.words.map(SearchText.init)) }
     }()
@@ -37,7 +40,7 @@ enum SettingsIndex {
     private static let pages: [SettingsSection: [String]] = [
         .general: ["Permissions", "Status", "Allow", "Not working", "Accessibility"],
         .appearance: ["Look", "Theme", "Style", "Colour", "Original", "Mono", "Accent"],
-        .library: ["Add component", "Remove component", "Widgets"],
+        .library: ["Add component", "Remove component", "Widgets", "Gallery", "Try a component", "Find a component", "Make your own", "What it needs"],
         .pages: ["Arrange", "Order", "Header shortcuts", "While closed", "Beside the camera", "Bubble", "Halves", "Whole page"],
         .setups: ["Profiles", "Work", "Recording", "Travel", "Export", "Import", "Share", "Save arrangement", "Use by itself", "Automatic", "Schedule", "External display"],
         .connections: ["Accounts", "Tokens", "GitHub", "Todoist", "Linear", "Reminders", "Google Calendar", "Subscribe to a calendar"],

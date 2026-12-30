@@ -33,7 +33,7 @@ struct SettingsPage: View {
         switch navigation.section {
         case .general: Form { GeneralSettings(services: services, navigation: navigation) }.formStyle(.grouped)
         case .appearance: AppearanceSettings(preferences: preferences, navigation: navigation)
-        case .library: LibraryView(preferences: preferences, navigation: navigation)
+        case .library: LibraryView(preferences: preferences, navigation: navigation) { services.standalone.show($0) }
         case .connections: Form { ConnectionsSettings(services: services) }.formStyle(.grouped)
         case .search: Form { QuickSettings(model: services.quick) }.formStyle(.grouped)
         case .shortcuts: Form { ShortcutsSettings(quick: services.quick, preferences: preferences) }.formStyle(.grouped)

@@ -1,0 +1,36 @@
+import Foundation
+
+/// What has to be there before a component works.
+struct ComponentNeed: Equatable {
+    var text: String
+    /// When macOS asks for it. No component asks by being opened.
+    var question: String?
+}
+
+extension ActivityID {
+    /// nil when it works right away.
+    var need: ComponentNeed? {
+        switch self {
+        case .calendar: ComponentNeed(text: "Needs Calendar.", question: "macOS asks when you press Allow calendar access.")
+        case .tasks: ComponentNeed(text: "Needs Reminders, Todoist or Linear.", question: "macOS asks when you press Use Reminders.")
+        case .mirror: ComponentNeed(text: "Needs the camera.", question: "macOS asks when you press Start.")
+        case .windows: ComponentNeed(text: "Needs \(AppAccess.system.name).", question: "macOS asks when you press Allow access.")
+        case .prompter: ComponentNeed(text: "Needs the microphone only to follow your voice.", question: "macOS asks when you play it that way.")
+        case .weather: ComponentNeed(text: "Needs the internet.")
+        case .pulls: ComponentNeed(text: "Needs a GitHub token.")
+        case .agents: ComponentNeed(text: "Needs Codex or Claude Code on this Mac.")
+        case .script: ComponentNeed(text: "Needs a command of your own.")
+        case .clipboard: ComponentNeed(text: "Needs \(AppAccess.system.name) only to paste for you.")
+        case .timer, .shelf, .system, .notes, .clocks, .tools, .devices, .countdown: nil
+        }
+    }
+}
+
+extension PreferenceValues {
+    /// Such as "On page 2, while closed". nil when it is not in use.
+    func whereabouts(of activity: ActivityID) -> String? {
+        let page = pages.firstIndex { $0.left == activity || $0.right == activity }.map { "on page \($0 + 1)" }
+        let places = [page, pinned.contains(activity) ? "in the header" : nil, compactOrder.contains(activity) ? "while closed" : nil].compactMap { $0 }.joined(separator: ", ")
+        return places.isEmpty ? nil : places.prefix(1).uppercased() + places.dropFirst()
+    }
+}
