@@ -35,6 +35,10 @@ struct SetupFile {
     static let rules: [String: Rule] = [
         "opensOnHover": .any, "hoverDelay": .within(0...1), "calmMotion": .any, "hidesInFullscreen": .any, "display": .any, "keepsRightSideFree": .any,
         "showsHUD": .any, "hudOptions.showsLevels": .any, "showsChargingHUD": .any,
+        "hudOptions.volume": .any, "hudOptions.brightness": .any, "hudOptions.keyboardLight": .any, "hudOptions.headphones": .any,
+        "hudOptions.lowBattery": .any, "hudOptions.batteryThreshold": .within(5...50), "hudOptions.duration": .any, "hudOptions.style": .any,
+        "weatherOptions.details": .any, "weatherOptions.windUnit": .any, "weatherOptions.rainUnit": .any, "weatherOptions.airQualityScale": .any,
+        "weatherOptions.period": .any, "weatherOptions.closed": .any,
         "timerSound": .any, "focusMinutes": .within(1...180), "breakMinutes": .within(1...180), "prompterSpeed": .within(60...300),
         "calendarOptions.closedText": .any, "calendarOptions.notice": .oneOf(CalendarOptions.notices), "calendarOptions.announcesCalls": .any,
         "calendarOptions.strip": .any, "calendarOptions.daysAhead": .oneOf(CalendarOptions.reaches), "calendarOptions.showsAllDay": .any, "calendarOptions.showsDeclined": .any,
