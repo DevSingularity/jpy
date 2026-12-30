@@ -76,7 +76,7 @@ Each of these can be seen in a picture from `scripts/render.sh`, or in one of `j
 - **Snug around the camera.** What is shown there is as wide as its words, 8 points from the edge, and stands in the same places for items and alerts. Measure text, never guess from its number of letters.
 - **Black stays black.** What comes out of the notch is solid from its first frame. Only what is on it fades.
 - **Content travels with the shape.** No frame of a movement cuts through a word.
-- **One thing at a time.** Two pages never lie on top of each other, and the panel is never empty between them. A page comes 16 points from its own side.
+- **One thing at a time.** Two pages never lie on top of each other, and the panel is never empty between them. A page is there at once and comes 12 points from its own side, less than the margin, so it never touches the edge.
 - **A spring keeps its speed.** Turn round halfway, and it goes on from where it is. No overshoot.
 - **What is chosen looks chosen.** A place, such as a page, is its own colour on grey. A choice, such as a segment, is filled.
 - **It fits the longest case.** 12-hour time, German dates, Fahrenheit, 100%, a name that does not fit.

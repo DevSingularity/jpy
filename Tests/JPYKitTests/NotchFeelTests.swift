@@ -18,6 +18,7 @@ import Testing
     private let controller: NotchController
 
     init() {
+        TestWindows.refusesOtherProcesses
         services.preferences.values.display = .every
         services.preferences.values.hoverDelay = 0
         controller = NotchController(services: services, connected: { [Self.laptop, Self.monitor] },
@@ -210,6 +211,35 @@ import Testing
         #expect(field.currentEditor()?.string == "safari", "What was typed before it closed stays gone")
     }
 
+    /// The tiles of both pages stand in the same places, so a fade between them looks like a blink, and both at once cannot be read. A busy Mac sees fewer moments, never a wrong one.
+    @Test func thePanelStaysLitWhileAPageTurns() throws {
+        services.loadDemo()
+        services.state.phase = .open
+        let size = CGSize(width: 760, height: 240)
+        let window = Renderer.offscreen(NotchRootView(services: services).frame(width: size.width, height: size.height).background { Color.black }, size: size)
+        func light() throws -> Double {
+            let picture = try #require(window.contentView.flatMap(Renderer.snapshot).flatMap(NSBitmapImageRep.init(data:)))
+            // Between the edges of the left tile, where the rows of both pages have something to read.
+            var sum = 0.0
+            for x in stride(from: picture.pixelsWide / 8, to: picture.pixelsWide * 4 / 9, by: 6) {
+                for y in stride(from: picture.pixelsHigh / 5, to: picture.pixelsHigh * 4 / 5, by: 9) { sum += Double(picture.colorAt(x: x, y: y)?.brightnessComponent ?? 0) }
+            }
+            return sum
+        }
+        func wait(_ seconds: Double) { RunLoop.main.run(until: Date() + seconds) }
+        wait(0.6)
+        let before = try light()
+        services.select(page: 1)
+        var during: [Double] = []
+        for _ in 0..<12 {
+            wait(0.02)
+            during.append(try light())
+        }
+        wait(0.6)
+        let after = try light()
+        #expect(before > 0 && during.allSatisfy { $0 > min(before, after) * 0.75 && $0 < max(before, after) * 1.25 }, "\(before) \(during) \(after)")
+    }
+
     /// A page made only to fade away took longer than opening Search.
     @Test func whatFadesAwayIsWhatWasThere() throws {
         controller.toggle(.quick)
@@ -275,6 +305,19 @@ import Testing
         controller.fileMoved(isNear: true)
         #expect(services.state.landing == nil, "Not over a full screen app")
         controller.fill([])
+    }
+
+    /// The release of the button goes to the lock screen, so nothing says that the file is gone.
+    @Test func aFileHeldWhileTheMacLocksLeavesTheNotchSmall() throws {
+        let island = try laptop(), closed = services.layout(at: island.place)
+        controller.closeWhenNobodyIsThere()
+        hand.point = Self.camera
+        controller.fileMoved(isNear: true)
+        try #require(services.layout(at: island.place) == .landing(island.place.metrics))
+        let center = NSWorkspace.shared.notificationCenter
+        center.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        center.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        #expect(services.state.landing == nil && services.layout(at: island.place) == closed)
     }
 
     /// The usual place for a second display is above a MacBook.

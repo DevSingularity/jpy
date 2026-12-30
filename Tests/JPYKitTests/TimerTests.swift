@@ -383,6 +383,36 @@ import Testing
         later.stop()
     }
 
+    /// Seconds into a round of 25 minutes. The rest of the row is what counts in the end.
+    @MainActor @Test(arguments: [
+        (sleep: 600, wake: 720, rounds: 1, focus: 1500), (sleep: 600, wake: 721, rounds: 0, focus: 1379),
+        (sleep: 600, wake: 9000, rounds: 0, focus: 600), (sleep: 1400, wake: 30_000, rounds: 1, focus: 1500),
+    ])
+    func aRoundTheMacSleptThroughDoesNotCount(row: (sleep: Double, wake: Double, rounds: Int, focus: Int)) throws {
+        let defaults = MemoryDefaults(), time = TestClock(), start = time.now, preferences = quiet()
+        preferences.values.timerOptions.startsBreaks = false
+        func model() -> TimerModel { TimerModel(preferences: preferences, defaults: defaults, clock: { time.now }) }
+        let first = model()
+        first.start()
+        first.setFocusLength(1500)
+        first.startFocus()
+        time.now = start + row.sleep
+        first.macWillSleep()
+        first.stop()
+        // Started again, so it also has to know this from what was saved.
+        time.now = start + row.wake
+        let second = model()
+        second.start()
+        time.now = max(time.now, start + 1500)
+        second.clockChanged()
+        let days = WallDay(start, in: .current), seconds = (0...1).reduce(0) { $0 + second.focusLog.seconds(on: days.adding($1)) }
+        #expect(second.focusLog.rounds(on: start + 1500) == row.rounds && seconds == row.focus && !second.countdown.isRunning)
+        // The next one is a new round.
+        second.startFocus()
+        #expect(second.countdown.wasSleptThrough == nil)
+        second.stop()
+    }
+
     @MainActor @Test func erasedFocusIsNotWrittenAgain() async throws {
         let defaults = MemoryDefaults(), model = try focusing(for: 600, defaults)
         model.pauseTimer()

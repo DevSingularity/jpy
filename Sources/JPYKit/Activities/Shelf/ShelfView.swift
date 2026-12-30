@@ -11,10 +11,10 @@ struct ShelfView: View {
         Tile(padding: 0) {
             if isDropping {
                 ShelfDropView(actions: model.options.dropActions, zone: model.dropZone)
-            } else if model.items.isEmpty {
+            } else if model.items.isEmpty, model.downloads.coming.isEmpty {
                 if model.arriving > 0 {
                     Notice(symbol: "tray.and.arrow.down.fill", title: "Adding to the shelf")
-                } else if let undoable = model.undoable { cleared(undoable.count) } else {
+                } else if let undoable = model.undoable { cleared(undoable.count) } else if model.downloads.isRefused { refused } else {
                     empty
                 }
             } else {
@@ -28,6 +28,7 @@ struct ShelfView: View {
         .overlay { ShelfDropTarget(model: model) }
         .animation(Theme.content, value: isDropping)
         .animation(Theme.content, value: model.items)
+        .animation(Theme.content, value: model.downloads.coming.map(\.id))
         .onAppear { model.actions.state = state }
         .quickLookPreview($model.preview, in: model.usable.compactMap { $0.file?.url })
         .onChange(of: model.preview) { _, url in
@@ -40,7 +41,7 @@ struct ShelfView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            title
+            if model.items.isEmpty { Text("Shelf").font(.islandTitle).padding(.leading, 8) } else { title }
             if model.saveFailed {
                 problem("Not saved")
                     .help("The shelf could not be written to disk and will be lost when jpy quits.")
@@ -61,11 +62,14 @@ struct ShelfView: View {
             HStack(spacing: 2) {
                 pasteButton
                 IconButton(symbol: "plus", label: "Add files") { model.actions.addFiles() }
-                IconButton(symbol: "square.and.arrow.up", label: model.selection.isEmpty ? "Share all" : "Share selection") {
-                    model.actions.share()
+                Group {
+                    IconButton(symbol: "square.and.arrow.up", label: model.selection.isEmpty ? "Share all" : "Share selection") {
+                        model.actions.share()
+                    }
+                    .background { ShareAnchor(actions: model.actions) }
+                    IconButton(symbol: "trash", label: "Clear shelf") { model.clear() }
                 }
-                .background { ShareAnchor(actions: model.actions) }
-                IconButton(symbol: "trash", label: "Clear shelf") { model.clear() }
+                .disabled(model.items.isEmpty)
             }
         }
         .frame(height: 28)
@@ -118,6 +122,8 @@ struct ShelfView: View {
     private var grid: some View {
         ScrollViewReader { proxy in FadingScroll {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: ShelfGrid.smallest), spacing: ShelfGrid.gap)], spacing: ShelfGrid.gap) {
+                if model.downloads.isRefused { DownloadsOffCard() }
+                ForEach(model.downloads.coming) { download in DownloadCard(download: download) { model.downloads.cancel(download.id) } }
                 ForEach(model.items) { ShelfCard(item: $0, model: model) }
             }
             .padding(.horizontal, Theme.margin)
@@ -132,6 +138,14 @@ struct ShelfView: View {
         Notice(symbol: "tray.fill", title: "Nothing on the shelf",
                message: model.notice?.text ?? "Drag files, links or text onto the notch,\nthen drag them out where you need them.",
                actionTitle: "Add files", action: { model.actions.addFiles() }, other: ("Paste", { model.paste(from: Clipboard.general) }))
+    }
+
+    @Environment(\.openURL) private var openURL
+
+    private var refused: some View {
+        Notice(symbol: "lock.fill", title: "Downloads cannot be shown", message: "Allow jpy to see the Downloads folder\nin Privacy & Security, Files & Folders.",
+               actionTitle: "Open System Settings", action: { openURL(DownloadsOffCard.page) },
+               other: ("Turn off", { model.preferences.values.shelfOptions.showsDownloads = false }))
     }
 
     private func cleared(_ count: Int) -> some View {

@@ -19,6 +19,7 @@ final class ShelfActions: NSObject {
     private var picker: NSSharingServicePicker?
     private var draggedOut: Set<UUID> = []
     private var dragBegan = ShelfArrivals.now
+    private var offered = NSDragOperation.copy
 
     init(model: ShelfModel) { self.model = model }
 
@@ -155,6 +156,7 @@ final class ShelfActions: NSObject {
         }
         draggedOut = Set(items.map(\.id))
         dragBegan = ShelfArrivals.now
+        offered = model.operations(for: items)
         let session = view.beginDraggingSession(with: dragged, event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
     }
@@ -215,18 +217,18 @@ final class ShelfActions: NSObject {
 }
 
 extension ShelfActions: NSDraggingSource {
-    /// Copy only, so Finder never moves the original.
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .outsideApplication ? .copy : []
+        context == .outsideApplication ? offered : []
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         // Empty when the drop was refused or cancelled.
-        if !operation.isEmpty { model.draggedOut(draggedOut, asksFirst: ClickedApp.asksAboutCopies(at: screenPoint), since: dragBegan) }
+        if !operation.isEmpty { model.draggedOut(draggedOut, operation: operation, asksFirst: ClickedApp.asksAboutCopies(at: screenPoint), since: dragBegan) }
         draggedOut = []
     }
 
-    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
+    /// Option copies and Command moves, unless there is only one answer. Then a key held by chance must not refuse the drop.
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { offered == .copy }
 }
 
 extension ShelfActions: NSMenuDelegate {

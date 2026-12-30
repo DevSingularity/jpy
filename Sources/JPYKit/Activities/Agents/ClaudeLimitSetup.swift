@@ -4,11 +4,16 @@ import Foundation
 /// in its own folder, and the person runs it.
 enum ClaudeLimitSetup {
     static let undo = " undo"
+    /// In a chosen folder. The usual one saves its limits in jpy's.
+    static let limitsName = "jpy-limits.json"
 
-    static func command(for script: URL, home: String = NSHomeDirectory()) -> String {
+    /// nil when no terminal should get the name of the folder.
+    static func command(for script: URL, account folder: String? = nil, home: String = NSHomeDirectory()) -> String? {
         let path = script.path
         let shown = path.hasPrefix(home + "/") ? "$HOME" + path.dropFirst(home.count) : path
-        return "/bin/sh \"\(shown)\""
+        let command = "/bin/sh \"\(shown)\""
+        guard let folder else { return command }
+        return AgentRun.quoted(folder).map { "CLAUDE_CONFIG_DIR=\($0) \(command)" }
     }
 
     /// Returns where the script is, once it is there.
@@ -20,9 +25,10 @@ enum ClaudeLimitSetup {
     }
 
     /// The status line goes on without jpy, but the way to undo it is in jpy's folder.
-    static func isInUse(in folder: URL? = nil) -> Bool {
-        let folder = folder ?? AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment).claude.deletingLastPathComponent()
-        return FileManager.default.fileExists(atPath: folder.appending(path: "jpy-statusline.sh").path)
+    static func isInUse(by options: AgentsOptions, paths: AgentPaths = .standard) -> Bool {
+        Set(options.sources(of: .claude) + [.claude]).contains {
+            FileManager.default.fileExists(atPath: paths[$0].deletingLastPathComponent().appending(path: "jpy-statusline.sh").path)
+        }
     }
 
     static let script = #"""
@@ -33,6 +39,7 @@ enum ClaudeLimitSetup {
     # It saves the limits for jpy, then runs your own status line with the same input.
     # Changed: only "statusLine" in Claude Code's settings.json.
     # Added next to it: jpy-statusline.sh and jpy-statusline-before.json, which remembers what you had.
+    # In a folder other than ~/.claude, jpy-limits.json too, so two accounts never mix.
     set -eu
     umask 077
     say() { printf '%s\n' "$1"; }
@@ -43,6 +50,8 @@ enum ClaudeLimitSetup {
     folder=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
     [ -d "$folder" ] || fail "There is no $folder yet. Start Claude Code once, then run this again. Nothing was changed."
     folder=$(cd "$folder" && pwd)
+    limits=$folder/jpy-limits.json
+    if [ "$(cd "$folder" && pwd -P)" = "$(cd "$HOME/.claude" 2>/dev/null && pwd -P)" ]; then limits=; fi
     settings=$folder/settings.json
     # Settings kept elsewhere stay there, and the link to them stays a link.
     if [ -L "$settings" ]; then
@@ -66,7 +75,7 @@ enum ClaudeLimitSetup {
     function quoted(text) { return "'" + text.replace(/'/g, "'\\''") + "'"; }
     function isObject(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
 
-    function run([mode, settingsPath, folder, work]) {
+    function run([mode, settingsPath, folder, work, limits]) {
       const script = folder + "/jpy-statusline.sh", kept = folder + "/jpy-statusline-before.json";
       const existed = has(settingsPath), text = existed ? read(settingsPath) : "";
       let settings;
@@ -92,7 +101,7 @@ enum ClaudeLimitSetup {
         if (!isOurs && isObject(now) && typeof now.command === "string" && now.command.includes("jpy-statusline.sh")) return "called";
         if (!isOurs) before = { existed: existed, statusLine: now };
         const own = isObject(before.statusLine) && typeof before.statusLine.command === "string" ? before.statusLine.command : "";
-        write(work + "/own", "own=" + quoted(own) + "\n");
+        write(work + "/own", "own=" + quoted(own) + "\nlimits=" + quoted(limits) + "\n");
         write(work + "/before", JSON.stringify(before, null, 2) + "\n");
         settings.statusLine = Object.assign({}, isObject(now) ? now : {}, { type: "command", command: command });
       }
@@ -101,7 +110,7 @@ enum ClaudeLimitSetup {
       return "ready";
     }
     JS
-    result=$(/usr/bin/osascript -l JavaScript "$work/edit.js" "$mode" "$settings" "$folder" "$work" 2>/dev/null) || fail "Claude Code's settings could not be read. Nothing was changed."
+    result=$(/usr/bin/osascript -l JavaScript "$work/edit.js" "$mode" "$settings" "$folder" "$work" "$limits" 2>/dev/null) || fail "Claude Code's settings could not be read. Nothing was changed."
 
     case $result in
       ready|remove) ;;
@@ -124,7 +133,7 @@ enum ClaudeLimitSetup {
 
     if [ "$mode" = undo ]; then
       if [ "$result" = remove ]; then /bin/rm -f "$settings"; else replace; fi
-      /bin/rm -f "$folder/jpy-statusline.sh" "$folder/jpy-statusline-before.json"
+      /bin/rm -f "$folder/jpy-statusline.sh" "$folder/jpy-statusline-before.json" "$folder/jpy-limits.json"
       say "Undone. Your status line is as it was, and jpy gets no new Claude limits."
       exit 0
     fi
@@ -140,7 +149,8 @@ enum ClaudeLimitSetup {
     # Beside the status line, so that never has to wait.
     printf '%s' "$input" | (
       umask 077
-      folder="$HOME/Library/Application Support/jpy"
+      limits=${limits:-$HOME/Library/Application Support/jpy/claude-limits.json}
+      folder=$(/usr/bin/dirname "$limits")
       [ -d "$folder" ] || exit
       new=$(/usr/bin/mktemp "$folder/.claude-limits.XXXXXX") || exit
       trap '/bin/rm -f "$new"' EXIT
@@ -156,7 +166,7 @@ enum ClaudeLimitSetup {
           $out{$k} = {used_percentage => 0+$p, resets_at => 0+$r};
         }
         print encode_json(\%out);
-      ' >"$new" && /bin/mv -f "$new" "$folder/claude-limits.json"
+      ' >"$new" && /bin/mv -f "$new" "$limits"
     ) >/dev/null 2>&1 &
 
     [ -n "$own" ] || exit 0

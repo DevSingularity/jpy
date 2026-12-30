@@ -251,6 +251,36 @@ private func contents(_ folder: URL) -> [String] { ((try? FileManager.default.co
         #expect(contents(images) == ["a.png"])
     }
 
+    /// Someone cleans up the big file and leaves the folder of pictures, or a sync tool brings back only part of it.
+    @Test func picturesStayWhenOnlyTheHistoryFileIsGone() async throws {
+        let images = folder.appending(path: "images"), store = ClipboardStore(folder: folder), picture = Self.noise(100)
+        #expect(store.newKeptPictures == 0)
+        store.save([copy("a", picture: picture)])
+        store.finish()
+        try FileManager.default.removeItem(at: folder.appending(path: "history.sqlite"))
+        let next = ClipboardStore(folder: folder), kept = next.keptPicturesFolder
+        #expect(try await next.load().isEmpty && contents(images).isEmpty)
+        #expect(try Data(contentsOf: kept.appending(path: "a.png")) == picture && next.newKeptPictures == 1)
+        // Said again until somebody read it, then never.
+        #expect(ClipboardStore(folder: folder).newKeptPictures == 1)
+        next.noteKeptPictures()
+        #expect(ClipboardStore(folder: folder).newKeptPictures == 0 && contents(kept) == ["a.png"])
+        // A second time the first ones stay as they are.
+        next.save([copy("a", picture: Self.noise(50))])
+        next.finish()
+        try FileManager.default.removeItem(at: folder.appending(path: "history.sqlite"))
+        let third = ClipboardStore(folder: folder)
+        _ = try await third.load()
+        #expect(contents(kept).count == 3 && third.newKeptPictures == 2, "Two pictures and the mark")
+        #expect(try Data(contentsOf: kept.appending(path: "a.png")) == picture)
+        third.clear(keepsPinned: true)
+        third.finish()
+        #expect(contents(folder).contains("kept-pictures"))
+        third.clear(keepsPinned: false)
+        third.finish()
+        #expect(!contents(folder).contains("kept-pictures"))
+    }
+
     @Test func aCrashInTheMiddleOfASaveIsUndone() async throws {
         let store = ClipboardStore(folder: folder)
         store.save((0..<300).map { copy("copy \($0)") })

@@ -74,8 +74,12 @@ private final class FakeReminders: RemindersProvider, @unchecked Sendable {
 
     func requestAccess() async { note("ask") }
     func today(_ query: TaskQuery) async -> TaskList {
-        note(query.includesDone ? "today with done" : "today")
-        return lock.withLock { TaskList(items: open, places: places, done: query.includesDone ? done : []) }
+        note("today" + (query.includesDone ? " with done" : "") + (query.includesAhead ? " and ahead" : ""))
+        return lock.withLock {
+            var list = TaskList(items: open.filter { $0.due.map { $0.date < query.day.end } ?? false }, places: places, done: query.includesDone ? done : [])
+            if query.includesAhead { list.look(ahead: open, query) }
+            return list
+        }
     }
     func complete(_ item: TaskItem) async throws {
         note("complete \(item.key)")
@@ -95,8 +99,8 @@ private final class FakeReminders: RemindersProvider, @unchecked Sendable {
         lock.withLock {
             open.removeAll { $0.id == item.id }
             var moved = item
-            moved.due = due
-            if due.date < at(12) { open.append(moved) }
+            (moved.due, moved.isAhead) = (due, false)
+            open.append(moved)
         }
     }
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async { note("add \(draft.title) to \(place.title)") }
@@ -235,6 +239,34 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         let first = try #require(transport.requests.first { $0.url!.path().hasSuffix("/filter") })
         #expect(first.url?.host() == "api.todoist.com")
         #expect(URLComponents(url: first.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "(today | overdue) & !assigned to: others")
+    }
+
+    @Test func servicesReadAheadOnlyWhenAsked() async throws {
+        var ahead = query
+        ahead.includesAhead = true
+        let todoist = FakeTransport { request in
+            if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
+            let isAhead = request.url!.query()?.contains("no%20date") == true
+            return .init(body: todoistPage(isAhead ? [todoistTask("a"), todoistTask("b", date: "2026-03-14"), todoistTask("c", date: nil), todoistTask("late", date: "2026-03-01")] : [todoistTask("a")]))
+        }
+        let source = TodoistSource(token: "secret", transport: todoist)
+        #expect(try await source.today(query).items.map(\.key) == ["a"])
+        #expect(todoist.requests.count == 2)
+        let items = try await source.today(ahead).items
+        #expect(items.map(\.key) == ["a", "b", "c"] && items.map(\.isAhead) == [false, true, true])
+
+        let linear = FakeTransport { _ in .init(body: linearPage.replacingOccurrences(of: "2026-03-10", with: "2026-03-13")) }
+        _ = try await LinearSource(token: "secret", transport: linear).today(query)
+        #expect(linear.requests.count == 1)
+        _ = try await LinearSource(token: "secret", transport: linear).today(ahead)
+        let body = linear.requests.last.flatMap(\.httpBody).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        #expect(linear.requests.count == 3 && body.contains(#""null":true"#) && body.contains(#""lte":"2026-03-18""#) && body.contains(#""started""#))
+    }
+
+    @Test func aLongListWithoutDatesIsCut() {
+        var list = TaskList(items: [], places: [])
+        list.look(ahead: (1...300).map { reminder("\($0)", nil) } + [reminder("soon", .day(at(12)))], query)
+        #expect(list.items.count == TaskList.aheadLimit && list.items.first?.key == "soon" && list.hasMoreAhead)
     }
 
     @Test func tokensStayInTheHeaderOfTheirOwnHost() async throws {
@@ -1074,6 +1106,48 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(model.openItems.map(\.key) == ["a", "old"])
         try await eventually("reopened") { reminders.writes == ["undo old"] }
         model.stop()
+    }
+
+    @Test func tasksAheadAndWithoutADateHaveAPlace() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.compactOrder = [.tasks]
+        let reminders = FakeReminders([reminder("today"), reminder("someday", nil), reminder("friday", .day(at(13))), reminder("in a week", .day(at(18))), reminder("far", .day(at(19)))])
+        let model = model(connections(), reminders, FakeTransport(todoist()), preferences)
+        model.start()
+        model.setVisible(true)
+        defer { model.stop() }
+        try await eventually("today first") { model.items.map(\.key) == ["today"] && model.groups.flatMap(\.items).map(\.key) == ["today"] }
+        model.lookAhead(true)
+        try await eventually("read ahead") { model.groups.flatMap(\.items).map(\.key) == ["friday", "in a week", "someday"] }
+        #expect(model.groups.map(\.title) == [nil, "No date"])
+        #expect(model.items.map(\.key) == ["today"] && model.compact?.text == "1")
+
+        model.toggle(model.groups[1].items[0])
+        try await eventually("ticked and gone") { gate.release(); return reminders.writes == ["complete someday"] && model.groups.map(\.title) == [nil] }
+        model.undoLast()
+        try await eventually("taken back") { reminders.writes.last == "undo someday" && model.loading.isEmpty }
+        #expect(model.groups.map(\.title) == [nil, "No date"] && model.items.map(\.key) == ["today"])
+
+        model.move(model.groups[0].items[0], to: noon)
+        #expect(model.items.map(\.key).contains("friday") && model.groups.flatMap(\.items).map(\.key) == ["in a week", "someday"])
+        try await eventually("arrived") { reminders.writes.contains("move friday to Today") && model.loading.isEmpty }
+
+        model.setVisible(false)
+        model.setVisible(true)
+        #expect(!model.looksAhead && model.items.count == 2)
+    }
+
+    @Test func aRepeatingTaskAheadCanBeTickedAfterTodaysOne() async throws {
+        let reminders = FakeReminders([reminder("water", .day(at(12)), repeating: true)], done: [reminder("water", repeating: true)])
+        let preferences = Preferences(defaults: nil)
+        preferences.values.tasksOptions.showsDone = true
+        let model = model(connections(), reminders, FakeTransport(todoist()), preferences)
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        model.lookAhead(true)
+        try await eventually("read") { model.groups.flatMap(\.items).count == 1 }
+        model.toggle(model.groups[0].items[0])
+        #expect(model.canUndo)
     }
 
     @Test func newTasksGoWhereChosen() async throws {

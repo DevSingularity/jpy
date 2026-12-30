@@ -43,7 +43,8 @@ enum TestWindows {
 /// Reads what SwiftUI tells VoiceOver, through the public NSAccessibility calls.
 @MainActor
 enum AccessibilityTree {
-    static func read(_ view: some View, size: CGSize) -> [AXItem] {
+    /// `then` runs while the view is still there, before it is read.
+    static func read(_ view: some View, size: CGSize, then: () -> Void = {}) -> [AXItem] {
         wake()
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
@@ -52,6 +53,7 @@ enum AccessibilityTree {
         host.layoutSubtreeIfNeeded()
         // One turn is enough. A longer wait reads the same tree.
         RunLoop.main.run(until: .now)
+        then()
         defer { window.contentView = nil }
         return items(in: host)
     }

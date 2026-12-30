@@ -76,7 +76,7 @@ In this order. Each one is here because people ask for it or leave over it, not 
 2. **A signed and notarized release.** macOS then opens jpy without refusing first, and an update keeps its permissions. Homebrew [asks for it too](https://brew.sh/2025/11/12/homebrew-5.0.0/). It needs a paid Apple developer account, which is not decided.
 3. **Seeing which coding session waits for you.** Built, and waiting for a trial with real sessions. See below.
 
-Not planned: hiding menu bar icons, which macOS 27 does itself, and answering coding sessions from the notch, because a click could land on another command than the one you read.
+Not planned: hiding menu bar icons, because macOS 27 puts the ones that do not fit behind an arrow and broke several apps that hide more, and answering coding sessions from the notch, because a click could land on another command than the one you read.
 
 ## Later
 
@@ -86,4 +86,4 @@ Some things are finished or close to it, but wait on a branch of their own until
 - **Capture**, for text, codes and pictures from anywhere on screen: `parked/capture`.
 - **Seeing which coding session waits for you**, with a click that goes to its terminal: `parked/agent-approvals`.
 
-Slack and Gmail need reviewed apps. Notifications have no public API. Music comes back as its own component.
+Slack and Gmail would need either an app that each of them reviews, or an access of your own that takes many steps to set up. Notifications have no public API. Music comes back as its own component.

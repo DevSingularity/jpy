@@ -33,7 +33,7 @@ enum Renderer {
         for (name, event) in HardwareMonitor.demoEvents {
             island("hud-\(name)", height: 60) { $0.preferences.values.replacesSystemAlerts = true; $0.hud.show(event, for: 60) }
         }
-        island("hud-limit", height: 60) { $0.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
+        island("hud-limit", height: 60) { $0.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
         for index in PreferenceValues().pages.indices {
             island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
         }
@@ -130,11 +130,13 @@ enum Renderer {
                 }
             }
             agents("projects", first: .claude, chart: .projects)
+            agents("accounts", first: .claude) { $0.showDemoAccounts(["Private", "Work"]) }
+            agents("many-accounts", first: .claude) { $0.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"]) }
             agents("reached") { $0.showDemoReached() }
             agents("risk", first: .claude, chart: .projects) { $0.showDemoReached() }
         }
         island("closed-agents-reached", height: 60) { $0.preferences.values.compactOrder = [.agents]; $0.agents.showDemoReached() }
-        island("hud-limit-back", height: 60) { $0.hud.show(LimitAlert(tool: .codex, reason: .back, remaining: 1).event, for: 60) }
+        island("hud-limit-back", height: 60) { $0.hud.show(LimitAlert(source: .codex, reason: .back, remaining: 1).event, for: 60) }
         island("hud-checks", height: 60) { services in
             var notices = CheckNotices()
             _ = notices.next([PullLists.sample(90, "", .running)])
@@ -206,6 +208,13 @@ enum Renderer {
             services.state.phase = .open
             services.state.solo = .tasks
             services.tasks.items.first { $0.note != nil }.map(services.tasks.toggleNote)
+        }
+        for size in [ActivitySize.half, .full] {
+            island("tasks-ahead\(size == .half ? "-half" : "")") { services in
+                services.state.phase = .open
+                if size == .full { services.state.solo = .tasks } else { services.preferences.values.pages = [Page(left: .tasks, right: .notes)] }
+                services.tasks.lookAhead(true)
+            }
         }
         // Every component in each finished look, with the closed island and the page above.
         for look in Look.allCases {
@@ -334,6 +343,7 @@ enum Renderer {
             services.quick.save(Snippet(name: "Long one", text: (1...40).map { "Line \($0) of a long text" }.joined(separator: "\n")))
             services.quick.query = "long one"
         }
+        renderDownloads(to: folder)
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
         for (index, step) in WelcomeStep.allCases.enumerated() {
             write(WelcomePreview(step: step), size: WelcomeView.size, to: folder.appending(path: "welcome-\(index + 1).png"))
@@ -388,6 +398,18 @@ enum Renderer {
         search.quick.options.scriptFolders = ["/Users/sam/Scripts"]
         write(Form { QuickSettings(model: search.quick) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 2100), to: folder.appending(path: "settings-search-whole.png"))
+        let agents = demoServices()
+        agents.agents.showDemoAccounts(["Private", "Work"])
+        write(Form { AgentsSettings(model: agents.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 1300), to: folder.appending(path: "settings-agents-whole.png"))
+        let clipboard = demoServices()
+        clipboard.clipboard.keptPictures = 12
+        write(Form { ClipboardSettings(model: clipboard.clipboard, preferences: clipboard.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 1100), to: folder.appending(path: "settings-clipboard-whole.png"))
+        let drafts = QuickModel(preferences: search.preferences, folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        drafts.snippetDrafts?.keep(Snippet(name: "Email sign-off", text: "Best wishes, Sam"), isNew: true)
+        write(SnippetEditor(model: drafts, snippet: Snippet(), isNew: true).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 440, height: 480), to: folder.appending(path: "settings-snippet-draft.png"))
         renderFeedback(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
@@ -396,6 +418,38 @@ enum Renderer {
             write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
         }
+    }
+
+    private static func renderDownloads(to folder: URL) {
+        func scene(_ name: String, isClosed: Bool = false, half: Bool = false, look: Look? = nil, _ show: (Services) -> Void) {
+            let services = demoServices(), size = CGSize(width: 760, height: isClosed ? 60 : 240)
+            services.preferences.values.pages = [Page(left: .shelf, right: half ? .timer : nil)]
+            if let look { services.preferences.values.appearanceOptions = look.options }
+            (services.state.phase, services.state.pageIndex) = (isClosed ? .closed : .open, 0)
+            show(services)
+            write(NotchRootView(services: services).frame(width: size.width, height: size.height).background(alignment: .top) { Desktop() }, size: size, to: folder.appending(path: "downloads-\(name).png"))
+        }
+        let all = ShelfDemo.downloads
+        for look in Look.allCases {
+            scene("closed-\(look.rawValue)", isClosed: true, look: look) { $0.shelf.downloads.loadDemo([all[0]]) }
+            scene("open-\(look.rawValue)", look: look) { $0.shelf.downloads.loadDemo(all) }
+        }
+        scene("closed-size", isClosed: true) { $0.shelf.downloads.loadDemo([all[2]]) }
+        scene("closed-full", isClosed: true) { $0.shelf.downloads.loadDemo([all[1]]) }
+        scene("closed-done", isClosed: true) { $0.shelf.downloads.loadDemo(justDone: all[0].name) }
+        scene("closed-left", isClosed: true) { $0.preferences.values.keepsRightSideFree = true; $0.shelf.downloads.loadDemo([all[0]]) }
+        for half in [true, false] {
+            let side = half ? "-half" : ""
+            if half { scene("open-half", half: true) { $0.shelf.downloads.loadDemo(all) } }
+            scene("first\(side)", half: half) { $0.shelf.loadEmptyDemo(); $0.shelf.downloads.loadDemo([all[0]]) }
+            scene("refused\(side)", half: half) { $0.shelf.downloads.loadDemo(isRefused: true) }
+            scene("refused-empty\(side)", half: half) { $0.shelf.loadEmptyDemo(); $0.shelf.downloads.loadDemo(isRefused: true) }
+        }
+        let services = demoServices()
+        services.preferences.values.shelfOptions.showsDownloads = true
+        services.shelf.downloads.loadDemo(isRefused: true)
+        write(Form { services.options(for: .shelf) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 900), to: folder.appending(path: "downloads-settings.png"))
     }
 
     /// The whole page, with everything fine and with every kind of thing to do.

@@ -190,7 +190,7 @@ import Testing
         #expect(opened([.timer, .clocks], onBubble: true) == (2, .clocks), "On no page")
         services.preferences.values.pages.removeAll { $0.left == .timer }
         #expect(opened([.timer]) == (2, .timer))
-        services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60)
+        services.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 60)
         #expect(services.activityToOpen() == nil)
     }
 

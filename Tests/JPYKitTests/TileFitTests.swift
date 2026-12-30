@@ -24,6 +24,13 @@ import Testing
         }
     }
 
+    @Test func severalAccountsWithLongNamesFit() {
+        let services = Screen.demoServices()
+        services.agents.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"])
+        #expect(services.agents.options.sources.count == 4)
+        expectFit(services, .agents)
+    }
+
     private func expectFit(_ services: Services, _ activity: ActivityID) {
         for (size, width) in [(ActivitySize.half, Theme.halfWidth), (.full, Theme.fullWidth)] {
             // The script lays its lines out for the tile once it is on screen.

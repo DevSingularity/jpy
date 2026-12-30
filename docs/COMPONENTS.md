@@ -44,7 +44,7 @@ The card stays away while macOS reports that the screen is recorded or shared, a
 
 ![Weather](images/weather.jpg)
 
-The weather now and in the coming hours or days, for any city. It says whether to take a jacket or an umbrella in the next twelve hours, and from when: an umbrella from a 40% chance of rain, a jacket when it feels colder than 15° (59°F). Hours of the night do not count. While closed, an umbrella takes the place of the weather symbol when you need one. When rain is about to start or stop within two hours, it says so. Click the city to choose another of your places, and the two arrows to change between hours and days.
+The weather now and in the coming hours or days, for any city. It says whether to take a jacket or an umbrella in the next twelve hours, and from when: an umbrella from a 40% chance of rain, a jacket when it feels colder than 15° (59°F). Hours of the night do not count. While closed, an umbrella takes the place of the weather symbol when you need one, also for rain that starts in the next quarter hours. When rain is about to start or stop within two hours, it says so. Click the city to choose another of your places, and the two arrows to change between hours and days.
 
 **Options:** how cold it has to feel for a jacket, your places, their order and your own names for them, hourly or daily, which details to show (rain, wind, UV index, humidity, air quality, sunrise and sunset), units for temperature, wind, rain and air quality, and whether the closed notch adds the chance of rain.
 
@@ -54,7 +54,7 @@ The weather now and in the coming hours or days, for any city. It says whether t
 
 ![Timer](images/timer.jpg)
 
-A timer that starts with one press on a length, or that you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch, and **+5 min** makes it longer, also right after it ended. A round says where you are before the long break, and a break can be skipped. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count. If a timer ended more than a minute before jpy could say so, because the Mac slept or jpy was not running, the notch shows when it ended and makes no sound. A timer that still runs goes on when jpy starts again, also one from a shortcut or Search while Timer has no place in the notch.
+A timer that starts with one press on a length, or that you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch, and **+5 min** makes it longer, also right after it ended. A round says where you are before the long break, and a break can be skipped. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count, and a round that loses more than two minutes to sleep is not counted as one. A shorter sleep changes nothing. If a timer ended more than a minute before jpy could say so, because the Mac slept or jpy was not running, the notch shows when it ended and makes no sound. A timer that still runs goes on when jpy starts again, also one from a shortcut or Search while Timer has no place in the notch.
 
 During a focus round, alerts from Agents, Pull requests and Countdowns and low device batteries wait. They come one after another when the round is over, the last three at most. Alerts wait in the same way, for up to eight hours, while the panel is open, while the Mac is locked and while every display is in full screen. Calls, and what you do yourself, still show at once.
 
@@ -68,7 +68,7 @@ During a focus round, alerts from Agents, Pull requests and Countdowns and low d
 
 Today's tasks from Reminders, Todoist and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
 
-Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Click **left today** to move everything from earlier days to today, or all that is left to tomorrow, in one go. Repeating tasks keep their own dates. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
+Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Click **left today** to move everything from earlier days to today, or all that is left to tomorrow, in one go. Repeating tasks keep their own dates. Click the calendar beside **left today** for the next seven days and tasks without a date, and again for today. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
 
 **Options:** which lists to show, group by time or list, sort by due date or priority, overdue first, show what you finished today, where new tasks go and when they are due, and how many are left or what is next while closed.
 
@@ -120,9 +120,11 @@ What is left of your Codex and Claude Code limits, when they reset (half a page 
 
 Recent lists the sessions of the last day and says which are still working. The menu beside each one copies the command that goes on with it in Terminal (once it is quiet), copies the path of its folder, or shows the folder in Finder.
 
-**Options:** which tools and which first, lead with limits, tokens or recent sessions, tokens by day or by project, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early or is back, a note when a session is done (off to start with), and what to show while closed.
+Moved the folder of Codex or Claude Code, or more than one account? Add each folder in Settings, **Agents**, and give it a name. Each one then has its own tab, limits and tokens.
 
-**Needs:** Codex or Claude Code on this Mac. jpy reads their local logs and sends nothing. Claude Code gives its limits only to a status line, so for those you run one command in Terminal. It adds a small script to your Claude Code settings and keeps the status line you had. **Copy undo** gives you the command that takes it out.
+**Options:** which tools and which first, their folders, lead with limits, tokens or recent sessions, tokens by day or by project, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early or is back, a note when a session is done (off to start with), and what to show while closed.
+
+**Needs:** Codex or Claude Code on this Mac. jpy reads their local logs and sends nothing. Claude Code gives its limits only to a status line, so for those you run one command in Terminal. It adds a small script to your Claude Code settings and keeps the status line you had. With several accounts there is one command for each. **Copy undo** gives you the command that takes it out.
 
 ## Teleprompter
 
@@ -227,15 +229,21 @@ macOS tells jpy when the folder changes, so nothing is asked again and again. jp
 
 ![Shelf](images/shelf.jpg)
 
-Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them. When you drag such a copy out, it stays on the shelf until it has arrived in a folder, even if other things leave.
+Drop files, links or text on the notch and drag them out later. Until then files stay where they are.
+
+**Dragging out** works as in Finder. On the same disk the file moves, on another one it is copied. Hold ⌥ to copy, or ⌘ to move. The shelf follows a file that moved, or lets go of it if you do not keep items. One that went to another disk or to the Trash leaves the shelf. Turn on "Always copy" if the original should never move. An app that takes a file as an attachment only reads it, and jpy itself never deletes an original.
+
+Copies jpy had to make itself, such as a photo dragged out of Photos, may be the only ones. They are always copied, and so is everything you drag together with one. If you do not keep items, such a copy stays on the shelf until it has arrived in a folder, even if other things leave. It is deleted only after you remove it or it has arrived.
+
+**Downloads:** turn on "Show downloads" and the closed notch shows a ring with the percentage while something downloads, then a tick for a moment. On the shelf you see each one coming, with a button to cancel it where the browser allows that. The last four finished files wait there, ready to drag out. A download that breaks off leaves nothing behind. Removing one from the shelf leaves the file in Downloads. jpy never searches the folder: it reads the progress browsers give to macOS, so a program that gives none stays unseen, and so does a download into another folder.
 
 Far from the notch? Shake the file while you drag it and the shelf opens beside the pointer. It leaves again if you drop nothing.
 
 Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. Zips, new pictures and pasted ones are saved in a folder named jpy in Pictures, and stay there until you delete them. A document with several pages gives one picture for each page, and animations are left alone. Undo goes back one removal at a time until the shelf closes.
 
-**Options:** clear after a day, a week, a month or never, keep things after you drag them out, open while you drag a file (never, when shaken or always), and extra places to drop on: AirDrop, Copy path and Zip.
+**Options:** clear after a day, a week, a month or never, keep things after you drag them out, always copy, show downloads, open while you drag a file (never, when shaken or always), and extra places to drop on: AirDrop, Copy path and Zip.
 
-**Needs:** nothing.
+**Needs:** nothing. For downloads, access to the Downloads folder. macOS asks once you turn them on. The progress has been tried with a small program that publishes it like a browser, not yet by hand with each browser.
 
 ## Clipboard
 
@@ -254,6 +262,10 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 **Several at once:** ⇧↓ in the history chooses more copies, and so does a click with ⌘ or ⇧. ⌘D chooses copies that are apart: press it on each one, and move or search in between. Return pastes them in the order you copied them, one per line as plain text. ⌘J joins them with commas, spaces or empty lines, or as a list, instead. Images and files go as files when no text is among them. ⌘⌫ deletes them all, and ⌘Z brings them back. ⌘S puts an image in the jpy folder in Pictures.
 
 **Accessibility:** Return needs it to paste. Without it, Return copies and says so beside the camera. The history offers once to turn it on, and pasting works as soon as you allow it.
+
+**Passwords:** what you copy in Passwords is never kept, neither in the app nor in its window in the menu bar, as long as Passwords is among the ignored apps.
+
+**If the history is lost:** without its file, jpy starts a new history and moves the pictures of the old one to a folder named kept-pictures beside it. Settings, Clipboard says so and shows the folder. **Clear everything** deletes them too.
 
 **Limits:** a text can be up to 50 MB and a picture up to 250 MB. Text and pictures copied on your other devices are kept too, but not files, because looking at one would fetch all of it.
 
@@ -327,7 +339,7 @@ Press ⌥Space in any app. If another app already has it, Welcome and Settings, 
 
 **Actions:** ⌘K on any result lists what you can do with it. There you can also give it a keyword of your own, or a shortcut that works in every app. Settings, Search lists them all.
 
-**Blanks:** a link or a snippet can have blanks, and Search asks for them one after the other. Write `{argument name="owner"}`, with `default="..."` for a usual answer or `options="low, high"` for a choice. A snippet can also hold `{date}`, `{time}`, `{clipboard}` and `{cursor}`, where the caret ends up. Dates can shift and have a format: `{date offset="+2d" format="yyyy-MM-dd"}`. A link can open a folder or a file, and in an app you name. One that sends what you copied shows the whole address before Return.
+**Blanks:** a link or a snippet can have blanks, and Search asks for them one after the other. Write `{argument name="owner"}`, with `default="..."` for a usual answer or `options="low, high"` for a choice. A snippet can also hold `{date}`, `{time}`, `{clipboard}` and `{cursor}`, where the caret ends up. Dates can shift and have a format: `{date offset="+2d" format="yyyy-MM-dd"}`. A link can open a folder or a file, and in an app you name. One that sends what you copied shows the whole address before Return. If jpy quits while a snippet or a link is open in Settings, what you typed is kept as a draft, and the sheet offers it the next time.
 
 **Typing mistakes:** when nothing matches, Search looks for what you probably meant, so "calender" finds Calendar. Words of up to four letters only allow two swapped letters. Return waits for a second press when you were too quick to see the guess, and a guess that would run a script or change something on your Mac always asks.
 
