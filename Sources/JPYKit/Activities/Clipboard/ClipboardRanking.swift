@@ -14,19 +14,20 @@ enum ClipboardRanking {
         let words = phrase.split(separator: 32).map(Array.init)
         let matchingGroups = Set(groups.filter { quality(of: phrase, in: fold($0.name)) > 1 }.map(\.id))
         var sources: [String: Bool] = [:]
-        var tiers: [Int: [ClipboardItem]] = [:]
-        for item in items {
-            var score = score(phrase, words, in: item.searchText)
+        // Places, because copying ten thousand clips takes longer than finding them.
+        var tiers: [Int: [Int]] = [:]
+        for place in items.indices {
+            var score = score(phrase, words, in: items[place].searchText)
             if score == nil {
                 // "slack" finds everything copied from Slack, and "work" everything in Work, below real matches.
-                let name = item.source.name
+                let name = items[place].source.name
                 let isSource = sources[name] ?? (quality(of: phrase, in: fold(name)) > 1)
                 sources[name] = isSource
-                score = isSource || item.group.map(matchingGroups.contains) == true ? 0 : nil
+                score = isSource || items[place].group.map(matchingGroups.contains) == true ? 0 : nil
             }
-            if let score { tiers[score, default: []].append(item) }
+            if let score { tiers[score, default: []].append(place) }
         }
-        return tiers.keys.sorted(by: >).flatMap { tiers[$0]! }
+        return tiers.keys.sorted(by: >).flatMap { tiers[$0]!.map { items[$0] } }
     }
 
     private static func score(_ phrase: [UInt8], _ words: [[UInt8]], in text: [UInt8]) -> Int? {

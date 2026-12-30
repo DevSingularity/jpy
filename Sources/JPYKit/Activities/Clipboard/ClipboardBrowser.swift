@@ -22,9 +22,10 @@ struct ClipboardBrowser: View {
                 Text("New copies could not be saved. Check that this Mac has free space.")
                     .font(.islandCaption).foregroundStyle(Theme.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
             }
-            content.frame(maxHeight: .infinity)
+            content.filled()
             ClipboardHints(model: model, perform: perform)
         }
+        .filled()
         .onAppear { model.browserOpened() }
         .onDisappear { model.browserClosed() }
         .onChange(of: finder.selected?.id) {
@@ -88,11 +89,14 @@ struct ClipboardBrowser: View {
         } else if let selected = finder.selected {
             HStack(spacing: 8) {
                 list.frame(width: Self.listWidth)
-                if finder.pane == .actions, let item = finder.subject {
-                    ClipboardActionList(item: item, model: model, paster: paster)
-                } else {
-                    ClipboardPreview(item: finder.subject ?? selected, model: model)
+                Group {
+                    if finder.pane == .actions, let item = finder.subject {
+                        ClipboardActionList(item: item, model: model, paster: paster)
+                    } else {
+                        ClipboardPreview(item: finder.subject ?? selected, model: model)
+                    }
                 }
+                .filled()
             }
         } else {
             Notice(symbol: "magnifyingglass", title: "Nothing found", message: finder.query.isEmpty

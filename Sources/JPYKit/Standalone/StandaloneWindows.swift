@@ -102,6 +102,8 @@ final class StandaloneWindows {
         guard let window = open.removeValue(forKey: activity) else { return }
         // No fade out: the keyboard goes back to the app in front at once.
         window.panel.orderOut(nil)
+        // A fade in nobody can see never ends, and macOS keeps the window until it does. Only a new animation replaces it.
+        NSAnimationContext.runAnimationGroup { $0.duration = 0; window.panel.animator().alphaValue = 1 }
         services.viewDisappeared(activity)
         syncWatching()
         // Later, because a button inside can be what closed it.

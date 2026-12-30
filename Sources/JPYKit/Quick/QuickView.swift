@@ -13,24 +13,30 @@ struct QuickView: View {
     var body: some View {
         VStack(spacing: 10) {
             field
-            if model.items.isEmpty {
-                empty
-            } else if let grid = model.sections.first(where: \.isGrid) {
-                launcher(grid)
-            } else {
-                HStack(spacing: Theme.gap) {
-                    results
-                    if let item = model.selected {
-                        Tile { QuickPreview(item: item, model: model) }.frame(width: 226)
-                    }
-                }
-            }
+            content.filled()
             hints
         }
+        .filled()
         .onAppear(perform: model.opened)
         .onDisappear(perform: model.closed)
         // The keyboard stays in the field, so VoiceOver would not notice what the arrows chose.
         .onChange(of: model.spokenSelection) { _, text in AccessibilityNotification.Announcement(text).post() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if model.items.isEmpty {
+            empty
+        } else if let grid = model.sections.first(where: \.isGrid) {
+            launcher(grid)
+        } else {
+            HStack(spacing: Theme.gap) {
+                results
+                if let item = model.selected {
+                    Tile { QuickPreview(item: item, model: model) }.filled().frame(width: 226)
+                }
+            }
+        }
     }
 
     private var field: some View {

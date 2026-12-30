@@ -19,6 +19,7 @@ import Testing
         .component(.countdown): ["Lisbon", "Version 2 launch", "Maya's birthday", "Morning runs"],
         .component(.clipboard): ["Passwords", "Keychain Access", "1Password", "Bitwarden"],
         .component(.windows): Set(WindowAction.allCases.map(\.title)),
+        .shortcuts: Set((1...40).map { "\($0) without a shortcut" }),
         .component(.devices): ["Desk mouse", "Maya's earbuds", "Keyboard", "Kitchen speaker"],
     ]
     /// Not lists of options: a gallery, a board, a manager and a page to read.
