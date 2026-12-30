@@ -185,6 +185,53 @@ private func contents(_ folder: URL) -> [String] { ((try? FileManager.default.co
         #expect(try await again.payload(for: #require(items["picture"])).image == picture, "whole, not the part that fitted")
     }
 
+    /// Clearing the history is what people do to make room, and what they do with something private.
+    @Test(arguments: [false, true]) func aFullDiskStillDeletes(_ aCopyWaits: Bool) async throws {
+        let disk = try TinyDisk(), home = disk.folder.appending(path: "clipboard")
+        let store = ClipboardStore(folder: home)
+        store.save(["pinned", "secret", "other"].map { copy($0) } + [copy("picture", picture: Self.noise(1000))])
+        store.setPinned(true, group: nil, id: "pinned")
+        let items = try await store.load()
+        try disk.fill()
+        if aCopyWaits { store.save([copy("new", picture: Self.noise(300_000))]) }
+
+        store.delete(items.filter { $0.id == "secret" })
+        store.finish()
+        let file = home.appending(path: "history.sqlite")
+        #expect(try SQLiteDatabase(path: file.path).query("SELECT id FROM items ORDER BY id") { $0.text(0) } == ["other", "picture", "pinned"])
+        store.clear(keepsPinned: true)
+        store.finish()
+        #expect(try SQLiteDatabase(path: file.path).query("SELECT id FROM items") { $0.text(0) } == ["pinned"])
+        #expect(!contents(home.appending(path: "images")).contains("picture.png"))
+        #expect(try !Data(contentsOf: file).contains(Data("secret".utf8)))
+    }
+
+    /// The list reads neither index, so this damage shows only when something is written or looked up.
+    @Test(arguments: ["byDate", "sqlite_autoindex_items_1"]) func damageTheListDoesNotShowLosesNothing(_ index: String) async throws {
+        let first = ClipboardStore(folder: folder), path = folder.appending(path: "history.sqlite")
+        let long = ClipboardEntry(item: copy("long").item, payload: ClipboardPayload(text: String(repeating: "long ", count: 1000)))
+        first.save((0..<19).map { copy("copy \($0)") } + [long, copy("picture", picture: Self.noise(100))])
+        first.finish()
+        let page = try #require(try SQLiteDatabase(path: path.path).query("SELECT rootpage FROM sqlite_master WHERE name = ?", [.text(index)]) { $0.int(0) }.first)
+        let file = try FileHandle(forWritingTo: path)
+        try file.seek(toOffset: UInt64(page - 1) * 4096)
+        try file.write(contentsOf: Data(repeating: 0xFF, count: 4096))
+        try file.close()
+
+        let store = ClipboardStore(folder: folder), saving = Saving()
+        store.onSaving = saving.note
+        let items = try await store.load()
+        #expect(items.count == 21)
+        #expect(try await store.payload(for: #require(items.first { $0.id == "long" })) == long.payload, "not only the part that is shown")
+        store.save([copy("after")])
+        store.delete(items.filter { $0.id == "copy 3" })
+        store.finish()
+        #expect(saving.last != false)
+        let again = try await ClipboardStore(folder: folder).load().map(\.id)
+        #expect(again.count == 21 && again.contains("after") && !again.contains("copy 3"))
+        #expect(contents(folder.appending(path: "images")) == ["picture.png"])
+    }
+
     @Test func aPictureCutShortByACrashIsWrittenAgain() async throws {
         let picture = Self.noise(10_000), images = folder.appending(path: "images")
         try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)

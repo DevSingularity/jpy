@@ -369,6 +369,17 @@ extension Check {
         changed()
         await wait(1)
         expect("unplugged while open", !isOpen && controller.islands.count == 1)
+        displays = [Self.laptop, Self.monitor]
+        changed()
+        controller.fill([2])
+        controller.show(on: island(2))
+        await wait(0.5)
+        let gone = island(2).panel
+        displays = [Self.laptop]
+        changed()
+        controller.fill([])
+        await wait(1)
+        expect("unplugged while open over a full screen app, it does not come back", !gone.isVisible)
         displays = []
         changed()
         displays = [NotchDisplay(id: 1, frame: CGRect(x: -20000, y: 0, width: 1280, height: 800)), Self.monitor]
