@@ -90,8 +90,10 @@ struct ShelfDropView: View {
     private func area(isActive: Bool, @ViewBuilder content: () -> some View) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.tileRadius - ShelfDropZone.margin, style: .continuous)
         return content()
-            .foregroundStyle(isActive ? Color.black : Theme.primary)
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(isActive ? Theme.primary : Theme.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(isActive ? Theme.blue : Theme.raised, in: shape)
+            .background(isActive ? Theme.blue.opacity(0.24) : Theme.raised, in: shape)
+            .overlay { if isActive { shape.strokeBorder(Theme.blue, lineWidth: 1.5) } }
     }
 }
