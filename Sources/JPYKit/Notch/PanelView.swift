@@ -38,7 +38,7 @@ struct PanelView: View {
             Color.clear.frame(width: metrics.hasNotch ? metrics.notchWidth : 0)
             HStack(spacing: 2) {
                 ForEach(services.preferences.values.pinned) { activity in
-                    IconButton(symbol: activity.symbol, label: activity.title, tint: activity == state.solo ? activity.tint : Theme.secondary,
+                    IconButton(symbol: activity.outline, label: activity.title, tint: activity == state.solo ? activity.tint : Theme.secondary,
                                isSelected: activity == state.solo && state.tall == nil) {
                         state.solo = activity == state.solo && state.tall == nil ? nil : activity
                         state.tall = nil
@@ -92,6 +92,8 @@ struct PanelView: View {
     private func host(_ activity: ActivityID, _ size: ActivitySize) -> some View {
         services.view(for: activity, size: size)
             .frame(width: size == .full ? Theme.fullWidth : Theme.halfWidth, height: Theme.contentHeight)
+            // A script runs past its tile, and a click on the tabs is not a click on it.
+            .contentShape(.interaction, .rect)
             .contextMenu {
                 Button("Open in a window") { openWindow(activity) }
                 Button("Customize \(activity.title)…") { openSettings(.component(activity)) }
@@ -106,6 +108,11 @@ struct PanelView: View {
             .onAppear { if !isRehearsal { services.viewAppeared(activity) } }
             .onDisappear { if !isRehearsal { services.viewDisappeared(activity) } }
     }
+}
+
+extension ActivityID {
+    /// As light as the other buttons of the header.
+    var outline: String { symbol.replacingOccurrences(of: ".fill", with: "") }
 }
 
 private struct PageTab: View {
@@ -127,11 +134,14 @@ private struct PageTab: View {
                     Circle().fill(hovering ? Theme.primary : Theme.tertiary).frame(width: 6, height: 6).frame(minWidth: 16, maxWidth: 24)
                 } else {
                     ForEach(activities) { activity in
+                        // One box for all, because symbols of one font size differ by half in width.
                         Image(systemName: activity.symbol)
+                            .resizable()
+                            .scaledToFit()
                             .symbolRenderingMode(.monochrome)
-                            .font(.system(size: 11, weight: .semibold))
+                            .fontWeight(.semibold)
                             .foregroundStyle(isSelected ? activity.tint : Theme.secondary)
-                            .frame(width: 14)
+                            .frame(width: 14, height: 12)
                     }
                 }
             }

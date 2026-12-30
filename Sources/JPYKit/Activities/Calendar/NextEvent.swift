@@ -67,7 +67,7 @@ enum NextEvent {
     }
 
     /// Cut at a word when one ends near the limit, so both sides of the camera stay short.
-    static func short(_ title: String, limit: Int = 12) -> String {
+    static func short(_ title: String, limit: Int = 14) -> String {
         guard title.count > limit else { return title }
         let cut = title.prefix(limit - 1)
         let word = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
