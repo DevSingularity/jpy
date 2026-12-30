@@ -79,7 +79,7 @@ The source was searched for reads, decoding, pictures, date formats, regular exp
 - The keyboard is a stand-in. Early letters were typed into the real panel, but not by a hand on a real shortcut.
 - Files were 200,000 made-up names. The gain in reading Spotlight was measured on system folders.
 - All numbers come from one M5.
-- The limits for a virtual Mac were tried here with the counter switched off, not on GitHub.
+- The limits for a virtual Mac rest on a single run on GitHub, so there only a wait that more than doubled is noticed.
 
 # Energy, memory and size
 

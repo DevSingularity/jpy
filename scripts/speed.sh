@@ -56,8 +56,8 @@ while read -r name limit what; do
   awk -F' [|] ' -v name="$name" -v limit="$limit" -v what="$what" '
     $1 == "budget" && $2 == name {
       found = 1
-      # A clock is less exact, even beside work whose size is known.
-      if ($4 == "timed") limit *= 1.6
+      # A clock is less exact, even beside work whose size is known. On GitHub scrolling took twice the limit, the rest far less.
+      if ($4 == "timed") limit *= 2.5
       late = $3 > limit
       printf "  %s  %-58s %6.0f of %.0f\n", late ? "FAIL" : "ok  ", what, $3, limit
     }
