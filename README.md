@@ -137,7 +137,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 
 ## Update
 
-In Settings, **General**, click **Check for updates**, or let jpy look once a week. It opens the release page and never installs anything itself. Quit jpy, drag the new one to Applications and choose **Replace**. macOS may ask you to allow it again.
+In Settings, **General**, click **Check for updates**, or let jpy look once a week. It opens the release page and never installs anything itself. Quit jpy, drag the new one to Applications and choose **Replace**. If you open a newer jpy while an older one runs, the older one saves and quits. macOS may ask you to allow it again.
 
 Because jpy is not notarized, macOS also forgets Accessibility after an update, while its list still shows jpy as allowed. Remove jpy from the list with the minus button, then add it again. jpy tells you when this happens.
 
