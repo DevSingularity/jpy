@@ -38,11 +38,14 @@ struct PanelView: View {
             Color.clear.frame(width: metrics.hasNotch ? metrics.notchWidth : 0)
             HStack(spacing: 2) {
                 ForEach(services.preferences.values.pinned) { activity in
-                    IconButton(symbol: activity.outline, label: activity.title, tint: activity == state.solo ? activity.tint : Theme.secondary,
-                               isSelected: activity == state.solo && state.tall == nil) {
-                        state.solo = activity == state.solo && state.tall == nil ? nil : activity
+                    let isShown = activity == state.solo && state.tall == nil
+                    IconButton(symbol: activity.outline, label: activity.title, tint: isShown ? activity.tint : Theme.secondary) {
+                        state.solo = isShown ? nil : activity
                         state.tall = nil
                     }
+                    // Marked like the page tabs, which answer the same question.
+                    .background(isShown ? Theme.raisedHover : .clear, in: .circle)
+                    .accessibilityAddTraits(isShown ? .isSelected : [])
                 }
                 if let activity = fullActivity {
                     IconButton(symbol: "macwindow", label: "Open \(activity.title) in a window") { openWindow(activity) }
@@ -150,7 +153,8 @@ private struct PageTab: View {
     var body: some View {
         Button(action: action) {
             symbols
-                .frame(height: 26)
+                .frame(minWidth: isSelected ? 28 : nil)
+                .frame(height: 28)
                 .background(isSelected || hovering ? Theme.raisedHover : .clear, in: .capsule)
                 .contentShape([.interaction, .focusEffect], .capsule)
         }
