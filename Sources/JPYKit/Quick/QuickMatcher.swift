@@ -20,6 +20,7 @@ struct QuickMatcher {
     var agenda = QuickAgenda()
     /// The ones to switch to, so without the one in use.
     var setups: [Setup] = []
+    var running: () -> [AppEntry] = { [] }
     var usage: QuickUsage
     var options: QuickOptions
     var hasCommands: Bool
@@ -148,7 +149,10 @@ struct QuickMatcher {
 
     private func commandMatches(_ search: Search) -> [(QuickItem, Double?)] {
         let action = QuickAction.parse(search.text).filter { acting.contains($0.activity) }
-        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + commands.map { command in
+        let quitting: [(QuickItem, Double?)] = !hasCommands ? [] : QuickCommand.forApps(search.key, running).map { command, app, rest in
+            (.init(content: .command(command)), rest.isEmpty ? 1.2 : SearchText(app.name).score(SearchText(rest)).map { $0 + 1 })
+        }
+        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + quitting + commands.map { command in
             // Loose matches on words the row does not show would look like mistakes.
             let alias = command.aliases.compactMap { $0.score(search.wanted) }.filter { $0 >= 0.5 }.max().map { $0 * 0.92 }
             return (command.item, [command.title.score(search.wanted), alias].compactMap { $0 }.max())

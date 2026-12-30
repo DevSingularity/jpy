@@ -16,7 +16,7 @@ struct QuickPreview: View {
                 WindowDiagram(action: action, size: CGSize(width: 134, height: 84), fill: AnyShapeStyle(Theme.lit(ActivityID.windows.tint))).accessibilityHidden(true)
             }
         case .command(let command):
-            centred(title: command.title, note: command.summary) { QuickIcon(item: item, size: 72) }
+            centred(title: model.question ?? command.title, note: model.question == nil ? command.summary : "Press Return again to \(command.verb.lowercased()). \(command.summary)") { QuickIcon(item: item, size: 72) }
         case .action(let action):
             centred(title: action.title, note: action.summary) { QuickIcon(item: item, size: 72) }
         case .file(let file):

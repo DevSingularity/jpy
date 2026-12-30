@@ -2,6 +2,7 @@
 # Drives the real notch, component windows and Search without a person, far outside every display. Not part of the tests.
 # Usage: scripts/livecheck.sh            what it does, about 100 seconds
 #        scripts/livecheck.sh --measure  processor, memory and opening, in a release build
+#        scripts/livecheck.sh --keys     what each key costs in Search and the clipboard, in a release build
 # Keyboard checks run only while the screen is locked, when no typing can be taken from you.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -9,8 +10,9 @@ source scripts/env.sh
 out=$(mktemp -d "${TMPDIR:-/tmp}/jpy-livecheck.XXXXXX")
 trap 'pkill -f "$out/livecheck" || true' EXIT
 modes=(behave windows search); build=.build/debug
-if [[ "${1:-}" == --measure ]]; then
-  modes=(nothing clocks timer open rounds memory); build=.build/live/release
+if [[ "${1:-}" == --measure || "${1:-}" == --keys ]]; then
+  modes=(nothing clocks timer open rounds memory); [[ "$1" == --keys ]] && modes=(keys)
+  build=.build/live/release
   swift build -c release -Xswiftc -enable-testing --scratch-path .build/live 2>&1 | tail -1
 else
   swift build 2>&1 | tail -1

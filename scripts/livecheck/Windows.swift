@@ -7,6 +7,8 @@ extension Check {
     /// The real presenting, on the displays of this check.
     func makeWindows(fades: Bool = true) -> StandaloneWindows {
         var screen = StandaloneWindows.Screen()
+        // The real pointer can rest on anything, and on the lock screen while nobody is here.
+        screen.isClickInApp = { true }
         if !fades { screen.present = { $0.orderFrontRegardless(); $0.makeKey() } }
         screen.areas = { [unowned self] in displays.map { $0.frame.insetBy(dx: 0, dy: 40) } }
         screen.main = { [unowned self] in displays.first.map { $0.frame.insetBy(dx: 0, dy: 40) } ?? .zero }
