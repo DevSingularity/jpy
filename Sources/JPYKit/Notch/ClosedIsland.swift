@@ -4,27 +4,53 @@ import SwiftUI
 struct ClosedIsland: View {
     let layout: NotchLayout
     let content: ClosedContent
+    /// Set while a file is near: where its place starts, below the camera.
+    var landingTop: CGFloat?
     let open: () -> Void
 
+    /// One thing leaves before the next can be read. A value that only changes keeps its place and rolls.
+    private static let swap = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.08)),
+                                                       removal: .opacity.animation(.easeOut(duration: 0.08)))
+
     var body: some View {
-        if let event = content.hud {
-            HUDView(event: event, wing: layout.wing)
-        } else if let item = content.items.first {
-            let offer = content.offer, isCall = offer != nil && item.activity == .calendar
-            ClosedItemView(item: item, layout: layout)
-                .environment(\.component, item.activity)
-                .modifier(ClosedButton(label: content.items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
-                .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
-                    if let offer {
-                        OfferButton(offer: offer)
-                            .environment(\.component, item.activity)
-                            .frame(width: layout.joinWidth, height: layout.size.height)
-                            .offset(x: layout.isOneSided ? layout.wing - layout.joinWidth : 0)
-                    }
-                }
-        } else {
-            Color.clear.modifier(ClosedButton(label: "jpy", open: open))
+        ZStack {
+            if let landingTop {
+                Landing().frame(maxHeight: .infinity).padding(.top, landingTop).padding(.bottom, landingTop > 0 ? 4 : 0).transition(Self.swap)
+            } else if let event = content.hud {
+                HUDView(event: event, wing: layout.wing).transition(Self.swap)
+            } else if let item = content.items.first {
+                shown(item).id(item.activity).transition(Self.swap)
+            } else {
+                Color.clear.modifier(ClosedButton(label: "jpy", open: open))
+            }
         }
+    }
+
+    private func shown(_ item: CompactItem) -> some View {
+        let offer = content.offer, isCall = offer != nil && item.activity == .calendar
+        return ClosedItemView(item: item, layout: layout)
+            .environment(\.component, item.activity)
+            .modifier(ClosedButton(label: content.items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
+            .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
+                if let offer {
+                    OfferButton(offer: offer)
+                        .environment(\.component, item.activity)
+                        .frame(width: layout.joinWidth, height: layout.size.height)
+                        .offset(x: layout.isOneSided ? layout.wing - layout.joinWidth : 0)
+                }
+            }
+    }
+}
+
+private struct Landing: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: ActivityID.shelf.symbol).font(.system(size: 12, weight: .bold))
+            Text("Drop it here").font(.islandTitle)
+        }
+        .foregroundStyle(Theme.primary)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 

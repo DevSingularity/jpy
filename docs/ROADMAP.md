@@ -46,7 +46,7 @@ macOS already syncs Google accounts both ways, including invitations and repeati
 
 ## Behaviour people ask for
 
-Requests on other notch apps shaped the defaults: a calm motion option, hiding in full screen, choosing the display, and low battery use.
+Requests on other notch apps shaped the defaults: a calm motion option, hiding in full screen, choosing the display, low battery use, a trackpad tap you can turn off, and a closed notch that grows for files but not for tabs and bookmarks.
 
 ## Next
 

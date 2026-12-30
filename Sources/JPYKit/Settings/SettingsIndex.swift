@@ -49,6 +49,7 @@ enum SettingsIndex {
     private static let options: [(SettingsSection, [(String, String)])] = [
         (.general, [
             ("Open at login", "Start, Launch, Startup"), ("Open on hover", "Pointer, Mouse"), ("Hover delay", "Speed, Wait"),
+            ("Tap the trackpad", "Haptic, Feedback, Vibration, Feel"), ("Grow for files", "Drag, Drop, Shelf"),
             ("Hide in full screen", "Fullscreen, Video, Games"), ("Except calls and timers", "Fullscreen, Meeting, Join, Alarm"), ("Show on", "Every display, Monitor, External screen"),
             ("Check for updates", "Version, New version, Release"), ("Check once a week", "Update, Automatic"),
             ("Send feedback", "Report a bug, Idea, Feature request, Contact, Help, Problem"),
