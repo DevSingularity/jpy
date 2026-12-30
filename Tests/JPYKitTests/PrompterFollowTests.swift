@@ -237,6 +237,25 @@ import Testing
         try await eventually("The microphone is off") { !recognizer.isListening }
     }
 
+    @MainActor @Test func voiceStopsAtTheNextPart() async throws {
+        let recognizer = FakeRecognizer(), model = model(recognizer), state = NotchState()
+        defer { model.stop() }
+        model.setVisible(true)
+        model.text = "# One\nThanks for joining the launch today.\n# Two\nThe team worked on this project for months."
+        model.toggleStops()
+        model.toggle(holding: state)
+        try await eventually("Listening starts") { model.phase == .playing }
+        recognizer.hear("Thanks for joining the launch today")
+        try await eventually("The first part is over") { model.isBetweenParts }
+        #expect(model.phase == .paused && model.currentWord(at: model.playback.position) == 6 && !model.isAtEnd && state.holds == 1)
+        try await eventually("The microphone is off") { !recognizer.isListening }
+        model.toggle(holding: state)
+        try await eventually("It listens again") { model.phase == .playing && recognizer.isListening }
+        recognizer.hear("The team worked on this project for months")
+        try await eventually("The end stops it") { model.isAtEnd && model.phase == .paused }
+        #expect(state.holds == 0)
+    }
+
     @MainActor @Test func pauseTurnsTheMicrophoneOffAndKeepsThePlace() async throws {
         let recognizer = FakeRecognizer(), model = model(recognizer), state = NotchState()
         model.toggle(holding: state)

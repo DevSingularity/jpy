@@ -21,6 +21,8 @@ final class PrompterModel: ActivityModel {
     /// The next word to read when the voice sets the pace. nil when time does.
     private(set) var cursor: Int?
     private(set) var isPointing = false
+    /// Stopped at the start of the next part, ready to go on.
+    private(set) var isBetweenParts = false { didSet { syncHold() } }
     private(set) var take: Take?
     private(set) var isOnScreen = false
     private(set) var voiceProblem: VoiceProblem?
@@ -45,6 +47,8 @@ final class PrompterModel: ActivityModel {
     @ObservationIgnored private var isVisible = true
     /// The next play is a new start, so it counts down.
     @ObservationIgnored private var isFresh = true
+    /// The first word of the next part, when the script stops there.
+    @ObservationIgnored private var stopWord: Int?
     @ObservationIgnored private var frame = (width: 480.0, fontSize: 28.0)
     @ObservationIgnored private weak var held: NotchState?
     @ObservationIgnored private weak var state: NotchState?
@@ -157,6 +161,18 @@ final class PrompterModel: ActivityModel {
     }
 
     func pause() {
+        isBetweenParts = false
+        stopReading()
+    }
+
+    /// Stays open and ready at the next part, so nothing has to be found again before the next take.
+    private func stopBetweenParts(at word: Int) {
+        isBetweenParts = true
+        stopReading()
+        go(to: word)
+    }
+
+    private func stopReading() {
         run?.cancel()
         listening?.cancel()
         listening = nil
@@ -169,7 +185,7 @@ final class PrompterModel: ActivityModel {
 
     /// Ready to read a part again from its first word. Asked again there, it goes one part further back.
     func retake() {
-        pause()
+        if !isBetweenParts { pause() }
         back()
     }
 
@@ -227,6 +243,7 @@ final class PrompterModel: ActivityModel {
         noteSkips()
         playback.move(to: position, at: clock())
         follow(from: word ?? lineStart)
+        findStop()
         guard phase == .playing else { return }
         take?.pause(at: reached, clock())
         take?.play(from: currentWord(at: playback.position), at: clock())
@@ -317,7 +334,8 @@ final class PrompterModel: ActivityModel {
 
     private func play() {
         phase = .playing
-        (isPointing, isFresh) = (false, false)
+        (isPointing, isFresh, isBetweenParts) = (false, false, false)
+        findStop()
         let word = currentWord(at: position(at: clock()))
         if take == nil { take = Take(from: word) }
         take?.play(from: word, at: clock())
@@ -331,13 +349,27 @@ final class PrompterModel: ActivityModel {
         run?.cancel()
         guard frozen == nil, listening == nil else { return }
         run = Task { [weak self] in
-            while let left = self?.playback.timeLeft(at: Date()), left > 0 {
+            while let left = self?.timeToStop(at: Date()), left > 0 {
                 try? await Task.sleep(for: .seconds(left))
                 if Task.isCancelled { return }
             }
-            self?.pause()
+            guard let self else { return }
+            if let stopWord { stopBetweenParts(at: stopWord) } else { pause() }
         }
     }
+
+    private func findStop() {
+        let word = currentWord(at: position(at: clock()))
+        let next = options.stopsAfterParts ? layout.part(at: word).map { $0 + 1 } : nil
+        stopWord = next.flatMap { layout.parts.indices.contains($0) ? layout.parts[$0].word : nil }
+    }
+
+    private func timeToStop(at now: Date) -> TimeInterval {
+        guard let stopWord, playback.rate > 0 else { return playback.timeLeft(at: now) }
+        return (layout.end(beforeWord: stopWord) - playback.position(at: now)) / playback.rate
+    }
+
+    func toggleStops() { preferences.values.prompterOptions.stopsAfterParts.toggle() }
 
     private func syncRate() {
         playback.setRate(listening == nil ? layout.rate(wordsPerMinute: speed) : 0, at: clock())
@@ -346,7 +378,7 @@ final class PrompterModel: ActivityModel {
 
     /// The only place that touches the count of holds, so each one is given back once.
     private func syncHold() {
-        let isBusy = phase != .paused || pane == .rewriting
+        let isBusy = phase != .paused || isBetweenParts || pane == .rewriting
         let wanted = isBusy && isVisible && frozen == nil ? state : nil
         guard wanted !== held else { return }
         held?.holds -= 1
@@ -429,6 +461,11 @@ final class PrompterModel: ActivityModel {
 
     private func showPlace() {
         cursor = follower.word
+        if let stopWord, follower.word >= stopWord {
+            // The time counts up to the last word of this part.
+            cursor = stopWord
+            return stopBetweenParts(at: stopWord)
+        }
         guard !follower.isAtEnd else {
             playback.move(to: layout.length, at: clock())
             return pause()
@@ -436,11 +473,12 @@ final class PrompterModel: ActivityModel {
         playback.glide(to: layout.readingPosition(ofWord: follower.word), at: clock())
         // The last words are often swallowed. A short silence there means the end.
         run?.cancel()
-        guard follower.wordCount - follower.word <= 2, follower.word > 0 else { return }
+        let end = stopWord ?? follower.wordCount
+        guard end - follower.word <= 2, follower.word > 0 else { return }
         run = Task { [weak self, beat] in
             try? await Task.sleep(for: beat * 5)
             guard !Task.isCancelled, let self else { return }
-            follower.move(to: follower.wordCount)
+            follower.move(to: end)
             showPlace()
         }
     }

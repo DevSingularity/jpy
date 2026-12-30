@@ -90,6 +90,47 @@ import Testing
         #expect(model.phase == .paused && model.isAtEnd, "One press too many does not start over.")
     }
 
+    @Test func stopsAtTheNextPartAndWaits() async throws {
+        let model = model { $0.stopsAfterParts = true; $0.countdown = 3 }, state = NotchState()
+        defer { model.stop() }
+        model.setVisible(true)
+        model.setSpeed(300)
+        model.go(to: 9)
+        model.toggle(holding: state)
+        model.toggle(holding: state)
+        #expect(model.phase == .playing)
+        try await eventually("stops at the second part") { model.phase == .paused }
+        #expect(word(model) == 10 && model.isBetweenParts && state.holds == 1 && model.finished == nil)
+        model.retake()
+        #expect(word(model) == 0 && state.holds == 1, "The part just read, once more.")
+        model.go(to: 10)
+        model.next(holding: state)
+        #expect(model.phase == .counting(3) && word(model) == 10, "The next take counts down.")
+        model.toggle(holding: state)
+        #expect(model.phase == .playing && !model.isBetweenParts)
+        model.next(holding: state)
+        #expect(word(model) == 21)
+        model.pause()
+        #expect(state.holds == 0)
+        model.go(to: model.layout.words - 1)
+        model.toggle(holding: state)
+        model.toggle(holding: state)
+        try await eventually("the last part ends the script") { model.isAtEnd }
+        #expect(model.phase == .paused && !model.isBetweenParts && state.holds == 0)
+    }
+
+    @Test func leavingWhileItWaitsLetsGo() async throws {
+        let model = model { $0.stopsAfterParts = true; $0.countdown = 0 }, state = NotchState()
+        defer { model.stop() }
+        model.setVisible(true)
+        model.setSpeed(300)
+        model.go(to: 9)
+        model.toggle(holding: state)
+        try await eventually("waits") { model.isBetweenParts }
+        model.setVisible(false)
+        #expect(state.holds == 0 && !model.isBetweenParts)
+    }
+
     @Test func theClickerKeysAreTakenOnlyForAScriptOnScreen() {
         let model = model { $0.usesClicker = true }
         #expect(!model.wantsClicker)
