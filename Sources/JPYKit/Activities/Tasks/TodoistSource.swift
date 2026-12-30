@@ -49,6 +49,9 @@ struct TodoistSource: TaskSource {
     }
 
     func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws {
+        // The list can be minutes old, and a plain date would end a rule somebody set in the meantime.
+        let now = try JSONDecoder().decode(Current.self, from: await client.send("/api/v1/tasks/\(item.key)"))
+        guard now.due?.is_recurring != true else { throw TaskFailure.repeats }
         do {
             try await run(Command(type: "item_update", uuid: UUID().uuidString.lowercased(), args: .init(id: item.key, due: .init(due, calendar, zone: item.zone))))
         } catch TaskFailure.noList { throw TaskFailure.notFound }
@@ -60,6 +63,11 @@ struct TodoistSource: TaskSource {
         let answer = try await client.send("/api/v1/sync", body: Data(form.utf8), method: "POST", type: "application/x-www-form-urlencoded")
         guard let result = try JSONDecoder().decode(SyncAnswer.self, from: answer).sync_status[command.uuid] else { throw TaskFailure.unreadable }
         if let failure = result.failure { throw failure }
+    }
+
+    private struct Current: Decodable {
+        struct Due: Decodable { var is_recurring: Bool? }
+        var due: Due?
     }
 
     private struct Command: Encodable {

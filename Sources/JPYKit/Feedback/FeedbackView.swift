@@ -145,7 +145,8 @@ private struct FeedbackThumbnail: View {
             if let remove {
                 Button("Remove \(name.lowercased())", systemImage: "xmark.circle.fill", action: remove)
                     .labelStyle(.iconOnly).buttonStyle(.plain).font(.title3).foregroundStyle(.white, .black.opacity(0.7))
-                    .offset(x: 6, y: -6)
+                    .frame(width: 24, height: 24).contentShape(.rect)
+                    .offset(x: 9, y: -9.5)
             }
         }
     }

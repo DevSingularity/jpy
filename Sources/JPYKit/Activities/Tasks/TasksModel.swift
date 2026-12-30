@@ -295,11 +295,9 @@ final class TasksModel: ActivityModel {
         }
     }
 
-    /// Open, lists are only read again when the day has changed.
     func tick() {
-        let before = now
         now = clock()
-        if !isVisible || !calendar.isDate(before, inSameDayAs: now) { loadStale() }
+        loadStale()
     }
 
     private func nextWait() -> TimeInterval {

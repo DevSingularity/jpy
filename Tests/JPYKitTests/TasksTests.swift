@@ -276,7 +276,10 @@ private let query = TaskQuery(now: noon, calendar: newYork)
     }
 
     @Test func movingATaskThatIsGoneSaysSo() async throws {
-        let transport = FakeTransport { request in .init(body: #"{"sync_status":{"\#(addCommand(request)!.uuid)":{"error_code":22,"http_code":404}}}"#) }
+        // Gone between the look at it and the move.
+        let transport = FakeTransport { request in
+            addCommand(request).map { .init(body: #"{"sync_status":{"\#($0.uuid)":{"error_code":22,"http_code":404}}}"#) } ?? .init()
+        }
         await #expect(throws: TaskFailure.notFound) {
             try await TodoistSource(token: "t", transport: transport).move(reminder("a"), to: .day(at(12)), calendar: newYork)
         }
@@ -326,6 +329,15 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         try await LinearSource(token: "k", transport: linear).move(TaskItem(source: .linear, key: "i1", title: "Fix"), to: .day(at(12)), calendar: newYork)
         let sent = try #require(JSONSerialization.jsonObject(with: linear.requests[0].httpBody!) as? [String: Any])["variables"] as? [String: String]
         #expect(sent == ["id": "i1", "due": "2026-03-12"])
+    }
+
+    @Test func todoistLeavesATaskThatRepeatsByNow() async throws {
+        let transport = FakeTransport { request in
+            request.url!.path().hasSuffix("/tasks/a") ? .init(body: todoistTask("a", recurring: true)) : todoist()(request)
+        }
+        let task = TaskItem(source: .todoist, key: "a", title: "A", due: .day(at(11)))
+        await #expect(throws: TaskFailure.repeats) { try await TodoistSource(token: "t", transport: transport).move(task, to: .day(at(12)), calendar: newYork) }
+        #expect(transport.requests.compactMap(addCommand).isEmpty)
     }
 
     @Test func notesComeAlong() async throws {
@@ -698,7 +710,9 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         transport.respond { _ in .init(error: URLError(.timedOut)) }
         model.move(model.items, to: at(12))
         try await eventually("said") { model.note?.text == "Could not move 3 of 3. Could not reach Todoist." }
-        #expect(transport.requests.filter { $0.url!.path().hasSuffix("/sync") }.count == 1 && model.items.count == 3)
+        let asked = transport.requests.map { $0.url!.path() }
+        #expect(asked.filter { ["a", "b", "c"].contains($0.split(separator: "/").last ?? "") }.count == 1 && !asked.contains { $0.hasSuffix("/sync") })
+        #expect(model.items.count == 3)
         model.setVisible(false)
     }
 
@@ -910,6 +924,18 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         func sent() -> String { transport.requests.filter { $0.httpMethod == "POST" }.compactMap { addCommand($0)?.args.due?.date }.joined() }
         try await eventually("sent") { !sent().isEmpty }
         #expect(sent().contains("2026-03-14"))
+    }
+
+    @Test func anOpenListIsReadAgainOnceItIsOld() async throws {
+        let transport = FakeTransport(todoist(todoistTask("a")))
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        try await eventually("loaded") { model.items.map(\.key) == ["a"] }
+        transport.respond(todoist(todoistTask("b")))
+        clock.now += TasksModel.freshness
+        model.tick()
+        try await eventually("read again") { model.items.map(\.key) == ["b"] }
     }
 
     @Test func listsAreReadAgainAfterMidnight() async throws {

@@ -101,6 +101,34 @@ private let us = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE
         }
     }
 
+    // MARK: Files that are not what they look like
+
+    /// A pipe has no end to read to, and a link is as small as its own name.
+    @Test func anOddFileIsRefusedInsteadOfRead() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let large = folder.appending(path: "large.bin"), link = folder.appending(path: "link.txt")
+        #expect(FileManager.default.createFile(atPath: large.path, contents: nil))
+        try FileHandle(forWritingTo: large).truncate(atOffset: UInt64(ScriptImport.sizeLimit) + 1)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: large)
+        #expect(throws: ScriptImport.Failure.tooLarge) { try ScriptImport.script(from: link) }
+
+        let pipe = folder.appending(path: "pipe.txt")
+        #expect(mkfifo(pipe.path, 0o600) == 0)
+        let reading = Task.detached { () -> ScriptImport.Failure? in
+            do { _ = try ScriptImport.script(from: pipe); return nil } catch { return error as? ScriptImport.Failure }
+        }
+        let limit = Task {
+            try await Task.sleep(for: .seconds(5))
+            // Lets a reader that waits on the pipe go, so the test ends either way.
+            close(open(pipe.path, O_WRONLY | O_NONBLOCK))
+        }
+        #expect(await reading.value == .notText)
+        limit.cancel()
+    }
+
     // MARK: Presentations
 
     private static func slides(_ ids: Int = 1, notes: String = "Hello", before: String = "") -> [String: String] {
