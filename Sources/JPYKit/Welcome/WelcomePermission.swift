@@ -27,7 +27,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         switch self {
         case .calendar: "Calendar"
         case .reminders: "Reminders"
-        case .accessibility: "Accessibility"
+        case .accessibility: AppAccess.system.name
         case .camera: "Camera"
         }
     }
@@ -57,11 +57,12 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
     }
 
     var settingsPage: URL {
-        let page = switch self {
-        case .calendar: "Privacy_Calendars"
-        case .reminders: "Privacy_Reminders"
-        case .accessibility: "Privacy_Accessibility"
-        case .camera: "Privacy_Camera"
+        let page: String
+        switch self {
+        case .calendar: page = "Privacy_Calendars"
+        case .reminders: page = "Privacy_Reminders"
+        case .accessibility: return AppAccess.system.settingsPage
+        case .camera: page = "Privacy_Camera"
         }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)")!
     }
@@ -79,7 +80,7 @@ struct WelcomeAccess {
             switch permission {
             case .calendar: status(EKEventStore.authorizationStatus(for: .event))
             case .reminders: status(EKEventStore.authorizationStatus(for: .reminder))
-            case .accessibility: Paster.canPaste ? .granted : .notAsked
+            case .accessibility: AppAccess.system.reach != .nothing ? .granted : .notAsked
             case .camera:
                 switch CameraAccess.system.status() {
                 case .authorized: .granted

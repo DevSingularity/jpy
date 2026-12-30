@@ -47,7 +47,7 @@ struct ClipboardPasteOffer: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "return").font(.islandCaption).foregroundStyle(Theme.cyan).accessibilityHidden(true)
-            Text("Return can paste for you. jpy needs Accessibility to press ⌘V.").font(.islandCaption).lineLimit(1)
+            Text("Return can paste for you. jpy needs \(AppAccess.system.shortName) to press ⌘V.").font(.islandCaption).lineLimit(1)
             Spacer(minLength: 0)
             button("No thanks", action: model.settleOffer)
             button("Turn on") {

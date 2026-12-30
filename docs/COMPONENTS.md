@@ -166,7 +166,7 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 
 **Limits:** a text can be up to 50 MB and a picture up to 250 MB. Text and pictures copied on your other devices are kept too, but not files, because looking at one would fetch all of it.
 
-**Needs:** Accessibility to paste for you. Without it, jpy copies and you paste. A newer macOS may also ask whether jpy can paste from other apps. The history is not encrypted. It stays on this Mac, in a folder only your account can open. What password managers mark as private is skipped.
+**Needs:** Accessibility to paste for you. Without it, jpy copies and you paste. If you allowed only some apps, which macOS 27.3 offers, jpy copies in the others. A newer macOS may also ask whether jpy can paste from other apps. The history is not encrypted. It stays on this Mac, in a folder only your account can open. What password managers mark as private is skipped.
 
 ## System
 
@@ -208,7 +208,7 @@ Snap the front window to a half, a quarter, a third, the centre or the whole scr
 
 **Options:** which layouts to show and in what order, the gap around windows, a shortcut for each layout, and whether pressing it again changes the size.
 
-**Needs:** Accessibility.
+**Needs:** Accessibility. If you allowed only some apps, which macOS 27.3 offers, the tile says when the app in front is not one of them.
 
 ## Devices
 
@@ -242,4 +242,4 @@ Charging, volume and brightness, shown in the notch. Volume and brightness are o
 
 **Options:** each alert on or off (volume, brightness, keyboard light, headphones, power connected or disconnected, low battery and at what level), a bar or only the number, how long they stay, and whether they replace the ones macOS shows.
 
-**Needs:** nothing to show them. Replacing the macOS display needs Accessibility.
+**Needs:** nothing to show them. Replacing the macOS display needs Accessibility, on macOS 27.3 for all apps.

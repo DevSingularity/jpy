@@ -129,8 +129,12 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
     var performed: [WindowAction] = []
     var failure: WindowFailure?
 
-    func hasAccess() -> Bool { access }
-    func requestAccess() { requests += 1 }
+    /// Apps left out while others were chosen.
+    var refused: Set<String> = []
+    var requested: [String?] = []
+
+    func hasAccess(to app: WindowsModel.Target?) -> Bool { access && app.map { !refused.contains($0.name) } != false }
+    func requestAccess(to app: WindowsModel.Target?) { requests += 1; requested.append(app?.name) }
     var gaps: [CGFloat] = []
     var cycled: [Bool] = []
 
@@ -250,6 +254,28 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
         #expect(!model.hasAsked)
         model.requestAccess()
         #expect(control.requests == 1 && model.hasAsked)
+    }
+
+    @Test func saysWhichAppWasLeftOut() async {
+        control.refused = ["Notes"]
+        let model = makeModel(front: .init(pid: 7, name: "Notes"))
+        #expect(!model.performShortcut(.fill))
+        #expect(control.performed.isEmpty && model.refusedApp?.name == "Notes" && !model.hasAccess && !model.hasAsked)
+        model.requestAccess()
+        #expect(control.requested == ["Notes"] && model.hasAsked)
+        control.refused = []
+        #expect(model.performShortcut(.fill))
+        await model.settle()
+        #expect(control.performed == [.fill] && model.refusedApp == nil)
+    }
+
+    /// macOS said yes before, and the app said no.
+    @Test func anAppThatRefusesIsNotAMissingWindow() async {
+        control.failure = .noAccess
+        let model = makeModel(front: .init(pid: 7, name: "Notes"))
+        #expect(model.perform(.fill))
+        await model.settle()
+        #expect(!model.hasAccess && model.refusedApp?.name == "Notes")
     }
 
     @Test func saysWhyAWindowStayed() async {

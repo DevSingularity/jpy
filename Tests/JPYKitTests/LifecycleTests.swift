@@ -200,8 +200,8 @@ private struct QuietReminders: RemindersProvider {
 }
 
 private struct QuietWindows: WindowControl {
-    func hasAccess() -> Bool { false }
-    func requestAccess() {}
+    func hasAccess(to app: WindowsModel.Target?) -> Bool { false }
+    func requestAccess(to app: WindowsModel.Target?) {}
     func front(of pid: pid_t, area: SnapArea) async -> FrontWindow { FrontWindow(layout: nil, canRestore: false) }
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) async -> FrontWindow { FrontWindow(layout: nil, canRestore: false) }
     func toggleFill(at point: CGPoint, area: SnapArea) async -> Bool { false }

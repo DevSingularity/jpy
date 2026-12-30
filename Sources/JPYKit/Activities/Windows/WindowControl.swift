@@ -12,7 +12,7 @@ enum WindowFailure: Error, Equatable {
 
     var message: String {
         switch self {
-        case .noAccess: "Needs Accessibility"
+        case .noAccess: "Needs \(AppAccess.system.name)"
         case .noWindow: "No window to move"
         case .fullScreen: "Leave full screen first"
         case .fixed: "This window cannot move"
@@ -30,8 +30,10 @@ struct SnapArea: Equatable, Sendable {
 
 /// Reads and moves other apps' windows. Replaced in tests.
 protocol WindowControl: Sendable {
-    func hasAccess() -> Bool
-    func requestAccess()
+    /// To this app, or without one to any app at all.
+    func hasAccess(to app: WindowsModel.Target?) -> Bool
+    /// For this app, or without one for all of them.
+    func requestAccess(to app: WindowsModel.Target?)
     func front(of pid: pid_t, area: SnapArea) async throws -> FrontWindow
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) async throws -> FrontWindow
 }
@@ -40,11 +42,11 @@ protocol WindowControl: Sendable {
 actor AccessibilityWindows: WindowControl {
     private var memory = RestoreMemory<AXUIElement>()
 
-    nonisolated func hasAccess() -> Bool { AXIsProcessTrusted() }
-
-    nonisolated func requestAccess() {
-        AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    nonisolated func hasAccess(to app: WindowsModel.Target?) -> Bool {
+        app.map { AppAccess.system.mayAct(on: $0.id) } ?? (AppAccess.system.reach != .nothing)
     }
+
+    nonisolated func requestAccess(to app: WindowsModel.Target?) { AppAccess.system.request(for: app?.id) }
 
     func front(of pid: pid_t, area: SnapArea) throws -> FrontWindow {
         let window = try window(of: pid)
@@ -94,8 +96,10 @@ actor AccessibilityWindows: WindowControl {
     }
 
     private func window(of pid: pid_t) throws -> AXUIElement {
-        guard AXIsProcessTrusted() else { throw WindowFailure.noAccess }
-        guard let window = AXUIElement.frontWindow(of: pid) else { throw WindowFailure.noWindow }
+        guard AppAccess.system.reach != .nothing else { throw WindowFailure.noAccess }
+        guard let window = AXUIElement.frontWindow(of: pid) else {
+            throw AXUIElement.focusError(of: pid) == .apiDisabled ? WindowFailure.noAccess : .noWindow
+        }
         return window
     }
 

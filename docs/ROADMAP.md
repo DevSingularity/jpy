@@ -52,7 +52,14 @@ Requests on other notch apps shaped the defaults: a calm motion option, hiding i
 
 In this order. Each one is here because people ask for it or leave over it, not because it would be nice.
 
-1. **The new permission of macOS 27.3.** Pasting, Windows and replacing the volume display need what used to be called Accessibility. It has a new name, and people can now [allow it for chosen apps only](https://developer.apple.com/news/?id=oqng0zjk). jpy has to use the right name, notice when the app in front is not allowed, and say so instead of doing nothing.
+1. **Trying the new permission of macOS 27.3.** Pasting, Windows and replacing the volume display need what used to be called Accessibility. macOS 27.3 calls it System & App Protection Override, and people can [allow it for chosen apps only](https://developer.apple.com/news/?id=oqng0zjk). jpy now uses the right name, asks about the app in front, and says "Copied, ⌘V pastes it" or names the app when it is refused. This follows the notes in Apple's 27.3 SDK, but nobody has run it on 27.3 yet. **Not proven:**
+   - That a sent ⌘V reaches a chosen app and is dropped in the others. Apple does not write about it. [Another project measured it](https://github.com/TypeWhisper/typewhisper-mac/issues/2054) on beta 2.
+   - What macOS answers about an app set to Ask First before you have said yes. jpy asks the app itself before it presses the keys, and takes anything unclear as a no.
+   - Whether **Allow** brings up a question from macOS. jpy opens System Settings as well, in case it does not.
+   - Whether the volume keys work with chosen apps only. jpy says they need all apps.
+   - Whether the address jpy opens leads to the right list.
+
+   The weekly check runs on macOS 27.0.1, where the choice does not exist, so it cannot answer any of these.
 2. **A signed and notarized release.** macOS then opens jpy without refusing first, and an update keeps its permissions. Homebrew [asks for it too](https://brew.sh/2025/11/12/homebrew-5.0.0/). It needs a paid Apple developer account, which is not decided.
 3. **Calls in full screen.** jpy hides there, and the Join button with it. A call that starts and a timer that ends should come through, with the time and without the title, because the screen may be shared.
 4. **Seeing which coding session waits for you.** Built, and waiting for a trial with real sessions. See below.

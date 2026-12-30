@@ -54,9 +54,7 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored var warnBlocked: () -> Void = {}
     /// Replaceable in tests, which must neither ask macOS nor depend on its answer.
     @ObservationIgnored var isTrusted: () -> Bool = { Paster.canPaste }
-    @ObservationIgnored var askForAccess: () -> Void = {
-        AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-    }
+    @ObservationIgnored var askForAccess: () -> Void = Paster.requestAccess
     /// Shows a notice beside the camera.
     @ObservationIgnored var say: (HUDEvent) -> Void = { _ in }
     /// Goes up when macOS changes its answer, so what is on screen follows.
