@@ -6,17 +6,30 @@ struct StandaloneSettings: View {
     let quick: QuickModel
     @Bindable var preferences: Preferences
 
+    private var shortcut: HotKey? { preferences.values.standaloneOptions.shortcuts[activity] }
+
     var body: some View {
         Section {
-            ShortcutRecorder(title: "Shortcut", key: $preferences.values.standaloneOptions.shortcuts[activity],
-                             others: preferences.values.namedShortcuts(except: .component(activity)),
-                             isUnavailable: quick.unavailableShortcuts.contains(.component(activity)), pause: quick.pauseShortcuts)
-            if let link = activity.link {
-                LabeledContent("Link", value: link.absoluteString).textSelection(.enabled)
+            DisclosureGroup {
+                ShortcutRecorder(title: "Shortcut", key: $preferences.values.standaloneOptions.shortcuts[activity],
+                                 others: preferences.values.namedShortcuts(except: .component(activity)),
+                                 isUnavailable: quick.unavailableShortcuts.contains(.component(activity)), pause: quick.pauseShortcuts)
+                if let link = activity.link {
+                    LabeledContent {
+                        Text(link.absoluteString).textSelection(.enabled)
+                    } label: {
+                        Text("Link")
+                        Text("Opens it from Shortcuts and scripts.")
+                    }
+                }
+                SectionNote("Opens \(activity.title) without a place in the notch. The shortcut also closes it.")
+            } label: {
+                HStack {
+                    Text("In its own window")
+                    Spacer()
+                    if let shortcut { Text(shortcut.label).foregroundStyle(.secondary) }
+                }
             }
-        } header: { Text("In its own window") } footer: {
-            let press = "Opens \(activity.title) without a place in the notch. Press the shortcut again to close it."
-            SectionNote(activity.link == nil ? "\(press)" : "\(press) The link does the same from Shortcuts and scripts, but only opens.")
         }
     }
 }

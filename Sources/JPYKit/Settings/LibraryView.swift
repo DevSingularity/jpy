@@ -26,7 +26,7 @@ struct LibraryView: View {
 
     private func card(_ activity: ActivityID) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ComponentPicture(activity: activity).padding(8).background(Theme.ink)
+            ComponentPicture(activity: activity).padding(8).frame(maxWidth: .infinity).background(Theme.ink)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     SettingsIcon(.component(activity), size: 22)
@@ -39,7 +39,7 @@ struct LibraryView: View {
                 links(activity)
             }
             .padding(12)
-            .frame(minHeight: 118, alignment: .topLeading)
+            .frame(minHeight: 112, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.5))
@@ -64,9 +64,8 @@ struct LibraryView: View {
     private func links(_ activity: ActivityID) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if !activity.connectors.isEmpty {
-                Button { navigation.section = .connections } label: {
-                    Text("Works with \(activity.connectors.map(\.title).formatted(.list(type: .and)))").multilineTextAlignment(.leading)
-                }
+                let services = "Works with \(activity.connectors.map(\.title).formatted(.list(type: .and)))"
+                Button("Connect") { navigation.section = .connections }.fixedSize().help(services).accessibilityLabel(services)
             }
             Spacer(minLength: 0)
             Button("Customize") { navigation.section = .component(activity) }.fixedSize().accessibilityLabel("Customize \(activity.title)")

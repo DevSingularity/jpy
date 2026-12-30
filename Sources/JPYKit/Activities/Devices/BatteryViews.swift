@@ -41,6 +41,7 @@ struct DeviceHero: View {
     let level: Int
     let name: String
     let warnBelow: Int
+    var timeLeft: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -58,6 +59,10 @@ struct DeviceHero: View {
             }
             .frame(height: 44)
             .padding(.top, 2)
+            if let timeLeft {
+                Text(timeLeft).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+                    .help("From how fast it ran down while connected to this Mac")
+            }
             Spacer(minLength: 0)
             if device.battery.parts.isEmpty {
                 BatteryBar(level: level, warnBelow: warnBelow).padding(.bottom, 4)
@@ -67,7 +72,7 @@ struct DeviceHero: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(name)
-        .spoken(name, value: device.battery.spoken(warnBelow: warnBelow))
+        .spoken(name, value: [device.battery.spoken(warnBelow: warnBelow), timeLeft].compactMap { $0 }.joined(separator: ", "))
     }
 
     private var parts: some View {

@@ -38,6 +38,8 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored var saveSnippet: ((_ name: String, _ text: String) -> Bool)?
     @ObservationIgnored private var isPasting = false
     @ObservationIgnored private var isStarted = false
+    /// The notch and a window can both show the history.
+    @ObservationIgnored private var openBrowsers = 0
     @ObservationIgnored private let playSound: () -> Void
     @ObservationIgnored private var watch: ChoiceWatch<ClipboardOptions>?
 
@@ -321,14 +323,18 @@ final class ClipboardModel: ActivityModel {
     }
 
     func browserOpened() {
+        openBrowsers += 1
         catchUp()
         message = nil
         prune()
         refreshAccess()
-        finder.reset()
+        // A second one must not throw away what is being typed in the first.
+        if openBrowsers == 1 || !finder.isTyping { finder.reset() }
     }
 
     func browserClosed() {
+        openBrowsers = max(0, openBrowsers - 1)
+        guard openBrowsers == 0 else { return }
         deleted = []
         message = nil
         finder.reset()

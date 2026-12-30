@@ -39,7 +39,34 @@ private final class FakeDevice: InputDevice {
 @MainActor private final class FakeBattery: BatteryReading {
     var charge: Int? { didSet { onChange?() } }
     var onChange: (@MainActor () -> Void)?
+    var isPluggedIn: Bool { charge == nil }
     init(_ charge: Int?) { self.charge = charge }
+    func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    func stopListening() { onChange = nil }
+}
+
+@MainActor private final class FakeApps: RunningApps {
+    var all: [RunningApp] { didSet { onChange?() } }
+    var onChange: (@MainActor () -> Void)?
+    init(_ names: String...) { all = names.enumerated().map { RunningApp(id: pid_t($0.offset + 1), name: $0.element) } }
+    func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    func stopListening() { onChange = nil }
+}
+
+@MainActor private final class FakeOutputs: AudioOutputs {
+    var all: [OutputDevice]
+    var current: UInt32? { didSet { onChange?() } }
+    var refuses = false
+    var onChange: (@MainActor () -> Void)?
+    init(_ names: String...) {
+        all = names.enumerated().map { OutputDevice(id: UInt32($0.offset + 1), name: $0.element) }
+        current = all.first?.id
+    }
+    func select(_ id: UInt32) -> Bool {
+        guard !refuses else { return false }
+        current = id
+        return true
+    }
     func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
     func stopListening() { onChange = nil }
 }
@@ -124,7 +151,79 @@ private final class MemoryDefaults: UserDefaults {
         #expect(KeepAwake.text(20) == "1m")
     }
 
+    @Test func staysAwakeWhileAnAppRuns() {
+        let power = FakePower(), apps = FakeApps("Export", "Safari")
+        let awake = KeepAwake(power: power, battery: FakeBattery(nil), running: apps, defaults: nil)
+        #expect(apps.onChange == nil)
+        awake.setVisible(true)
+        #expect(awake.apps.map(\.name) == ["Export", "Safari"])
+        awake.turnOn(while: .app(apps.all[0]))
+        awake.setVisible(false)
+        #expect(power.live.count == 1 && awake.timeLeft == "On" && awake.session?.reason?.text == "While Export runs")
+        apps.all.removeLast()
+        #expect(awake.session != nil)
+        let gone = apps.all.removeFirst()
+        #expect(power.live.isEmpty && awake.session == nil && apps.onChange == nil)
+        // It is not there any more, so it could never end.
+        awake.turnOn(while: .app(gone))
+        #expect(power.live.isEmpty && awake.session == nil)
+    }
+
+    @Test func staysAwakeWhilePluggedIn() {
+        let power = FakePower(), battery = FakeBattery(nil), awake = KeepAwake(power: power, battery: battery, running: FakeApps(), defaults: nil)
+        awake.turnOn(while: .plugged)
+        #expect(power.live.count == 1 && battery.onChange != nil)
+        battery.charge = 80
+        #expect(power.live.isEmpty && awake.trouble == nil && battery.onChange == nil)
+        awake.turnOn(while: .plugged)
+        #expect(awake.session == nil)
+        // A time replaces a reason.
+        battery.charge = nil
+        awake.turnOn(while: .plugged)
+        awake.turnOn(.hour)
+        battery.charge = 80
+        #expect(awake.session?.reason == nil && power.live.count == 1)
+        awake.stop()
+    }
+
+    // MARK: Sound output
+
+    @Test func outputShowsWhatTheMacUses() {
+        let outputs = FakeOutputs("Speakers", "Buds"), output = SoundOutput(outputs: outputs)
+        output.setVisible(true)
+        output.select(output.others[0])
+        #expect(outputs.current == 2 && output.name == "Buds")
+        output.select(output.others[0])
+        #expect(outputs.current == 1 && output.name == "Speakers")
+        outputs.refuses = true
+        output.select(output.others[0])
+        #expect(output.current?.name == "Speakers" && output.name == "Can’t use Buds")
+        // Changed elsewhere.
+        outputs.current = 2
+        #expect(output.name == "Buds")
+        outputs.all.removeLast()
+        outputs.current = nil
+        #expect(output.name == "No output" && output.current == nil)
+        output.setVisible(false)
+        #expect(outputs.onChange == nil)
+    }
+
     // MARK: Colours
+
+    @Test func contrastFollowsTheGuidelines() {
+        func grey(_ byte: Double) -> PickedColor { PickedColor(red: byte / 255, green: byte / 255, blue: byte / 255) }
+        #expect(abs(grey(0).contrast(with: grey(255)) - 21) < 0.001)
+        #expect(grey(9).contrast(with: grey(9)) == 1)
+        // The well-known pair on either side of the line for text.
+        let passes = ContrastGrade(ratio: grey(255).contrast(with: grey(118))), fails = ContrastGrade(ratio: grey(119).contrast(with: grey(255)))
+        #expect(passes.verdict == "Fine for text" && fails.verdict == "Large text only")
+        #expect(fails.number == 4.4.formatted(.number.precision(.fractionLength(1))))
+        let picker = ColorPicker(defaults: nil, sample: { _ in }, write: { _ in })
+        picker.add(grey(0))
+        #expect(picker.contrast == nil)
+        picker.add(grey(255))
+        #expect(picker.contrast?.verdict == "Easy to read")
+    }
 
     private let orange = PickedColor(red: 1, green: 159 / 255, blue: 46 / 255)
 
@@ -243,7 +342,7 @@ private final class MemoryDefaults: UserDefaults {
 
     private func model(_ awake: KeepAwake, inputs: FakeInputs, disks: FakeDisks = FakeDisks()) -> ToolsModel {
         ToolsModel(awake: awake, colors: ColorPicker(defaults: nil, sample: { _ in }, write: { _ in }),
-                   microphone: Microphone(inputs: inputs, defaults: nil), ejector: DiskEjector(access: disks),
+                   microphone: Microphone(inputs: inputs, defaults: nil), output: SoundOutput(outputs: FakeOutputs("Speakers")), ejector: DiskEjector(access: disks),
                    plainText: PlainText(pasteboard: .withUniqueName()), preferences: Preferences(defaults: nil))
     }
 

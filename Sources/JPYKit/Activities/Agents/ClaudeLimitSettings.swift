@@ -15,7 +15,7 @@ struct ClaudeLimitSettings: View {
                     Button(copied == .setUp ? "Copied" : "Copy command") { copy(.setUp) }.buttonStyle(.borderedProminent)
                 }
             }
-            if hasFailed { Text("Can’t save the script in jpy’s folder.").foregroundStyle(.red) }
+            if hasFailed { Caution("Could not save the script in jpy's folder.", isError: true) }
             DisclosureGroup("What it does") {
                 Text(verbatim: ClaudeLimitSetup.script)
                     .font(.system(size: 11, design: .monospaced))
@@ -24,15 +24,14 @@ struct ClaudeLimitSettings: View {
         } header: {
             Text("Claude Code limits")
         } footer: {
-            SectionNote("Paste the command in Terminal and run it once. Your status line stays as it is, and jpy gets the limits from Claude Code’s next answer. Undo puts back what you had.")
+            SectionNote("Run the command once in Terminal. Your status line keeps working, and the limits come with the next answer. Undo puts back what you had.")
         }
     }
 
     private func copy(_ what: Copied) {
         guard let script = try? ClaudeLimitSetup.write() else { return hasFailed = true }
         hasFailed = false
-        NSPasteboard.general.clearContents()
         let command = ClaudeLimitSetup.command(for: script) + (what == .undo ? ClaudeLimitSetup.undo : "")
-        copied = NSPasteboard.general.setString(command, forType: .string) ? what : nil
+        copied = Clipboard.write { $0.setString(command, forType: .string) } ? what : nil
     }
 }

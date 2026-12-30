@@ -28,31 +28,36 @@ struct ClocksSettings: View {
                 Text("No city found. Add a bigger one nearby and rename it.").foregroundStyle(.secondary)
             }
         } header: { Text("Clocks") } footer: {
-            SectionNote("Names stay on this Mac. What you copy uses the city.")
-        }
-        Section("You") {
-            TextField("City", text: $preferences.values.clocksOptions.homeName, prompt: Text(ClockZones.displayCity(for: model.localTimeZone.identifier)))
-            LabelField(label: $preferences.values.clocksOptions.homeLabel, prompt: ClockPlace(zone: model.home.zone, city: model.home.city).closedLabel)
-            HoursEditor(hours: $preferences.values.clocksOptions.homeHours, format: model.format)
+            SectionNote("Names stay on this Mac. Copies use the city.")
         }
         Section {
             slotPicker("Left of the camera", $preferences.values.clocksOptions.closedLeft)
             slotPicker("Right of the camera", $preferences.values.clocksOptions.closedRight)
-            if !model.uses24Hour {
-                Toggle("Show AM and PM", isOn: $preferences.values.clocksOptions.closedShowsPeriod)
-            }
         } header: { Text("While closed") } footer: {
-            SectionNote("\(closedNote)")
+            if let closedNote { SectionNote("\(closedNote)") }
         }
-        Section("Display") {
+        .disabled(!preferences.values.showsWhileClosed(.clocks))
+        Section {
             Picker("Time format", selection: $preferences.values.clocksOptions.timeFormat) {
                 Text("Same as this Mac").tag(ClocksOptions.TimeFormat.system)
                 Text("12 hour").tag(ClocksOptions.TimeFormat.twelve)
                 Text("24 hour").tag(ClocksOptions.TimeFormat.twentyFour)
             }
-            Picker("Whole page opens with", selection: fullView) {
-                Text("Planner").tag(ClocksOptions.FullView.planner)
-                Text("All clocks").tag(ClocksOptions.FullView.list)
+        }
+        MoreSettings {
+            Section("You") {
+                TextField("City", text: $preferences.values.clocksOptions.homeName, prompt: Text(ClockZones.displayCity(for: model.localTimeZone.identifier)))
+                LabelField(label: $preferences.values.clocksOptions.homeLabel, prompt: ClockPlace(zone: model.home.zone, city: model.home.city).closedLabel)
+                HoursEditor(hours: $preferences.values.clocksOptions.homeHours, format: model.format)
+            }
+            Section {
+                Picker("Whole page opens with", selection: fullView) {
+                    Text("Planner").tag(ClocksOptions.FullView.planner)
+                    Text("All clocks").tag(ClocksOptions.FullView.list)
+                }
+                if !model.uses24Hour {
+                    Toggle("Show AM and PM while closed", isOn: $preferences.values.clocksOptions.closedShowsPeriod)
+                }
             }
         }
     }
@@ -61,9 +66,9 @@ struct ClocksSettings: View {
         query.trimmed == nil ? [] : ClockZones.search(query, excluding: Set(model.places.map(\.id)), limit: 4)
     }
 
-    private var closedNote: String {
-        guard preferences.values.showsWhileClosed(.clocks) else { return "Turn on While closed above to see this." }
-        guard let item = model.compact else { return "Nothing shows, because both sides are empty." }
+    private var closedNote: String? {
+        guard preferences.values.showsWhileClosed(.clocks) else { return nil }
+        guard let item = model.compact else { return "Nothing shows. Both sides are empty." }
         return "Shows \([item.leading, item.text].compactMap { $0 }.joined(separator: " and "))."
     }
 

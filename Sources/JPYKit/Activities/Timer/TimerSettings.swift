@@ -12,36 +12,37 @@ struct TimerSettings: View {
         Section("Focus rounds") {
             minutes("Focus", $preferences.values.focusMinutes)
             minutes("Break", $preferences.values.breakMinutes)
-            Picker("Long break", selection: $preferences.values.timerOptions.longBreakEvery) {
-                Text("Never").tag(0)
-                ForEach(2..<9) { Text("Every \($0) rounds").tag($0) }
-            }
-            if options.longBreakEvery > 0 { minutes("Long break length", $preferences.values.timerOptions.longBreakMinutes) }
-            Toggle("Start breaks by themselves", isOn: $preferences.values.timerOptions.startsBreaks)
         }
         Section {
-            ForEach($preferences.values.timerOptions.presets) { $preset in
-                PresetRow(preset: $preset, minutes: Self.minutes) {
-                    preferences.values.timerOptions.presets.removeAll { $0.id == preset.id }
-                }
-            }
-            Button("Add preset") { preferences.values.timerOptions.addPreset() }
-                .disabled(options.presets.count >= TimerOptions.presetLimit)
-        } header: { Text("Your presets") } footer: {
-            SectionNote("Up to four pairs of focus and break. They appear on the tile after you press Focus.")
-        }
-        Section("When time is up") {
             Picker("Sound", selection: sound) {
                 Text("None").tag(String?.none)
                 ForEach(TimerOptions.sounds, id: \.self) { Text($0).tag(Optional($0)) }
             }
-        }
-        Section {
             Picker("Beside the camera", selection: $preferences.values.timerOptions.closedText) {
                 ForEach(TimerOptions.ClosedText.allCases, id: \.self) { Text($0.name).tag($0) }
             }
-        } header: { Text("While closed") } footer: {
-            if !preferences.values.showsWhileClosed(.timer) { SectionNote("Turn on While closed above to use this.") }
+            .disabled(!preferences.values.showsWhileClosed(.timer))
+        }
+        MoreSettings {
+            Section {
+                Picker("Long break", selection: $preferences.values.timerOptions.longBreakEvery) {
+                    Text("Never").tag(0)
+                    ForEach(2..<9) { Text("Every \($0) rounds").tag($0) }
+                }
+                if options.longBreakEvery > 0 { minutes("Long break length", $preferences.values.timerOptions.longBreakMinutes) }
+                Toggle("Start breaks by themselves", isOn: $preferences.values.timerOptions.startsBreaks)
+            }
+            Section {
+                ForEach($preferences.values.timerOptions.presets) { $preset in
+                    PresetRow(preset: $preset, minutes: Self.minutes) {
+                        preferences.values.timerOptions.presets.removeAll { $0.id == preset.id }
+                    }
+                }
+                Button("Add preset") { preferences.values.timerOptions.addPreset() }
+                    .disabled(options.presets.count >= TimerOptions.presetLimit)
+            } header: { Text("Your presets") } footer: {
+                SectionNote("Up to \(TimerOptions.presetLimit). They are on the tile after you press Focus.")
+            }
         }
     }
 

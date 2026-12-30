@@ -24,6 +24,12 @@ final class CountdownModel: ActivityModel {
     /// Set from the tile for this visit only.
     var pageForNow: CountdownOptions.Page?
 
+    /// Something is tomorrow or today.
+    @ObservationIgnored var warn: (HUDEvent) -> Void = { _ in }
+    @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private var morning: Task<Void, Never>?
+    static let saidKey = "countdown.said"
+
     @ObservationIgnored private let store: CountdownStore
     @ObservationIgnored private let clock: () -> Date
     @ObservationIgnored private let currentZone: () -> TimeZone
@@ -33,10 +39,11 @@ final class CountdownModel: ActivityModel {
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var hasLoaded = false
+    @ObservationIgnored private var saidDay: Int?
     private var isDemo = false
 
     convenience init(preferences: Preferences? = nil) {
-        self.init(preferences: preferences, store: CountdownStore())
+        self.init(preferences: preferences, store: CountdownStore(), defaults: .standard)
     }
 
     init(
@@ -44,11 +51,13 @@ final class CountdownModel: ActivityModel {
         store: CountdownStore,
         now: @escaping () -> Date = Date.init,
         zone: @escaping () -> TimeZone = { .current },
-        center: NotificationCenter = .default
+        center: NotificationCenter = .default,
+        defaults: UserDefaults? = nil
     ) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = store
         self.center = center
+        self.defaults = defaults
         clock = now
         currentZone = zone
         self.now = now()
@@ -239,14 +248,19 @@ final class CountdownModel: ActivityModel {
 
     private func followClosedChoice() {
         guard isStarted else { return }
-        withObservationTracking { _ = preferences.values.showsWhileClosed(.countdown) } onChange: { [weak self] in
+        withObservationTracking {
+            _ = preferences.values.showsWhileClosed(.countdown)
+            _ = preferences.values.countdownOptions.remindsDayBefore
+        } onChange: { [weak self] in
             Task { @MainActor in self?.followClosedChoice() }
         }
         sync()
     }
 
     private func sync() {
-        followDays(isVisible || isStarted && preferences.values.showsWhileClosed(.countdown))
+        let reminds = isStarted && options.remindsDayBefore
+        followDays(isVisible || reminds || isStarted && preferences.values.showsWhileClosed(.countdown))
+        followMornings(reminds)
         followMinutes(isVisible)
     }
 
@@ -288,6 +302,33 @@ final class CountdownModel: ActivityModel {
         now = clock()
         let zone = currentZone()
         if zone != self.zone { self.zone = zone }
+        // The clock or the zone may have moved the morning.
+        if morning != nil { waitForMorning() }
+    }
+
+    private func followMornings(_ follows: Bool) {
+        guard follows != (morning != nil) else { return }
+        if follows { waitForMorning() } else { morning?.cancel(); morning = nil }
+    }
+
+    private func waitForMorning() {
+        morning?.cancel()
+        let said = saidDay ?? defaults?.object(forKey: Self.saidKey) as? Int
+        let wait = CountdownReminder.next(after: clock(), said: said, in: zone).timeIntervalSince(clock())
+        morning = Task { [weak self] in
+            // The notch needs a moment after jpy or the Mac started.
+            try? await Task.sleep(for: .seconds(max(wait, 0) + 3), tolerance: .seconds(1))
+            if !Task.isCancelled { self?.remind() }
+        }
+    }
+
+    /// Split out so tests need not wait for the morning.
+    func remind() {
+        (now, zone) = (clock(), currentZone())
+        saidDay = today.number
+        defaults?.set(today.number, forKey: Self.saidKey)
+        if let event = CountdownReminder.event(for: CountdownItem.arranged(items, today: today, options: options), today: today) { warn(event) }
+        if morning != nil { waitForMorning() }
     }
 
     // MARK: Demo
