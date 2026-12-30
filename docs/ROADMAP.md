@@ -56,6 +56,6 @@ Some things are finished or close to it, but wait on a branch of their own until
 
 - **Dragging a window from anywhere** while holding keys: `window-dragging`, with its open points in `docs/WINDOW_DRAGGING.md` there. That commit is already in this history and was taken out again, so bring it back by reverting 4f8eec4, not by merging.
 - **Capture**, for text, codes and pictures from anywhere on screen: `parked/capture`.
-- **Answering a coding session from the notch** when it asks for permission: `parked/agent-approvals`.
+- **Seeing which coding session waits for you**, with a click that goes to its terminal: `parked/agent-approvals`.
 
 Slack and Gmail need reviewed apps. Notifications have no public API. Music comes back as its own component.

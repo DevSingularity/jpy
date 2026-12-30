@@ -16,6 +16,7 @@ import Testing
     private let services: Services
 
     init() {
+        TestWindows.refusesOtherProcesses
         let preferences = Preferences(defaults: nil), log = log, events = Events()
         preferences.values.pages = [Page(left: .weather, right: nil)]
         (preferences.values.pinned, preferences.values.compactOrder, preferences.values.timerSound) = ([], [], false)

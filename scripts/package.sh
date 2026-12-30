@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/jpy.app. Set UNIVERSAL=1 for arm64 and x86_64 (needs Xcode), DMG=1 for a disk image.
+# Builds dist/jpy.app. Set UNIVERSAL=1 for arm64 and x86_64, DMG=1 for a disk image.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh

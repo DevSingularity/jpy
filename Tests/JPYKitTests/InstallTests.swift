@@ -138,6 +138,35 @@ import Testing
         #expect(SingleInstance.replacedPid(["jpy", "--takes-over"]) == nil)
     }
 
+    @Test(arguments: [("0.1.0", "0.2.0", true), ("0.2.0-beta.1", "0.2.0", true), ("0.2.0", "0.2.0", false), ("0.3.0", "0.2.0", false)])
+    func aNewerCopyTakesThePlaceOfAnOlderOne(open: String, starting: String, replaces: Bool) throws {
+        let name = "jpy-tests-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var log: [String] = []
+        /// Saves a moment after it was asked, as the real one does.
+        func copy(staysOpen: Bool = false) -> SingleInstance.Other {
+            var left = 3
+            return .init { log.append("quit") } isGone: {
+                left -= 1
+                if left == 0, !staysOpen { log.append("saved") }
+                return left <= 0 && !staysOpen
+            }
+        }
+        let version = AppVersion(starting)
+        func start(_ others: [pid_t: SingleInstance.Other]) { SingleInstance.replaceOlder(with: version, defaults: defaults, patience: 9, pause: {}) { others[$0] } }
+
+        start([900: copy()])
+        #expect(log.isEmpty, "It did not say its version")
+        SingleInstance.remember(pid: 900, version: AppVersion(open), in: defaults)
+        start([901: copy()])
+        #expect(log.isEmpty, "The one that said it is gone")
+        start([901: copy(), 900: copy()])
+        #expect(log == (replaces ? ["quit", "saved"] : []))
+        log = []
+        start([900: copy(staysOpen: true)])
+        #expect(log == (replaces ? ["quit"] : []))
+    }
+
     // MARK: Lost access
 
     @Test func tellsAForgottenAnswerFromANo() {

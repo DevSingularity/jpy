@@ -138,6 +138,7 @@ import Testing
             let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
             services.preferences.values.appearanceOptions = Look.accent.options
             let place = IslandPlace(display: 1, metrics: NotchMetrics(notchWidth: 180, height: 32, hasNotch: hasCamera, isFloating: !hasCamera))
+            TestWindows.refusesOtherProcesses
             let size = CGSize(width: 400, height: 50), host = NSHostingView(rootView: NotchRootView(services: services, place: place))
             let window = offscreen(host, size)
             defer { window.close() }
