@@ -272,7 +272,7 @@ import Testing
     @Test func callIsOfferedForCurrentAndNext() {
         func call(_ title: String, _ start: Date, _ end: Date) -> CalendarEvent {
             var event = event(title, start, end)
-            event.meeting = MeetingLink(url: URL(string: "https://zoom.us/j/1")!, service: "Zoom")
+            event.meeting = MeetingLink(URL(string: "https://zoom.us/j/1")!)
             return event
         }
         let events = [call("Over", at(10, 8), at(10, 9)), call("Running", at(10, 9), at(10, 11)), call("Next", at(10, 12), at(10, 13)), call("Later", at(10, 14), at(10, 15))]

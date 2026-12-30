@@ -8,7 +8,6 @@ struct DayBands: View {
     let plan: DayPlan
     let them: ClockPlace
     let rowHeight: CGFloat
-    @State private var drawingFrom: Date?
 
     var body: some View {
         GeometryReader { proxy in

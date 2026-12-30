@@ -43,7 +43,6 @@ import Testing
         let relaunched = NotesModel(directory: nested, notificationCenter: center)
         relaunched.start()
         #expect(relaunched.text == "First line\nSecond line")
-        #expect(relaunched.wordCount == 4)
     }
 
     @Test func debouncesAutosave() async throws {

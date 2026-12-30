@@ -66,7 +66,6 @@ final class NotesModel: ActivityModel {
         }
     }
 
-    var wordCount: Int { NoteStats.wordCount(text) }
     var counterText: String? { NoteStats.label(text, counter: options.counter) }
     var canClear: Bool { !text.isEmpty || notes.count > 1 }
     var canUndoClear: Bool { undoable != nil }
