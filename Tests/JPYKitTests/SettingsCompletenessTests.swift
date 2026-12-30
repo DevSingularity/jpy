@@ -95,6 +95,22 @@ import Testing
         #expect(opened == 1)
     }
 
+    /// Weather has six and a link to its data. The tools to choose from are one list, and so are your calendars.
+    @Test(arguments: [(.weather, 7), (.system, 7), (.calendar, 7), (.tools, 8)] as [(ActivityID, Int)])
+    func aLongPageShowsWhatPeopleChangeAndSearchFindsTheRest(activity: ActivityID, inSight: Int) throws {
+        let section = SettingsSection.component(activity), navigation = SettingsNavigation()
+        navigation.section = section
+        func rows() -> Set<String> {
+            let shown = Set(AccessibilityTree.read(SettingsPage(services: Screen.demoServices(), navigation: navigation), size: CGSize(width: 560, height: 1400)).flatMap { [$0.label, $0.value] })
+            return Set(SettingsIndex.rows.filter { $0.section == section }.compactMap(\.row)).intersection(shown)
+        }
+        let closed = rows()
+        #expect(closed.count == inSight, "\(closed.sorted())")
+        let hidden = try #require(SettingsIndex.rows.first { $0.section == section && !closed.contains($0.row ?? "") })
+        navigation.open(hidden)
+        #expect(rows().contains(hidden.row ?? ""))
+    }
+
     @Test func moreOpensForAResultAndClosesOnAnotherPage() throws {
         let navigation = SettingsNavigation()
         navigation.open(try #require(SettingsIndex.hits(for: "calm motion").first))
