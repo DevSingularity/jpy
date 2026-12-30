@@ -81,6 +81,65 @@ import Testing
         #expect(shown == ["a"] && alerts.waiting.count == 1)
     }
 
+    @Test func whatComesUnderTheOpenPanelIsSaidOnceItCloses() async throws {
+        var shown: [String] = []
+        let alerts = HeldAlerts(pause: .zero) { event, _ in shown.append(event.text) }
+        alerts.isCovered = true
+        alerts.say(alert("a"), for: 0)
+        #expect(shown.isEmpty && alerts.waiting.count == 1)
+        alerts.isCovered = false
+        try await eventually("said") { shown == ["a"] && alerts.waiting.isEmpty }
+    }
+
+    /// Locked, asleep or behind a full screen app. Nothing looks on a timer, only when one of these ends.
+    @Test func whatComesWhileNobodyCanSeeItWaits() async throws {
+        var shown: [String] = [], isSeen = false, looks = 0
+        let clock = TestClock(), center = NotificationCenter(), unlocked = Notification.Name("unlocked")
+        let alerts = HeldAlerts(pause: .zero, sights: [(center, unlocked)], clock: { clock.now }, canBeSeen: { looks += 1; return isSeen }) { event, _ in shown.append(event.text) }
+        #expect(!alerts.isWatching)
+        alerts.say(alert("evening"), for: 0)
+        clock.now += HeldAlerts.shelfLife + 1
+        ["a", "b", "a"].forEach { alerts.say(alert($0), for: 0) }
+        #expect(shown.isEmpty && alerts.isWatching && alerts.waiting.map(\.event.text) == ["b", "a"], "What is long over is gone")
+        let before = looks
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(looks == before)
+        isSeen = true
+        center.post(name: unlocked, object: nil)
+        try await eventually("each one is said once") { shown == ["b", "a"] && alerts.waiting.isEmpty }
+        #expect(!alerts.isWatching)
+    }
+
+    /// An app that leaves full screen still fills the display when macOS says so.
+    @Test func looksAgainOnceTheDisplayHasSettled() async throws {
+        var shown: [String] = [], isSeen = false
+        let center = NotificationCenter(), left = Notification.Name("left")
+        let alerts = HeldAlerts(pause: .zero, sights: [(center, left)], canBeSeen: { isSeen }) { event, _ in shown.append(event.text) }
+        alerts.say(alert("a"), for: 0)
+        center.post(name: left, object: nil)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(shown.isEmpty)
+        isSeen = true
+        try await eventually("said") { shown == ["a"] }
+    }
+
+    @Test func theNotchTellsWhetherAlertsCanBeSeen() {
+        let services = demo()
+        services.devices.canBeSeen = { false }
+        services.alerts.say(alert("locked"), for: 1)
+        #expect(services.alerts.waiting.count == 1 && services.hud.current == nil)
+        #expect(HeldAlerts.sights.contains { $0.name.rawValue == "com.apple.screenIsUnlocked" } && HeldAlerts.sights.contains { $0.name == NSWorkspace.activeSpaceDidChangeNotification })
+    }
+
+    /// Two at once would leave the first one no time to be read.
+    @Test func twoAtOnceTakeTurns() async throws {
+        var shown: [String] = []
+        let alerts = HeldAlerts(pause: .zero) { event, _ in shown.append(event.text) }
+        ["a", "b", "a"].forEach { alerts.say(alert($0), for: 0.1) }
+        #expect(shown == ["a"])
+        try await eventually("then the other, and nothing twice") { shown == ["a", "b"] && alerts.waiting.isEmpty }
+    }
+
     @Test func onlyFocusHolds() {
         let services = demo()
         services.timer.cancelTimer()

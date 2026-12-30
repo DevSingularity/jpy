@@ -783,6 +783,19 @@ import UniformTypeIdentifiers
         #expect(!camera.isRunning && services.mirror.phase == .off)
     }
 
+    /// Search opens it there when Mirror is not in the notch. Until macOS allows the camera, Start asks.
+    @Test(arguments: [true, false]) func startsInItsOwnWindowOnceTheCameraIsAllowed(isAllowed: Bool) {
+        TestWindows.refusesOtherProcesses
+        var questions = 0
+        let preferences = Preferences(defaults: nil), area = CGRect(x: 0, y: 0, width: 1470, height: 900)
+        let services = Services(preferences: preferences, mirror: model(isAllowed ? .authorized : .notDetermined, request: { questions += 1; return true }, preferences: preferences))
+        services.standalone = StandaloneWindows(services: services, defaults: nil, screen: .init(present: { _ in }, focus: { _ in }, isClickInApp: { true }, areas: { [area] }, main: { area }, pointer: { .zero }))
+        services.standalone.show(.mirror)
+        #expect(camera.starts.count == (isAllowed ? 1 : 0) && questions == 0)
+        services.standalone.close(.mirror)
+        #expect(!camera.isRunning && services.mirror.phase == .off)
+    }
+
     @Test func openingMirrorNeverAsksForTheCamera() async throws {
         var questions = 0
         let preferences = Preferences(defaults: nil)
