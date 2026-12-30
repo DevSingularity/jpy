@@ -10,6 +10,8 @@ final class WelcomeModel {
     /// Kept per need, so ticking one never half ticks another that shares a component.
     private(set) var picks: [WelcomeNeed: Set<ActivityID>] = [:]
     let login: LoginItem
+    /// Ticked to start with. Nothing changes before Welcome is finished.
+    private(set) var opensAtLogin: Bool
     private(set) var statuses: [WelcomePermission: WelcomePermission.Status] = [:]
     private(set) var asking: WelcomePermission?
     private(set) var done: Set<WelcomeGesture>
@@ -19,11 +21,14 @@ final class WelcomeModel {
     @ObservationIgnored private let access: WelcomeAccess
     @ObservationIgnored private let original: WelcomeLayout
 
-    init(services: Services, step: WelcomeStep = .hello, access: WelcomeAccess? = nil, done: Set<WelcomeGesture> = []) {
+    init(services: Services, step: WelcomeStep = .hello, access: WelcomeAccess? = nil, login: LoginItem? = nil, done: Set<WelcomeGesture> = []) {
         self.services = services
         self.step = step
         self.done = done
-        login = LoginItem(services.isDemo ? .sample() : .system)
+        let login = login ?? LoginItem(isDemo: services.isDemo)
+        self.login = login
+        // Somebody who quit halfway may have turned it off since, here or in System Settings.
+        opensAtLogin = login.choice ?? (login.status != .needsApproval)
         self.access = access ?? (services.isDemo ? .sample() : .live(services))
         original = WelcomeLayout(services.preferences.values)
         stage = Services(preferences: Preferences(defaults: nil), isDemo: true)
@@ -41,6 +46,16 @@ final class WelcomeModel {
         refreshAccess()
         // The last step says that copies are kept and has the switch for it.
         if step == .open { services.clipboard.isWaiting = false }
+    }
+
+    func setOpensAtLogin(_ opens: Bool) { (opensAtLogin, login.choice) = (opens, opens) }
+
+    /// Done was clicked. False when macOS refused the login item: the step then says so, and another click leaves without it.
+    func finish() -> Bool {
+        login.set(opensAtLogin)
+        guard login.problem != nil else { return true }
+        opensAtLogin = false
+        return false
     }
 
     /// Closed before the last step, nobody was told that copies are kept. Only somebody who picked Clipboard wants that.

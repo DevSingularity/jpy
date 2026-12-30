@@ -8,10 +8,11 @@ struct GeneralSettings: View {
     @State private var login: LoginItem
     @State private var status: JPYStatus
 
-    init(services: Services, navigation: SettingsNavigation, access: WelcomeAccess? = nil) {
+    init(services: Services, navigation: SettingsNavigation, access: WelcomeAccess? = nil, login: LoginItem? = nil) {
         (self.services, self.navigation, preferences) = (services, navigation, services.preferences)
-        _login = State(initialValue: LoginItem(services.isDemo ? .sample() : .system))
-        _status = State(initialValue: JPYStatus(services: services, access: access))
+        let login = login ?? LoginItem(isDemo: services.isDemo)
+        _login = State(initialValue: login)
+        _status = State(initialValue: JPYStatus(services: services, access: access, login: login))
     }
 
     var body: some View {

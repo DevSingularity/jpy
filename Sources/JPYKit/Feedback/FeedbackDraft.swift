@@ -34,10 +34,18 @@ struct FeedbackDraft: Codable, Equatable {
     var files: [String] = []
     /// Where it was opened to be sent. Only the person knows whether it was.
     var handedTo: Channel?
+    /// Added, but not copied yet when jpy quit. Only for the next time, never part of what is sent. nil in drafts from before.
+    var unfinished: [Unfinished]?
+
+    struct Unfinished: Codable, Equatable {
+        /// Its place among the pictures and videos.
+        var index: Int
+        var original: URL
+    }
 
     enum Channel: String, Codable { case gitHub, email }
 
-    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty }
+    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty && unfinished == nil }
 }
 
 /// The draft and its files, in one folder that is gone once it was sent.
@@ -62,6 +70,14 @@ struct FeedbackStore {
     func clear() { try? FileManager.default.removeItem(at: folder) }
 
     func url(_ name: String) -> URL { folder.appending(path: name) }
+
+    /// Halves of what was being made when jpy quit.
+    func removeLeftovers(besides files: [String]) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        where [FeedbackMedia.Kind.picture, .video].contains(where: { name.hasPrefix("\($0.rawValue)-") }) && !files.contains(name) {
+            try? FileManager.default.removeItem(at: url(name))
+        }
+    }
 
     /// A plain name, because the one a file came with can say more than its picture.
     func newName(_ kind: FeedbackMedia.Kind, _ type: String) -> String {

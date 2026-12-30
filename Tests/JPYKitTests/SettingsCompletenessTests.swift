@@ -22,6 +22,7 @@ import Testing
         .component(.clipboard): ["Passwords", "Keychain Access", "1Password", "Bitwarden"],
         .component(.windows): Set(WindowAction.allCases.map(\.title)),
         .shortcuts: Set((1...40).map { "\($0) without a shortcut" }),
+        .alerts: ["Open Devices"],
         .component(.devices): ["Desk mouse", "Maya's earbuds", "Keyboard", "Kitchen speaker"],
     ]
     /// Not lists of options: a gallery, a board, a manager and a page to read.

@@ -73,10 +73,10 @@ enum SettingsIndex {
             ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Paste one after another", ""),
         ]),
         (.alerts, [
-            ("Show hardware alerts", "Charging, Volume, Brightness"), ("Show volume and brightness", "Sound, Double, Twice"), ("Volume", "Speaker, Mute"),
-            ("Display brightness", "Screen"), ("Keyboard light", "Backlight"), ("Headphones", "Audio, Connected"), ("Show when power is plugged in or out", "Charging, Battery, Connected"),
+            ("Show volume and brightness in the notch", "Sound, Double, Twice, Hardware alerts, Media keys, Permission, Accessibility"), ("Volume", "Speaker, Mute"),
+            ("Display brightness", "Screen"), ("Keyboard light", "Backlight"), ("Show when power is plugged in or out", "Charging, Battery, Connected"),
             ("Low battery alert", "Warning"), ("Battery alert level", "Threshold, Percentage"), ("Alert style", "Number, Bar"), ("Alert duration", "Time, Short, Long"),
-            ("Preview alert", "Sample"), ("Play preview", "Example"), ("Replace system alerts", "Media keys, Overlay"), (AppAccess.system.name, "Permission, Accessibility"),
+            ("Preview alert", "Sample"), ("Play preview", "Example"), ("Replace system alerts", "Media keys, Overlay"),
         ]),
         (.component(.calendar), [
             ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Offer Mirror before calls", "Camera, Meeting, Suggestion"), ("Only in working hours", "Quiet, Weekend"),
@@ -141,6 +141,6 @@ enum SettingsIndex {
             ("Usual length", "Keep awake, Caffeine"), ("Sound output", "Speakers, Headphones, Volume"), ("Keep the display on too", "Keep awake"), ("Stop on low battery", "Keep awake"), ("Pause while locked", "Keep awake, Lock screen, Sleep, Battery"), ("Copy colours as", "Colour format, Hex"),
         ]),
         (.component(.windows), [("Space between windows", "Gap, Margin"), ("Layouts on the tile", "Halves, Thirds, Quarters"), ("Left half", "Shortcut"), ("More layouts", "Shortcuts")]),
-        (.component(.devices), [("Low battery", "Warning"), ("Headphones connecting", "AirPods"), ("Beside the camera", "While closed"), ("Only when it is low", "While closed, Battery")]),
+        (.component(.devices), [("Low battery", "Warning"), ("Headphones connecting", "AirPods, Audio, Connected, Alert"), ("Beside the camera", "While closed"), ("Only when it is low", "While closed, Battery")]),
     ]
 }

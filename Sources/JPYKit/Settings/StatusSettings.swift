@@ -11,32 +11,35 @@ struct StatusSettings: View {
     var body: some View {
         Section {
             summary
-            ForEach(status.items) { item in
-                HStack(spacing: 12) {
-                    Image(systemName: symbol(item)).font(.title3).foregroundStyle(.secondary).frame(width: 44).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title(item))
-                        Text(reason(item)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    Spacer(minLength: 8)
-                    action(item)
-                }
-            }
+            ForEach(status.items, content: row)
         }
         .onChange(of: services.preferences.values) { status.refresh() }
         .onChange(of: services.quick.unavailableShortcuts) { status.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in status.refresh() }
         .task { await status.follow() }
+        if !status.optional.isEmpty { Section("Optional") { ForEach(status.optional, content: row) } }
+    }
+
+    private func row(_ item: Attention) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol(item)).font(.title3).foregroundStyle(.secondary).frame(width: 44).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title(item))
+                Text(reason(item)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            action(item)
+        }
     }
 
     private var summary: some View {
-        let count = status.items.count
+        let count = status.items.count, isWhole = status.optional.isEmpty
         return HStack(spacing: 12) {
             AppIcon().scaleEffect(0.043).frame(width: 44, height: 44).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(count == 0 ? "Everything works" : count == 1 ? "1 thing needs you" : "\(count) things need you").font(.title3.weight(.semibold))
-                Text(count == 0 ? "Nothing is waiting for you." : "Until then, the rest of jpy works.").font(.callout).foregroundStyle(.secondary)
+                Text(count == 0 ? isWhole ? "Everything works" : "Nothing needs you" : count == 1 ? "1 thing needs you" : "\(count) things need you").font(.title3.weight(.semibold))
+                Text(count == 0 ? isWhole ? "Nothing is waiting for you." : "What you have not allowed is below." : "Until then, the rest of jpy works.").font(.callout).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             Image(systemName: count == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -53,6 +56,7 @@ struct StatusSettings: View {
         case .copiesBlocked: "doc.on.clipboard.fill"
         case .shortcutsTaken: "keyboard.fill"
         case .refused: SettingsSection.connections.symbol
+        case .loginBlocked: "power"
         }
     }
 
@@ -63,6 +67,7 @@ struct StatusSettings: View {
         case .copiesBlocked: "Paste from Other Apps"
         case .shortcutsTaken(let count): count == 1 ? "1 shortcut is taken" : "\(count) shortcuts are taken"
         case .refused(let service): service.title
+        case .loginBlocked: "Open at login"
         }
     }
 
@@ -73,6 +78,7 @@ struct StatusSettings: View {
         case .copiesBlocked: "Keeps what you copy. Without it, the clipboard history stays empty."
         case .shortcutsTaken: "Another app has the same keys, so jpy does not get them."
         case .refused(let service): "\(service.title) does not accept your token any more. Replace it, and your things come back."
+        case .loginBlocked: "macOS does not open jpy yet. Turn on jpy under Login Items."
         }
     }
 
@@ -86,6 +92,7 @@ struct StatusSettings: View {
         case .copiesBlocked: systemSettings(ClipboardAccess.settings, for: "Paste from Other Apps")
         case .shortcutsTaken: Button("Change") { open(.shortcuts) }.accessibilityLabel("Change shortcuts")
         case .refused(let service): Button("Open Connections") { open(.connections) }.accessibilityLabel("Open Connections for \(service.title)")
+        case .loginBlocked: Button("Open System Settings", action: LoginItem.openSystemSettings).accessibilityLabel("Open System Settings for Login Items")
         }
     }
 
