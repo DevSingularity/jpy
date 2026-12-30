@@ -28,7 +28,7 @@ struct WeatherView: View {
                                 }
                                 .frame(width: 250, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    if let advice = model.advice { WeatherAdviceLine(advice: advice, report: report, unit: model.unit)}
+                                    if let advice = model.advice { WeatherAdviceLine(advice: advice, report: report, unit: model.unit).padding(.top, sitsBelow ? -6 : 0)}
                                     Spacer(minLength: 0)
                                     forecastRange(report)
                                 }
