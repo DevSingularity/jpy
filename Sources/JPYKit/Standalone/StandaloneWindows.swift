@@ -285,7 +285,8 @@ final class StandaloneWindows {
         absences.insert(absence)
         for window in open.values {
             guard window.isPinned else { close(window.activity); continue }
-            guard !window.isResting, !services.isDemo else { continue }
+            // The shelf samples nothing, and resting would end its undo, for some files the only way back.
+            guard window.activity != .shelf, !window.isResting, !services.isDemo else { continue }
             window.isResting = true
             services.model(for: window.activity).setVisible(false)
         }

@@ -55,6 +55,13 @@ import Testing
         #expect(await mac(27, 3, allows: ["all"], answer: .apiDisabled).isAccepted(by: 1))
     }
 
+    /// Some apps answer like this for reasons of their own. Then nobody chose anything, and there is just no window.
+    @Test func onlyAChoiceOfAppsMakesARefusal() {
+        for (major, minor) in [(14, 0), (26, 4), (27, 2)] { #expect(!mac(major, minor, allows: ["all"], keys: nil).isRefusal(.apiDisabled)) }
+        #expect(!mac(27, 3, allows: ["all"]).isRefusal(.apiDisabled))
+        #expect(mac(27, 3, allows: ["notes"]).isRefusal(.apiDisabled) && !mac(27, 3, allows: ["notes"]).isRefusal(.noValue))
+    }
+
     /// macOS 27.3 can stay silent when asked, so the page opens as well.
     @Test func asksInTheWayOfEachSystem() {
         let asked = OSAllocatedUnfairLock(initialState: [String]())

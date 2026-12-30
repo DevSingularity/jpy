@@ -312,12 +312,13 @@ extension Check {
     }
 
     private func closedForms() async {
-        services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 1)
-        await wait(0.1)
+        services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 2)
+        // Until it settles, the window has room for what was there before too.
+        await wait(0.8)
+        expectInPlace("an alert widens the closed island")
         let wide = laptop.panel.frame.width
-        expect("an alert widens the closed island", services.layout(at: laptop.place).windowFrame(on: Self.laptop).width == wide)
         picture("alert")
-        await wait(1.8)
+        await wait(2.2)
         expectInPlace("and it goes back")
         expect("narrower than the alert", laptop.panel.frame.width < wide)
         services.preferences.values.keepsRightSideFree = true
