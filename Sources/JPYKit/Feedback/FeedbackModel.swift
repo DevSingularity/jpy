@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Observation
 import UniformTypeIdentifiers
 
@@ -29,11 +30,17 @@ final class FeedbackModel {
     private(set) var attachments: [Attachment] = []
     /// Why something was not added or did not open.
     private(set) var problem: String?
+    /// Why the draft would be gone after quitting. Cleared by the next save that works.
+    private(set) var saveProblem: String?
+    /// False for a moment after handing over, because the button that throws the draft away takes the place of the one just clicked.
+    private(set) var canFinish = true
     private(set) var details: [String]
 
     @ObservationIgnored private let store: FeedbackStore
     @ObservationIgnored private let world: World
-    @ObservationIgnored private var work: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var work: [UUID: Task<Result<String, any Error>, Never>] = [:]
+    /// The newest of each kind, which the next one waits for.
+    @ObservationIgnored private var latest: [FeedbackMedia.Kind: Task<Result<String, any Error>, Never>] = [:]
     @ObservationIgnored private var saving: Task<Void, Never>?
 
     init(store: FeedbackStore = FeedbackStore(), world: World = World()) {
@@ -49,6 +56,12 @@ final class FeedbackModel {
 
     /// The panel comes to the front, maybe days after it was made.
     func opened() { details = world.details().lines }
+
+    /// Fixed samples for pictures of the panel, never on disk.
+    func loadDemo(_ sample: FeedbackDraft, files: [(kind: FeedbackMedia.Kind, preview: CGImage?)] = []) {
+        draft = sample
+        attachments = files.enumerated().map { Attachment(kind: $1.kind, name: "\($1.kind.rawValue)-\($0 + 1)", state: .ready, preview: $1.preview) }
+    }
 
     // MARK: Writing
 
@@ -78,8 +91,12 @@ final class FeedbackModel {
     func save() {
         saving?.cancel()
         draft.files = attachments.filter { $0.state == .ready }.compactMap(\.name)
-        guard !draft.isEmpty else { return store.clear() }
-        do { try store.save(draft) } catch { problem = "This is not kept if you quit. \(error.localizedDescription)" }
+        // What is being made is already in the folder.
+        guard !draft.isEmpty || isWorking else { return store.clear() }
+        do {
+            try store.save(draft)
+            saveProblem = nil
+        } catch { saveProblem = "This is not kept if you quit. \(error.localizedDescription)" }
     }
 
     // MARK: Pictures and videos
@@ -117,7 +134,8 @@ final class FeedbackModel {
     /// True when the pasteboard had something to add.
     func paste(from board: NSPasteboard? = nil) -> Bool {
         let board = board ?? world.pasteboard()
-        let files = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []).filter { FeedbackMedia.kind(of: $0) != nil }
+        // Also a file that cannot be added, because the text would get its path.
+        let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if !files.isEmpty { add(files); return true }
         // A copied cell or page brings a picture of its text.
         guard board.string(forType: .string) == nil, let data = board.data(forType: .png) ?? board.data(forType: .tiff) else { return false }
@@ -155,13 +173,18 @@ final class FeedbackModel {
     private func add(_ kind: FeedbackMedia.Kind, make: @escaping @Sendable (FeedbackStore) async throws -> String) {
         let item = Attachment(kind: kind), store = store
         attachments.append(item)
-        work[item.id] = Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<String, any Error> in
-                do {
-                    try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
-                    return .success(try await make(store))
-                } catch { return .failure(error) }
-            }.value
+        // One after another. As many videos at once as the Mac has cores wait for each other forever.
+        let making = Task.detached(priority: .userInitiated) { [before = latest[kind]] () -> Result<String, any Error> in
+            _ = await before?.value
+            do {
+                try Task.checkCancellation()
+                try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
+                return .success(try await make(store))
+            } catch { return .failure(error) }
+        }
+        (work[item.id], latest[kind]) = (making, making)
+        Task {
+            let result = await making.value
             work[item.id] = nil
             guard let index = attachments.firstIndex(where: { $0.id == item.id }) else {
                 // Removed while it was being made.
@@ -172,10 +195,16 @@ final class FeedbackModel {
             case .success(let name):
                 (attachments[index].name, attachments[index].state) = (name, .ready)
                 showPreview(of: item.id)
-            case .failure(let error): attachments[index].state = .failed((error as? FeedbackMedia.Problem)?.errorDescription ?? "This could not be read.")
+            case .failure(let error): attachments[index].state = .failed(Self.reason(error))
             }
             save()
         }
+    }
+
+    private static func reason(_ error: any Error) -> String {
+        if let problem = error as? FeedbackMedia.Problem { return problem.errorDescription ?? "" }
+        let isFull = (error as? CocoaError)?.code == .fileWriteOutOfSpace || (error as? AVError)?.code == .diskFull
+        return isFull ? "This Mac has no space left for a copy of this." : "This could not be read."
     }
 
     private func showPreview(of id: UUID) {
@@ -210,8 +239,7 @@ final class FeedbackModel {
         }
         guard world.open(issue.url) else { return problem = "No browser opened. Nothing was sent." }
         copyFiles()
-        draft.handedTo = .gitHub
-        save()
+        handOver(to: .gitHub)
     }
 
     /// One Command V in the browser then uploads all of them.
@@ -228,8 +256,16 @@ final class FeedbackModel {
         problem = nil
         let text = ([draft.text] + sentDetails).joined(separator: "\n"), files = attachments.filter { $0.state == .ready }.compactMap(\.name).map(store.url)
         guard world.email(world.emailAddress, "jpy: " + FeedbackIssue.title(draft.text), text, files) else { return problem = "No mail app is set up on this Mac." }
-        draft.handedTo = .email
+        handOver(to: .email)
+    }
+
+    private func handOver(to channel: FeedbackDraft.Channel) {
+        (draft.handedTo, canFinish) = (channel, false)
         save()
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            canFinish = true
+        }
     }
 
     func keepEditing() {
@@ -241,7 +277,7 @@ final class FeedbackModel {
     func finish() {
         saving?.cancel()
         work.values.forEach { $0.cancel() }
-        (attachments, draft, problem) = ([], FeedbackDraft(), nil)
+        (attachments, draft, problem, saveProblem) = ([], FeedbackDraft(), nil, nil)
         store.clear()
     }
 }

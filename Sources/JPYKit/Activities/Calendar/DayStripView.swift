@@ -16,11 +16,12 @@ struct DayStripView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            arrow("chevron.left", isWeek ? "Previous week" : "Previous day", isWeek ? -7 : -1)
+            // On a whole page they stand beside the month.
+            if !isLarge { arrow(back: true) }
             ForEach(DayStrip.days(for: model.options.strip, showing: model.selectedDay, count: count, calendar: model.calendar), id: \.self) { day in
                 cell(day).frame(maxWidth: .infinity)
             }
-            arrow("chevron.right", isWeek ? "Next week" : "Next day", isWeek ? 7 : 1)
+            if !isLarge { arrow(back: false) }
         }
         .frame(height: height)
         // A day on the strip is a choice, so the arrows choose as they go.
@@ -32,13 +33,14 @@ struct DayStripView: View {
         }
     }
 
-    private func arrow(_ symbol: String, _ label: String, _ days: Int) -> some View {
-        Button { model.move(by: days) } label: {
-            Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary).frame(width: 24, height: height)
+    private func arrow(back: Bool) -> some View {
+        let label = model.stepLabel(back: back)
+        return Button { model.step(back: back) } label: {
+            Image(systemName: back ? "chevron.left" : "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary).frame(width: 24, height: height)
         }
         .buttonStyle(ChipStyle(fill: .clear, radius: 8))
         // A whole week leaves no room, so the arrows reach into the margins.
-        .padding(days < 0 ? .leading : .trailing, isTight ? -10 : 0)
+        .padding(back ? .leading : .trailing, isTight ? -10 : 0)
         .help(label)
         .accessibilityLabel(label)
     }
@@ -63,4 +65,20 @@ struct DayStripView: View {
         .accessibilityValue(dots.isEmpty ? "" : "Has events")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+}
+
+/// The arrows of the strip where it has a whole page.
+struct WeekArrows: View {
+    let model: CalendarModel
+
+    var body: some View {
+        IconButton(symbol: "chevron.left", label: model.stepLabel(back: true)) { model.step(back: true) }
+        IconButton(symbol: "chevron.right", label: model.stepLabel(back: false)) { model.step(back: false) }
+    }
+}
+
+private extension CalendarModel {
+    var stepsByWeek: Bool { options.strip != .centred }
+    func stepLabel(back: Bool) -> String { "\(back ? "Previous" : "Next") \(stepsByWeek ? "week" : "day")" }
+    func step(back: Bool) { move(by: (back ? -1 : 1) * (stepsByWeek ? 7 : 1)) }
 }

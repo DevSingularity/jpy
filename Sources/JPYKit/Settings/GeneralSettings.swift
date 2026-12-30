@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The front door: is everything fine, then what people come for, then how the notch behaves.
+/// The front door: is everything fine, then what people come for, then how the notch behaves, and last what is kept.
 struct GeneralSettings: View {
     let services: Services
     let navigation: SettingsNavigation
@@ -15,15 +15,14 @@ struct GeneralSettings: View {
     }
 
     var body: some View {
-        StatusSettings(status: status, services: services) { navigation.section = .shortcuts }
+        StatusSettings(status: status, services: services) { navigation.section = $0 }
         Section {
             LoginToggle(item: login)
             UpdateSettings(model: services.updates, preferences: preferences, isDemo: services.isDemo)
         } footer: {
-            SectionNote("GitHub sees your IP address, and nothing else about you. Updates are never installed for you.")
+            SectionNote("Looking for a new version shows GitHub your IP address, and nothing else about you. jpy never installs it for you.")
         }
         FeedbackSettings { services.openFeedback?(nil) }
-        BackupSettings(services: services)
         Section {
             Toggle("Open on hover", isOn: $preferences.values.opensOnHover)
             LabeledContent("Hover delay") {
@@ -47,12 +46,17 @@ struct GeneralSettings: View {
                 Text("Every display").tag(DisplayChoice.every)
             }
             Toggle("Hide in full screen", isOn: $preferences.values.hidesInFullscreen)
-            Toggle("Except calls and timers", isOn: $preferences.values.showsAlertsInFullscreen).disabled(!preferences.values.hidesInFullscreen)
+            Toggle("Except meetings and timers", isOn: $preferences.values.showsAlertsInFullscreen).disabled(!preferences.values.hidesInFullscreen)
+            Toggle(isOn: $preferences.values.tucksAway) {
+                Text("Tuck away when empty")
+                Text("On a display without a camera, leaves a thin line at the top edge to point at.")
+            }
         } header: {
             Text("Displays")
         } footer: {
-            SectionNote("In full screen, jpy comes back when a call starts or a timer ends. It stays away during films and slides, and while macOS says the screen is recorded or shared.")
+            SectionNote("In full screen, jpy comes back when a call or a meeting starts, and when a timer ends. It stays away during films and slides, and while macOS says the screen is recorded or shared.")
         }
+        BackupSettings(services: services)
         DataSettings(services: services)
     }
 }

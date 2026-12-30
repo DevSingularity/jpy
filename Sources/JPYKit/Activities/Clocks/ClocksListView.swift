@@ -13,7 +13,7 @@ struct ClocksListView: View {
                 if let message = model.places.lazy.compactMap(model.headsUp).first {
                     Text(message.replacingOccurrences(of: ". ", with: ".\n")).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(2).multilineTextAlignment(.trailing).help(message)
                 }
-                IconButton(symbol: "calendar.badge.clock", label: "Show planner") { model.fullViewForNow = .planner }
+                IconButton(symbol: "calendar.badge.clock", label: "Plan a time") { model.fullViewForNow = .planner }
                 IconButton(symbol: "plus", label: "Add city", action: model.beginAdding)
             }
             .tileHeader()
@@ -37,7 +37,7 @@ struct ClocksListView: View {
                 }
             }
         } else {
-            FadingScroll {
+            FadingScroll(bleeds: true) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 2) {
                     ForEach(entries) { entry in ClockCell(entry: entry) { model.remove(entry.id) } }
                 }

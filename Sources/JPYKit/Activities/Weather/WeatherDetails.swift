@@ -89,7 +89,7 @@ struct WeatherDetailList: View {
     let readings: [WeatherReading]
 
     var body: some View {
-        FadingScroll {
+        FadingScroll(bleeds: true) {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 ForEach(readings) { reading in
                     GridRow {

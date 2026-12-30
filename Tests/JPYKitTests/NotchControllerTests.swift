@@ -114,6 +114,30 @@ import Testing
         #expect(services.state.metrics.hasNotch == false)
     }
 
+    @Test func withNothingToShowTheDrawnIslandTucksAway() throws {
+        let laptop = try island(1), monitor = try island(2)
+        services.preferences.values.compactOrder = []
+        let camera = laptop.panel.frame
+        services.preferences.values.tucksAway = true
+        controller.placeIslands()
+        #expect(services.layout(at: laptop.place).size.height == 32 && laptop.panel.frame == camera, "The camera is there anyway")
+        let line = services.layout(at: monitor.place)
+        #expect(line.size == CGSize(width: 180, height: NotchLayout.tuckedHeight))
+        let top = CGPoint(x: Self.monitor.frame.midX, y: Self.monitor.frame.maxY)
+        #expect(controller.isOnClosed(top, of: monitor), "The pointer thrown at the edge finds it")
+        #expect(!controller.isOnClosed(CGPoint(x: top.x, y: top.y - 12), of: monitor), "The menu bar under it is free")
+        // Anything to say brings it back at its full height, and so does an alert.
+        services.timer.startTimer(minutes: 5)
+        services.preferences.values.compactOrder = [.timer]
+        #expect(services.layout(at: monitor.place).size.height == monitor.place.metrics.height)
+        services.preferences.values.compactOrder = []
+        services.hud.show(HUDEvent(kind: .power, symbol: "bolt", tint: .white, level: 0.5, text: "50"), for: 60)
+        #expect(services.layout(at: monitor.place).size.height == monitor.place.metrics.height)
+        controller.show(on: monitor)
+        #expect(services.layout(at: monitor.place) == .open(monitor.place.metrics))
+        controller.close()
+    }
+
     @Test func theDisplayChoiceMovesTheIsland() {
         services.preferences.values.display = .main
         desk.displays.reverse()
@@ -211,6 +235,47 @@ import Testing
         controller.dragEntered()
         #expect(!controller.takesEscape, "Dropping something is not reading")
         controller.close()
+    }
+
+    @Test func quittingGivesEscapeBack() {
+        let app = AppDelegate(isDemo: true, services: services)
+        app.notch = controller
+        controller.open()
+        #expect(controller.takesEscape)
+        // Before the wait for a task on its way, which hides the panel and takes up to four seconds.
+        _ = app.applicationShouldTerminate(NSApplication.shared)
+        #expect(!controller.takesEscape && !controller.isWatching)
+        controller.close()
+    }
+
+    /// The look after closing over a full screen app came for an island that was gone, and put it on the screen again.
+    @Test func anUnpluggedIslandIsLeftAlone() async throws {
+        let gone = try island(2)
+        controller.fill([2])
+        controller.show(on: gone)
+        desk.displays.removeLast()
+        controller.placeIslands()
+        #expect(gone.place.showsOnlyAlerts)
+        controller.fill([])
+        try await Task.sleep(for: .seconds(Theme.settle + 1))
+        #expect(gone.place.showsOnlyAlerts, "Nothing arranges it any more")
+    }
+
+    @Test func theVolumeKeysAreLeftToMacOSWhereNoAlertCanShow() throws {
+        let hardware = services.hardware
+        hardware.canBeSeen = { [controller] in !controller.alertDisplays.isEmpty }
+        #expect(hardware.takes(.volumeUp) && hardware.takes(.brightnessDown))
+        controller.fill([1])
+        #expect(hardware.takes(.mute), "The other display still shows it")
+        controller.fill([1, 2])
+        #expect(!hardware.takes(.volumeUp) && !hardware.takes(.mute) && !hardware.takes(.brightnessUp))
+        controller.fill([2])
+        controller.show(on: try island(1))
+        #expect(!hardware.takes(.volumeUp), "An open panel shows no alerts")
+        controller.close()
+        #expect(hardware.takes(.volumeUp))
+        services.preferences.values.hudOptions.volume = false
+        #expect(!hardware.takes(.volumeUp) && hardware.takes(.brightnessUp))
     }
 
     @Test func escapeLeavesAnOpenFormBeforeThePanel() throws {

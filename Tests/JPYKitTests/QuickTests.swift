@@ -271,6 +271,18 @@ private actor StubFiles: FileFinder {
     }
 }
 
+/// Answers when a test says so, like Spotlight on a busy Mac.
+private actor SlowFiles: FileFinder {
+    private var answer: [FileEntry]?
+
+    func finish(_ files: [FileEntry]) { answer = files }
+
+    func files(named words: [String], opened: Bool) async -> [FileEntry] {
+        while answer == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+        return answer ?? []
+    }
+}
+
 @MainActor @Suite final class QuickTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-quick-\(UUID().uuidString)")
     private var opened: [String] = [], shown: [String] = [], copied: [String] = [], commands: [QuickCommand] = [], visited: [String] = [], actions: [QuickAction] = []
@@ -672,6 +684,52 @@ private actor StubFiles: FileFinder {
         #expect(asked == [["repo"]])
         model.options.setShown(.files, false)
         #expect(model.items.isEmpty)
+    }
+
+    /// Return is often faster than Spotlight, and until then the web is the only row.
+    @Test func aFileNameDoesNotGoToTheWebBeforeTheFilesAreKnown() async throws {
+        let finder = SlowFiles(), model = makeModel(links: QuickLink.standard, finder: finder)
+        model.fileWait = .seconds(600)
+        model.query = "divorce lawyer"
+        #expect(model.selected?.id == "web")
+        model.run(model.selected!, paster: paster)
+        await finder.finish([FileEntry(path: "/Files/Divorce lawyer.pdf")])
+        try await eventually("the file") { model.selected?.file != nil }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(visited.isEmpty && dismissals == 0, "nor does a file open that nobody has seen")
+        model.run(model.selected!, paster: paster)
+        #expect(visited == ["file:///Files/Divorce%20lawyer.pdf"])
+    }
+
+    @Test(arguments: [false, true]) func theWebIsSearchedOnceNoFileFits(_ neverAnswers: Bool) async throws {
+        let finder = SlowFiles(), model = makeModel(links: QuickLink.standard, finder: finder)
+        if !neverAnswers { model.fileWait = .seconds(600) }
+        model.query = "weather lisbon"
+        for _ in 0..<2 { model.run(model.selected!, paster: paster) }
+        if !neverAnswers { await finder.finish([]) }
+        try await eventually("the web") { !visited.isEmpty }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(visited == ["https://www.google.com/search?q=weather%20lisbon"])
+    }
+
+    @Test func aWebRowPickedByItsNumberRunsAtOnce() throws {
+        let model = makeModel(links: QuickLink.standard, finder: SlowFiles())
+        model.query = "safari"
+        let web = try #require(model.numbered.first { $0.id == "web" })
+        #expect(model.selectedID != web.id)
+        model.run(web, paster: paster)
+        #expect(visited == ["https://www.google.com/search?q=safari"])
+    }
+
+    @Test func aSearchThatWaitsForFilesEndsWithTheVisit() async throws {
+        let finder = SlowFiles(), model = makeModel(links: QuickLink.standard, finder: finder)
+        model.fileWait = .seconds(600)
+        model.query = "weather lisbon"
+        model.run(model.selected!, paster: paster)
+        model.closed()
+        await finder.finish([])
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(visited.isEmpty)
     }
 
     @Test func linksTakeAQuery() throws {

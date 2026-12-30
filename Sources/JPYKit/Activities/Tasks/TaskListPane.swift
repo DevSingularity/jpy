@@ -7,13 +7,15 @@ struct TaskListPane: View {
     @FocusState private var focused: TaskFocus?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var hasMessages: Bool { model.note != nil || model.canUndo || !model.problems.isEmpty }
+
     var body: some View {
         let groups = model.groups, ids = groups.flatMap(\.items).map(\.id)
         VStack(spacing: 4) {
             if groups.isEmpty {
                 AllDone(hasProblems: !model.problems.isEmpty)
             } else {
-                ScrollViewReader { proxy in FadingScroll {
+                ScrollViewReader { proxy in FadingScroll(bleeds: !hasMessages) {
                     VStack(spacing: isWide ? 0 : 2) {
                         ForEach(groups) { group in
                             if let title = group.title { GroupHeader(title: title, source: group.source).padding(.top, group.id == groups.first?.id ? 0 : 4) }

@@ -7,7 +7,6 @@ struct ToolsView: View {
     let size: ActivitySize
 
     private var tools: [ToolsOptions.Tool] { model.options.shown }
-    private var glow: Color? { model.awake.session == nil ? nil : Theme.orange }
 
     var body: some View {
         if size == .half {
@@ -19,14 +18,14 @@ struct ToolsView: View {
             }
         } else {
             HStack(spacing: Theme.gap) {
-                ForEach(tools) { tool in Tile(glow: tool == .awake ? glow : nil) { tile(tool) }.focusSection() }
+                ForEach(tools) { tool in Tile { tile(tool) }.focusSection() }
             }
         }
     }
 
     @ViewBuilder
     private func column(_ tools: ArraySlice<ToolsOptions.Tool>) -> some View {
-        Tile(glow: tools.contains(.awake) ? glow : nil) {
+        Tile {
             if size == .half, tools.count == 1, let only = tools.first {
                 tile(only)
             } else {

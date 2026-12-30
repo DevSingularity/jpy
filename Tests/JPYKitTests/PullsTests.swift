@@ -125,6 +125,12 @@ struct PullsTests {
         #expect(!PullScope("team/repo is:closed").isValid)
     }
 
+    /// Nothing reaches GitHub while offline, so there is nobody to spare. After a flight the list has to come back by itself.
+    @Test func offlineIsTriedAgainEveryMinute() {
+        #expect([1, 2, 7].map { PullsModel.pause(after: .offline, count: $0) } == [60, 60, 60])
+        #expect([1, 2, 7].map { PullsModel.pause(after: .unavailable, count: $0) } == [60, 120, 3840])
+    }
+
     @Test func finishedChecksAreSaidOnce() {
         var notices = CheckNotices()
         #expect(notices.next([PullLists.sample(1, "", .passing), PullLists.sample(2, "", .running), PullLists.sample(3, "", .running)]) == nil && notices.isWaiting)

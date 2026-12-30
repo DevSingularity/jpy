@@ -178,7 +178,7 @@ struct WelcomeGestures: View {
                     LoginToggle(item: model.login).toggleStyle(.checkbox)
                     note("Without it, jpy stays closed after a restart.")
                 }
-                Text("Settings and Quit are under the jpy icon in the menu bar. No icon there? Open jpy again and Settings opens.")
+                Text("Right-click a component to change or remove it. Settings and Quit are under the jpy icon in the menu bar. No icon there? Open jpy again and Settings opens.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,7 +240,7 @@ struct WelcomeGestures: View {
         switch gesture {
         case .open: "cursorarrow"
         case .pages: "arrow.left.and.right"
-        case .customize: "contextualmenu.and.cursorarrow"
+        case .files: "tray.and.arrow.down"
         case .search: "magnifyingglass"
         case .clipboard: "doc.on.clipboard"
         }
@@ -250,7 +250,7 @@ struct WelcomeGestures: View {
         switch gesture {
         case .open: values.opensOnHover ? "Point at it" : "Click it"
         case .pages: "Swipe sideways"
-        case .customize: "Right-click a component"
+        case .files: "Drag a file to it"
         case .search: "Search"
         case .clipboard: "Clipboard history"
         }
@@ -261,7 +261,7 @@ struct WelcomeGestures: View {
         return switch gesture {
         case .open: values.opensOnHover ? "Or click it, or swipe down on it with two fingers." : "Or swipe down on it with two fingers."
         case .pages: "Two fingers on the open notch change the page."
-        case .customize: "Change what it shows, or remove it."
+        case .files: "Drop it there for later, and drag it out in any app."
         case .search: "Apps, sums, files and commands, from any app."
         case .clipboard: "Everything you copied lately, from any app."
         }

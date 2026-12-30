@@ -111,7 +111,6 @@ extension AppearanceOptions.Surface {
     var color: Color { self == .black ? .black : Color(hex: 0x242426) }
     /// White at the top and the bottom of a tile.
     var tile: (top: Double, bottom: Double) { self == .black ? (0.125, 0.075) : (0.11, 0.065) }
-    var glow: Double { self == .black ? 0.2 : 0.12 }
 
     /// How light a signal has to be for 4.5:1 on the lightest part of a tile, and on a selected tab.
     var leastLuminance: Double { self == .black ? 0.28 : 0.42 }

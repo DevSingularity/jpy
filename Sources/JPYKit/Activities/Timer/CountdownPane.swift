@@ -33,6 +33,7 @@ struct CountdownPane: View {
         case .running, .paused:
             Text(TimerFormat.clock(secondsLeft))
                 .font(.islandHero)
+                .opticalMargin(TimerFormat.clock(secondsLeft))
                 .foregroundStyle(countdown.isRunning ? Theme.primary : Theme.secondary)
                 .contentTransition(.numericText(countsDown: true))
                 .animation(reduceMotion ? nil : Theme.content, value: secondsLeft)

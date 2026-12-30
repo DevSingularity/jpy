@@ -4,15 +4,8 @@ struct TimerView: View {
     let model: TimerModel
     let size: ActivitySize
 
-    private var isLive: Bool {
-        switch model.mode {
-        case .timer: model.countdown.isRunning
-        case .stopwatch: model.stopwatch.isRunning
-        }
-    }
-
     var body: some View {
-        Tile(glow: isLive ? Theme.orange : nil) {
+        Tile {
             switch model.mode {
             case .timer: CountdownPane(model: model, size: size)
             case .stopwatch: StopwatchPane(model: model, size: size)

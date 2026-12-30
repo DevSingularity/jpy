@@ -37,7 +37,7 @@ struct PullsView: View {
     }
 
     private var loading: some View {
-        Notice(symbol: ActivityID.pulls.symbol, title: "Checking GitHub", message: "Looking for reviews and open pull requests.")
+        Notice(symbol: ActivityID.pulls.symbol, title: "Loading pull requests")
     }
 
     private func wide(_ lists: PullLists) -> some View {
@@ -84,6 +84,7 @@ struct PullsView: View {
         return Text(verbatim: number + (lists.moreReviews ? "+" : ""))
             .font(size == .full ? .islandDisplay : .islandHero)
             .foregroundStyle(ActivityID.pulls.tint)
+            .opticalMargin(number, size: size == .full ? 56 : 38)
             .lineLimit(1)
             .minimumScaleFactor(0.58)
             .contentTransition(.numericText())

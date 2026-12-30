@@ -1,5 +1,5 @@
+import AppKit
 import Darwin
-import Foundation
 import SwiftUI
 import Testing
 @testable import JPYKit
@@ -340,6 +340,21 @@ extension SystemTests {
         #expect(model.plan == nil)
     }
 
+    @Test @MainActor func theClosedNotchReadsNothingWhileTheDisplayIsOff() {
+        let preferences = Preferences(defaults: nil), displays = NotificationCenter()
+        preferences.values.compactOrder = [.system]
+        let model = SystemModel(preferences: preferences, displays: displays)
+        model.start()
+        #expect(model.plan != nil)
+        displays.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        #expect(model.plan == nil)
+        displays.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        #expect(model.plan != nil)
+        model.stop()
+        displays.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        #expect(model.plan == nil)
+    }
+
     @Test @MainActor func demoPreviewAndClosedReadingUseTheSameOptions() throws {
         let preferences = Preferences(defaults: nil)
         let model = SystemModel(preferences: preferences)
@@ -388,7 +403,7 @@ extension SystemTests {
                 AnyView(SystemView(model: SystemModel(), size: size))
             }
             let items = screen.items()
-            let reading = items.filter { $0.label.hasPrefix("Reading") || $0.value.hasPrefix("Reading") }
+            let reading = items.filter { $0.label.hasPrefix("Loading") || $0.value.hasPrefix("Loading") }
             #expect(reading.count == 1)
             #expect(!items.contains { $0.label == "Top apps" || $0.value == "Top apps" })
         }

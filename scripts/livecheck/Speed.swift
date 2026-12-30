@@ -139,6 +139,39 @@ extension Check {
         }
     }
 
+    /// Every frame of opening, closing and turning, for each component on a page of its own. The first frame makes the page, the others only move it.
+    func speedOfTheMotion(rounds: Int = 2) async {
+        fill()
+        pretendKeyboard()
+        controller.start()
+        await wait(2)
+        let frames = Frames()
+        var opened: [Frames.Result] = [], closed: [Frames.Result] = [], turned: [Frames.Result] = []
+        for activity in ActivityID.allCases {
+            var (opens, closes, turns): ([Frames.Result], [Frames.Result], [Frames.Result]) = ([], [], [])
+            services.preferences.values.pages = [Page(left: activity), Page(left: activity == .timer ? .notes : .timer)]
+            services.state.pageIndex = 0
+            await wait(0.2)
+            for _ in 0..<rounds {
+                pointer = CGPoint(x: Self.laptop.axis, y: 900)
+                opens.append(await frames.measure(for: 0.5, self) { controller.openShown(on: laptop) })
+                services.select(page: 1)
+                await wait(0.35)
+                turns.append(await frames.measure(for: 0.35, self) { services.select(page: 0) })
+                closes.append(await frames.measure(for: 0.6, self) { controller.close() })
+            }
+            for (name, results) in [("open", opens), ("close", closes), ("turn", turns)] {
+                let best = results.min { $0.total < $1.total }!, moving = Array(best.passes.dropFirst())
+                print(String(format: "%@ %@ | first %.1f ms, %.0f M | then %d frames, middle %.1f ms, longest %.1f ms, %.0f M | late %d at 120 Hz, %d at 60 Hz", name, activity.title, best.first.ms, best.first.instructions,
+                             moving.count, middle(moving).ms, (moving.max() ?? Work()).ms, (moving.max() ?? Work()).instructions, best.late(at: 120), best.late(at: 60)))
+            }
+            (opened, closed, turned) = (opened + opens, closed + closes, turned + turns)
+        }
+        show("open any page", opened)
+        show("close any page", closed)
+        show("turn to any page", turned)
+    }
+
     private func show(_ name: String, _ results: [Frames.Result]) {
         report("\(name), first frame", middle(results.map(\.first)))
         report("\(name), longest pass", middle(results.map(\.longest)))

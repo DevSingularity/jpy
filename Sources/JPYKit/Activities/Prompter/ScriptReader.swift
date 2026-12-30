@@ -66,7 +66,7 @@ struct ScriptReader: View {
 
     /// The lines ahead use the room of the controls while those are away, and stop short of the time.
     private static func fade(aboveControls: Bool) -> [Gradient.Stop] {
-        let end = aboveControls ? ReadingPlace.height : Theme.contentHeight - 22, height = Theme.contentHeight
+        let end = aboveControls ? ReadingPlace.height : Theme.contentHeight - 30, height = Theme.contentHeight
         return [.init(color: .clear, location: 0), .init(color: .black, location: 16 / height), .init(color: .black, location: (end - 23) / height),
                 .init(color: .clear, location: end / height)]
     }

@@ -17,15 +17,15 @@ struct WeatherAdvice: Equatable {
 }
 
 extension Forecast {
-    /// nil when the forecast does not say how cold it feels.
-    func advice(at date: Date, jacketBelow limit: Int) -> WeatherAdvice? {
+    /// nil when the forecast does not say how cold it feels. Compares what is shown, so 14.6 is not colder than 15.
+    func advice(at date: Date, jacketBelow limit: Int, unit: TemperatureUnit = .celsius) -> WeatherAdvice? {
         guard let feels = hourly.apparentTemperature, let feelsNow = current.apparentTemperature else { return nil }
         let start = date.timeIntervalSince1970
         let hours = hourly.time.indices.filter { hourly.time[$0] > start && hourly.time[$0] <= start + WeatherAdvice.reach && !isNight(hourly.time[$0], after: start) }
         guard !hours.isEmpty else { return nil }
         let cold = hours.compactMap { index in feels.indices.contains(index) ? feels[index].map { (hourly.time[index], $0) } : nil }
-        let limit = Double(limit)
-        let jacket: WeatherAdvice.Need? = feelsNow < limit ? .init() : cold.first { $0.1 < limit }.map { .init(from: Date(timeIntervalSince1970: $0.0)) }
+        func isCold(_ celsius: Double) -> Bool { unit.rounded(celsius) < unit.rounded(Double(limit)) }
+        let jacket: WeatherAdvice.Need? = isCold(feelsNow) ? .init() : cold.first { isCold($0.1) }.map { .init(from: Date(timeIntervalSince1970: $0.0)) }
         return WeatherAdvice(umbrella: umbrella(in: hours, at: start), jacket: jacket, coldest: min(feelsNow, cold.map(\.1).min() ?? feelsNow))
     }
 
@@ -36,7 +36,8 @@ extension Forecast {
 
     /// A chance covers the hour before its time. An umbrella is no help in snow.
     private func umbrella(in hours: [Int], at start: TimeInterval) -> WeatherAdvice.Need? {
-        if let rain = current.rain, rain >= 0.1 { return .init() }
+        // Showers are not in the reading for rain.
+        if current.rain ?? 0 >= 0.1 || WeatherCondition.isWet(current.weatherCode) { return .init() }
         // The quarter hours know better than the chance for the hour.
         if rainChange(at: Date(timeIntervalSince1970: start))?.starts == true { return .init() }
         let chances = hourly.precipitationProbability ?? [], codes = hourly.weatherCode
@@ -64,6 +65,7 @@ extension Forecast {
 
 extension WeatherCondition {
     static func isSnow(_ code: Int?) -> Bool { code.map { [71, 73, 75, 77, 85, 86].contains($0) } ?? false }
+    static func isWet(_ code: Int?) -> Bool { code.map { [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].contains($0) } ?? false }
 }
 
 extension WeatherAdvice {
@@ -98,7 +100,7 @@ struct WeatherAdviceLine: View {
         .accessibilityLabel(advice.sentence(isShort: false, in: report) + (advice.jacket == nil ? "" : ", \(cold)"))
     }
 
-    private var cold: String { "Feels like \(unit.format(advice.coldest))" }
+    private var cold: String { "Feels as low as \(unit.format(advice.coldest))" }
 
     private func line(isShort: Bool, saysHowCold: Bool) -> some View {
         HStack(spacing: 8) {

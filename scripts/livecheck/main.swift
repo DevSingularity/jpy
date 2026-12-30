@@ -37,6 +37,7 @@ MainActor.assumeIsolated {
         case "launch": await check.launch()
         case "system": await check.system()
         case "speed-notch": await check.speedOfTheNotch()
+        case "speed-motion": await check.speedOfTheMotion()
         case "speed-views": await check.speedOfTheViews()
         case "speed-search": await check.speedOfSearch()
         case "budgets": await check.budgets()

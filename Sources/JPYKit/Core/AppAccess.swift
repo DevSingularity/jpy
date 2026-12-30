@@ -86,6 +86,9 @@ struct AppAccess: Sendable {
         }
     }
 
+    /// Whether this answer means that one app stays closed to jpy. Before 27.3 that cannot be, and the app just has no window to offer.
+    func isRefusal(_ answer: AXError) -> Bool { answer == .apiDisabled && reach == .chosenApps }
+
     /// Only from a button. Without an app, for all of them.
     func request(for app: String? = nil) {
         guard choosesApps else { return _ = isTrusted([Self.prompt: true]) }

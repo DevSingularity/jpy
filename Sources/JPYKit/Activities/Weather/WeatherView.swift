@@ -18,12 +18,17 @@ struct WeatherView: View {
                     if showsDetails && !readings.isEmpty {
                         WeatherDetailList(readings: readings)
                     } else {
+                        // More than these need the whole width.
+                        let sitsBelow = size == .half || readings.count > 3
                         if size == .full {
                             HStack(alignment: .bottom, spacing: 20) {
-                                wholePageConditions(report)
-                                    .frame(width: 250, alignment: .leading)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    wholePageConditions(report)
+                                    if !sitsBelow { WeatherDetails(readings: readings, size: size) { model.list = .details } }
+                                }
+                                .frame(width: 250, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    if let advice = model.advice { WeatherAdviceLine(advice: advice, report: report, unit: model.unit).padding(.top, -6) }
+                                    if let advice = model.advice { WeatherAdviceLine(advice: advice, report: report, unit: model.unit).padding(.top, sitsBelow ? -6 : 0)}
                                     Spacer(minLength: 0)
                                     forecastRange(report)
                                 }
@@ -34,7 +39,7 @@ struct WeatherView: View {
                             Spacer(minLength: 0)
                             forecastRange(report)
                         }
-                        WeatherDetails(readings: readings, size: size) { model.list = .details }
+                        if sitsBelow { WeatherDetails(readings: readings, size: size) { model.list = .details } }
                     }
                 } else if model.refreshFailed {
                     Notice(symbol: "cloud.slash", title: "No weather",
@@ -110,26 +115,15 @@ struct WeatherView: View {
                 .help("Switch between hourly and daily forecasts")
             }
 
-            Button(action: model.refresh) {
-                Image(systemName: "arrow.clockwise")
-                    .font(.islandTitle)
-                    .foregroundStyle(Theme.secondary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(model.isRefreshing)
-            .opacity(model.isRefreshing ? Theme.disabled : 1)
-            .help("Refresh weather")
-            .accessibilityLabel("Refresh weather")
+            IconButton(symbol: "arrow.clockwise", label: "Refresh weather", action: model.refresh)
+                .disabled(model.isRefreshing)
         }
         .font(.islandTitle)
-        .frame(height: 24)
-        .padding(.top, -3)
+        .tileHeader()
     }
 
     private var placeMenu: some View {
-        FadingScroll {
+        FadingScroll(bleeds: true) {
             VStack(spacing: 2) {
                 ForEach(model.places) { place in
                     Button {
@@ -154,7 +148,7 @@ struct WeatherView: View {
                         .padding(.horizontal, 8)
                         .frame(minHeight: 28)
                         .background(place.id == model.place.id ? Theme.raisedHover : Theme.raised,
-                                    in: .rect(cornerRadius: 8))
+                                    in: .rect(cornerRadius: Theme.tileRadius - Theme.margin, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .focused($focusedPlace, equals: place.id)
@@ -176,6 +170,7 @@ struct WeatherView: View {
                 .foregroundStyle(tint)
                 .fixedSize()
                 .contentTransition(.numericText())
+                .opticalMargin(model.unit.format(current.temperature))
 
             VStack(alignment: .leading, spacing: 2) {
                 Label(condition.title, systemImage: condition.symbol)
@@ -226,6 +221,7 @@ struct WeatherView: View {
                     .foregroundStyle(tint)
                     .fixedSize()
                     .contentTransition(.numericText())
+                    .opticalMargin(model.unit.format(current.temperature), size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     if report.daily.high.indices.contains(day), let high = report.daily.high[day] {
                         limit("arrow.up", "High", high)

@@ -3,11 +3,17 @@ import SwiftUI
 /// The open panel as this person arranged it, with sample data in every component.
 @MainActor
 enum FeedbackPicture {
+    /// Only where things are and how they look. Everything else can name a place, a person or a command.
+    static func values(like values: PreferenceValues) -> PreferenceValues {
+        var sample = PreferenceValues()
+        WelcomeLayout(values).apply(to: &sample)
+        sample.appearanceOptions = values.appearanceOptions
+        return sample
+    }
+
     static func draw(like services: Services) async -> Data? {
         let values = services.preferences.values, stage = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        // Only where things are and how they look. Everything else can name a place, a person or a command.
-        WelcomeLayout(values).apply(to: &stage.preferences.values)
-        stage.preferences.values.appearanceOptions = values.appearanceOptions
+        stage.preferences.values = Self.values(like: values)
         stage.loadDemo()
         stage.state.metrics = services.state.metrics
         stage.state.pageIndex = min(services.state.pageIndex, max(values.pages.count - 1, 0))
