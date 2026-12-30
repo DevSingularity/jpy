@@ -64,7 +64,8 @@ struct NotchRootView: View {
                     .frame(width: layout.size.height, height: layout.size.height)
                     .background(Theme.ink, in: .circle)
                     .offset(x: layout.size.height + NotchLayout.bubbleGap)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.4, anchor: .leading).combined(with: .opacity))
+                    // Black all the way, as it comes out from behind the island.
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .offset(x: -layout.size.height - NotchLayout.bubbleGap)))
                     // Read out with the first one.
                     .accessibilityHidden(true)
             }
