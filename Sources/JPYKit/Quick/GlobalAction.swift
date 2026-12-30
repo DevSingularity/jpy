@@ -11,7 +11,7 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .join: "Join the next call"
         case .microphone: "Mute or unmute the microphone"
         case .script: "Play or pause the script"
-        case .focus: "Start or stop focus"
+        case .focus: "Start or stop a focus round"
         }
     }
 
@@ -47,7 +47,7 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .join: ["Join call", "Join meeting", "Next meeting"]
         case .microphone: ["Mute", "Unmute", "Mic", "Mute microphone", "Unmute microphone"]
         case .script: ["Play", "Pause", "Play script", "Pause script", "Play teleprompter", "Pause teleprompter"]
-        case .focus: ["Focus", "Start focus", "Stop focus", "Pomodoro"]
+        case .focus: ["Focus", "Start focus", "Stop focus", "Focus session", "Start a focus session", "Pomodoro"]
         }
     }
 }

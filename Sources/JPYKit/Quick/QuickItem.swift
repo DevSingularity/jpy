@@ -54,7 +54,7 @@ enum QuickCommand: Hashable {
         case .open(let activity, _): activity.summary
         case .clipboard: "Everything you copied lately. Find it, then paste it."
         case .settings: "Pages, shortcuts, connections and snippets."
-        case .library: "Choose which components live in the notch."
+        case .library: "Add or remove components."
         case .lockScreen: "Locks this Mac at once. Your apps keep running."
         case .window(let action): action.summary
         case .act(let action): action.summary

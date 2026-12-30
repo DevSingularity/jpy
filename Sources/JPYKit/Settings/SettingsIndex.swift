@@ -59,7 +59,7 @@ enum SettingsIndex {
         ]),
         (.shortcuts, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
-            ("Play or pause the script", "Teleprompter"), ("Start or stop focus", "Pomodoro"), ("Paste one after another", ""),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Paste one after another", ""),
         ]),
         (.alerts, [("Show hardware alerts", "Volume, Brightness, Sound"), ("Show when power is plugged in or out", "Charging, Battery, Connected"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission")]),
         (.component(.calendar), [

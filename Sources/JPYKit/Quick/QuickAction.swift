@@ -36,7 +36,7 @@ enum QuickAction: Equatable {
         case .timer: "Counts down beside the camera. Replaces a timer that is running."
         case .stopTimer: "Clears the timer that is running."
         case .task: "For today, unless you type a date such as tomorrow at 5pm."
-        case .note: "Goes at the end of your scratchpad."
+        case .note: "Goes at the end of the note you have open."
         case .awake(.endless): "Until you turn it off in Tools."
         case .awake: "Then it sleeps as usual."
         }

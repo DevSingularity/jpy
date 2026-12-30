@@ -56,7 +56,7 @@ struct QuickSettings: View {
             HStack {
                 Button("Add link") { linkDraft = LinkDraft(link: QuickLink(), isNew: true) }
                 Spacer()
-                if model.links != QuickLink.standard { Button("Use the standard set") { model.links = QuickLink.standard } }
+                if model.links != QuickLink.standard { Button("Reset to defaults") { model.links = QuickLink.standard } }
             }
         } header: { Text("Links") } footer: {
             SectionNote("Type a keyword and what to look for, such as g notch. The first link that takes a query also ends every search.")
