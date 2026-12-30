@@ -30,9 +30,9 @@ enum FeedbackMedia {
     static func picture(_ data: Data, limit: Int = limit) throws -> (data: Data, type: String) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0, let type = CGImageSourceGetType(source) else { throw Problem.unsupported }
         // Drawing a moving picture again would stop it.
-        if CGImageSourceGetCount(source) > 1, type as String == UTType.gif.identifier {
-            guard data.count <= limit else { throw Problem.tooLarge }
-            return (data, "gif")
+        if CGImageSourceGetCount(source) > 1, type as String == UTType.gif.identifier, let moving = withoutNotes(data) {
+            guard moving.count <= limit else { throw Problem.tooLarge }
+            return (moving, "gif")
         }
         // Photos are far smaller as JPEG, and text stays sharp as PNG.
         let isPhoto = [UTType.jpeg, .heic, .heif].contains { $0.identifier == type as String }
@@ -57,6 +57,33 @@ enum FeedbackMedia {
     private static func draw(_ source: CGImageSource, longestEdge: Int) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                         kCGImageSourceThumbnailMaxPixelSize: longestEdge] as CFDictionary)
+    }
+
+    /// The frames of a GIF, their timing and how often they repeat. Comments and the notes of the app that made it stay out. nil when it is cut off.
+    private static func withoutNotes(_ gif: Data) -> Data? {
+        let bytes = [UInt8](gif)
+        guard bytes.count > 13 else { return nil }
+        func table(_ flags: UInt8) -> Int { flags & 0x80 == 0 ? 0 : 3 << (Int(flags & 7) + 1) }
+        /// Each block says how long it is, and an empty one ends the row.
+        func end(ofBlocksAt start: Int) -> Int? {
+            var at = start
+            while at < bytes.count {
+                let length = Int(bytes[at])
+                at += length + 1
+                if length == 0 { return at }
+            }
+            return nil
+        }
+        var at = 13 + table(bytes[10]), kept = gif.prefix(at)
+        while at + 10 < bytes.count {
+            let isFrame = bytes[at] == 0x2C
+            guard isFrame || bytes[at] == 0x21, let next = end(ofBlocksAt: isFrame ? at + 11 + table(bytes[at + 9]) : at + 2) else { break }
+            let isTiming = bytes[at + 1] == 0xF9, isRepeating = bytes[at + 1] == 0xFF && gif.dropFirst(at + 3).starts(with: "NETSCAPE2.0".utf8)
+            if isFrame || isTiming || isRepeating { kept += bytes[at..<next] }
+            at = next
+        }
+        guard at < bytes.count, bytes[at] == 0x3B else { return nil }
+        return kept + [0x3B]
     }
 
     static func encode(_ image: CGImage, as type: UTType) -> Data? {

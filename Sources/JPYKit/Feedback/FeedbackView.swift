@@ -27,7 +27,7 @@ struct FeedbackView: View {
             media
             if model.kind == .bug { details }
             Spacer(minLength: 0)
-            if let problem = model.problem { Caution(problem, isError: true).fixedSize(horizontal: false, vertical: true) }
+            ForEach([model.problem, model.saveProblem].compactMap(\.self), id: \.self) { Caution($0, isError: true).fixedSize(horizontal: false, vertical: true) }
             sending
         }
         .padding(20)
@@ -66,7 +66,10 @@ struct FeedbackView: View {
         }
     }
 
-    private var failures: [String] { model.attachments.compactMap { if case .failed(let reason) = $0.state { reason } else { nil } } }
+    /// Each reason once, however many files have it.
+    private var failures: [String] {
+        model.attachments.reduce(into: []) { if case .failed(let reason) = $1.state, !$0.contains(reason) { $0.append(reason) } }
+    }
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -167,7 +170,7 @@ private struct FeedbackHandedOver: View {
             HStack {
                 Button("Back to my text", action: model.keepEditing).keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("It is sent") { model.finish(); close() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).help("Removes the text and files from jpy")
+                Button("It is sent") { model.finish(); close() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!model.canFinish).help("Removes the text and files from jpy")
             }
             .controlSize(.large)
         }
