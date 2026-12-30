@@ -76,7 +76,7 @@ With Tools and Windows, that covers the everyday part of a launcher, a clipboard
 
 ## Setups
 
-A setup keeps your pages, header, closed notch and options under a name, such as Work, Recording or Travel. Change something and the setup in use follows. Switch from the menu bar icon or in Settings, or let a setup come by itself with an external display or at set hours on weekdays. The one before comes back after that.
+A setup keeps your pages, header, closed notch and options under a name, such as Work, Recording or Travel. Change something and the setup in use follows. Switch from the menu bar icon or in Settings, or let a setup come by itself with an external display or at set hours on weekdays. The one before comes back after that. When a display goes, jpy waits a quarter of a minute first, in case it is only slow to wake.
 
 You can export one as a file to share. Names, places, commands, shortcuts, tokens, notes, copies and device names stay out of it.
 

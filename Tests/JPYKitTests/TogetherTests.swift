@@ -323,7 +323,7 @@ import Testing
         let preferences = Preferences(defaults: nil), state = NotchState()
         preferences.values = setups(nil, nil)
         var hasDisplay: Bool? = true, said: [String] = []
-        let switcher = SetupSwitcher(preferences: preferences, hasDisplay: { hasDisplay }, settling: .milliseconds(5), isBusy: { state.phase == .open }) { said.append($0.name) }
+        let switcher = SetupSwitcher(preferences: preferences, hasDisplay: { hasDisplay }, settling: .milliseconds(5), returning: .milliseconds(5), isBusy: { state.phase == .open }) { said.append($0.name) }
         switcher.start()
         #expect(!switcher.isWatching)
         state.phase = .open
@@ -343,5 +343,22 @@ import Testing
         }
         preferences.values.setups[1].moment = nil
         try await eventually("it stops") { !switcher.isWatching }
+    }
+
+    /// The Mac is awake, its own display too, and the big one takes another ten seconds.
+    @Test func aDisplayThatWakesSlowlySwitchesNothing() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values = setups(nil, SetupMoment(kind: .display))
+        var hasDisplay = true, looks = 0, said: [String] = []
+        let switcher = SetupSwitcher(preferences: preferences, hasDisplay: { looks += 1; return hasDisplay }, settling: .milliseconds(5), returning: .seconds(3600), isBusy: { false }) { said.append($0.name) }
+        switcher.start()
+        try await eventually("the setup comes") { said == ["1"] }
+        for isThere in [false, true, false, true] {
+            (hasDisplay, looks) = (isThere, 0)
+            NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+            try await eventually("it looked") { looks > 0 }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(said == ["1"] && active(preferences.values) == 1)
     }
 }
