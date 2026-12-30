@@ -48,7 +48,7 @@ final class Services {
     var openFeedback: ((_ failure: String?) -> Void)?
 
     init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil, shelf: ShelfModel? = nil,
-         tools: ToolsModel? = nil, prompter: PrompterModel? = nil, clipboard: ClipboardModel? = nil) {
+         tools: ToolsModel? = nil, prompter: PrompterModel? = nil, clipboard: ClipboardModel? = nil, system: SystemModel? = nil) {
         self.preferences = preferences
         self.isDemo = isDemo
         self.calendar = calendar ?? CalendarModel(preferences: preferences)
@@ -56,7 +56,7 @@ final class Services {
         self.timer = timer ?? TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard)
         self.shelf = shelf ?? ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
-        system = SystemModel(preferences: preferences)
+        self.system = system ?? SystemModel(preferences: preferences, speed: SpeedTest(defaults: isDemo ? nil : .standard))
         self.mirror = mirror ?? MirrorModel(preferences: preferences)
         connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
         tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
@@ -203,6 +203,7 @@ final class Services {
         switch activity {
         case .timer: timer.countdown.isRunning || timer.announcesEnd
         case .tools: tools.awake.session != nil || tools.keyboard.isLocked
+        case .system: system.speed.isRunning
         default: false
         }
     }
@@ -233,6 +234,7 @@ final class Services {
         countdown.warn = { [alerts] in alerts.say($0, for: 6) }
         timer.warn = { [alerts] in alerts.say($0, for: 6) }
         tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
+        system.speed.ended = { [weak self] in self?.speedTestEnded($0) }
         connectComponents()
         syncRunning()
         resumeTimer()

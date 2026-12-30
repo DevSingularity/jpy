@@ -253,11 +253,13 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 
 What uses your CPU, memory, energy, disk and network, with the top apps for each and a graph of the last 24 seconds. A whole page also splits memory into app, wired and compressed. Energy per app is an estimate.
 
+The network page has a **Speed test**, and so has Search: "speed test". It says how fast you download and upload, how long a file of 1 GB takes, and whether calls stay smooth while something loads. It takes up to a minute and you can stop it. Close the notch meanwhile and the result shows beside the camera. The last result stays with its time.
+
 It reads your Mac only while you look at it. While closed, it reads just the one or two values shown there.
 
 **Options:** which readings and in what order, which one it opens to, a new reading every 2, 4 or 6 seconds, bytes or bits for the network, how many top apps, what sits left and right of the camera, and a level for each reading above which it takes a warning colour.
 
-**Needs:** nothing. Top apps are your own, not the parts of macOS that run by themselves. A Mac without a battery shows no power draw.
+**Needs:** nothing. The speed test uses data and asks a server of Apple, with the tool that macOS brings along, and only when you start it. Top apps are your own, not the parts of macOS that run by themselves. A Mac without a battery shows no power draw.
 
 ## Mirror
 
@@ -273,11 +275,15 @@ A quick look at yourself before a call. The first time, press Start and macOS as
 
 ![Tools](images/tools.jpg)
 
-Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone, switch the sound output, eject disks, remove the formatting from copied text, switch dark mode, and hide the desktop icons before you share your screen. The first three are there to start with. A whole page fits six, half a page three. Search knows "dark mode" and "hide desktop" too, and both can have a shortcut. Hidden icons stay hidden when jpy quits. To get them back without jpy, turn on the items on the desktop in System Settings, **Desktop & Dock**.
+Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone or choose another one, switch the sound output, eject disks, remove the formatting from copied text, switch dark mode, hide the desktop icons before you share your screen, and lock the keyboard while you wipe it. The first three are there to start with. A whole page fits six, half a page three. Search knows "dark mode" and "hide desktop" too, and both can have a shortcut. Hidden icons stay hidden when jpy quits. To get them back without jpy, turn on the items on the desktop in System Settings, **Desktop & Dock**.
+
+The Mac also stays awake until a time of day: choose it under the dots beside the durations, or type "awake until 6pm" in Search.
+
+**Lock the keyboard** holds back every key for 30 seconds, 1 minute or 2 minutes, also with "lock keyboard" in Search. The mouse stays free, and the notch shows the time left and **Unlock**. It always ends: by its timer, which nothing can turn off, by a click on Unlock, when the Mac locks or sleeps, and when jpy quits or crashes. While a password field has the keyboard, macOS hides its keys from jpy, so the lock does not start then.
 
 **Options:** which tools and in what order, how long to stay awake, keep the display on, stop when the battery is low, pause while the Mac is locked, and how colours are copied (HEX, RGB, HSL or SwiftUI).
 
-**Needs:** nothing.
+**Needs:** nothing, except that locking the keyboard needs Accessibility.
 
 ## Windows
 

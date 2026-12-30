@@ -367,7 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showWindowsAccess()
         case .act(let action):
             // The notch shows what happened once it is closed.
-            if action != .script { notch?.close() }
+            if ![.script, .speedTest].contains(action) { notch?.close() }
             run(action)
         case .setup(let id, _):
             services.preferences.values.switchTo(id)

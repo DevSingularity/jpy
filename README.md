@@ -52,7 +52,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Clipboard** | What you copied, ready to paste again |
 | **System** | What uses your CPU, memory, energy, disk and network |
 | **Mirror** | A quick look at yourself before a call |
-| **Tools** | Keep awake, dark mode, pick a colour, mute the microphone, switch the sound output and more |
+| **Tools** | Keep awake, dark mode, pick a colour, mute or choose the microphone, switch the sound output, lock the keyboard to clean it and more |
 | **Windows** | Snap windows into place, one or two at a time |
 | **Devices** | The battery of your headphones, mouse and keyboard |
 
@@ -110,6 +110,7 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 | `api.todoist.com` | You connected Todoist | Your token, filters, and the tasks you add, complete or move |
 | `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add, complete or move |
 | `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token, and searches for your pull requests, with the owners and repositories you named |
+| `mensura.cdn-apple.com` | You press **Start** or **Test again** in System's speed test, or run "speed test" from Search or a shortcut | Data without a meaning, back and forth for up to a minute, by a tool that macOS brings along. It is a server of Apple, and it can send the test to another one nearby |
 | `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
 
 Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A command you save in Script may contact whatever you tell it to. Feedback opens a page on `github.com` in your browser, with your text in its address, only when you click **Continue on GitHub**. A web search, a link, a copied address or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
@@ -119,7 +120,7 @@ These are all the places it keeps something:
 | Where | What |
 |---|---|
 | `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts and Claude Code limits. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
-| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
+| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, the result of your last speed test, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, a copy of your old status line, and one entry in `settings.json` |

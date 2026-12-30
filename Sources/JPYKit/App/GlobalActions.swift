@@ -31,6 +31,11 @@ extension Services {
             }
         case .darkMode: say(tools.darkMode.toggle(), .darkMode, action)
         case .desktopIcons: say(tools.desktopIcons.toggle(), .desktopIcons, action)
+        case .speedTest:
+            visit(.system)
+            system.speed.isShown = true
+            system.speed.start()
+            reveal(.system)
         case .lockKeyboard:
             tools.keyboard.lock()
             // Tools says why it did not work.

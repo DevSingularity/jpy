@@ -70,7 +70,7 @@ enum SettingsIndex {
         ]),
         (.shortcuts, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
-            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Lock the keyboard to clean it", "Cleaning, Wipe"), ("Paste one after another", ""),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Lock the keyboard to clean it", "Cleaning, Wipe"), ("Test the internet speed", "Speed test, Bandwidth, Network"), ("Paste one after another", ""),
         ]),
         (.alerts, [
             ("Show volume and brightness in the notch", "Sound, Double, Twice, Hardware alerts, Media keys, Permission, Accessibility"), ("Volume", "Speaker, Mute"),

@@ -167,6 +167,15 @@ enum Renderer {
             desk("tools-six", .tools) { $0.preferences.values.toolsOptions.tools = [.awake, .darkMode, .desktopIcons, .microphone, .output, .color] }
             desk("windows-first", .windows) { _ in }
         }
+            for (name, state) in [("first", SpeedTest.DemoState.first), ("running", .running), ("failed", .failed), ("done", .done)] {
+                desk("speed-\(name)", .system) { $0.system.speed.isShown = true; $0.system.speed.loadDemo(state) }
+            }
+            desk("tools-new", .tools) { $0.preferences.values.toolsOptions.tools = [.keyboard, .microphone, .awake] }
+            desk("tools-keyboard-row", .tools) { $0.preferences.values.toolsOptions.tools = [.keyboard, .microphone, .output, .awake, .color, .disks] }
+            desk("tools-locked", .tools) { $0.tools.keyboard.showDemo(secondsLeft: 45) }
+            desk("tools-lock-access", .tools) { $0.tools.keyboard.showDemo(trouble: .needsAccess) }
+            desk("tools-lock-password", .tools) { $0.tools.keyboard.showDemo(trouble: .passwordField) }
+            desk("speed-button", .system) { $0.system.resource = .network }
         renderScript(to: folder)
         for shape in [MirrorOptions.Shape.tile, .whole, .circle] {
             for size in [ActivitySize.half, .full] {
@@ -333,6 +342,10 @@ enum Renderer {
                 }
             }
             for isCall in [true, false] {
+            island("closed-keyboard\(side)", height: 60) {
+                $0.preferences.values.keepsRightSideFree = isOneSided
+                $0.tools.keyboard.showDemo(secondsLeft: 45)
+            }
                 let services = demoServices(), place = IslandPlace(display: 1, metrics: services.state.metrics)
                 (place.showsOnlyAlerts, services.preferences.values.keepsRightSideFree) = (true, isOneSided)
                 if isCall { services.calendar.showDemoCall(minutesLate: 0) } else { services.timer.showDemoEnd(of: .focus(minutes: 25)) }
