@@ -47,21 +47,11 @@ struct ClipboardColor: Equatable {
         self.init(red: channel(0), green: channel(8), blue: channel(4), alpha: alpha)
     }
 
-    private var bytes: [Int] { [red, green, blue].map { Int(($0 * 255).rounded()) } }
+    private var opaque: PickedColor { PickedColor(red: red, green: green, blue: blue) }
 
-    var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
-    var hex: String {
-        "#" + (bytes + (alpha < 1 ? [Int((alpha * 255).rounded())] : [])).map { String(format: "%02X", $0) }.joined()
-    }
-    var rgb: String { bytes.map(String.init).joined(separator: ", ") }
-
-    var hsl: String {
-        let high = max(red, green, blue), low = min(red, green, blue), range = high - low
-        let lightness = (high + low) / 2
-        guard range > 0 else { return "0, 0%, \(Int((lightness * 100).rounded()))%" }
-        let saturation = range / (1 - abs(2 * lightness - 1))
-        let sector = high == red ? (green - blue) / range : high == green ? (blue - red) / range + 2 : (red - green) / range + 4
-        let hue = (sector * 60 + 360).truncatingRemainder(dividingBy: 360)
-        return "\(Int(hue.rounded())), \(Int((saturation * 100).rounded()))%, \(Int((lightness * 100).rounded()))%"
-    }
+    var color: Color { opaque.color.opacity(alpha) }
+    var hex: String { opaque.text(in: .hex) + (alpha < 1 ? String(format: "%02X", Int((alpha * 255).rounded())) : "") }
+    /// Without the "rgb()" around it.
+    var rgb: String { String(opaque.text(in: .rgb).dropFirst(4).dropLast()) }
+    var hsl: String { String(opaque.text(in: .hsl).dropFirst(4).dropLast()) }
 }

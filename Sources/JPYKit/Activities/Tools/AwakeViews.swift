@@ -34,8 +34,8 @@ struct AwakeTile: View {
             .padding(.leading, -4)
             .accessibilityLabel("Keep the display on")
             .accessibilityAddTraits(awake.keepsDisplayOn ? .isSelected : [])
-            HStack(spacing: 5) {
-                SpanChips(awake: awake, usual: usual, width: 34)
+            HStack(spacing: 3) {
+                SpanChips(awake: awake, usual: usual, width: 32)
                 ReasonMenu(awake: awake, offersDisplay: false)
             }
             .padding(.top, 6)

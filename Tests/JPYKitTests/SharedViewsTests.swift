@@ -21,7 +21,7 @@ import Testing
 
     private func settle(_ panel: NSPanel) {
         panel.contentView?.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        RunLoop.main.run(until: .now)
     }
 
     /// Undoing used to reach past the end of the new text, which ends the app.

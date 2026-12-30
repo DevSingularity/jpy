@@ -19,8 +19,7 @@ enum CountdownReminder {
     /// `said` is the number of the last day it spoke. This morning when that has not passed or nothing was said yet, otherwise the next one.
     static func next(after now: Date, said: Int?, in zone: TimeZone) -> Date {
         let today = WallDay(now, in: zone)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
+        let calendar = Calendar.gregorian(in: zone)
         func morning(_ day: WallDay) -> Date { calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day.start(in: zone)) ?? day.start(in: zone) }
         return said == today.number ? morning(today.adding(1)) : max(now, morning(today))
     }

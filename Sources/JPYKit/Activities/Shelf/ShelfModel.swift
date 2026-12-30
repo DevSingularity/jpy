@@ -51,6 +51,7 @@ final class ShelfModel: ActivityModel {
 
     @ObservationIgnored private(set) lazy var actions = ShelfActions(model: self)
     /// nil keeps everything in memory.
+    @ObservationIgnored var clock = ClockCheck()
     @ObservationIgnored private var store: ShelfStore?
     /// Where new pictures and zips go.
     @ObservationIgnored private let madeFolder: URL
@@ -120,6 +121,7 @@ final class ShelfModel: ActivityModel {
             selection = []
             removals = []
             dropZone = nil
+            if saveFailed { save() }
             sweep()
             actions.viewDisappeared()
         }
@@ -145,9 +147,7 @@ final class ShelfModel: ActivityModel {
     // MARK: Contents
 
     /// Returns false when nothing on the pasteboard can be used.
-    func accept(_ pasteboard: NSPasteboard) -> Bool { accept(pasteboard, in: .keep) }
-
-    func accept(_ pasteboard: NSPasteboard, in zone: ShelfDropZone) -> Bool {
+    func accept(_ pasteboard: NSPasteboard, in zone: ShelfDropZone = .keep) -> Bool {
         loadIfNeeded()
         let found = ShelfPasteboard.items(on: pasteboard)
         // Photos adds addresses and text to its promises. The file is what people mean.
@@ -216,6 +216,7 @@ final class ShelfModel: ActivityModel {
     }
 
     func removeExpired() {
+        guard clock.isPlausible(.now) else { return }
         let expired = items.expired(afterDays: options.clearsAfterDays, now: .now)
         if !expired.isEmpty, !isDemo { remove(expired) }
     }
@@ -298,7 +299,7 @@ final class ShelfModel: ActivityModel {
 
     /// It exists only here, so it stays on the shelf whatever else happens to it.
     private func take(_ result: Result<URL, any Error>) -> ShelfItem? {
-        arriving = max(0, arriving - 1)
+        arriving -= 1
         guard case .success(let url) = result, let file = ShelfFile(url: url) else {
             if case .missed(let count) = notice { show(.missed(count + 1)) } else { show(.missed(1)) }
             return nil

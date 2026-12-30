@@ -107,7 +107,7 @@ import Testing
 
     @Test func markdownLosesItsMarks() {
         let text = "---\ntitle: x\n---\n# Big **news**\n\n- one [link](https://a.b)\n- [x] done\n> quoted `code`\n\n***\n1. first [pause]\n```\nraw\n```"
-        #expect(ScriptImport.markdown(text) == "Big news\n\none link\ndone\nquoted code\n\n1. first [pause]\nraw")
+        #expect(ScriptImport.markdown(text) == "# Big news\n\none link\ndone\nquoted code\n\n1. first [pause]\nraw")
     }
 
     @Test func readsTextAndRTF() throws {
@@ -124,11 +124,11 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let good = folder.appending(path: "Keynote.md"), empty = folder.appending(path: "Empty.txt")
-        try Data("# Hello".utf8).write(to: good)
+        try Data("# Hello\nAll".utf8).write(to: good)
         try Data(" ".utf8).write(to: empty)
         let model = model(folder.appending(path: "store"))
         await model.open(files: [good])
-        #expect(model.script.name == "Keynote" && model.text == "Hello")
+        #expect(model.script.name == "Keynote" && model.text == "# Hello\nAll")
         await model.open(files: [empty])
         #expect(model.importFailure == "That file is empty." && model.archive.library.scripts.count == 1)
         model.stop()

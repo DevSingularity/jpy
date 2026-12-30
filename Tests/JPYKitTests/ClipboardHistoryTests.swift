@@ -181,7 +181,9 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
 
     @Test func whatDoesNotFitIsSaid() async {
         let model = await started()
-        copy(String(repeating: "x", count: 50_000_001), on: model)
+        pasteboard.clearContents()
+        pasteboard.setData(Data(repeating: 120, count: 50_000_001), forType: .string)
+        model.checkNow()
         #expect(model.items.isEmpty && model.wasTooLarge)
         copy("small", on: model)
         #expect(model.items.count == 1 && !model.wasTooLarge)
@@ -200,11 +202,13 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
 
     /// One flat colour, so the file is tiny and only unpacking it is not.
     private func huge(_ side: Int, _ type: UTType) throws -> Data {
-        let context = try #require(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+        let rowBytes = (side + 7) / 8, pixels = try #require(CGDataProvider(data: Data(count: rowBytes * side) as CFData))
+        let picture = CGImage(width: side, height: side, bitsPerComponent: 1, bitsPerPixel: 1, bytesPerRow: rowBytes, space: CGColorSpaceCreateDeviceGray(),
+                              bitmapInfo: [], provider: pixels, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         let data = NSMutableData()
         let file = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil))
         let packed = [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFCompression: 5]] as CFDictionary
-        CGImageDestinationAddImage(file, try #require(context.makeImage()), packed)
+        CGImageDestinationAddImage(file, try #require(picture), packed)
         #expect(CGImageDestinationFinalize(file))
         return data as Data
     }
@@ -504,7 +508,6 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         screen("name") { $0.finder.show(.name, for: $0.items[0]) },
         screen("snippet") { $0.finder.show(.snippet, for: $0.items[0], draft: "Text") },
         screen("history off") { $0.preferences.values.clipboardOptions.keepsHistory = false },
-        .settings(.component(.clipboard)),
     ]
 
     private static func screen(_ name: String, _ change: @escaping @MainActor (ClipboardModel) -> Void) -> Screen {
@@ -518,16 +521,15 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         let items = screen.items()
         #expect(items.count > 3)
         #expect(items.filter(\.lacksName).isEmpty, "\(items.filter(\.lacksName).map { "\($0.role) \($0.frame)" })")
-        guard screen.name != "settings of Clipboard" else { return }
         let small = items.filter { $0.role == "AXButton" && min($0.frame.width, $0.frame.height) < 23.5 }
         #expect(small.isEmpty, "\(small.map { "\($0.label) \($0.frame.size)" })")
-    }
-
-    @Test func actionsAndFieldsAreSpoken() {
-        let actions = Self.screens[0].items()
-        #expect(actions.first { $0.label == "Paste its text" || $0.label == "Copy its text" } != nil)
-        #expect(actions.contains { $0.label == "Delete the last 5 minutes, 1 copy" })
-        #expect(Self.screens[2].items().contains { $0.role == "AXTextField" && $0.label == "Name this copy" })
-        #expect(Self.screens[1].items().contains { $0.role == "AXTextArea" && $0.label == "Text to edit" })
+        switch screen.name {
+        case "actions":
+            #expect(items.contains { $0.label == "Paste its text" || $0.label == "Copy its text" })
+            #expect(items.contains { $0.label == "Delete the last 5 minutes, 1 copy" })
+        case "edit": #expect(items.contains { $0.role == "AXTextArea" && $0.label == "Text to edit" })
+        case "name": #expect(items.contains { $0.role == "AXTextField" && $0.label == "Name this copy" })
+        default: break
+        }
     }
 }

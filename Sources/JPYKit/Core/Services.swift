@@ -105,6 +105,7 @@ final class Services {
             .environment(\.component, activity)
             .appearance(preferences.values.appearanceOptions)
             .modifier(TileFocus(isFirst: window != nil || (state.solo ?? currentPage.left) == activity))
+            .environment(\.component, activity).appearance(preferences.values.appearanceOptions)
     }
 
     @ViewBuilder

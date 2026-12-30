@@ -12,7 +12,7 @@ enum Renderer {
             configure(services)
             let view = NotchRootView(services: services)
                 .frame(width: 760, height: height)
-                .background(Color(hex: 0x7A8791))
+                .background(alignment: .top) { Desktop() }
             write(view, size: CGSize(width: 760, height: height), to: folder.appending(path: "\(name).png"))
         }
 
@@ -39,6 +39,14 @@ enum Renderer {
         for activity in ActivityID.allCases {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
+        // Before there is anything to show.
+        for activity in ActivityID.allCases {
+            for size in [ActivitySize.half, .full] {
+                let services = Services(preferences: Preferences(defaults: nil), isDemo: true), width = size == .half ? Theme.halfWidth : Theme.fullWidth
+                write(services.view(for: activity, size: size).frame(width: width, height: Theme.contentHeight).padding(Theme.margin).foregroundStyle(Theme.primary).background(Theme.ink).environment(\.colorScheme, .dark),
+                      size: CGSize(width: width + Theme.margin * 2, height: Theme.contentHeight + Theme.margin * 2), to: folder.appending(path: "empty-\(size == .half ? "half" : "full")-\(activity.rawValue).png"))
+            }
+        }
         for isHalf in [true, false] {
             func calendar(_ name: String, _ show: (CalendarModel) -> Void) {
                 island("calendar-\(name)\(isHalf ? "-half" : "")") { services in
@@ -49,6 +57,21 @@ enum Renderer {
             }
             calendar("month") { $0.toggleMonth() }
             calendar("event") { $0.showDemoEvent() }
+        }
+        for isHalf in [true, false] {
+            func script(_ name: String, _ show: (PrompterModel) -> Void) {
+                island("prompter-\(name)\(isHalf ? "-half" : "")") { services in
+                    services.state.phase = .open
+                    if isHalf {
+                        services.preferences.values.pages = [Page(left: .prompter, right: .timer)]
+                        services.state.pageIndex = 0
+                    } else { services.state.solo = .prompter }
+                    show(services.prompter)
+                }
+            }
+            script("reading") { $0.showDemoReading() }
+            script("end") { $0.showDemoTake() }
+            script("skipped") { $0.showDemoTake(); $0.showSkipped() }
         }
         island("tasks-note") { services in
             services.state.phase = .open
@@ -67,7 +90,7 @@ enum Renderer {
             window.state.tall = isTall ? .clipboard : nil
             let services = demoServices()
             services.preferences.values.appearanceOptions = look.options
-            write(StandaloneView(window: window, services: services).frame(width: size.width, height: size.height).padding(30).background(Color(hex: 0x7A8791)),
+            write(StandaloneView(window: window, services: services).frame(width: size.width, height: size.height).padding(30).background { Wallpaper() },
                   size: CGSize(width: size.width + 60, height: size.height + 60), to: folder.appending(path: "window-\(name).png"))
         }
         for activity in ActivityID.allCases { window(activity.rawValue, activity, isPinned: activity.startsPinned) }
@@ -142,6 +165,13 @@ enum Renderer {
             .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 960), to: folder.appending(path: "shortcuts-clash.png"))
     }
 
+    /// The top of a screen, so a picture shows where jpy lives.
+    private struct Desktop: View {
+        var body: some View {
+            Wallpaper().overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.22)).frame(height: NotchMetrics.sample.height) }
+        }
+    }
+
     static func renderIconset(to folder: URL) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for points in [16, 32, 128, 256, 512] {
@@ -189,7 +219,30 @@ enum Renderer {
                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
         bitmap.size = size
+        host.layer.map(applyTints)
         host.cacheDisplay(in: host.bounds, to: bitmap)
         try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// SwiftUI draws a symbol it shows more than once in white, and leaves the colour to a filter on the layer. Only the screen applies those.
+    private static func applyTints(in layer: CALayer) {
+        for case let filter as NSObject in layer.filters ?? [] where filter.value(forKey: "name") as? String == "multiplyColor" {
+            guard let color = filter.value(forKey: "inputColor") else { continue }
+            layer.sublayers?.forEach { tint($0, CFGetTypeID(color as CFTypeRef) == CGColor.typeID ? color as! CGColor : .white) }
+        }
+        layer.sublayers?.forEach(applyTints)
+    }
+
+    private static func tint(_ layer: CALayer, _ color: CGColor) {
+        let scale: CGFloat = 4, bounds = CGRect(origin: .zero, size: layer.bounds.size)
+        guard let context = CGContext(data: nil, width: Int(bounds.width * scale), height: Int(bounds.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        context.translateBy(x: 0, y: bounds.height * scale)
+        context.scaleBy(x: scale, y: -scale)
+        layer.render(in: context)
+        context.setBlendMode(.sourceIn)
+        context.setFillColor(color)
+        context.fill(bounds)
+        (layer.contents, layer.contentsScale, layer.contentsGravity) = (context.makeImage(), scale, .resize)
     }
 }

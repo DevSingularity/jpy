@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import UniformTypeIdentifiers
 
 /// Turns what the camera took into what the mirror showed.
 enum MirrorPhoto {
@@ -20,11 +19,7 @@ enum MirrorPhoto {
     /// Slow. Call off the main thread.
     static func develop(_ data: Data, zoom: Double, isFlipped: Bool) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              // Applies the rotation stored beside the pixels.
-              let whole = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 8192,
-              ] as CFDictionary),
+              let whole = source.picture(upTo: 8192),
               let image = whole.cropping(to: crop(width: whole.width, height: whole.height, zoom: zoom)),
               let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
@@ -34,10 +29,6 @@ enum MirrorPhoto {
             context.scaleBy(x: -1, y: 1)
         }
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let output = NSMutableData()
-        guard let result = context.makeImage(),
-              let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, result, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
-        return CGImageDestinationFinalize(destination) ? output as Data : nil
+        return context.makeImage()?.encoded(as: .jpeg, quality: 0.92)
     }
 }

@@ -56,23 +56,10 @@ enum ShelfPicture {
         else { throw Failure.unreadable }
         guard kind == .smaller || width <= mostPixels / max(height, 1) else { throw Failure.tooLarge }
         let side = max(width, height)
-        // Also turns the pixels the way the camera was held.
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: kind == .smaller ? min(side, smallSide) : side,
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { throw Failure.unreadable }
+        guard let image = source.picture(upTo: kind == .smaller ? min(side, smallSide) : side, at: index) else { throw Failure.unreadable }
         let isPNG = kind == .png || (kind == .smaller && CGImageSourceGetType(source) as String? == UTType.png.identifier)
-        let data = try isPNG ? encode(image, as: .png) : encode(opaque(image), as: .jpeg)
+        guard let data = try isPNG ? image.encoded(as: .png, quality: 1) : opaque(image).encoded(as: .jpeg, quality: 0.85) else { throw Failure.unreadable }
         return try ShelfMade.save(data, named: base + (kind == .smaller ? " small" : ""), type: isPNG ? "png" : "jpg", in: folder)
-    }
-
-    private static func encode(_ image: CGImage, as type: UTType) throws -> Data {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { throw Failure.unreadable }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { throw Failure.unreadable }
-        return data as Data
     }
 
     /// JPEG has no see-through parts. White is what people expect behind them, not black.
