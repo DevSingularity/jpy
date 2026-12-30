@@ -16,6 +16,10 @@ enum CalendarLinks {
         guard let url = url(for: event), NSWorkspace.shared.open(url) else { return openCalendar() }
     }
 
+    static func openMap(of place: String) {
+        if let name = place.addingPercentEncoding(withAllowedCharacters: .alphanumerics) { open("maps://?q=\(name)") }
+    }
+
     /// Calendar's own link format. Repeating events need the start in UTC to pick the right occurrence.
     nonisolated static func url(for event: CalendarEvent) -> URL? {
         guard let item = event.item.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-"))) else { return nil }

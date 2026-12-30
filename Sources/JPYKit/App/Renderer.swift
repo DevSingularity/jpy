@@ -39,6 +39,22 @@ enum Renderer {
         for activity in ActivityID.allCases {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
+        for isHalf in [true, false] {
+            func calendar(_ name: String, _ show: (CalendarModel) -> Void) {
+                island("calendar-\(name)\(isHalf ? "-half" : "")") { services in
+                    services.state.phase = .open
+                    if isHalf { services.state.pageIndex = 0 } else { services.state.solo = .calendar }
+                    show(services.calendar)
+                }
+            }
+            calendar("month") { $0.toggleMonth() }
+            calendar("event") { $0.showDemoEvent() }
+        }
+        island("tasks-note") { services in
+            services.state.phase = .open
+            services.state.solo = .tasks
+            services.tasks.items.first { $0.note != nil }.map(services.tasks.toggleNote)
+        }
         func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false) {
             let window = StandaloneWindow(activity: activity, isPinned: isPinned), size = StandaloneView.size(isTall: isTall)
             window.state.tall = isTall ? .clipboard : nil

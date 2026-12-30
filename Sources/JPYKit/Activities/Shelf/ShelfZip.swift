@@ -4,7 +4,7 @@ enum ShelfZip {
     struct Failure: Error {}
 
     static func name(for files: [URL]) -> String {
-        files.count == 1 ? files[0].deletingPathExtension().lastPathComponent + ".zip" : "Archive.zip"
+        files.count == 1 ? files[0].deletingPathExtension().lastPathComponent : "Archive"
     }
 
     /// "a.txt", "a.txt" becomes "a.txt", "a 2.txt", so two files with one name both survive.
@@ -23,14 +23,14 @@ enum ShelfZip {
     }
 
     /// Slow. Call off the main thread. The originals are copied first and never touched.
-    static func archive(_ files: [URL], into slot: URL) throws -> URL {
-        let staging = slot.appending(path: ".staging", directoryHint: .isDirectory)
+    static func archive(_ files: [URL], in folder: URL) throws -> URL {
+        let work = FileManager.default.temporaryDirectory.appending(path: "jpy-zip-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let staging = work.appending(path: "files", directoryHint: .isDirectory), output = work.appending(path: "out.zip")
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: staging) }
+        defer { try? FileManager.default.removeItem(at: work) }
         for (file, name) in zip(files, uniqueNames(files.map(\.lastPathComponent))) {
             try FileManager.default.copyItem(at: file, to: staging.appending(path: name))
         }
-        let output = slot.appending(path: name(for: files))
         let ditto = Process()
         ditto.executableURL = URL(filePath: "/usr/bin/ditto")
         // Hidden attributes can name the address a file came from.
@@ -38,6 +38,6 @@ enum ShelfZip {
         try ditto.run()
         ditto.waitUntilExit()
         guard ditto.terminationStatus == 0 else { throw Failure() }
-        return output
+        return try ShelfMade.place(named: name(for: files), type: "zip", in: folder) { try FileManager.default.moveItem(at: output, to: $0) }
     }
 }
