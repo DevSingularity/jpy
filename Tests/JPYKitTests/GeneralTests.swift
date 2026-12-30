@@ -135,4 +135,11 @@ import Testing
         #expect(throws: AppBackup.Failure.tooNew) { try AppBackup(Data(#"{"format":"jpy-backup","version":2}"#.utf8)) }
         #expect(throws: AppBackup.Failure.notABackup) { try AppBackup(Data("{}".utf8)) }
     }
+
+    /// Both lie in jpy's folder, and somebody may count on them.
+    @MainActor @Test(arguments: [false, true]) func theQuestionBeforeErasingNamesBackupsAndFeedback(usesLimitScript: Bool) {
+        let words = DataSettings.eraseWarning(usesLimitScript: usesLimitScript)
+        #expect(words.contains("backups jpy made before restoring") && words.contains("feedback drafts"))
+        #expect(words.contains("Copy undo") == usesLimitScript)
+    }
 }
