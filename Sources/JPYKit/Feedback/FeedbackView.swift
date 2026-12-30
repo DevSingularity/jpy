@@ -27,7 +27,7 @@ struct FeedbackView: View {
             media
             if model.kind == .bug { details }
             Spacer(minLength: 0)
-            if let problem = model.problem { Caution(problem, isError: true).fixedSize(horizontal: false, vertical: true) }
+            ForEach([model.problem, model.saveProblem].compactMap(\.self), id: \.self) { Caution($0, isError: true).fixedSize(horizontal: false, vertical: true) }
             sending
         }
         .padding(20)
@@ -60,13 +60,16 @@ struct FeedbackView: View {
             }
             HStack(spacing: 8) {
                 Button("Choose files…") { isChoosing = true }
-                Button("Add a picture of jpy", action: model.addPanel).help("Your open panel, drawn with sample data")
-                Text("Or drop or paste them here.").font(.callout).foregroundStyle(.secondary)
+                Button("Add a picture of my layout", action: model.addPanel).help("Your pages and look, filled with sample data. Nothing of yours is in it")
+                Text("Or drop or paste files.").font(.callout).foregroundStyle(.secondary)
             }
         }
     }
 
-    private var failures: [String] { model.attachments.compactMap { if case .failed(let reason) = $0.state { reason } else { nil } } }
+    /// Each reason once, however many files have it.
+    private var failures: [String] {
+        model.attachments.reduce(into: []) { if case .failed(let reason) = $1.state, !$0.contains(reason) { $0.append(reason) } }
+    }
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -83,7 +86,7 @@ struct FeedbackView: View {
 
     private var sending: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Nothing leaves this Mac until you continue. That opens a filled-in issue on GitHub, which needs a free account. Once you press Create there, everyone can read it.")
+            Text("Nothing leaves this Mac until you continue. GitHub then opens with your text filled in. It needs a free account, and everyone can read what you post.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
@@ -155,19 +158,23 @@ private struct FeedbackHandedOver: View {
     let close: () -> Void
 
     private var count: Int { model.files.count }
+    private var notes: [String] {
+        (model.files.contains { $0.lastPathComponent == FeedbackIssue.textFile } ? ["Your text is too long for GitHub's address, so all of it is also in \(FeedbackIssue.textFile), one of these files."] : [])
+            + (count > 1 ? ["Some browsers take only one file at a time. Then drag the others in from Finder."] : [])
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(channel == .gitHub ? "Finish it in your browser" : "Finish it in your mail app").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Text("What you wrote stays here until you say it is sent.").foregroundStyle(.secondary)
+                Text("What you wrote stays here until you click \"I sent it\".").foregroundStyle(.secondary)
             }
             if channel == .gitHub { gitHubSteps } else { step(1, "Look over the draft and press **Send**.") }
             Spacer()
             HStack {
                 Button("Back to my text", action: model.keepEditing).keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("It is sent") { model.finish(); close() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).help("Removes the text and files from jpy")
+                Button("I sent it") { model.finish(); close() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!model.canFinish).help("Removes the text and files from jpy")
             }
             .controlSize(.large)
         }
@@ -186,8 +193,7 @@ private struct FeedbackHandedOver: View {
                     Button("Copy again", action: model.copyFiles)
                     Button("Show in Finder", action: model.showFiles)
                 }
-                Text("Some browsers take only one file at a time. Then drag the others in from Finder.").font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(notes, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             .padding(.leading, 34)
         }

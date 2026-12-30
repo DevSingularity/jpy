@@ -139,11 +139,6 @@ final class CalendarModel: ActivityModel {
         openCall(meeting, options.callBrowser)
     }
 
-    /// The tile glows while something is about to start, whatever the closed notch shows.
-    var isDueSoon: Bool {
-        schedule(for: today).map { NextEvent.due(in: $0.events.filter { !isSkipped($0) }, at: now, notice: options.notice) != nil } ?? false
-    }
-
     var browsers: [CallBrowser] { isDemo ? CallBrowser.samples : CallBrowser.installed() }
 
     var options: CalendarOptions { preferences.values.calendarOptions }

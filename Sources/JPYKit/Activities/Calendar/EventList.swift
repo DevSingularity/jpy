@@ -34,7 +34,7 @@ struct EventList: View {
     private func list(_ schedule: DaySchedule, later: ArraySlice<DaySchedule>) -> some View {
         let nowIndex = schedule.nowIndex(at: model.now)
         return ScrollViewReader { proxy in
-            FadingScroll {
+            FadingScroll(bleeds: true) {
                 VStack(alignment: .leading, spacing: isWide ? 0 : 6) {
                     ForEach(Array(schedule.events.enumerated()), id: \.element.id) { index, event in
                         if index == nowIndex { NowLine().id(Self.nowID) }
@@ -131,6 +131,8 @@ private struct NowLine: View {
             Circle().fill(Theme.red).frame(width: 5, height: 5)
             Rectangle().fill(Theme.red).frame(height: 1.5)
         }
+        // The list opens on this line, which should not fade at the top.
+        .padding(.top, 4)
         .accessibilityHidden(true)
     }
 }

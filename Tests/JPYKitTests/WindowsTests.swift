@@ -116,6 +116,15 @@ import Testing
         #expect(WindowGeometry.sides(front: other, other: half, on: laptop, gap: 8) == (.leftHalf, .rightHalf))
     }
 
+    @Test func sideBySideSwapsWindowsThatKeepTheirSize() {
+        let settings = CGRect(x: 0, y: 38, width: 715, height: 600), wide = CGRect(x: 612, y: 38, width: 900, height: 874)
+        #expect(WindowGeometry.sides(front: settings, other: wide, on: laptop) == (.rightHalf, .leftHalf))
+        let swapped = CGRect(x: 797, y: 38, width: 715, height: 600), left = CGRect(x: 0, y: 38, width: 900, height: 874)
+        #expect(WindowGeometry.sides(front: left, other: swapped, on: laptop) == (.rightHalf, .leftHalf))
+        #expect(WindowGeometry.sides(front: laptop.usable, other: wide, on: laptop) == (.leftHalf, .rightHalf), "Fills the display")
+        #expect(WindowGeometry.sides(front: CGRect(x: 40, y: 80, width: 600, height: 500), other: wide, on: laptop) == (.leftHalf, .rightHalf), "Never placed")
+    }
+
     @Test func stubbornWindowsKeepTheirEdge() {
         let right = WindowGeometry.place(WindowAction.rightHalf.unitRect!, in: laptop.usable)
         #expect(WindowGeometry.origin(for: CGSize(width: 900, height: 874), wanted: right, in: laptop.usable) == CGPoint(x: 612, y: 38))

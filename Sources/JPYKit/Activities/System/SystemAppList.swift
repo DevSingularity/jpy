@@ -12,7 +12,7 @@ struct SystemAppList: View {
                 .foregroundStyle(Theme.secondary)
             switch ranking {
             case .loading:
-                status("Reading apps")
+                status("Loading apps")
             case .unavailable:
                 status("Could not read apps")
             case .readings(let apps):

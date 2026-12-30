@@ -72,7 +72,7 @@ final class WeatherModel: ActivityModel {
     var forecast: Forecast? { cache[place.id]?.forecast }
     var airQuality: AirQuality? { airCache[place.id]?.report }
     var forecastTime: Date { isDemo ? Self.demoTime : .now }
-    var advice: WeatherAdvice? { forecast?.advice(at: forecastTime, jacketBelow: options.jacketBelow) }
+    var advice: WeatherAdvice? { forecast?.advice(at: forecastTime, jacketBelow: options.jacketBelow, unit: unit) }
     var refreshFailed: Bool { failedPlaces.contains(place.id) }
     private var showsWhileClosed: Bool { preferences.values.showsWhileClosed(.weather) }
     private var samplesForecast: Bool { observation != nil && (isVisible || preferences.followsWhileClosed(.weather)) }

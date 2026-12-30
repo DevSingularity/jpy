@@ -4,15 +4,8 @@ struct TimerView: View {
     let model: TimerModel
     let size: ActivitySize
 
-    private var isLive: Bool {
-        switch model.mode {
-        case .timer: model.countdown.isRunning
-        case .stopwatch: model.stopwatch.isRunning
-        }
-    }
-
     var body: some View {
-        Tile(glow: isLive ? Theme.orange : nil) {
+        Tile {
             switch model.mode {
             case .timer: CountdownPane(model: model, size: size)
             case .stopwatch: StopwatchPane(model: model, size: size)
@@ -39,7 +32,7 @@ struct TimerLayout<Hero: View, Middle: View, Controls: View>: View {
                     if model.mode == .timer, model.countdown.phase == .idle, let week = model.week { FocusWeekView(week: week).padding(.trailing, 20) }
                     Segments(options: [(.timer, "Timer"), (.stopwatch, "Stopwatch")], selection: $model.mode)
                 } else {
-                    IconButton(symbol: "hourglass", label: "Timer", tint: tint(.timer), isSelected: model.mode == .timer) { model.mode = .timer }
+                    IconButton(symbol: ActivityID.timer.symbol, label: "Timer", tint: tint(.timer), isSelected: model.mode == .timer) { model.mode = .timer }
                     IconButton(symbol: "stopwatch.fill", label: "Stopwatch", tint: tint(.stopwatch), isSelected: model.mode == .stopwatch) {
                         model.mode = .stopwatch
                     }

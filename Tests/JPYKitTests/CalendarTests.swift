@@ -23,6 +23,12 @@ import Testing
         DaySchedule(day: at(day, 12), events: events, calendar: calendar)
     }
 
+    @Test func aYearlyEventHasANoteForEachYear() {
+        let old = event("Taxes", at(8, 9), at(8, 10)), next = calendar.date(byAdding: .year, value: 1, to: old.start)!
+        let headings = [old, event("Taxes", next, next + 3600)].map { $0.noteHeading(calendar: calendar, locale: Locale(identifier: "en_GB")) }
+        #expect(headings == ["Taxes, 8 March 2026", "Taxes, 8 March 2027"])
+    }
+
     @Test func stripCrossesDaylightSaving() {
         // Clocks go forward on 8 March 2026 in New York.
         let days = DayStrip.days(around: at(8, 15), count: 5, calendar: calendar)
@@ -219,9 +225,9 @@ import Testing
         let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
         model.loadDemo()
         let review = try #require(model.agenda()?.first?.events.first { $0.title == "Design review" })
-        #expect(model.canSkip(review) && model.isDueSoon)
+        #expect(model.canSkip(review))
         model.skip(review)
-        #expect(model.isSkipped(review) && model.compact == nil && !model.isDueSoon)
+        #expect(model.isSkipped(review) && model.compact == nil)
         model.showDemoCall(minutesLate: 0)
         #expect(model.startingCall == nil, "Nor is its call offered")
         #expect(model.agenda()?.first?.events.contains(review) == true, "It stays on the tile")

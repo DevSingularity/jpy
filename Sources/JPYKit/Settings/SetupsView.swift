@@ -82,7 +82,7 @@ struct SetupsView: View {
                 }
                 Divider()
                 Button("Delete", role: .destructive) {
-                    navigation.perform("\(setup.name) is deleted. Your pages and options stay.", on: preferences, touching: ["setups", "activeSetup"].contains) { $0.removeSetup(setup.id) }
+                    navigation.perform("\(setup.name) is deleted. Your pages and options stay.", on: preferences, touching: ["setups", "activeSetup", "setupVisit"].contains) { $0.removeSetup(setup.id) }
                 }
             }
             .labelStyle(.iconOnly)

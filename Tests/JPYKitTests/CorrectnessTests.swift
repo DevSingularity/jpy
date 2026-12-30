@@ -166,3 +166,23 @@ private let german = Locale(identifier: "de_DE")
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 3)
     }
 }
+
+@Suite struct TypedDateTests {
+    @Test func eventsTasksAndCountdownsAgreeOnDaysInMay() throws {
+        var random = Seeded(state: 21)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let today = try #require(WallDay(2026, 3, 11))
+        let now = today.start(in: calendar.timeZone)
+        let entry = QuickEntry(now: now, calendar: calendar)
+        for _ in 0..<12 {
+            let day = Int.random(in: 1...31, using: &random)
+            let expected = try #require(WallDay(2026, 5, day))
+            let phrase = "Lunch \(day) May"
+            #expect(CountdownPhrase(phrase, today: today, locale: us).day == expected)
+            #expect(entry.parse(phrase).due == .day(expected.start(in: calendar.timeZone)))
+            let event = QuickAdd.parse("\(phrase) 2026", on: now, now: now, calendar: calendar)
+            #expect(event?.start == expected.start(in: calendar.timeZone))
+        }
+    }
+}

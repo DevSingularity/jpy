@@ -189,7 +189,7 @@ final class PullsModel: ActivityModel {
                     guard !Task.isCancelled, self.isCurrent(plan) else { return }
                     let failure = error as? PullFailure ?? .unavailable
                     self.failureCount = min(self.failureCount + 1, 7)
-                    let backoff = Date().addingTimeInterval(60 * pow(2, Double(self.failureCount - 1)))
+                    let backoff = Date().addingTimeInterval(Self.pause(after: failure, count: self.failureCount))
                     switch failure {
                     case .badToken, .missingRights:
                         self.status = .failed(failure)
@@ -207,6 +207,9 @@ final class PullsModel: ActivityModel {
             }
         }
     }
+
+    /// Nothing reaches GitHub while offline, so there is nobody to spare.
+    nonisolated static func pause(after failure: PullFailure, count: Int) -> TimeInterval { failure == .offline ? 60 : 60 * pow(2, Double(count - 1)) }
 
     private func sayWhenDone(_ mine: [PullRequest]) {
         let scope = scope, options = options

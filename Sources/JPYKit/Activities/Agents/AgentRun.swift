@@ -33,7 +33,7 @@ struct AgentTurn: Equatable, Sendable {
         case .worked:
             if end != nil { self = Self(start: date) }
         case .answered(let seconds):
-            if let seconds, seconds.isFinite, seconds > 0 { (start, isStartKnown) = (min(start, date.addingTimeInterval(-seconds)), true) }
+            if let seconds, seconds > 0, seconds < 366 * 86_400 { (start, isStartKnown) = (min(start, date.addingTimeInterval(-seconds)), true) }
             end = date
             hasAnswer = true
         case .stopped:
@@ -76,7 +76,8 @@ struct AgentRun: Identifiable, Equatable, Sendable {
     var resumeCommand: String? {
         guard let folder, folder.hasPrefix("/"), !folder.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }),
               let session, session.wholeMatch(of: #/[A-Za-z0-9][A-Za-z0-9-]{7,63}/#) != nil else { return nil }
-        let place = "'" + folder.replacing("'", with: #"'\''"#) + "'"
+        // Literally, because a quote with an accent on it is another character for Swift but still a quote for the shell.
+        let place = "'" + folder.replacingOccurrences(of: "'", with: #"'\''"#, options: .literal) + "'"
         return "cd \(place) && \(tool == .codex ? "codex resume" : "claude --resume") \(session)"
     }
 

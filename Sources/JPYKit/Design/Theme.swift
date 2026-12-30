@@ -51,14 +51,14 @@ enum Theme {
 
     private static func signal(_ hue: Hue) -> Color { Color(Signal(kind: .hue(hue))) }
 
-    /// A faint pool of an activity's colour behind its hero. At most one per tile.
-    static func glow(_ tint: Color) -> some ShapeStyle { Glow(tint: tint) }
-
     // Shape. Inner radius = panel radius minus margin, so corners stay concentric.
     static let panelRadius: CGFloat = 34
     static let margin: CGFloat = 14
     static let tileRadius: CGFloat = 20
     static let gap: CGFloat = 10
+    /// Rows that light up reach past the margin, so their text stays on it.
+    static let rowInset: CGFloat = 6
+    static let rowRadius = tileRadius - rowInset
 
     static let panelWidth: CGFloat = 640
     /// Space an activity gets, below the header.
@@ -67,7 +67,7 @@ enum Theme {
     static let tallContentHeight: CGFloat = 372
     static let fullWidth: CGFloat = panelWidth - margin * 2
 
-    // Motion. Opening has a little give, closing has none.
+    // Motion. Neither overshoots.
     static let open = Animation.spring(response: 0.42, dampingFraction: 1)
     /// For people who prefer no give at all.
     static let calm = Animation.easeOut(duration: 0.22)
@@ -103,16 +103,6 @@ struct TileSurface: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> LinearGradient {
         let light = environment.surface.tile
         return LinearGradient(colors: [.white.opacity(light.top), .white.opacity(light.bottom)], startPoint: .top, endPoint: .bottom)
-    }
-}
-
-private struct Glow: ShapeStyle {
-    let tint: Color
-
-    func resolve(in environment: EnvironmentValues) -> some ShapeStyle {
-        let strength = environment.surface.glow
-        return .radialGradient(Gradient(colors: [tint.opacity(strength), tint.opacity(strength * 0.35), .clear]).colorSpace(.perceptual),
-                               center: .topLeading, startRadius: 0, endRadius: 220)
     }
 }
 

@@ -6,7 +6,7 @@ import SwiftUI
 public enum JPYApp {
     private static var delegate: AppDelegate?
 
-    /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
+    /// `--render <dir>` writes every screen as PNG with sample data, `--film <dir>` every frame of its movements. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
         ClipboardImageReader.answer(arguments)
         // Info.plist sets it for the memory of jpy, which has read it by now. The commands of a Script component run without it.
@@ -15,6 +15,10 @@ public enum JPYApp {
         MainActor.assumeIsolated {
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
+            if let index = arguments.firstIndex(of: "--film"), arguments.indices.contains(index + 1) {
+                Film.record(to: URL(fileURLWithPath: arguments[index + 1]))
+                return
+            }
             if let index = arguments.firstIndex(of: "--render"), arguments.indices.contains(index + 1) {
                 Renderer.renderScenes(to: URL(fileURLWithPath: arguments[index + 1]))
                 return

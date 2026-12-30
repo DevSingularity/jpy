@@ -13,6 +13,8 @@ enum FeedbackVideo {
 
     /// Fills most of the space there is. The rest is for the container and for an encoder that misses its mark.
     static func plan(seconds: Double, hasSound: Bool, limit: Int) throws -> Plan {
+        // A damaged file can say that it has no length at all.
+        guard seconds.isFinite else { throw FeedbackMedia.Problem.unsupported }
         let sound = hasSound ? soundBits : 0
         let bits = Int(Double(limit) * 8 * 0.88 / max(seconds, 1)) - sound
         guard bits >= leastBits else {
@@ -44,16 +46,25 @@ enum FeedbackVideo {
 
     private static func fileSize(_ url: URL) -> Int { ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int) ?? .max }
 
-    /// The same picture and sound, without the place it was filmed.
+    /// The same picture and sound and nothing else: no place, names, titles or other tracks.
     private static func copy(_ asset: AVAsset, to url: URL, as type: AVFileType, limit: Int) async -> Bool {
-        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough), export.supportedFileTypes.contains(type) else { return false }
-        export.metadataItemFilter = .forSharing()
+        guard let bare = try? await bare(asset), let export = AVAssetExportSession(asset: bare, presetName: AVAssetExportPresetPassthrough), export.supportedFileTypes.contains(type) else { return false }
         (export.outputURL, export.outputFileType) = (url, type)
         try? FileManager.default.removeItem(at: url)
         await export.export()
         if export.status == .completed, fileSize(url) <= limit { return true }
         try? FileManager.default.removeItem(at: url)
         return false
+    }
+
+    private static func bare(_ asset: AVAsset) async throws -> AVAsset {
+        let bare = AVMutableComposition()
+        for track in try await asset.load(.tracks) where [.video, .audio].contains(track.mediaType) {
+            let range = try await track.load(.timeRange), new = bare.addMutableTrack(withMediaType: track.mediaType, preferredTrackID: kCMPersistentTrackID_Invalid)
+            try new?.insertTimeRange(range, of: track, at: range.start)
+            new?.preferredTransform = try await track.load(.preferredTransform)
+        }
+        return bare
     }
 
     /// H.264 with a set size, which every browser plays and no export preset offers.

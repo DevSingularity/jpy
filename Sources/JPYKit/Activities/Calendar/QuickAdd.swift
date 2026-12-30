@@ -43,7 +43,8 @@ enum QuickAdd {
 
     private static func matches(in text: String) -> [Match] {
         // The detector takes meals as part of the time, which would drop them from the title.
-        let masked = text.replacing(#/(?i)\b(?:breakfast|brunch|lunch|dinner|supper)\b/#) { String(repeating: "x", count: $0.output.count) }
+        // It also needs seconds for a pasted column of numbers, and nobody types an event this long.
+        let masked = String(text.prefix(300)).replacing(#/(?i)\b(?:breakfast|brunch|lunch|dinner|supper)\b/#) { String(repeating: "x", count: $0.output.count) }
         let results = detector?.matches(in: masked, range: NSRange(masked.startIndex..., in: masked)) ?? []
         return results.compactMap { result in
             guard let date = result.date, let range = Range(result.range, in: masked) else { return nil }
@@ -54,10 +55,11 @@ enum QuickAdd {
     private static func title(from text: String, without matches: [Match]) -> String {
         let title = NSMutableString(string: text)
         for range in Set(matches.map(\.range)).sorted(by: { $0.location > $1.location }) { title.replaceCharacters(in: range, with: " ") }
-        return (title as String)
-            .replacing(#/\s+/#, with: " ")
-            .replacing(#/(?i)^(?:\s*(?:at|on|from|,|-|–)(?=\s|$))+|(?:\s+(?:at|on|from|by|,|-|–))+\s*$|[\s,]+$/#, with: "")
-            .trimmingCharacters(in: .whitespaces)
+        // The words that led to a date. Without a pattern, which takes seconds for a long paste.
+        let joints: Set<String> = ["at", "on", "from", ",", "-", "–"]
+        var words = (title as String).split(whereSeparator: \.isWhitespace).drop { joints.contains($0.lowercased()) }
+        while words.count > 1, let last = words.last?.lowercased(), joints.contains(last) || last == "by" { words.removeLast() }
+        return words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ", "))
     }
 
     /// "Dentist 12 Mar" typed in December means the coming March.

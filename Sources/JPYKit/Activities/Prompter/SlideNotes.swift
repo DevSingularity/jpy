@@ -22,14 +22,19 @@ enum SlideNotes {
         guard let deck = try read("ppt/presentation.xml"), let root = try? document(deck).rootElement() else { throw Failure.damaged }
         // Each has a plain id too. The one with a prefix names the file.
         let ids = all(["sldId"], in: root).map { $0.attributes?.first { $0.localName == "id" && $0.prefix?.isEmpty == false }?.stringValue }
+        // Many entries can name the same slide, so a small file could become a script without end.
+        guard ids.count <= 2000 else { throw ScriptImport.Failure.tooLarge }
         let slides = try links(of: "ppt/presentation.xml", read)
-        var hasNotes = false
+        var hasNotes = false, size = 0
         let parts = try ids.enumerated().compactMap { index, id -> String? in
             guard let slide = id.flatMap({ slides[$0]?.path }), let notesFile = try links(of: slide, read).values.first(where: { $0.type.hasSuffix("/notesSlide") })?.path,
                   let notes = try read(notesFile).map({ paragraphs(in: $0, holder: "body") }), !notes.isEmpty else { return nil }
             hasNotes = true
             let title = try read(slide).map { paragraphs(in: $0, holder: "title").joined(separator: " ") } ?? ""
-            return (["# " + (title.isEmpty ? "Slide \(index + 1)" : title)] + notes).joined(separator: "\n")
+            let part = (["# " + (title.isEmpty ? "Slide \(index + 1)" : title)] + notes).joined(separator: "\n")
+            size += part.utf8.count
+            guard size <= ScriptImport.sizeLimit else { throw ScriptImport.Failure.tooLarge }
+            return part
         }
         guard hasNotes else { throw Failure.noNotes }
         return parts.joined(separator: "\n\n")
@@ -66,7 +71,32 @@ enum SlideNotes {
     }
 
     /// A file must not make jpy fetch anything.
-    private static func document(_ data: Data) throws -> XMLDocument { try XMLDocument(data: data, options: .nodeLoadExternalEntitiesNever) }
+    private static func document(_ data: Data) throws -> XMLDocument {
+        let check = XMLParser(data: data), limits = Limits()
+        check.delegate = limits
+        check.parse()
+        guard !limits.areBroken else { throw Failure.damaged }
+        return try XMLDocument(data: data, options: .nodeLoadExternalEntitiesNever)
+    }
+
+    /// A few lines of names that stand for each other unpack to gigabytes, and deep nesting ends the app. No presentation has either.
+    private final class Limits: NSObject, XMLParserDelegate {
+        private(set) var areBroken = false
+        private var depth = 0
+
+        private func stop(_ parser: XMLParser) {
+            areBroken = true
+            parser.abortParsing()
+        }
+
+        func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) { stop(parser) }
+        func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String, publicID: String?, systemID: String?) { stop(parser) }
+        func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
+            depth += 1
+            if depth > 250 { stop(parser) }
+        }
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) { depth -= 1 }
+    }
 
     private static func entry(_ name: String, of file: URL) throws -> Data? {
         let unzip = Process(), output = Pipe()

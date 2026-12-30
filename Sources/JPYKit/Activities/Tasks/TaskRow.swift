@@ -87,7 +87,7 @@ struct TaskRow: View {
         if canMove || showsSource {
             let showsDays = canMove && (isHovering || isChoosingDay)
             ZStack {
-                if showsSource { SourceMark(source: item.source).opacity(showsDays ? 0 : 1) }
+                if showsSource { SourceMark(source: item.source).frame(maxWidth: .infinity, alignment: .trailing).opacity(showsDays ? 0 : 1) }
                 if canMove {
                     Menu { days } label: {
                         Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 24, height: 24).contentShape(.rect)

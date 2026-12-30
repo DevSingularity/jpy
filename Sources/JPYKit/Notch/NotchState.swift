@@ -83,6 +83,8 @@ struct NotchLayout: Equatable {
     /// Thick enough to find. The pointer stops at the edge anyway, so it is as easy to hit as the whole island.
     static let tuckedHeight: CGFloat = 3
     static let bubbleGap: CGFloat = 6
+    /// Fits a bar that can be read beside its number.
+    private static let levelWing: CGFloat = 96
 
     static func headerHeight(_ metrics: NotchMetrics) -> CGFloat { max(metrics.height, 32) + 6 }
 
@@ -99,8 +101,10 @@ struct NotchLayout: Equatable {
         func textWidth(_ text: String) -> CGFloat { Self.textWidth(text, metrics.letters) }
         // A percentage goes over and under ten all day, and the whole notch would move along.
         func steadyWidth(_ text: String) -> CGFloat { textWidth(text.hasSuffix("%") && text.filter(\.isNumber).count == 1 ? "0" + text : text) }
-        if let hud, let leading = hud.leading { return withWings(max(textWidth(leading) + 26, textWidth(hud.text) + 8), metrics, radius) }
-        if let hud { return withWings(hud.level == nil ? 40 + CGFloat(hud.text.count) * 8 : 116, metrics, radius) }
+        if let hud {
+            let symbol = metrics.height + (hud.leading.map { textWidth($0) - 8 } ?? 4)
+            return withWings(max(symbol, hud.level == nil ? textWidth(hud.text) : levelWing), metrics, radius)
+        }
         guard let first = items.first else {
             if metrics.tucksAway { return NotchLayout(size: CGSize(width: metrics.notchWidth, height: tuckedHeight), flare: 0, radius: tuckedHeight / 2, wing: 0, hasBubble: false) }
             return NotchLayout(size: CGSize(width: metrics.notchWidth, height: metrics.height),

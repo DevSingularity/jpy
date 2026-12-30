@@ -29,7 +29,7 @@ final class Services {
     let connections: Connections
     let hardware: HardwareMonitor
     /// Components in windows of their own.
-    private(set) lazy var standalone = StandaloneWindows(services: self, defaults: isDemo ? nil : .standard)
+    lazy var standalone = StandaloneWindows(services: self, defaults: isDemo ? nil : .standard)
     let updates: UpdateModel
     private var running: Set<ActivityID> = []
     /// Shown without being on a page, from search or in a window. They run only for the visit.
@@ -40,7 +40,7 @@ final class Services {
     private var timerWatch: ChoiceWatch<[Bool]>?
     /// Shows a component and leaves the keyboard where it is. Set by whoever owns the windows.
     var reveal: (ActivityID) -> Void = { _ in }
-    private(set) lazy var alerts = HeldAlerts { [hud] in hud.show($0, for: $1) }
+    private(set) lazy var alerts = HeldAlerts(canBeSeen: { [devices] in devices.canBeSeen() }) { [hud] in hud.show($0, for: $1) }
     private var alertWatch: ChoiceWatch<[Bool]>?
     private var callWatch: ChoiceWatch<Bool>?
     private var setupSwitcher: SetupSwitcher?
@@ -152,8 +152,8 @@ final class Services {
             if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
             model(for: activity).setVisible(true)
         }
-        // Asked for by name. A page with its tile waits for Start.
-        if activity == .mirror, state.solo == .mirror { mirror.opened() }
+        // Asked for by name, alone in the notch or in its window. A page with its tile waits for Start.
+        if activity == .mirror, state.solo == .mirror || standalone.open[.mirror] != nil { mirror.opened() }
         onAppear.removeValue(forKey: activity)?()
     }
 
@@ -231,6 +231,7 @@ final class Services {
         Paster.onlyCopied = { [hud] in hud.show(.onlyCopied, for: 3) }
         pulls.warn = { [alerts] in alerts.say($0, for: 6) }
         countdown.warn = { [alerts] in alerts.say($0, for: 6) }
+        timer.warn = { [alerts] in alerts.say($0, for: 6) }
         connectComponents()
         syncRunning()
         quick.start()

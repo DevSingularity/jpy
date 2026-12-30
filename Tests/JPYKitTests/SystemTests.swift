@@ -388,7 +388,7 @@ extension SystemTests {
                 AnyView(SystemView(model: SystemModel(), size: size))
             }
             let items = screen.items()
-            let reading = items.filter { $0.label.hasPrefix("Reading") || $0.value.hasPrefix("Reading") }
+            let reading = items.filter { $0.label.hasPrefix("Loading") || $0.value.hasPrefix("Loading") }
             #expect(reading.count == 1)
             #expect(!items.contains { $0.label == "Top apps" || $0.value == "Top apps" })
         }

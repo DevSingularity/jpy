@@ -297,6 +297,7 @@ enum Renderer {
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
         renderSetups(to: folder)
+        renderFeedback(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()
@@ -342,6 +343,23 @@ enum Renderer {
         }
         write(SetupsView(preferences: services.preferences, navigation: SettingsNavigation()).frame(width: 540, height: 560)
             .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 560), to: folder.appending(path: "setups-moments.png"))
+    }
+
+    /// The panel as somebody meets it, half written, and after "Continue on GitHub".
+    private static func renderFeedback(to folder: URL) {
+        let bug = FeedbackDraft(kind: .bug, text: "The timer stops when I close the lid.\nI started 25 minutes, closed my MacBook, and ten minutes later it still said 24:58.")
+        var sent = bug, picture: CGImage?
+        sent.handedTo = .gitHub
+        let services = demoServices()
+        services.state.phase = .open
+        let panel = offscreen(NotchRootView(services: services).frame(width: 760, height: 240).background { Desktop() }, size: CGSize(width: 760, height: 240))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        picture = panel.contentView.flatMap(snapshot).flatMap { NSBitmapImageRep(data: $0)?.cgImage }
+        for (name, draft) in [("bug", bug), ("idea", FeedbackDraft(kind: .idea)), ("sent", sent)] {
+            let model = FeedbackModel(store: FeedbackStore(folder: .temporaryDirectory.appending(path: "jpy-feedback-scene")))
+            model.loadDemo(draft, files: draft.kind == .bug ? [(.picture, picture), (.video, picture)] : [])
+            write(FeedbackView(model: model) {}.environment(\.colorScheme, .dark), size: FeedbackView.size, to: folder.appending(path: "feedback-\(name).png"))
+        }
     }
 
     /// Fills its frame as the camera picture does, with a border that shows what gets cut off.
@@ -392,7 +410,7 @@ enum Renderer {
         }
     }
 
-    private static func demoServices() -> Services {
+    static func demoServices() -> Services {
         let services = emptyServices()
         services.loadDemo()
         return services
@@ -427,7 +445,7 @@ enum Renderer {
         return window.contentView.flatMap(snapshot)
     }
 
-    private static func offscreen(_ view: some View, size: CGSize) -> NSWindow {
+    static func offscreen(_ view: some View, size: CGSize) -> NSWindow {
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -438,7 +456,7 @@ enum Renderer {
         return window
     }
 
-    private static func snapshot(_ host: NSView) -> Data? {
+    static func snapshot(_ host: NSView) -> Data? {
         let size = host.bounds.size
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,

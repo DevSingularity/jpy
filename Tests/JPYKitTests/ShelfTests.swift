@@ -384,19 +384,63 @@ import UniformTypeIdentifiers
         #expect(names(nextStart()) == ["Photo edited.jpg"])
     }
 
-    @Test func draggingOutCanTakeItemsOff() throws {
-        let preferences = Preferences(defaults: nil)
+    /// Terminal takes only the path, and a browser keeps its copy for itself. Neither is a reason to delete what may be the only one.
+    @Test func aReceivedFileLeavesOnlyOnceItsCopyIsWhole() async throws {
+        let preferences = Preferences(defaults: nil), files = FileManager.default
         let model = ShelfModel(store: store, preferences: preferences, inbox: inbox)
         model.start()
-        model.receive(Data("x".utf8), named: "Photo.jpg")
-        let ids = Set(model.items.map(\.id))
-        model.draggedOut(ids, asksFirst: false)
-        #expect(model.items.count == 1)
+        for name in ["Photo.txt", "Marker.txt"] { model.receive(Data("received".utf8), named: name) }
+        model.add(files: [try makeFile("Mine.txt")])
+        _ = drop(["words" as NSString], on: model)
+        func dragOut() { model.draggedOut(Set(model.items.map(\.id)), asksFirst: false, in: folder.path) }
+        dragOut()
+        #expect(model.items.count == 4)
         preferences.values.shelfOptions.keepsAfterDragOut = false
-        model.draggedOut(ids, asksFirst: false)
+        dragOut()
+        #expect(names(model) == ["Marker.txt", "Photo.txt"], "What is only a reference leaves as before")
+
+        let places = ["private/tmp", "Library/Caches", "Target"].map { folder.appending(path: $0) }
+        for place in places { try files.createDirectory(at: place, withIntermediateDirectories: true) }
+        for place in places.dropLast() { try Data("received".utf8).write(to: place.appending(path: "Photo.txt")) }
+        let copy = places[2].appending(path: "Photo.txt")
+        try Data("rece".utf8).write(to: copy)
+        try await Task.sleep(for: .seconds(1))
+        try Data("received".utf8).write(to: places[2].appending(path: "Marker.txt"))
+        try await eventually("the whole copy is seen") { model.items.count == 1 }
+        #expect(names(model) == ["Photo.txt"], "Half a copy is none")
+        let rest = try FileHandle(forWritingTo: copy)
+        try rest.seekToEnd()
+        try rest.write(contentsOf: Data("ived".utf8))
+        try rest.close()
+        try await eventually("the rest arrived") { model.items.isEmpty }
         model.setVisible(false)
-        #expect(model.items.isEmpty)
-        #expect(received.count == 1, "the other app may still be reading")
+        #expect(received.count == 2, "the other app may still be reading")
+        model.stop()
+    }
+
+    private struct FolderPromise: ShelfPromise {
+        func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void) -> Int {
+            let url = folder.appending(path: "Album", directoryHint: .isDirectory)
+            done(Result { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }.map { url })
+            return 1
+        }
+    }
+
+    /// Whether all of it arrived cannot be told without looking inside.
+    @Test func aReceivedFolderStays() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.shelfOptions.keepsAfterDragOut = false
+        let model = ShelfModel(store: store, preferences: preferences, inbox: inbox)
+        model.start()
+        model.receive([FolderPromise()])
+        try await eventually("it arrived") { model.items.count == 1 }
+        model.receive(Data("x".utf8), named: "Marker.txt")
+        model.draggedOut(Set(model.items.map(\.id)), asksFirst: true, in: folder.path)
+        try FileManager.default.createDirectory(at: folder.appending(path: "Target/Album"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: folder.appending(path: "Target/Marker.txt"))
+        try await eventually("the file leaves") { model.items.count == 1 }
+        #expect(names(model) == ["Album"])
+        model.stop()
     }
 
     /// Finder reports a copy before it asks. Stop leaves nothing behind, Keep Both adds a number.
@@ -462,6 +506,11 @@ import UniformTypeIdentifiers
     func onlyACopyCountsAsArrived(path: String, expected: Bool) {
         #expect(ShelfArrivals.isCopy(path, of: "/a/Report.pdf") == expected)
     }
+
+    @Test(arguments: [("/Users/sam/Desktop/a.jpg", true), ("/Volumes/Stick/a.jpg", true), ("/Users/sam/Library/Mobile Documents/com~apple~CloudDocs/a.jpg", true),
+                      ("/Users/sam/Library/CloudStorage/Dropbox/a.jpg", true), ("/Users/sam/Library/Containers/com.apple.mail/Data/a.jpg", false),
+                      ("/Users/sam/Library/Application Support/jpy/shelf-files/1/a.jpg", false), ("/private/var/folders/x/a.jpg", false)])
+    func onlyAPlaceOfThePersonKeepsACopy(path: String, expected: Bool) { #expect(ShelfArrivals.isKept(path) == expected) }
 
     // MARK: Drop actions
 
@@ -780,6 +829,19 @@ import UniformTypeIdentifiers
         #expect(camera.starts.count == 1 && camera.isRunning)
         services.state.solo = nil
         services.viewDisappeared(.mirror)
+        #expect(!camera.isRunning && services.mirror.phase == .off)
+    }
+
+    /// Search opens it there when Mirror is not in the notch. Until macOS allows the camera, Start asks.
+    @Test(arguments: [true, false]) func startsInItsOwnWindowOnceTheCameraIsAllowed(isAllowed: Bool) {
+        TestWindows.refusesOtherProcesses
+        var questions = 0
+        let preferences = Preferences(defaults: nil), area = CGRect(x: 0, y: 0, width: 1470, height: 900)
+        let services = Services(preferences: preferences, mirror: model(isAllowed ? .authorized : .notDetermined, request: { questions += 1; return true }, preferences: preferences))
+        services.standalone = StandaloneWindows(services: services, defaults: nil, screen: .init(present: { _ in }, focus: { _ in }, isClickInApp: { true }, areas: { [area] }, main: { area }, pointer: { .zero }))
+        services.standalone.show(.mirror)
+        #expect(camera.starts.count == (isAllowed ? 1 : 0) && questions == 0)
+        services.standalone.close(.mirror)
         #expect(!camera.isRunning && services.mirror.phase == .off)
     }
 

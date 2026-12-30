@@ -59,8 +59,8 @@ struct ClipboardView: View {
                     ClipboardTileRow(item: item, model: model, state: state, isUsed: used == item.id) { use(item) }
                 }
             }
-            .padding(.horizontal, 6)
-            .padding(.bottom, 8)
+            .padding(.horizontal, Theme.rowInset)
+            .padding(.bottom, Theme.rowInset)
         }
         .task(id: used) {
             try? await Task.sleep(for: .seconds(1.2))
@@ -94,7 +94,7 @@ private struct ClipboardTileRow: View {
         }
         .padding(.horizontal, 8)
         .frame(height: model.options.rows == .compact ? 26 : 32)
-        .background(hovering ? Theme.raisedHover : Color.clear, in: .rect(cornerRadius: 10, style: .continuous))
+        .background(hovering ? Theme.raisedHover : Color.clear, in: .rect(cornerRadius: Theme.rowRadius, style: .continuous))
         .overlay {
             ClipboardPointer(item: item, model: model, state: state) { (clicks: Int, window: NSWindow?) in
                 if clicks == 1, model.paste(item, with: paster(window)) { onUse() }

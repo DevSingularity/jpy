@@ -292,7 +292,7 @@ final class Preferences {
     }
 
     /// Minutes become seconds in many places, and a number near the largest one would stop the app at every start.
-    private nonisolated static func isReasonable(_ value: Any) -> Bool {
+    nonisolated static func isReasonable(_ value: Any) -> Bool {
         switch value {
         case let number as NSNumber: abs(number.doubleValue) <= 1e12
         case let object as [String: Any]: object.values.allSatisfy(isReasonable)

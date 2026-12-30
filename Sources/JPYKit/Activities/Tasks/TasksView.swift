@@ -174,6 +174,7 @@ private struct TaskCount: View {
     var body: some View {
         Text("\(count)")
             .font(.islandHero)
+            .opticalMargin("\(count)")
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .contentTransition(.numericText(countsDown: true))

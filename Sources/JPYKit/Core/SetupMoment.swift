@@ -17,6 +17,16 @@ struct SetupMoment: Codable, Equatable {
         }
     }
 
+    init(kind: Kind, from: Int = 9, until: Int = 18) { (self.kind, self.from, self.until) = (kind, from, until) }
+
+    /// Hours that end before they start would stop jpy at every start, so a damaged file or somebody else's gets the usual ones.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(kind: try values.decode(Kind.self, forKey: .kind))
+        let from = try values.decode(Int.self, forKey: .from), until = try values.decode(Int.self, forKey: .until)
+        if from >= 0, until <= 24, from < until { (self.from, self.until) = (from, until) }
+    }
+
     var text: String {
         switch kind {
         case .display: "By itself with an external display"

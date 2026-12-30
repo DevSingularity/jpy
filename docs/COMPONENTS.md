@@ -48,9 +48,9 @@ The weather now and in the coming hours or days, for any city. It says whether t
 
 ![Timer](images/timer.jpg)
 
-A timer that starts with one press on a length, or that you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch, and **+5 min** makes it longer, also right after it ended. A round says where you are before the long break, and a break can be skipped. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
+A timer that starts with one press on a length, or that you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch, and **+5 min** makes it longer, also right after it ended. A round says where you are before the long break, and a break can be skipped. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count. If a timer ended more than a minute before jpy could say so, because the Mac slept or jpy was not running, the notch shows when it ended and makes no sound.
 
-During a focus round, alerts from Agents, Pull requests and Countdowns and low device batteries wait. The last three come one after another when the round is over. Calls, and what you do yourself, still show at once.
+During a focus round, alerts from Agents, Pull requests and Countdowns and low device batteries wait. They come one after another when the round is over, the last three at most. Alerts wait in the same way, for up to eight hours, while the panel is open, while the Mac is locked and while every display is in full screen. Calls, and what you do yourself, still show at once.
 
 **Options:** length of focus and breaks, a long break after several rounds, whether breaks start by themselves, whether alerts wait, up to four presets, the end sound, and time left or end time while closed.
 
@@ -148,7 +148,7 @@ It runs only the commands you saved in Settings, and only while you can see it o
 
 ![Shelf](images/shelf.jpg)
 
-Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them.
+Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them. When you drag such a copy out, it stays on the shelf until it has arrived in a folder, even if other things leave.
 
 Far from the notch? Shake the file while you drag it and the shelf opens beside the pointer. It leaves again if you drop nothing.
 
@@ -192,7 +192,7 @@ It reads your Mac only while you look at it. While closed, it reads just the one
 
 ![Mirror before the camera is started](images/mirror.jpg)
 
-A quick look at yourself before a call. The first time, press Start and macOS asks for the camera. After that, opening Mirror from the header or Search starts it, and leaving stops it. On a page it always waits until you press Start. Take a photo if you like what you see.
+A quick look at yourself before a call. The first time, press Start and macOS asks for the camera. After that, opening Mirror from the header or Search starts it, in the notch or in its own window, and leaving stops it. On a page it always waits until you press Start. Take a photo if you like what you see.
 
 **Options:** which camera, the shape of the picture (the whole picture as a call shows it, a filled tile, or a circle), flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
 

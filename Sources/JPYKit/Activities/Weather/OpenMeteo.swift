@@ -46,14 +46,15 @@ enum OpenMeteo {
         var results: [City]?
     }
 
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
-        config.httpAdditionalHeaders = ["User-Agent": "WeatherClient/1.0"]
+        // Left alone, these two would name the app, the system and the person's languages.
+        config.httpAdditionalHeaders = ["User-Agent": "WeatherClient/1.0", "Accept-Language": "en"]
         config.timeoutIntervalForRequest = 15
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
     }()
 
     static func forecast(for place: Place) async throws -> Forecast {
@@ -104,7 +105,7 @@ enum OpenMeteo {
         components.path = path
         components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = components.url else { throw URLError(.badURL) }
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await session.answer(to: URLRequest(url: url))
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }

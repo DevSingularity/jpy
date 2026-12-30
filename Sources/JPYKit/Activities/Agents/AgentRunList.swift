@@ -12,7 +12,7 @@ struct AgentRunList: View {
         if runs.isEmpty {
             Notice(symbol: "terminal", title: "No sessions in the last day")
         } else {
-            FadingScroll {
+            FadingScroll(bleeds: true) {
                 VStack(spacing: 2) {
                     ForEach(runs) { AgentRunRow(run: $0, now: now, showsProject: showsProject, copy: copy, showFolder: showFolder) }
                 }

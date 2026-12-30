@@ -14,13 +14,13 @@ struct NotesView: View {
             HStack(spacing: 0) {
                 if size == .full, hasSeveral {
                     NoteList(model: model) {}.frame(width: 168).focusSection()
-                    Rectangle().fill(Theme.raised).frame(width: 1)
+                    Rectangle().fill(Theme.raised).frame(width: 1).padding(.vertical, Theme.margin)
                 }
                 VStack(spacing: 0) {
                     if size == .half, hasSeveral, showsList {
                         NoteList(model: model) { showsList = false }
                     } else {
-                        editor.padding(.horizontal, Theme.margin).padding(.top, 12)
+                        editor.padding(.horizontal, Theme.margin).padding(.top, 10)
                     }
                     Rectangle().fill(Theme.raised).frame(height: 1).padding(.horizontal, Theme.margin)
                     NoteFooter(model: model, state: state, size: size, showsList: $showsList)
@@ -71,8 +71,7 @@ private struct NoteList: View {
                 }
             }
             .arrowKeys(through: model.notes.map(\.id), focus: $focused)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 6)
+            .padding(Theme.rowInset)
         }
     }
 }
@@ -92,7 +91,7 @@ private struct NoteRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)
                 .frame(height: 28)
-                .background(isSelected ? Theme.raisedHover : hovering ? Theme.raised : .clear, in: .rect(cornerRadius: 8, style: .continuous))
+                .background(isSelected ? Theme.raisedHover : hovering ? Theme.raised : .clear, in: .rect(cornerRadius: Theme.rowRadius, style: .continuous))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

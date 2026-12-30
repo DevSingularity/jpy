@@ -118,10 +118,10 @@ These are all the places it keeps something:
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts and Claude Code limits. If you go back to an older jpy, also a copy of what the newer one wrote |
+| `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts and Claude Code limits. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
 | `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
-| `~/Pictures/jpy` | Zips and pictures you made with the shelf. jpy never deletes these |
+| `~/Pictures/jpy` | Zips and pictures you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, a copy of your old status line, and one entry in `settings.json` |
 
 Only your account can open the first folder, but nothing in it is encrypted. Clipboard history is left out of backups, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing.
@@ -157,7 +157,7 @@ Because jpy is not notarized, macOS also forgets Accessibility after an update, 
 
 ## Back up, or move to another Mac
 
-In Settings, **General**, click **Save a backup…**. One file holds your settings, notes, scripts, countdowns, snippets and focus times. It is not locked, so keep it somewhere only you can open. Your clipboard history, the shelf and connected accounts are not in it.
+In Settings, **General**, click **Save a backup…**. One file holds your settings, notes, scripts, countdowns, saved links, snippets, picked colours and focus times. It is not locked, so keep it somewhere only you can open. Your clipboard history, the shelf and connected accounts are not in it.
 
 On the other Mac, open jpy and click **Open a backup…** in the same place. It replaces what is there, after keeping a backup of that in jpy's folder. jpy quits, and you open it again. Then connect your accounts, and allow what General lists. Open only backups you made yourself, because one can hold commands that jpy runs.
 
