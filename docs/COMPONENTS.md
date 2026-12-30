@@ -180,6 +180,8 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 
 **Accessibility:** Return needs it to paste. Without it, Return copies and says so beside the camera. The history offers once to turn it on, and pasting works as soon as you allow it.
 
+**Passwords:** what you copy in Passwords is never kept, neither in the app nor in its window in the menu bar, as long as Passwords is among the ignored apps.
+
 **If the history is lost:** without its file, jpy starts a new history and moves the pictures of the old one to a folder named kept-pictures beside it. Settings, Clipboard says so and shows the folder. **Clear everything** deletes them too.
 
 **Limits:** a text can be up to 50 MB and a picture up to 250 MB. Text and pictures copied on your other devices are kept too, but not files, because looking at one would fetch all of it.

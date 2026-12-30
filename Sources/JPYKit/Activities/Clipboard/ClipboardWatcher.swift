@@ -11,6 +11,9 @@ final class ClipboardWatcher {
     private var timer: Timer?
     private var observers: [any NSObjectProtocol] = []
     private var frontApp = ClipboardSource.unknown
+    private let isPasswordsOpen: @MainActor () -> Bool
+    /// The window can be gone again by the time the copy is noticed.
+    private var wasPasswordsOpen = false
     /// A copy whose content has not arrived, and the app that was in front when it was announced.
     private var pending: (since: Date, source: ClipboardSource, waited: Duration)?
 
@@ -36,8 +39,10 @@ final class ClipboardWatcher {
     /// Once this much is spent on one copy, no further read starts. A read that has begun cannot be cut short.
     static let longestWait = Duration.milliseconds(500)
 
-    init(pasteboard: NSPasteboard, quiet: @escaping () -> TimeInterval = ClipboardWatcher.sinceKeyOrClick, onCopy: @escaping (NSPasteboard, ClipboardSource) -> Bool) {
+    init(pasteboard: NSPasteboard, quiet: @escaping () -> TimeInterval = ClipboardWatcher.sinceKeyOrClick, isPasswordsOpen: @escaping @MainActor () -> Bool = PasswordsMenu.isOpen,
+         onCopy: @escaping (NSPasteboard, ClipboardSource) -> Bool) {
         self.pasteboard = pasteboard
+        self.isPasswordsOpen = isPasswordsOpen
         self.quiet = quiet
         self.onCopy = onCopy
         seen = pasteboard.changeCount
@@ -104,11 +109,12 @@ final class ClipboardWatcher {
     }
 
     func check() {
-        let count = pasteboard.changeCount
+        let count = pasteboard.changeCount, isPasswordsOpen = isPasswordsOpen()
         if count != seen {
             seen = count
-            pending = (.now, frontApp, .zero)
+            pending = (.now, isPasswordsOpen || wasPasswordsOpen ? PasswordsMenu.source : frontApp, .zero)
         }
+        wasPasswordsOpen = isPasswordsOpen
         guard let pending else { return }
         var isRead = false
         let waited = pending.waited + ContinuousClock().measure { isRead = onCopy(pasteboard, pending.source) }
@@ -118,6 +124,7 @@ final class ClipboardWatcher {
 
     private static func source(_ app: NSRunningApplication?) -> ClipboardSource {
         guard let app else { return .unknown }
+        if app.bundleIdentifier == PasswordsMenu.helper { return PasswordsMenu.source }
         return ClipboardSource(bundleID: app.bundleIdentifier, name: app.localizedName ?? "Unknown app")
     }
 }
