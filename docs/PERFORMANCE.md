@@ -175,18 +175,9 @@ The program got smaller although features came in between. Built for size (`-Osi
 
 Most of the program is views, evenly spread, so there is no single thing to take out. The pictures in `docs/images` are not in the app, and its icon is 91 KB.
 
-## What others are criticised for
+## What Apple asks for
 
-| Complaint | In jpy |
-|---|---|
-| Boring Notch: 5% of the battery an hour at rest ([#338](https://github.com/TheBoredTeam/boring.notch/issues/338)), extreme energy use ([#1607](https://github.com/TheBoredTeam/boring.notch/issues/1607)) | 0.5 wake-ups a second at rest, 0.1 with the display off |
-| Boring Notch: 284 to 338 MB ([#1637](https://github.com/TheBoredTeam/boring.notch/issues/1637)) | 13 MB fresh, 73 MB after a day |
-| Atoll: a whole core, 20% of the battery in an hour ([#641](https://github.com/Ebullioscopic/Atoll/issues/641)), 35 times all other apps together, from background checks that never rest ([#853](https://github.com/Ebullioscopic/Atoll/issues/853)) | One check for each component and state, with the display off as one of them |
-| Maccy: memory grows with every copy, up to gigabytes ([#384](https://github.com/p0deje/Maccy/issues/384), [#1240](https://github.com/p0deje/Maccy/issues/1240)) | Pictures stay on disk. 3,000 more copies added 2 MB |
-| MeetingBar: high energy at rest ([#655](https://github.com/leits/MeetingBar/issues/655)), gigabytes after days ([#721](https://github.com/leits/MeetingBar/issues/721)) | Calendar sleeps until the next event, and a day of use is a check |
-| Ice: the window server grows, blamed on asking for pictures of the screen ([#819](https://github.com/jordanbaird/Ice/issues/819)) | jpy never takes a picture of the screen by itself |
-
-Apple's guidance: [more than one wake-up a second at rest is worth a look, and forgotten timers waste the most](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/Timers.html), and [stop work nobody can see](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/WorkWhenVisible.html).
+[More than one wake-up a second at rest is worth a look, and forgotten timers waste the most](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/Timers.html), and [stop work nobody can see](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/WorkWhenVisible.html).
 
 ## Not proven
 
