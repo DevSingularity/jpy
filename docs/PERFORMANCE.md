@@ -23,7 +23,7 @@ Millions of instructions on the main thread, for launch on all threads. The M5 t
 | From launch to a notch that answers | 736 | 735 | 850 |
 | From a click to the open panel, longest frame | 170 | 163 | 195 |
 | From the shortcut to Search, longest frame | 215 | 198 | 240 |
-| Typing "report" in Search, 500 apps and 200,000 files | 866 | 420 | 500 |
+| Typing "report" in Search, 500 apps and 200,000 files | 866 | 431 | 500 |
 | 120 steps through a history of 20,000 copies | 1104 | 1023 | 1250 |
 
 And one that is not a time: a letter typed right after the shortcut was lost until the field was drawn, and opened again within a third of a second, Search took no keys at all. Now the panel takes the keyboard first and keeps what is typed for the field.
@@ -40,7 +40,7 @@ Both builds one after the other on a quiet Mac.
 | A new copy, with 20,000 kept | 7.1 ms, 83 M | 2.0 ms, 27 M |
 | Open the history, before it is drawn | 4.0 ms, 53 M | 0.4 ms, 9 M |
 | Load the history at launch, longest visit to the main thread | 6.7 ms, 70 M | 0.9 ms, 15 M |
-| A key in Search, middle | 59 M | 40 M |
+| A key in Search, middle | 59 M | 42 M |
 | A key in Search, slowest: the first, which swaps the launcher for results | 21 ms, 214 M | 17 ms, 211 M |
 | From a key to files, with an index that answers in 30 ms | 108 ms | 79 ms |
 | Reading 300 answers from Spotlight | about 300 ms | 3 ms |
