@@ -67,6 +67,17 @@ struct Countdown: Codable, Equatable {
         uncounted = now
     }
 
+    /// Longer than planned, also right after the end. Its own length stays, for the next time.
+    mutating func extend(by seconds: TimeInterval, at now: Date) {
+        let left = min(remaining(at: now) + seconds, TimeInterval(Self.longest))
+        switch phase {
+        case .idle: return
+        case .paused: phase = .paused(remaining: left)
+        case .running: phase = .running(end: now.addingTimeInterval(left))
+        case .finished: (phase, uncounted) = (.running(end: now.addingTimeInterval(left)), now)
+        }
+    }
+
     /// The stretch of focus since the last count, which then starts again from `now`.
     mutating func takeFocus(at now: Date) -> (start: Date, end: Date)? {
         guard case .running(let end) = phase, session?.isFocus == true, let start = uncounted else { return nil }

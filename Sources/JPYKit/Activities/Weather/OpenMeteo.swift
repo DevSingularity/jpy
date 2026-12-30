@@ -10,10 +10,12 @@ enum OpenMeteo {
         struct Hours: Decodable {
             var time: [TimeInterval]
             var precipitationProbability: [Int?]
+            var weatherCode: [Int?]
 
             enum CodingKeys: String, CodingKey {
                 case time
                 case precipitationProbability = "precipitation_probability"
+                case weatherCode = "weather_code"
             }
         }
 
@@ -58,11 +60,11 @@ enum OpenMeteo {
         try await request("api.open-meteo.com", "/v1/forecast", [
             "latitude": String(place.latitude), "longitude": String(place.longitude),
             "current": "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,rain,relative_humidity_2m,uv_index",
-            "hourly": "temperature_2m,weather_code,is_day,precipitation_probability",
+            "hourly": "temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability",
             "daily": "temperature_2m_min,temperature_2m_max,weather_code,sunrise,sunset",
             "minutely_15": "rain", "forecast_minutely_15": "10",
             "temperature_unit": "celsius", "wind_speed_unit": "kmh",
-            "forecast_days": "7", "forecast_hours": "10", "timezone": "auto", "timeformat": "unixtime",
+            "forecast_days": "7", "forecast_hours": "13", "timezone": "auto", "timeformat": "unixtime",
         ])
     }
 
@@ -77,12 +79,12 @@ enum OpenMeteo {
     static func closedForecast(for place: Place) async throws -> Forecast {
         let response: ClosedForecastResponse = try await request("api.open-meteo.com", "/v1/forecast", [
             "latitude": String(place.latitude), "longitude": String(place.longitude),
-            "current": "temperature_2m,weather_code,is_day",
-            "hourly": "precipitation_probability", "forecast_hours": "2",
+            "current": "temperature_2m,weather_code,is_day,rain",
+            "hourly": "precipitation_probability,weather_code", "forecast_hours": "13",
             "timezone": "auto", "timeformat": "unixtime",
         ])
         return Forecast(timezone: response.timezone, utcOffsetSeconds: response.utcOffsetSeconds, current: response.current,
-                        hourly: .init(time: response.hourly.time, temperature: [], weatherCode: [],
+                        hourly: .init(time: response.hourly.time, temperature: [], weatherCode: response.hourly.weatherCode,
                                       isDay: [], precipitationProbability: response.hourly.precipitationProbability),
                         daily: .init(low: [], high: []))
     }

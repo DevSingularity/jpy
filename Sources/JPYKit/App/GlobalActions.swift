@@ -47,6 +47,7 @@ extension Services {
 
     func wireAgenda() {
         guard !isDemo else { return }
+        clocks.busy = { [calendar] in await calendar.busyTimes(in: $0) }
         quick.agendaSource = QuickAgendaSource(
             load: { [calendar, tasks] in
                 async let events = calendar.soonEvents(), items = tasks.knownItems()

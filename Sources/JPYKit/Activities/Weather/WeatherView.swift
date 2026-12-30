@@ -22,7 +22,11 @@ struct WeatherView: View {
                             HStack(alignment: .bottom, spacing: 20) {
                                 wholePageConditions(report)
                                     .frame(width: 250, alignment: .leading)
-                                forecastRange(report)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    if let advice = model.advice { WeatherAdviceLine(advice: advice, report: report, unit: model.unit).padding(.top, -6) }
+                                    Spacer(minLength: 0)
+                                    forecastRange(report)
+                                }
                             }
                             .frame(maxHeight: .infinity, alignment: .bottom)
                         } else {
@@ -189,6 +193,9 @@ struct WeatherView: View {
                 .foregroundStyle(Theme.secondary)
                 if size == .half, let rain {
                     Text(rain.sentence).font(.islandCaption).foregroundStyle(tint)
+                        .fixedSize(horizontal: true, vertical: false)
+                } else if size == .half, let advice = model.advice {
+                    Text(advice.sentence(isShort: true, in: report)).font(.islandCaption).foregroundStyle(tint)
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }

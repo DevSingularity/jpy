@@ -152,6 +152,12 @@ final class CalendarModel: ActivityModel {
         return shown(await reader.events(in: days))
     }
 
+    /// When something is planned, for Clocks. nil without access, which is not asked for here.
+    func busyTimes(in interval: DateInterval) async -> [DateInterval]? {
+        guard await reader.access() == .granted else { return nil }
+        return shown(await reader.events(in: interval)).filter { !$0.isAllDay && !$0.isDeclined && !$0.isFree }.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
+    }
+
     private func shown(_ events: [CalendarEvent]) -> [CalendarEvent] {
         let hidden = preferences.values.hiddenCalendars
         return events.filter { !hidden.contains($0.calendarID) }.withoutCopies().filter(options.shows)

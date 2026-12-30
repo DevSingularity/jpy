@@ -33,6 +33,7 @@ struct Forecast: Decodable, Sendable {
         var weatherCode: [Int?]
         var isDay: [Int?]
         var precipitationProbability: [Int?]? = nil
+        var apparentTemperature: [Double?]? = nil
 
         enum CodingKeys: String, CodingKey {
             case time
@@ -40,6 +41,7 @@ struct Forecast: Decodable, Sendable {
             case weatherCode = "weather_code"
             case isDay = "is_day"
             case precipitationProbability = "precipitation_probability"
+            case apparentTemperature = "apparent_temperature"
         }
     }
 

@@ -65,6 +65,7 @@ struct TapeDial: View {
     let scale: TapeScale
     let label: String
     let set: (Int) -> Void
+    let start: () -> Void
     @State private var drag: Drag?
     @State private var isHovering = false
     @State private var usesPointer = false
@@ -84,7 +85,7 @@ struct TapeDial: View {
             }
             .animation(Theme.content, value: isHovering)
             .contentShape(.rect)
-            .help("Drag it, or use the arrow keys")
+            .help("Drag it, or use the arrow keys. Space starts it.")
             .onHover { hovering in
                 isHovering = hovering
                 hovering ? NSCursor.resizeLeftRight.set() : NSCursor.arrow.set()
@@ -102,6 +103,7 @@ struct TapeDial: View {
                 @unknown default: break
                 }
             }
+            .accessibilityAction(named: "Start", start)
             .focusable()
             .focused($isFocused)
             .focusEffectDisabled()
@@ -113,6 +115,7 @@ struct TapeDial: View {
             }
             .onKeyPress(keys: [.leftArrow, .downArrow], phases: [.down, .repeat]) { _ in step(-1) }
             .onKeyPress(keys: [.rightArrow, .upArrow], phases: [.down, .repeat]) { _ in step(1) }
+            .onKeyPress(keys: [.space, .return], phases: .down) { _ in start(); return .handled }
     }
 
     private func follow(_ gesture: DragGesture.Value) {

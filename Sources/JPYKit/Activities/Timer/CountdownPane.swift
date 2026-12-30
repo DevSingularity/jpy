@@ -16,10 +16,10 @@ struct CountdownPane: View {
                 timeLeftTape
             } else if model.isFocusing {
                 TapeDial(seconds: model.focusLength, scale: TapeScale(unit: .minute, limits: FocusSession.limits),
-                         label: model.setsBreak ? "Break length" : "Focus length", set: model.setFocusLength)
+                         label: model.setsBreak ? "Break length" : "Focus length", set: model.setFocusLength, start: model.startFocus)
             } else {
                 TapeDial(seconds: countdown.duration, scale: TapeScale(unit: model.unit),
-                         label: "Timer length, \(model.unit.name.lowercased())", set: model.setDuration)
+                         label: "Timer length, \(model.unit.name.lowercased())", set: model.setDuration, start: model.startTimer)
             }
         } controls: {
             if countdown.phase == .idle { TimerSetupControls(model: model, size: size) } else { controls }
@@ -64,7 +64,7 @@ struct CountdownPane: View {
         switch countdown.phase {
         case .idle: EmptyView()
         case .running(let end):
-            caption("\(sessionName.map { "\($0) until" } ?? "Ends") \(end.formatted(date: .omitted, time: .shortened))")
+            caption("\(runningName) \(end.formatted(date: .omitted, time: .shortened))")
             Spacer(minLength: 0)
             secondary
             MainButton(title: "Pause", symbol: "pause.fill", size: size, action: model.pauseTimer)
@@ -75,11 +75,12 @@ struct CountdownPane: View {
             MainButton(title: "Resume", symbol: "play.fill", size: size, action: model.resumeTimer)
         case .finished(let end):
             if countdown.session == nil {
-                caption("Ended \(end.formatted(date: .omitted, time: .shortened))")
+                caption((size == .full ? "Ended " : "") + end.formatted(date: .omitted, time: .shortened))
             } else {
                 FocusTotal(model: model, detail: size == .full ? .rounds : .none)
             }
             Spacer(minLength: 0)
+            if model.canExtend { extend }
             Button("Dismiss", action: model.cancelTimer).buttonStyle(IslandButtonStyle())
             next
         }
@@ -94,15 +95,33 @@ struct CountdownPane: View {
         return Button(title, action: action).buttonStyle(IslandButtonStyle(kind: .filled, tint: Theme.orange))
     }
 
+    private var runningName: String {
+        guard let session = countdown.session else { return "Ends" }
+        guard session.isFocus else { return "Break until" }
+        return size == .full ? model.roundName.map { "\($0), until" } ?? "Focus until" : "Focus until"
+    }
+
     private var sessionName: String? { countdown.session.map { $0.isFocus ? "Focus" : "Break" } }
 
     @ViewBuilder
     private var secondary: some View {
         IconButton(symbol: "xmark", label: "Cancel timer", action: model.cancelTimer)
-        IconButton(symbol: "arrow.counterclockwise", label: "Restart timer", action: model.restartTimer)
+        if countdown.session?.isFocus == false {
+            IconButton(symbol: "forward.end.fill", label: "Skip break, start focus", action: model.startFocus)
+        } else {
+            IconButton(symbol: "arrow.counterclockwise", label: "Restart timer", action: model.restartTimer)
+        }
+        extend
+    }
+
+    private var extend: some View {
+        Button(size == .full ? "+5 min" : "+5", action: model.extendTimer)
+            .buttonStyle(IslandButtonStyle())
+            .help("Add 5 minutes")
+            .accessibilityLabel("Add 5 minutes")
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1)
+        Text(text).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.92)
     }
 }
