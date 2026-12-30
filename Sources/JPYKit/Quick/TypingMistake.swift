@@ -11,6 +11,7 @@ enum TypingMistake {
         // The first letter is nearly always right.
         guard typed[0] == word[0] || typed[0] == word[1] && typed[1] == word[0] else { return nil }
         let allowed = allowed(typed.count)
+        guard typed.count <= word.count + allowed else { return nil }
         if allowed == 0 { return isSwapped(typed, word) ? 1 : nil }
         let word = word.prefix(typed.count + allowed)
         var before: [Int] = [], last = Array(0...word.count)

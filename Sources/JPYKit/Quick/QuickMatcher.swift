@@ -161,7 +161,8 @@ struct QuickMatcher {
 
     private func search(_ text: String) -> Search {
         let key = text.lowercased()
-        return Search(text: text, key: key, wanted: SearchText(text), named: keywords.compactMapValues { Self.score(keyword: $0, key) })
+        // Longer than any name. Every name is compared with all of it, which a pasted page would make slow.
+        return Search(text: text, key: key, wanted: SearchText(String(text.prefix(200))), named: keywords.compactMapValues { Self.score(keyword: $0, key) })
     }
 
     private func group(_ kind: QuickKind, _ search: Search) -> Group? {

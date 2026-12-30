@@ -71,6 +71,9 @@ struct AppBackup: Codable, Equatable {
         guard let backup = try? JSONDecoder().decode(Self.self, from: data),
               // A name from outside must not lead out of jpy's folder.
               backup.files.keys.allSatisfy(Self.isOurs), backup.settings.keys.allSatisfy(Self.settingKeys.contains) else { throw .notABackup }
+        guard backup.settings.values.allSatisfy({ (data: Data) -> Bool in
+            (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)).map(Preferences.isReasonable) ?? true
+        }) else { throw .notABackup }
         if let app = backup.app, let current, app > current { throw .tooNew }
         self = backup
     }

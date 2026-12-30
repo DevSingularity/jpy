@@ -122,6 +122,17 @@ import Testing
         #expect(try AppBackup(backup.data) == backup)
     }
 
+    @Test func exportedBackupIncludesSavedLinksAndPickedColours() throws {
+        try write("[]", "links.json", in: mac)
+        let defaults = MemoryDefaults()
+        let colours = Data("[1,2,3]".utf8)
+        defaults.set(colours, forKey: ColorPicker.key)
+        let original = try AppBackup(folder: mac, defaults: defaults)
+        let decoded = try AppBackup(original.data)
+        #expect(decoded.files["links.json"] == Data("[]".utf8))
+        #expect(decoded.settings[ColorPicker.key] == colours)
+    }
+
     @Test func anotherMacGetsAllOfItAndKeepsWhatItHad() throws {
         let (backup, _) = try filled(), defaults = MemoryDefaults()
         defaults.stored = ["preferences": Data("old".utf8), "tools.colors": Data("red".utf8), "accessibilityBuild": "here"]
