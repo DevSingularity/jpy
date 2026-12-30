@@ -208,8 +208,8 @@ final class ClipboardFinder {
     private func show(_ items: [ClipboardItem], isSearching: Bool, _ keepsSelection: Bool) {
         let previous = keepsSelection ? selected?.id : nil
         found.items = items
-        if keepsSelection { chosenIDs.formIntersection(items.map(\.id)) } else { chooseNone() }
-        if chosenIDs.count < 2 { chooseNone() }
+        if keepsSelection, !chosenIDs.isEmpty { chosenIDs.formIntersection(items.map(\.id)) }
+        if !keepsSelection || chosenIDs.count < 2 { chooseNone() }
         index = previous.flatMap { id in items.firstIndex { $0.id == id } } ?? (keepsSelection ? min(index, max(items.count - 1, 0)) : 0)
         limit = max(Self.pageSize, index + Self.pageSize / 2)
         rows = Self.rows(for: Array(items.prefix(limit)), groups: groups, isSearching: isSearching, now: .now)
