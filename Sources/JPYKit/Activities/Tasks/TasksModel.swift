@@ -545,11 +545,15 @@ final class TasksModel: ActivityModel {
             moving[source, default: 0] += 1
             let previous = moves.map { writes[$0.after.id] }
             let batch = Task {
-                var failures: [TaskItem.ID: TaskFailure] = [:]
+                var failures: [TaskItem.ID: TaskFailure] = [:], gone: TaskFailure?
                 for (move, previous) in zip(moves, previous) {
                     _ = await previous?.value
                     guard let due = move.after.due else { continue }
-                    failures[move.after.id] = await perform(source) { try await $0.move(move.before, to: due, calendar: calendar) }
+                    // Every request to a service that is gone takes long to give up, so the first answer counts for the rest.
+                    if let gone { failures[move.after.id] = gone; continue }
+                    let failure = await perform(source) { try await $0.move(move.before, to: due, calendar: calendar) }
+                    failures[move.after.id] = failure
+                    if failure == .offline || failure == .refused { gone = failure }
                 }
                 return failures
             }
@@ -571,8 +575,11 @@ final class TasksModel: ActivityModel {
                 if moving[source] == 0 { reload(source) }
             }
             if let problem {
-                let what = moves.count == 1 ? "it" : "\(moves.count - moved.count) of \(moves.count)"
-                show(Note(text: "Could not move \(what). \(problem)", isFailure: true, moves: canUndo ? moved : []))
+                let failed = moves.filter { move in !moved.contains(move) }
+                let what = (moves.count == 1 ? "it" : "\(failed.count) of \(moves.count)") + (canUndo ? "" : " back")
+                // What did not go back can be tried again with the same button.
+                show(Note(text: "Could not move \(what). \(problem)", isFailure: true,
+                          moves: canUndo ? moved : failed.map { Move(before: $0.after, after: $0.before) }))
             } else {
                 show(Note(text: text, isFailure: false, moves: canUndo ? moves : []))
             }
