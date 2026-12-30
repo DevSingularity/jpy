@@ -16,14 +16,13 @@ import Testing
     private let desk = Desk()
     private let services: Services
     private let windows: StandaloneWindows
-    private let suite = "jpy-windows-\(UUID().uuidString)"
-    private let defaults: UserDefaults
+    private let defaults = MemoryDefaults()
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-windows-\(UUID().uuidString)")
 
     /// Real models, which do nothing before they start. Only Clocks, System, Timer and Mirror are opened, and none of them reads the user's files.
     init() {
         TestWindows.refusesOtherProcesses
         services = Services(preferences: Preferences(defaults: nil))
-        defaults = UserDefaults(suiteName: suite)!
         windows = Self.make(services, defaults, desk)
     }
 
@@ -34,7 +33,6 @@ import Testing
 
     private func clean() {
         windows.open.keys.forEach(windows.close)
-        defaults.removePersistentDomain(forName: suite)
     }
 
     private func panel(_ activity: ActivityID) throws -> StandalonePanel { try #require(windows.open[activity]?.panel) }
@@ -376,7 +374,6 @@ import Testing
     // MARK: Search
 
     private func search(_ perform: @escaping (QuickCommand) -> Void) -> QuickModel {
-        let folder = FileManager.default.temporaryDirectory.appending(path: suite)
         let model = QuickModel(preferences: services.preferences, folder: folder, finder: NoFiles())
         model.perform = perform
         return model
@@ -396,7 +393,7 @@ import Testing
         model.run(weather, paster: paster)
         model.run(weather, secondary: true, paster: paster)
         #expect(ran == [.open(.clocks, .window), .open(.clocks, .notch), .open(.weather, .notch), .open(.weather, .window)])
-        try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appending(path: suite))
+        try? FileManager.default.removeItem(at: folder)
     }
 
     @Test(arguments: [("caffeine", ActivityID.tools), ("webcam", .mirror), ("time zone", .clocks), ("airpods", .devices), ("pomodoro", .timer), ("autocue", .prompter),
@@ -417,7 +414,7 @@ import Testing
 
     @Test func theGridStartsWithTheLastUsed() throws {
         let model = search { _ in }, paster = Paster(preferences: services.preferences, dismiss: {})
-        defer { try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appending(path: suite)) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         #expect(model.sections.map(\.isGrid) == [true] && model.items.count == ActivityID.allCases.count)
         for name in ["mirror", "clocks"] {
             model.query = name

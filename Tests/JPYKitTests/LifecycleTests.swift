@@ -179,7 +179,7 @@ import Testing
 }
 
 private struct QuietEvents: EventReading {
-    var access: CalendarAccess { .granted }
+    func access() async -> CalendarAccess { .granted }
     func requestAccess() async {}
     func calendars() async -> CalendarList { CalendarList() }
     func events(in interval: DateInterval) async -> [CalendarEvent] { [] }

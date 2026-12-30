@@ -7,6 +7,7 @@ struct CalendarView: View {
     var body: some View {
         Tile(glow: model.isDueSoon && model.selectedDay == model.today ? Theme.red : nil) {
             switch model.access {
+            case nil: Color.clear
             case .granted where model.list?.sources.isEmpty == true:
                 Notice(symbol: "calendar", title: "No calendars", message: "Add an account or a calendar in Calendar.",
                        actionTitle: "Open Calendar", action: CalendarLinks.openCalendar)

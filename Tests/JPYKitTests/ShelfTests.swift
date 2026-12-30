@@ -191,7 +191,7 @@ import UniformTypeIdentifiers
     }
 
     @Test func oldOptionsKeepTheirValues() throws {
-        let defaults = try #require(UserDefaults(suiteName: "jpy-\(UUID().uuidString)"))
+        let defaults = MemoryDefaults()
         defaults.set(Data(#"{"shelfOptions":{"clearsAfterDays":7},"mirrorOptions":{"zoom":2}}"#.utf8), forKey: "preferences")
         let values = Preferences(defaults: defaults).values
         #expect(values.shelfOptions.clearsAfterDays == 7 && values.shelfOptions.keepsAfterDragOut)

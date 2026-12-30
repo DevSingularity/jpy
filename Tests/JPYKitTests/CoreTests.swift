@@ -24,9 +24,7 @@ import Testing
     }
 
     @MainActor @Test func changesAreWrittenOnceAndOnQuit() async throws {
-        let name = "jpy-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = MemoryDefaults()
         let preferences = Preferences(defaults: defaults)
         preferences.values.hoverDelay = 0.4
         #expect(defaults.data(forKey: Preferences.key) == nil)

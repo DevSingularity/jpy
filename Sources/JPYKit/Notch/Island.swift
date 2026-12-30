@@ -60,6 +60,9 @@ final class Island {
         place.onLayout = { [weak self] in self?.fit($0) }
     }
 
+    /// Freed on another thread while AppKit lays it out, a window ends the app. The queue holds it until the main thread is done.
+    deinit { DispatchQueue.main.async { [panel] in _ = panel } }
+
     func update(display: NotchDisplay, metrics: NotchMetrics, layout: () -> NotchLayout) {
         if place.metrics != metrics { place.metrics = metrics }
         let hasMoved = display != self.display

@@ -87,7 +87,8 @@ private struct ComponentPreview: View {
     }
 
     private func tile(scale: CGFloat) -> some View {
-        services.view(for: activity, size: size)
+        // Views with the same id stop ViewThatFits with a crash. A stack keeps an id inside a component to itself.
+        ZStack { services.view(for: activity, size: size) }
             .foregroundStyle(Theme.primary)
             .environment(\.colorScheme, .dark)
             .frame(width: width, height: Theme.contentHeight)
