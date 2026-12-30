@@ -123,6 +123,21 @@ import Testing
         try await eventually("said") { shown == ["a"] }
     }
 
+    /// An app with a full screen of its own changes no Space and stays in front when it leaves. Only the look at its window tells.
+    @Test func anAlertComesOnceAnAppGivesTheDisplayBack() async throws {
+        let services = demo(), display = NotchDisplay(id: 1, frame: CGRect(x: -20000, y: 0, width: 1470, height: 956))
+        TestWindows.refusesOtherProcesses
+        let notch = NotchController(services: services, connected: { [display] }) { _ in }
+        var isSeen = false
+        services.devices.canBeSeen = { isSeen }
+        notch.fill([1])
+        services.alerts.say(alert("late"), for: 1)
+        #expect(services.alerts.isWatching && services.hud.current == nil)
+        isSeen = true
+        notch.fill([])
+        try await eventually("said") { services.hud.current?.text == "late" }
+    }
+
     @Test func theNotchTellsWhetherAlertsCanBeSeen() {
         let services = demo()
         services.devices.canBeSeen = { false }

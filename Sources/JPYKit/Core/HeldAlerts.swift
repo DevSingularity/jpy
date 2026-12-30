@@ -80,7 +80,9 @@ final class HeldAlerts {
         }
     }
 
-    private func look() {
+    /// Also called when an app gives a display back in a way none of `sights` tells.
+    func look() {
+        guard isWatching else { return }
         looking?.cancel()
         looking = Task { [weak self] in
             for wait in Self.settling {
