@@ -91,8 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             services.updates.followChoice(in: services.preferences)
         }
         // Asked first, because starting a component can save preferences.
-        let isNew = !services.isDemo && Welcome.isDue(hasSeen: UserDefaults.standard.bool(forKey: Welcome.seenKey),
-                                                      savedPreferences: UserDefaults.standard.data(forKey: Preferences.key))
+        let saved = UserDefaults.standard.data(forKey: Preferences.key)
+        let isNew = !services.isDemo && Welcome.isDue(hasSeen: UserDefaults.standard.object(forKey: Welcome.seenKey) as? Bool, savedPreferences: saved)
+        // A page that says "Codex not found" helps nobody who never heard of it.
+        if isNew, report == nil, saved == nil, !AgentPaths.standard.isUsed { services.preferences.values.remove(.agents) }
         if services.isDemo { services.loadDemo() }
         let notch = NotchController(services: services) { [weak self] in self?.showSettings($0) }
         self.notch = notch
@@ -102,6 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             startTheRest()
             return report.printWhenIdle()
         }
+        // Nothing is kept before Welcome said so.
+        services.clipboard.isWaiting = isNew
         notch.start()
         // Everything below can wait until the island is on screen.
         CATransaction.flush()
@@ -131,6 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
+        services.weather.openSettings = { [weak self] in self?.showSettings(.component(.weather)) }
         services.agents.openSettings = { [weak self] in self?.showSettings(.component(.agents)) }
         if isNew { showWelcome() }
         let links = waitingLinks ?? []
@@ -164,10 +169,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showWelcome() {
-        let window = WelcomeWindow.make(services: services) { [weak self] in self?.welcomeWindow?.close() }
+        UserDefaults.standard.set(false, forKey: Welcome.seenKey)
+        let model = WelcomeModel(services: services)
+        let window = WelcomeWindow.make(WelcomeView(model: model) { [weak self] in self?.welcomeWindow?.close() })
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 UserDefaults.standard.set(true, forKey: Welcome.seenKey)
+                model.leave()
                 self?.welcomeWindow = nil
             }
         }

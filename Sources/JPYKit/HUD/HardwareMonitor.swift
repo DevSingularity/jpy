@@ -85,7 +85,7 @@ final class HardwareMonitor {
     }
 
     private var shouldInterceptKeys: Bool {
-        preferences.values.replacesSystemHUD && preferences.values.showsHUD && accessibilityGranted
+        preferences.values.replacesSystemAlerts && accessibilityGranted
     }
 
     private func trackPreferences() {
@@ -176,7 +176,8 @@ final class HardwareMonitor {
     }
 
     private func show(_ event: HUDEvent) {
-        if preferences.values.showsHUD { hud.show(event) }
+        let shows = event.kind == .power ? preferences.values.showsHUD : preferences.values.showsLevels
+        if shows { hud.show(event) }
     }
 
     private static func volumeEvent(_ state: AudioState) -> HUDEvent {

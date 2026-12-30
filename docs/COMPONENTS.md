@@ -226,8 +226,8 @@ Press ⌥Space in any app. Open apps, find files by name in your home folder, wo
 
 ![The volume shown in the notch](images/alert.jpg)
 
-Volume, brightness and charging, shown in the notch. Agents, Devices and Countdowns show their warnings there too, each with its own option.
+Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Replace system alerts**, because macOS shows its own. Agents, Devices and Countdowns show their warnings there too, each with its own option.
 
-**Options:** alerts on or off, an alert when power is connected or disconnected, and whether they replace the ones macOS shows.
+**Options:** alerts on or off, volume and brightness, an alert when power is connected or disconnected, and whether they replace the ones macOS shows.
 
 **Needs:** nothing to show them. Replacing the macOS display needs Accessibility.

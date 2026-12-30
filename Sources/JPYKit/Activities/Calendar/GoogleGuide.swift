@@ -26,7 +26,7 @@ struct GoogleGuide: View {
     @State private var before: Set<String>?
     @Environment(\.openURL) private var openURL
 
-    private var step: GoogleStep { .now(access: model.access, requestFailed: model.requestFailed, list: model.list, before: before) }
+    private var step: GoogleStep { .now(access: model.access ?? .notAsked, requestFailed: model.requestFailed, list: model.list, before: before) }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {

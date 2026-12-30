@@ -16,6 +16,13 @@ struct WeatherTests {
     }
     """
 
+    @MainActor @Test func knowsThatNobodyChoseTheCity() {
+        let preferences = Preferences(defaults: nil), model = WeatherModel(preferences: preferences)
+        #expect(model.isGuess)
+        preferences.values.places = [Place(name: "Oslo", region: "Norway", latitude: 59.9, longitude: 10.7)]
+        #expect(!model.isGuess)
+    }
+
     @Test func decodesForecastFields() throws {
         let forecast = try JSONDecoder().decode(Forecast.self, from: Data(response.utf8))
         #expect(forecast.current.temperature == 11.4)

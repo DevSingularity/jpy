@@ -13,6 +13,8 @@ final class WelcomeModel {
     private(set) var statuses: [WelcomePermission: WelcomePermission.Status] = [:]
     private(set) var asking: WelcomePermission?
     private(set) var done: Set<WelcomeGesture>
+    /// macOS never says that somebody refused Accessibility, and asking again can show nothing.
+    private var askedForAccessibility = false
 
     @ObservationIgnored private let access: WelcomeAccess
     @ObservationIgnored private let original: WelcomeLayout
@@ -37,6 +39,15 @@ final class WelcomeModel {
         self.step = step
         stage.state.phase = step.opensIsland ? .open : .closed
         refreshAccess()
+        // The last step says that copies are kept and has the switch for it.
+        if step == .open { services.clipboard.isWaiting = false }
+    }
+
+    /// Closed before the last step, nobody was told that copies are kept. Only somebody who picked Clipboard wants that.
+    func leave() {
+        guard services.clipboard.isWaiting else { return }
+        if !chosen.contains(.clipboard) { services.preferences.values.clipboardOptions.keepsHistory = false }
+        services.clipboard.isWaiting = false
     }
 
     // MARK: Choosing
@@ -84,8 +95,13 @@ final class WelcomeModel {
     var permissions: [WelcomePermission] { WelcomePermission.needed(by: services.preferences.values) }
 
     func refreshAccess() {
-        let new = Dictionary(uniqueKeysWithValues: permissions.map { ($0, access.status($0)) })
+        let new = Dictionary(uniqueKeysWithValues: permissions.map { ($0, status(of: $0)) })
         if new != statuses { statuses = new }
+    }
+
+    private func status(of permission: WelcomePermission) -> WelcomePermission.Status {
+        let status = access.status(permission)
+        return permission == .accessibility && status == .notAsked && askedForAccessibility ? .denied : status
     }
 
     func ask(for permission: WelcomePermission) async {
@@ -93,6 +109,7 @@ final class WelcomeModel {
         asking = permission
         await access.request(permission)
         asking = nil
+        if permission == .accessibility { askedForAccessibility = true }
         refreshAccess()
     }
 

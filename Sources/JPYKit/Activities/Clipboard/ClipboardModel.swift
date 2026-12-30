@@ -10,6 +10,8 @@ final class ClipboardModel: ActivityModel {
     private(set) var status = Status.loading
     /// macOS does not let jpy read other apps' copies.
     private(set) var isBlocked = false
+    /// Set until a new person was told that copies are kept.
+    var isWaiting = false { didSet { if isWaiting != oldValue { optionsChanged() } } }
     private(set) var saveFailed = false
     /// The newest copy did not fit. Cleared by the next one that does.
     private(set) var wasTooLarge = false
@@ -37,6 +39,10 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored var lastTurn: Task<Void, Never>?
     /// Adds a snippet to Search under a name. False when it could not be saved. Until it is set, the action is left out.
     @ObservationIgnored var saveSnippet: ((_ name: String, _ text: String) -> Bool)?
+    /// Replaceable in tests.
+    @ObservationIgnored var isAllowed: (NSPasteboard) -> Bool = ClipboardReader.isAllowed
+    /// macOS began to refuse copies, which nobody would notice until one is missing.
+    @ObservationIgnored var warnBlocked: () -> Void = {}
     @ObservationIgnored private var isPasting = false
     @ObservationIgnored private var isStarted = false
     /// The notch and a window can both show the history.
@@ -57,6 +63,8 @@ final class ClipboardModel: ActivityModel {
 
     var options: ClipboardOptions { preferences.values.clipboardOptions }
 
+    private var keepsCopies: Bool { options.keepsHistory && !isWaiting }
+
     var compact: CompactItem? { nil }
 
     // MARK: Lifecycle
@@ -65,7 +73,7 @@ final class ClipboardModel: ActivityModel {
         guard !isStarted, let store else { return }
         isStarted = true
         // Made now, so a copy during loading still counts as new.
-        watcher = options.keepsHistory ? makeWatcher() : nil
+        watcher = keepsCopies ? makeWatcher() : nil
         status = .loading
         Clipboard.beforeWrite[pasteboard.name] = { [weak self] in self?.catchUp() }
         refreshAccess()
@@ -129,7 +137,7 @@ final class ClipboardModel: ActivityModel {
         finder.update(items, groups: options.groups)
         // While loading, `start` turns the watcher on itself.
         guard isStarted, status == .ready else { return }
-        if !options.keepsHistory {
+        if !keepsCopies {
             watcher?.stop()
             watcher = nil
         } else if watcher == nil {
@@ -142,7 +150,7 @@ final class ClipboardModel: ActivityModel {
 
     func refreshAccess() {
         guard !isDemo else { return }
-        isBlocked = !ClipboardReader.isAllowed(pasteboard)
+        isBlocked = !isAllowed(pasteboard)
     }
 
     func loadDemo() {
@@ -181,8 +189,12 @@ final class ClipboardModel: ActivityModel {
         // Reading a file from another device fetches all of it, into a folder macOS empties later.
         if isRemote, types.contains(.fileURL) { return true }
         guard !ClipboardReader.shouldSkip(types: types, source: source, ignored: preferences.values.clipboardIgnoredApps) else { return true }
+        let wasBlocked = isBlocked
         refreshAccess()
-        guard !isBlocked else { return true }
+        guard !isBlocked else {
+            if !wasBlocked { warnBlocked() }
+            return true
+        }
         guard let content = ClipboardReader.content(of: pasteboard, within: isRemote ? ClipboardWatcher.longestWait : nil) else { return false }
         sequence.reset()
         wasTooLarge = content == .tooLarge

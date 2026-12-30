@@ -23,7 +23,7 @@ enum Renderer {
             island("closed-\(activity.rawValue)", height: 60) { $0.preferences.values.compactOrder = [activity] }
         }
         for (name, event) in HardwareMonitor.demoEvents {
-            island("hud-\(name)", height: 60) { $0.hud.show(event, for: 60) }
+            island("hud-\(name)", height: 60) { $0.preferences.values.replacesSystemAlerts = true; $0.hud.show(event, for: 60) }
         }
         island("hud-limit", height: 60) { $0.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
         for index in PreferenceValues().pages.indices {
@@ -42,7 +42,7 @@ enum Renderer {
         // Before there is anything to show.
         for activity in ActivityID.allCases {
             for size in [ActivitySize.half, .full] {
-                let services = Services(preferences: Preferences(defaults: nil), isDemo: true), width = size == .half ? Theme.halfWidth : Theme.fullWidth
+                let services = emptyServices(), width = size == .half ? Theme.halfWidth : Theme.fullWidth
                 write(services.view(for: activity, size: size).frame(width: width, height: Theme.contentHeight).padding(Theme.margin).foregroundStyle(Theme.primary).background(Theme.ink).environment(\.colorScheme, .dark),
                       size: CGSize(width: width + Theme.margin * 2, height: Theme.contentHeight + Theme.margin * 2), to: folder.appending(path: "empty-\(size == .half ? "half" : "full")-\(activity.rawValue).png"))
             }
@@ -57,6 +57,13 @@ enum Renderer {
             }
             calendar("month") { $0.toggleMonth() }
             calendar("event") { $0.showDemoEvent() }
+        }
+        for isHalf in [true, false] {
+            island("agents-recent\(isHalf ? "-half" : "")") { services in
+                services.preferences.values.agentsOptions.hero = .sessions
+                services.preferences.values.pages = [Page(left: .agents, right: isHalf ? .calendar : nil)]
+                services.state.phase = .open
+            }
         }
         for isHalf in [true, false] {
             func script(_ name: String, _ show: (PrompterModel) -> Void) {
@@ -100,11 +107,11 @@ enum Renderer {
             (services.state.phase, services.state.openDisplay) = (.open, 2)
             write(LookSheet(services: services), size: LookSheet.size, to: folder.appending(path: "look-\(look.rawValue).png"))
         }
-        func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false, look: Look = .original) {
+        func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false, look: Look? = look) {
             let window = StandaloneWindow(activity: activity, isPinned: isPinned), size = StandaloneView.size(isTall: isTall)
             window.state.tall = isTall ? .clipboard : nil
             let services = demoServices()
-            services.preferences.values.appearanceOptions = look.options
+            if let look { services.preferences.values.appearanceOptions = look.options }
             write(StandaloneView(window: window, services: services).frame(width: size.width, height: size.height).padding(30).background { Wallpaper() },
                   size: CGSize(width: size.width + 60, height: size.height + 60), to: folder.appending(path: "window-\(name).png"))
         }
@@ -207,10 +214,22 @@ enum Renderer {
     }
 
     private static func demoServices() -> Services {
-        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        let services = emptyServices()
         services.loadDemo()
         return services
     }
+
+    private static func emptyServices() -> Services {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        guard let look else { return services }
+        services.preferences.values.appearanceOptions = look.options
+        // Graphite shows only on displays without a camera.
+        if look.options.surface == .graphite { services.state.metrics = NotchMetrics(notchWidth: 180, height: 32, hasNotch: false, isFloating: look.options.outline == .floating, letters: look.options.letters) }
+        return services
+    }
+
+    /// `JPY_LOOK=mono` draws every scene in that look.
+    private static let look = ProcessInfo.processInfo.environment["JPY_LOOK"].flatMap(Look.init)
 
     /// `JPY_SCENES="window- quick"` draws only the scenes that start that way.
     private static let wanted = ProcessInfo.processInfo.environment["JPY_SCENES"]?.split(separator: " ")

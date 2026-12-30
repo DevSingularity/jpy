@@ -1,5 +1,5 @@
 #!/bin/bash
-# Times a release launch and its memory: scripts/measure.sh [runs]. Uses an empty home folder and shows nothing on screen.
+# Times a release launch and its memory: scripts/measure.sh [runs]. Uses an empty home folder and settings of its own, and shows nothing on screen.
 # The best run is printed, because other apps only ever make it slower.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -9,6 +9,12 @@ jpy="$PWD/.build/release/jpy"
 # Without this option the app would really start.
 grep -q "Run scripts/measure.sh" "$jpy" || { echo "This build cannot measure itself. Build it again." >&2; exit 1; }
 
+# macOS keeps settings by program name, whatever the home folder is. A name of its own starts without any and leaves the real ones alone.
+own="jpy-measure-$$"
+trap 'defaults delete "$own" 2>/dev/null || true; rm -rf "$copy" ~/Library/Preferences/"$own.plist"' EXIT
+copy="$(mktemp -d)"
+cp "$jpy" "$copy/$own"
+
 # measure <name> [defaults arguments]
 measure() {
   local name="$1" results home
@@ -17,7 +23,8 @@ measure() {
   for ((run = 0; run < runs; run++)); do
     home="$(mktemp -d)"
     mkdir -p "$home/Library/Preferences"
-    CFFIXED_USER_HOME="$home" HOME="$home" "$jpy" --measure "$home" "$@" >"$results/$run"
+    defaults delete "$own" 2>/dev/null || true
+    CFFIXED_USER_HOME="$home" HOME="$home" "$copy/$own" --measure "$home" "$@" >"$results/$run"
     rm -rf "$home"
   done
   echo "$name"

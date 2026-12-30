@@ -236,6 +236,8 @@ final class Preferences {
             ?? values(from: overlay(saved.filter { self.values(from: overlay([$0.key: $0.value], on: base)) != nil }, on: base))
             ?? fallback
         if values.pages.isEmpty { values.pages = fallback.pages }
+        // Saved before this option existed, when volume and brightness always came with the rest.
+        if saved["showsHUD"] != nil, (saved["hudOptions"] as? [String: Any])?["showsLevels"] == nil { values.hudOptions.showsLevels = true }
         return values
     }
 
