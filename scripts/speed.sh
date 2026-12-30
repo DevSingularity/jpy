@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fails when one of the five waits people notice most has clearly grown, or when a letter typed early is lost. About a minute once built.
+# Fails when one of the five waits people notice most has clearly grown, when a letter typed early is lost, or when something is drawn again on every frame. About a minute once built.
 # Usage: scripts/speed.sh
 #        BUILD=<folder with jpy and JPYKit.o> scripts/speed.sh   checks a build that is there, such as one from before a change
 # It counts the instructions of a release build instead of trusting a clock: they stay within two percent on a busy Mac, milliseconds change by half.
@@ -62,5 +62,5 @@ while read -r name limit what; do
     END { if (!found) printf "  FAIL  %-58s was not measured\n", what; exit !found || late }' "$out/budgets.txt" || status=1
 done <<<"$limits"
 grep -h "FAIL\|fatal\|error" "$out/budgets.txt" "$out/letters.txt" || true
-grep -c "  ok" "$out/letters.txt" | sed 's/$/ ways to type early lose no letter/;s/^/  ok    /'
+grep "  ok" "$out/letters.txt" || true
 exit $status

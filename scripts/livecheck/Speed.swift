@@ -71,6 +71,39 @@ final class Frames {
     }
 }
 
+/// Which layers are drawn while something moves. Moving a layer is free. Drawing it again makes the main thread wait for the window server, which no count of its work shows.
+@MainActor
+enum Redraws {
+    private static var drawn: [String: (times: Int, seconds: Double)] = [:]
+    private static var isWatching = false
+
+    /// "views it belongs to, how often, waited for", most often first.
+    static func during(_ act: () async -> Void) async -> [(view: String, times: Int, ms: Double)] {
+        if !isWatching { watch() }
+        drawn = [:]
+        await act()
+        return drawn.map { ($0.key, $0.value.times, $0.value.seconds * 1000) }.sorted { $0.1 > $1.1 }
+    }
+
+    private static func watch() {
+        isWatching = true
+        let method = class_getInstanceMethod(CALayer.self, #selector(CALayer.display))!
+        typealias Display = @convention(c) (CALayer, Selector) -> Void
+        let display = unsafeBitCast(method_getImplementation(method), to: Display.self)
+        let counted: @convention(block) (CALayer) -> Void = { layer in
+            let start = CACurrentMediaTime()
+            display(layer, #selector(CALayer.display))
+            guard Thread.isMainThread else { return }
+            MainActor.assumeIsolated {
+                let view = [layer.delegate, layer.superlayer?.delegate].compactMap { $0 }.map { String(describing: type(of: $0)) }.joined(separator: " in ")
+                let was = drawn[view] ?? (0, 0)
+                drawn[view] = (was.times + 1, was.seconds + CACurrentMediaTime() - start)
+            }
+        }
+        method_setImplementation(method, imp_implementationWithBlock(counted))
+    }
+}
+
 /// Names as they are on a Mac with much on it, always the same.
 struct ManyFiles: FileFinder {
     /// What Spotlight found, and in how long, is measured elsewhere. This one only has to answer at once.
@@ -171,6 +204,20 @@ extension Check {
                              moving.count, middle(moving).ms, (moving.max() ?? Work()).ms, (moving.max() ?? Work()).instructions, best.late(at: 120), best.late(at: 60)))
             }
             (opened, closed, turned) = (opened + opens, closed + closes, turned + turns)
+        }
+        services.preferences.values.pages = [Page(left: .calendar, right: .weather), Page(left: .timer, right: .system)]
+        services.state.pageIndex = 0
+        for (name, act) in [("a page", { [self] in controller.openShown(on: laptop) }), ("Search", { [self] in controller.toggle(.quick) }), ("the clipboard history", { [self] in controller.toggle(.clipboard) })] {
+            for _ in 0..<2 {
+                let opening = await Redraws.during { act(); await wait(0.6) }
+                // As people leave it: with what they typed still there.
+                (services.quick.query, services.clipboard.finder.query) = ("re", "re")
+                await wait(0.4)
+                let closing = await Redraws.during { controller.close(); await wait(0.8) }
+                for (way, all) in [("opening", opening), ("closing", closing)] {
+                    print("layers drawn \(way) \(name): \(all.reduce(0) { $0 + $1.times }) in \(Int(all.reduce(0) { $0 + $1.ms })) ms, most often", all.prefix(3).map { "\($0.times) \($0.view) \(Int($0.ms)) ms" })
+                }
+            }
         }
         show("open any page", opened)
         show("close any page", closed)
@@ -402,7 +449,7 @@ extension Check {
     /// What drawing gets done in the time this takes, in millions. Fewer than the 20 it is made of, because drawing waits for memory more often.
     private static let reference = 7.5
 
-    /// Letters that arrive before Search has drawn once. All of them have to end up in the field.
+    /// Letters that arrive before Search has drawn once. All of them have to end up in the field. Then what closing draws.
     func earlyLetters() async {
         // All but Search, which keeps its text while it shows sample data.
         ActivityID.allCases.filter { $0 != .countdown }.forEach { services.model(for: $0).loadDemo() }
@@ -434,6 +481,10 @@ extension Check {
             }
             controller.close()
             await wait(0.6)
+            controller.toggle(tall)
+            await wait(0.6)
+            let drawn = await Redraws.during { controller.close(); await wait(0.6) }.first
+            expect("nothing in \(name) is drawn again on every frame while it closes", (drawn?.times ?? 0) <= 10, drawn.map { "\($0.view) \($0.times) times, \(Int($0.ms)) ms" } ?? "")
         }
     }
 
