@@ -117,6 +117,8 @@ private struct Glow: ShapeStyle {
 }
 
 extension Font {
+    /// The one fact of a tile that has a whole page.
+    static let islandDisplay = Font.system(size: 56, weight: .semibold, design: .rounded).monospacedDigit()
     static let islandHero = Font.system(size: 38, weight: .semibold, design: .rounded).monospacedDigit()
     static let islandValue = Font.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit()
     static let islandTitle = Font.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit()

@@ -24,7 +24,7 @@ struct NotesView: View {
                     }
                     Rectangle().fill(Theme.raised).frame(height: 1).padding(.horizontal, Theme.margin)
                     NoteFooter(model: model, state: state, size: size, showsList: $showsList)
-                        .padding(.leading, Theme.margin).padding(.trailing, size == .full ? Theme.margin : 10)
+                        .padding(.leading, Theme.margin).padding(.trailing, 8)
                         .frame(height: 36)
                 }
             }
