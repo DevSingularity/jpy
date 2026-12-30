@@ -107,6 +107,34 @@ enum Renderer {
             script("end") { $0.showDemoTake() }
             script("skipped") { $0.showDemoTake(); $0.showSkipped() }
         }
+        for isHalf in [true, false] {
+            func desk(_ name: String, _ activity: ActivityID, _ show: (Services) -> Void) {
+                island("\(name)\(isHalf ? "-half" : "")") { services in
+                    services.state.phase = .open
+                    if isHalf { services.preferences.values.pages = [Page(left: activity, right: .timer)] } else { services.state.solo = activity }
+                    show(services)
+                }
+            }
+            desk("tools-switches", .tools) { $0.preferences.values.toolsOptions.tools = [.darkMode, .desktopIcons, .awake] }
+            desk("tools-six", .tools) { $0.preferences.values.toolsOptions.tools = [.awake, .darkMode, .desktopIcons, .microphone, .output, .color] }
+            desk("windows-first", .windows) { _ in }
+        }
+        for shape in [MirrorOptions.Shape.tile, .whole, .circle] {
+            for size in [ActivitySize.half, .full] {
+                for hasLight in [false, true] {
+                    // A drawn face in the middle of a call's picture, because no camera may run here.
+                    let model = MirrorModel(), width = size == .half ? Theme.halfWidth : Theme.fullWidth
+                    let options = MirrorOptions(shape: shape, hasLight: hasLight)
+                    model.preferences.values.mirrorOptions = options
+                    let view = Tile(padding: 0) { MirrorFrame(options: options, showsControls: true) { MirrorSample() } controls: { MirrorControls(model: model, size: size) } }
+                    write(view.frame(width: width, height: Theme.contentHeight).padding(Theme.margin).foregroundStyle(Theme.primary).background(Theme.ink).environment(\.colorScheme, .dark),
+                          size: CGSize(width: width + Theme.margin * 2, height: Theme.contentHeight + Theme.margin * 2),
+                          to: folder.appending(path: "mirror-\(shape.rawValue)-\(size == .half ? "half" : "full")\(hasLight ? "-light" : "").png"))
+                }
+            }
+        }
+        let mouse = DeviceAlert(reason: .low, name: "Desk mouse", symbol: "computermouse.fill", battery: 18, timeLeft: "About 5h left")
+        island("hud-device", height: 60) { $0.hud.show(mouse.event, for: 60) }
         island("tasks-note") { services in
             services.state.phase = .open
             services.state.solo = .tasks
@@ -204,6 +232,23 @@ enum Renderer {
         services.preferences.values[shortcut: .act(.join)] = HotKey(keyCode: 38, modifiers: [.control, .option])
         write(Form { ShortcutsSettings(quick: services.quick, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 960)
             .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 960), to: folder.appending(path: "shortcuts-clash.png"))
+    }
+
+    /// Fills its frame as the camera picture does, with a border that shows what gets cut off.
+    private struct MirrorSample: View {
+        var body: some View {
+            GeometryReader { proxy in
+                let width = max(proxy.size.width, proxy.size.height * MirrorOptions.callAspect), height = width / MirrorOptions.callAspect
+                ZStack {
+                    Color(red: 0.32, green: 0.38, blue: 0.45)
+                    Circle().fill(Color(red: 0.86, green: 0.7, blue: 0.58)).frame(width: height * 0.4).offset(y: -height * 0.1)
+                    Ellipse().fill(Color(red: 0.2, green: 0.24, blue: 0.3)).frame(width: height * 0.9, height: height * 0.5).offset(y: height * 0.38)
+                    Rectangle().strokeBorder(.yellow, lineWidth: 4)
+                }
+                .frame(width: width, height: height)
+                .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            }
+        }
     }
 
     /// The top of a screen, so a picture shows where jpy lives.

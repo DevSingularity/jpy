@@ -6,7 +6,7 @@ struct ToolsView: View {
     let state: NotchState
     let size: ActivitySize
 
-    private var tools: [ToolsOptions.Tool] { model.options.tools }
+    private var tools: [ToolsOptions.Tool] { model.options.shown }
     private var glow: Color? { model.awake.session == nil ? nil : Theme.orange }
 
     var body: some View {
@@ -45,6 +45,8 @@ struct ToolsView: View {
         case .output: SoundOutputTile(output: model.output)
         case .disks: DisksTile(ejector: model.ejector)
         case .plainText: PlainTextTile(plain: model.plainText)
+        case .darkMode: SwitchTile(model: model.darkMode, labels: .darkMode)
+        case .desktopIcons: SwitchTile(model: model.desktopIcons, labels: .desktopIcons)
         }
     }
 
@@ -57,6 +59,8 @@ struct ToolsView: View {
         case .output: SoundOutputRow(output: model.output)
         case .disks: DisksRow(ejector: model.ejector)
         case .plainText: PlainTextRow(plain: model.plainText)
+        case .darkMode: SwitchRow(model: model.darkMode, labels: .darkMode)
+        case .desktopIcons: SwitchRow(model: model.desktopIcons, labels: .desktopIcons)
         }
     }
 }

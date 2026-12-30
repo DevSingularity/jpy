@@ -66,7 +66,7 @@ enum SettingsIndex {
         ]),
         (.shortcuts, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
-            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Paste one after another", ""),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Paste one after another", ""),
         ]),
         (.alerts, [
             ("Show hardware alerts", "Charging, Volume, Brightness"), ("Show volume and brightness", "Sound, Double, Twice"), ("Volume", "Speaker, Mute"),
@@ -123,20 +123,20 @@ enum SettingsIndex {
             ("Reading to highlight", "Warning"), ("Highlight high readings", "Warning, Threshold"), ("Warning level", "Limit, Threshold"),
         ]),
         (.component(.prompter), [
-            ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),
+            ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Stop after each part", "Takes, Recording, Pause"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),
             ("Line spacing", ""), ("Highlight", "Word, Line"), ("Mirror the text", "Glass"), ("Hide from screen sharing", "Privacy, Recording"),
         ]),
         (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Open when a drag starts", "Drop"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),
-        (.component(.mirror), [("Camera", "Webcam"), ("Shape", "Circle"), ("Flip the picture", "Mirrored"), ("Zoom", ""), ("Light around the picture", "Ring light"), ("Put photos", "Shelf, Clipboard")]),
+        (.component(.mirror), [("Camera", "Webcam"), ("Shape", "Circle, Whole picture, Crop"), ("Flip the picture", "Mirrored"), ("Zoom", ""), ("Light around the picture", "Ring light"), ("Put photos", "Shelf, Clipboard")]),
         (.component(.clipboard), [
             ("Keep a history", "Turn off, Privacy"), ("Play a sound when something is copied", ""), ("On the tile", "Pinned"), ("Rows", "Compact"), ("Add group", "Pinned groups"), ("Return", "Paste into the app in front, Copy, Accessibility"), ("Move used copies to the top", "Order, Sort"),
             ("Paste without formatting", "Plain text, Formatting"), ("Keep copies for", "Days, Delete"), ("Keep at most", "Limit"), ("Clear history…", "Delete, Erase"), ("Add app", "Ignored apps, Passwords"),
         ]),
         (.component(.tools), [
-            ("Keep awake", "Caffeine, Sleep"), ("Pick a colour", "Colour picker, Eyedropper"), ("Mute the microphone", "Mic"), ("Eject disks", "Drives, USB"), ("Plain text", "Formatting, Clipboard"),
+            ("Keep awake", "Caffeine, Sleep"), ("Pick a colour", "Colour picker, Eyedropper"), ("Mute the microphone", "Mic"), ("Eject disks", "Drives, USB"), ("Plain text", "Formatting, Clipboard"), ("Dark mode", "Light mode, Appearance"), ("Hide desktop icons", "Clean desktop, Files"),
             ("Usual length", "Keep awake, Caffeine"), ("Sound output", "Speakers, Headphones, Volume"), ("Keep the display on too", "Keep awake"), ("Stop on low battery", "Keep awake"), ("Copy colours as", "Colour format, Hex"),
         ]),
         (.component(.windows), [("Space between windows", "Gap, Margin"), ("Layouts on the tile", "Halves, Thirds, Quarters"), ("Left half", "Shortcut"), ("More layouts", "Shortcuts")]),
-        (.component(.devices), [("Low battery", "Warning"), ("Headphones connecting", "AirPods"), ("Beside the camera", "While closed")]),
+        (.component(.devices), [("Low battery", "Warning"), ("Headphones connecting", "AirPods"), ("Beside the camera", "While closed"), ("Only when it is low", "While closed, Battery")]),
     ]
 }

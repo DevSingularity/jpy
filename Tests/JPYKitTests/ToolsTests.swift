@@ -86,6 +86,16 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
     }
 }
 
+@MainActor private final class FakeSwitch: SwitchAccess {
+    var isOn: Bool?
+    var isStuck = false
+    var onChange: (@MainActor () -> Void)?
+    init(_ isOn: Bool?) { self.isOn = isOn }
+    func set(_ isOn: Bool) { if !isStuck { self.isOn = isOn } }
+    func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    func stopListening() { onChange = nil }
+}
+
 @MainActor @Suite struct ToolsTests {
     // MARK: Keep awake
 
@@ -352,7 +362,33 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
     private func model(_ awake: KeepAwake, inputs: FakeInputs, disks: FakeDisks = FakeDisks()) -> ToolsModel {
         ToolsModel(awake: awake, colors: ColorPicker(defaults: nil, sample: { _ in }, write: { _ in }),
                    microphone: Microphone(inputs: inputs, defaults: nil), output: SoundOutput(outputs: FakeOutputs("Speakers")), ejector: DiskEjector(access: disks),
-                   plainText: PlainText(pasteboard: .withUniqueName()), preferences: Preferences(defaults: nil))
+                   plainText: PlainText(pasteboard: .withUniqueName()), darkMode: FakeSwitch(false), desktopIcons: FakeSwitch(false), preferences: Preferences(defaults: nil))
+    }
+
+    @Test func aSwitchShowsWhatMacOSSays() {
+        let access = FakeSwitch(false), model = MacSwitch(access)
+        #expect(model.isOn == nil && access.onChange == nil)
+        model.setVisible(true)
+        #expect(model.isOn == false)
+        access.isOn = true
+        access.onChange?()
+        #expect(model.isOn == true)
+        #expect(model.toggle() == false && access.isOn == false)
+        access.isStuck = true
+        #expect(model.toggle() == false && model.isOn == false, "Refused, so it does not pretend.")
+        access.isOn = nil
+        #expect(model.toggle() == nil)
+        model.setVisible(false)
+        #expect(access.onChange == nil)
+        #expect(HiddenDesktopIcons.key(stageManager: true) != HiddenDesktopIcons.key(stageManager: false))
+    }
+
+    @Test func noMoreToolsThanFit() {
+        var options = ToolsOptions()
+        ToolsOptions.Tool.allCases.forEach { options.set($0, shown: true) }
+        #expect(options.tools.count == ToolsOptions.limit && ToolsOptions.Tool.allCases.count > ToolsOptions.limit)
+        options.tools = ToolsOptions.Tool.allCases
+        #expect(options.shown.count == ToolsOptions.limit)
     }
 
     @Test func savedOptionsFromBeforeStillLoad() {

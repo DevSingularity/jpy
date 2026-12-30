@@ -46,8 +46,8 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Clipboard** | What you copied, ready to paste again |
 | **System** | What uses your CPU, memory, energy, disk and network |
 | **Mirror** | A quick look at yourself before a call |
-| **Tools** | Keep awake, pick a colour, mute the microphone, switch the sound output and more |
-| **Windows** | Snap windows into place |
+| **Tools** | Keep awake, dark mode, pick a colour, mute the microphone, switch the sound output and more |
+| **Windows** | Snap windows into place, one or two at a time |
 | **Devices** | The battery of your headphones, mouse and keyboard |
 
 [docs/COMPONENTS.md](docs/COMPONENTS.md) shows every one, with what you can set and what it needs.

@@ -1,8 +1,8 @@
 import Foundation
 
-/// Does something at once instead of opening something. The same four are Search commands and optional global shortcuts.
+/// Does something at once instead of opening something. The same ones are Search commands and optional global shortcuts.
 enum GlobalAction: String, Codable, CaseIterable, Identifiable {
-    case join, microphone, script, focus
+    case join, microphone, script, focus, darkMode, desktopIcons
 
     var id: String { rawValue }
 
@@ -12,6 +12,8 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .microphone: "Mute or unmute the microphone"
         case .script: "Play or pause the script"
         case .focus: "Start or stop a focus round"
+        case .darkMode: "Switch dark mode"
+        case .desktopIcons: "Hide or show desktop icons"
         }
     }
 
@@ -21,13 +23,15 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .microphone: "The one macOS uses now. The notch says which it is."
         case .script: "Opens Teleprompter if you do not see it."
         case .focus: "Uses the focus length you set in Timer. Replaces a timer that is running."
+        case .darkMode: "From light to dark for the whole Mac, or back."
+        case .desktopIcons: "For a clean desktop before you share your screen. Your files stay where they are."
         }
     }
 
     var activity: ActivityID {
         switch self {
         case .join: .calendar
-        case .microphone: .tools
+        case .microphone, .darkMode, .desktopIcons: .tools
         case .script: .prompter
         case .focus: .timer
         }
@@ -39,6 +43,8 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .microphone: "mic.fill"
         case .script: "playpause.fill"
         case .focus: "timer"
+        case .darkMode: SwitchLabels.darkMode.symbol
+        case .desktopIcons: SwitchLabels.desktopIcons.symbol
         }
     }
 
@@ -48,6 +54,8 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .microphone: ["Mute", "Unmute", "Mic", "Mute microphone", "Unmute microphone"]
         case .script: ["Play", "Pause", "Play script", "Pause script", "Play teleprompter", "Pause teleprompter"]
         case .focus: ["Focus", "Start focus", "Stop focus", "Focus session", "Start a focus session", "Pomodoro"]
+        case .darkMode: ["Dark mode", "Light mode", "Dark", "Appearance"]
+        case .desktopIcons: ["Hide desktop", "Hide desktop icons", "Show desktop icons", "Clean desktop"]
         }
     }
 }
