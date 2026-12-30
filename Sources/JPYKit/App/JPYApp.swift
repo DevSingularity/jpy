@@ -232,6 +232,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Open jpy", action: #selector(openPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Search", action: #selector(openQuick), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Clipboard History", action: #selector(openClipboard), keyEquivalent: "").target = self
+        let setups = menu.addItem(withTitle: "Setups", action: nil, keyEquivalent: "")
+        setups.submenu = SetupMenu(preferences: services.preferences) { [weak self] in self?.showSettings(.setups) }
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit jpy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -264,7 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notch?.close()
         settings.section = section
         if settingsWindow == nil {
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 560),
+            let room = NSScreen.main?.visibleFrame.height ?? 680
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: min(680, room)),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.title = "jpy Settings"

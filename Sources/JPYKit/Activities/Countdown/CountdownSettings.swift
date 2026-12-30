@@ -23,38 +23,41 @@ struct CountdownSettings: View {
             }
             if let error = model.saveError { Caution(error, isError: true) }
         } header: { Text("Dates") } footer: {
-            SectionNote("Also try \"Launch in 3 weeks\", \"Maya's birthday 3 Dec 1994\" or \"No sugar since 1 May\". An emoji before the name becomes its icon.")
+            SectionNote("Also \"Launch in 3 weeks\" or \"No sugar since 1 May\". A first emoji becomes the icon.")
         }
-        Section("Counting") {
+        Section {
             Picker("Count in", selection: options.style) {
                 Text("Days").tag(CountdownOptions.Style.days)
                 Text("Weeks and days").tag(CountdownOptions.Style.weeks)
                 Text("Weekdays only").tag(CountdownOptions.Style.weekdays)
             }
-            Toggle("Hours on the last day", isOn: options.hoursOnLastDay)
-            Picker("Order", selection: options.sort) {
-                Text("Nearest first").tag(CountdownOptions.Sort.date)
-                Text("By hand").tag(CountdownOptions.Sort.hand)
-            }
-            Toggle(isOn: options.keepsPast) {
-                Text("Keep dates that are over")
-                Text("Otherwise they leave the tile the day after. They stay in the list above.")
-            }
-        }
-        Section {
-            Picker("Tile opens with", selection: page) {
-                Text("Your dates").tag(CountdownOptions.Page.dates)
-                Text("Time passed").tag(CountdownOptions.Page.passed)
-            }
-            Picker("While closed", selection: options.closed) {
+            Picker("Beside the camera", selection: options.closed) {
                 Text("The next date").tag(ClosedCountdown.next)
                 ForEach(model.items) { Text($0.title).tag(ClosedCountdown.item($0.id)) }
                 Divider()
-                Text("How much of the month has passed").tag(ClosedCountdown.month)
-                Text("How much of the year has passed").tag(ClosedCountdown.year)
+                Text("Month passed").tag(ClosedCountdown.month)
+                Text("Year passed").tag(ClosedCountdown.year)
             }
-        } header: { Text("What it shows") } footer: {
-            SectionNote("Time passed shows how much of the day, week, month and year is gone.")
+        }
+        MoreSettings {
+            Section {
+                Toggle("Hours on the last day", isOn: options.hoursOnLastDay)
+                Picker("Order", selection: options.sort) {
+                    Text("Nearest first").tag(CountdownOptions.Sort.date)
+                    Text("By hand").tag(CountdownOptions.Sort.hand)
+                }
+                Toggle(isOn: options.keepsPast) {
+                    Text("Keep dates that are over")
+                    Text("Otherwise they leave the tile a day later, but stay in the list.")
+                }
+                Picker(selection: page) {
+                    Text("Your dates").tag(CountdownOptions.Page.dates)
+                    Text("Time passed").tag(CountdownOptions.Page.passed)
+                } label: {
+                    Text("Tile opens with")
+                    Text("Time passed is how much of the day, week, month and year is gone.")
+                }
+            }
         }
     }
 

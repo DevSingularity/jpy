@@ -18,8 +18,8 @@ struct UpdateSettings: View {
             }
             if let release = model.available ?? (model.current == nil ? model.newest : nil) { newer(release) }
             Toggle("Check once a week", isOn: $preferences.values.checksForUpdates)
-        } header: { Text("Updates") } footer: {
-            SectionNote("jpy asks GitHub for the newest version and says nothing about you. GitHub sees your IP address, like any site you visit. jpy never downloads or installs an update itself.")
+        } footer: {
+            SectionNote("GitHub sees your IP address, and nothing else about you. Updates are never installed for you.")
         }
     }
 
