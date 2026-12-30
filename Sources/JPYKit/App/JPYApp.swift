@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let services: Services
     private var notch: NotchController?
     private var hotKeys: HotKeyCenter?
+    private var clicker: ClickerKeys?
     private var statusItem: NSStatusItem?
     private let updateItem = NSMenuItem(title: "", action: #selector(openRelease), keyEquivalent: "")
     private let accessItem = NSMenuItem(title: "Accessibility Is Off…", action: #selector(openAccess), keyEquivalent: "")
@@ -97,6 +98,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hotKeys = HotKeyCenter { [weak self] in self?.perform($0) }
         self.hotKeys = hotKeys
         syncShortcuts()
+        clicker = ClickerKeys(wants: { [services] in services.prompter.wantsClicker }) { [services] key in
+            let state = services.standalone.open[.prompter]?.state ?? services.state
+            key == .next ? services.prompter.next(holding: state) : services.prompter.back()
+        }
         services.quick.perform = { [weak self] in self?.perform($0) }
         services.quick.act = { [weak self] action in
             guard let self else { return }
