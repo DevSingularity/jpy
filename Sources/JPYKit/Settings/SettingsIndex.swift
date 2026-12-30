@@ -82,6 +82,15 @@ enum SettingsIndex {
             ("Group by", ""), ("Sort by", "Priority, Due"), ("Overdue first", ""), ("Show what you finished today", "Done, Completed"), ("Add to", "Default list, Reminders"), ("Due, unless you type a date", "Tomorrow"),
             ("Beside the camera", "While closed, Next task, Privacy"),
         ]),
+        (.component(.pulls), [
+            ("Owners or repositories", "GitHub, Organizations, Filter"), ("Hide drafts", ""), ("Hide bots", "Automation"), ("Order", "Sort, Attention"),
+            ("Beside the camera", "While closed, Reviews, Failing checks"),
+        ]),
+        (.component(.script), [
+            ("Show command", "Select, Shell"), ("Add command", "Example, Disk space, Git status, Battery health"), ("Edit command…", "Shell, zsh"), ("Delete command", "Remove"),
+            ("Run every", "Interval, Schedule, Refresh"), ("Colour by exit status", "Code, Success, Failure"),
+            ("Beside the camera", "While closed, First line, Exit status"), ("When clicked", "Copy, Open link, Run again"),
+        ]),
         (.component(.clocks), [
             ("Add a city", "Time zone, World clock"), ("City", "Home, Your name"), ("Short label", "Home, Abbreviation"), ("Has working hours", "Office hours"), ("Show AM and PM while closed", "12 hour"), ("Left of the camera", "While closed"), ("Right of the camera", "While closed"),
             ("Time format", "12 hour, 24 hour"), ("Whole page opens with", "Planner"),

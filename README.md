@@ -39,7 +39,8 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Work** | |
 | **Agents** | What is left of your Codex and Claude Code limits, and your daily tokens |
 | **Teleprompter** | Your script right under the camera |
-| **Pull requests**, **Script** | Still being built |
+| **Pull requests** | Reviews waiting for you, and whether your checks pass |
+| **Script** | The output of your own command |
 | **Your Mac** | |
 | **Shelf** | Park files, links and text, then drag them out |
 | **Clipboard** | What you copied, ready to paste again |
@@ -95,9 +96,8 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 | `geocoding-api.open-meteo.com` | You search for a city | The text you typed |
 | `api.todoist.com` | You connected Todoist | Your token, filters, and the tasks you add, complete or move |
 | `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add, complete or move |
+| `api.github.com` | You connected GitHub for Pull requests | Your token, and searches for your pull requests, with the owners and repositories you named |
 | `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
-
-<!-- Pull requests: add GitHub's address here when it is ready. -->
 
 Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A web search, a link or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
 
@@ -107,7 +107,7 @@ These are all the places it keeps something:
 |---|---|
 | `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, token counts and Claude Code limits |
 | `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings and setups, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
-| Keychain, `dev.devsingularity.jpy` | Your Todoist and Linear tokens |
+| Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, a copy of your old status line, and one entry in `settings.json` |
 
@@ -128,11 +128,10 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 
 ## Not there yet
 
-- **Pull requests** and **Script** are in the Library, but still empty.
 - Not notarized, and no Homebrew.
 - No music controls and no notifications from other apps.
 - No screen capture.
-- Not tried by hand yet: following your voice, the camera, and real Todoist and Linear accounts. If you try them, [tell me what happened](https://github.com/DevSingularity/jpy/issues).
+- Not tried by hand yet: following your voice, the camera, and real Todoist, Linear and GitHub accounts. If you try them, [tell me what happened](https://github.com/DevSingularity/jpy/issues).
 
 [docs/ROADMAP.md](docs/ROADMAP.md) says what comes next and why.
 
