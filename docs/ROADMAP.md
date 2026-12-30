@@ -52,7 +52,7 @@ Requests on other notch apps shaped the defaults: a calm motion option, hiding i
 
 Pull requests and Script come first. Both are in the Library, but empty.
 
-Some things are finished or close to it, but wait on a branch of their own until they are tried on a real Mac:
+Some things are finished or close to it, but wait on a branch of their own until they are tried on a real Mac. [PARKED.md](PARKED.md) says what could go wrong, how to try each one, and how to merge it:
 
 - **Dragging a window from anywhere** while holding keys: `window-dragging`, with its open points in `docs/WINDOW_DRAGGING.md` there. That commit is already in this history and was taken out again, so bring it back by reverting 4f8eec4, not by merging.
 - **Capture**, for text, codes and pictures from anywhere on screen: `parked/capture`.
