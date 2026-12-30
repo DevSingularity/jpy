@@ -229,15 +229,21 @@ macOS tells jpy when the folder changes, so nothing is asked again and again. jp
 
 ![Shelf](images/shelf.jpg)
 
-Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them. When you drag such a copy out, it stays on the shelf until it has arrived in a folder, even if other things leave.
+Drop files, links or text on the notch and drag them out later. Until then files stay where they are.
+
+**Dragging out** works as in Finder. On the same disk the file moves, on another one it is copied. Hold ⌥ to copy, or ⌘ to move. The shelf follows a file that moved, or lets go of it if you do not keep items. One that went to another disk or to the Trash leaves the shelf. Turn on "Always copy" if the original should never move. An app that takes a file as an attachment only reads it, and jpy itself never deletes an original.
+
+Copies jpy had to make itself, such as a photo dragged out of Photos, may be the only ones. They are always copied, and so is everything you drag together with one. If you do not keep items, such a copy stays on the shelf until it has arrived in a folder, even if other things leave. It is deleted only after you remove it or it has arrived.
+
+**Downloads:** turn on "Show downloads" and the closed notch shows a ring with the percentage while something downloads, then a tick for a moment. On the shelf you see each one coming, with a button to cancel it where the browser allows that. The last four finished files wait there, ready to drag out. A download that breaks off leaves nothing behind. Removing one from the shelf leaves the file in Downloads. jpy never searches the folder: it reads the progress browsers give to macOS, so a program that gives none stays unseen, and so does a download into another folder.
 
 Far from the notch? Shake the file while you drag it and the shelf opens beside the pointer. It leaves again if you drop nothing.
 
 Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. Zips, new pictures and pasted ones are saved in a folder named jpy in Pictures, and stay there until you delete them. A document with several pages gives one picture for each page, and animations are left alone. Undo goes back one removal at a time until the shelf closes.
 
-**Options:** clear after a day, a week, a month or never, keep things after you drag them out, open while you drag a file (never, when shaken or always), and extra places to drop on: AirDrop, Copy path and Zip.
+**Options:** clear after a day, a week, a month or never, keep things after you drag them out, always copy, show downloads, open while you drag a file (never, when shaken or always), and extra places to drop on: AirDrop, Copy path and Zip.
 
-**Needs:** nothing.
+**Needs:** nothing. For downloads, access to the Downloads folder. macOS asks once you turn them on. The progress has been tried with a small program that publishes it like a browser, not yet by hand with each browser.
 
 ## Clipboard
 

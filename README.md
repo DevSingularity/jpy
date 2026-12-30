@@ -139,6 +139,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 | Microphone, Speech Recognition | Teleprompter, only when it follows your voice, on this Mac |
 | Accessibility | Moving windows, pasting into the app in front, and replacing the system volume and brightness display. macOS 27 calls it Device Control and Data Access, and macOS 27.3 System & App Protection Override |
 | Paste from Other Apps | Clipboard. Newer versions of macOS may ask at your first copy. Set jpy to **Allow** in System Settings, because a yes in the question covers one copy only |
+| Downloads folder | Showing downloads on the shelf, once you turn them on |
 
 ## Not there yet
 

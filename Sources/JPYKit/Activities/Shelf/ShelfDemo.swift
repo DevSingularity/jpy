@@ -14,6 +14,12 @@ enum ShelfDemo {
                 [gone.id])
     }
 
+    static var downloads: [Download] {
+        [Download(id: UUID(), name: "Harbour film.mov", percent: 42, amount: "42%", canCancel: true),
+         Download(id: UUID(), name: "Steuererklärung 2026 Anlage Vorsorgeaufwand.pdf", percent: 100, amount: "100%", canCancel: true),
+         Download(id: UUID(), name: "Live export.csv", amount: Int64(12_400_000).formatted(.byteCount(style: .file)))]
+    }
+
     private static func file(_ name: String) -> ShelfItem {
         ShelfItem(content: .file(ShelfFile(bookmark: Data(), path: "/Sample/\(name)")))
     }

@@ -31,7 +31,9 @@ struct ShelfStore {
     private func atHome(_ item: ShelfItem) -> ShelfItem {
         guard var file = item.file, let path = received.current(file.path) else { return item }
         file.path = path
-        return ShelfItem(id: item.id, content: .file(file), added: item.added)
+        var item = item
+        item.content = .file(file)
+        return item
     }
 
     private var aside: URL { folder.appending(path: "shelf-unreadable-\(UUID().uuidString).json") }

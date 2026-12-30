@@ -5,7 +5,7 @@ struct ShelfCard: View {
     let model: ShelfModel
 
     static let pictureHeight: CGFloat = 84
-    private static let radius: CGFloat = 10
+    static let radius: CGFloat = 10
 
     private var isMissing: Bool { model.missing.contains(item.id) }
     private var isSelected: Bool { model.selection.contains(item.id) }
@@ -13,21 +13,13 @@ struct ShelfCard: View {
     var body: some View {
         VStack(spacing: 4) {
             picture
-                .frame(maxWidth: .infinity)
-                .frame(height: Self.pictureHeight)
-                .background(Theme.raised)
-                .clipShape(.rect(cornerRadius: Self.radius, style: .continuous))
+                .shelfPicture()
                 .overlay {
                     if isSelected {
                         RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(Theme.blue, lineWidth: 2)
                     }
                 }
-            Text(item.name)
-                .font(.islandCaption)
-                .foregroundStyle(isSelected ? Theme.primary : Theme.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(height: 14)
+            Text(item.name).shelfName(isSelected ? Theme.primary : Theme.secondary)
         }
         .overlay { ShelfPointer(id: item.id, model: model) }
         .overlay(alignment: .top) {
@@ -98,5 +90,19 @@ struct ShelfCard: View {
         case .link(let link): link.title ?? link.url.absoluteString
         case .text(let text): String(text.prefix(200))
         }
+    }
+}
+
+/// The parts every card has, also those of downloads.
+extension View {
+    func shelfPicture() -> some View {
+        frame(maxWidth: .infinity)
+            .frame(height: ShelfCard.pictureHeight)
+            .background(Theme.raised)
+            .clipShape(.rect(cornerRadius: ShelfCard.radius, style: .continuous))
+    }
+
+    func shelfName(_ color: Color = Theme.secondary) -> some View {
+        font(.islandCaption).foregroundStyle(color).lineLimit(1).truncationMode(.middle).frame(height: 14)
     }
 }

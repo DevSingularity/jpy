@@ -31,6 +31,7 @@ final class ShelfModel: ActivityModel {
     }
 
     let preferences: Preferences
+    let downloads: Downloads
     private(set) var items: [ShelfItem] = []
     private(set) var missing: Set<UUID> = []
     private(set) var selection: Set<UUID> = []
@@ -64,6 +65,7 @@ final class ShelfModel: ActivityModel {
     @ObservationIgnored private var noticeTimer: Task<Void, Never>?
     @ObservationIgnored private var dragWatcher: ShelfDragWatcher?
     @ObservationIgnored private var arrivals: ShelfArrivals?
+    @ObservationIgnored private lazy var departures = ShelfDepartures { [weak self] in self?.left($0) }
     @ObservationIgnored private var watch: ChoiceWatch<ShelfOptions>?
     /// Folders still being written, or read by the app something was dragged to.
     @ObservationIgnored private var busySlots: Set<String> = []
@@ -72,8 +74,9 @@ final class ShelfModel: ActivityModel {
     /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
 
-    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, made: URL = ShelfMade.folder) {
+    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, made: URL = ShelfMade.folder, downloads: Downloads? = nil) {
         madeFolder = made
+        self.downloads = downloads ?? Downloads()
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = store
         inbox.addObserver(forName: ShelfInbox.name, object: nil, queue: .main) { [weak self] note in
@@ -87,10 +90,12 @@ final class ShelfModel: ActivityModel {
         watch = ChoiceWatch { [preferences = self.preferences] in preferences.values.shelfOptions } onChange: { [weak self] _ in
             self?.removeExpired()
             self?.syncDragWatcher()
+            self?.syncDownloads()
         }
+        self.downloads.onArrival = { [weak self] in self?.addDownload($0) }
     }
 
-    var compact: CompactItem? { nil }
+    var compact: CompactItem? { downloads.compact }
     var options: ShelfOptions { preferences.values.shelfOptions }
 
     // MARK: Lifecycle
@@ -101,12 +106,15 @@ final class ShelfModel: ActivityModel {
         removeExpired()
         sweep()
         syncDragWatcher()
+        syncDownloads()
     }
 
     func stop() {
         setVisible(false)
         isStarted = false
+        departures.stop()
         syncDragWatcher()
+        syncDownloads()
     }
 
     /// A drop can come before the shelf was ever shown. Saving without loading first would lose what was there.
@@ -115,7 +123,11 @@ final class ShelfModel: ActivityModel {
         isLoaded = true
         let now = Date.now
         // Older shelves have no dates. Their time starts now, so nothing vanishes the day the option is turned on.
-        items = (store?.load() ?? []).map { ShelfItem(id: $0.id, content: $0.content, added: $0.added ?? now) }
+        items = (store?.load() ?? []).map { item in
+            var item = item
+            item.added = item.added ?? now
+            return item
+        }
         guard let received = store?.received else { return }
         let found = received.unlisted(besides: places(items))
         discarded = found.leftover
@@ -128,6 +140,7 @@ final class ShelfModel: ActivityModel {
         if visible {
             loadIfNeeded()
             removeExpired()
+            downloads.lookAgain()
             lookup?.cancel()
             lookup = Task { await locateFiles() }
         } else if visibleViews == 0 {
@@ -147,6 +160,12 @@ final class ShelfModel: ActivityModel {
         (items, thumbnails, missing) = ShelfDemo.content()
     }
 
+    /// Before anything was put here.
+    func loadEmptyDemo() {
+        loadDemo()
+        (items, thumbnails, missing) = ([], [:], [])
+    }
+
     private func syncDragWatcher() {
         guard isStarted, !isDemo, options.opensOnDrag != .never, let onDrag else {
             dragWatcher?.stop()
@@ -157,6 +176,12 @@ final class ShelfModel: ActivityModel {
         dragWatcher?.stop()
         dragWatcher = ShelfDragWatcher(opening: options.opensOnDrag, onDrag: onDrag)
         dragWatcher?.start()
+    }
+
+    private func syncDownloads() {
+        guard !isDemo else { return }
+        isStarted && options.showsDownloads ? downloads.start() : downloads.stop()
+        if isStarted, !options.showsDownloads { drop(Set(items.filter { $0.isDownload == true }.map(\.id))) }
     }
 
     // MARK: Contents
@@ -200,9 +225,31 @@ final class ShelfModel: ActivityModel {
     private func add(_ new: [ShelfItem]) {
         guard !new.isEmpty else { return }
         let now = Date.now
-        items = items.adding(new.map { ShelfItem(id: $0.id, content: $0.content, added: now) })
+        items = items.adding(new.map { item in
+            var item = item
+            item.added = now
+            return item
+        })
         let added = Set(new.map(\.key))
         missing.subtract(items.filter { added.contains($0.key) }.map(\.id))
+        save()
+    }
+
+    /// What somebody put here on purpose stays theirs.
+    private func addDownload(_ url: URL) {
+        loadIfNeeded()
+        guard let file = ShelfFile(url: url) else { return }
+        let item = ShelfItem(content: .file(file), isDownload: true)
+        guard !items.contains(where: { $0.key == item.key && $0.isDownload != true }) else { return }
+        add([item])
+        drop(items.olderDownloads)
+    }
+
+    /// Lets go of references that came by themselves. Nobody removed them, so there is nothing to undo.
+    private func drop(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        items.removeAll { ids.contains($0.id) }
+        forgetRemoved()
         save()
     }
 
@@ -240,16 +287,36 @@ final class ShelfModel: ActivityModel {
         if !expired.isEmpty, !isDemo { remove(expired) }
     }
 
+    /// What another app may do with a drag. The answer is one for all of it, so a single file that exists only here makes it a copy.
+    func operations(for items: [ShelfItem]) -> NSDragOperation {
+        guard !options.alwaysCopies, items.contains(where: { $0.file != nil }), items.allSatisfy({ place(of: $0) == nil }) else { return .copy }
+        // Generic is what macOS makes of Command.
+        return [.copy, .move, .generic]
+    }
+
     /// Finder can still ask about a file with the same name, and Stop keeps the item here. A received file may be the only one,
     /// and Terminal takes just its path, so it always waits for its copy. The rest was taken.
-    func draggedOut(_ ids: Set<UUID>, asksFirst: Bool, since start: FSEventStreamEventId = ShelfArrivals.now, in folder: String = "/") {
+    /// jpy itself never deletes or moves the original, whatever the other app says it did.
+    func draggedOut(_ ids: Set<UUID>, operation: NSDragOperation = .copy, asksFirst: Bool, since start: FSEventStreamEventId = ShelfArrivals.now, in folder: String = "/") {
+        if operation != .copy { departures.watch(items.filter { ids.contains($0.id) }) }
         guard !options.keepsAfterDragOut else { return }
         let received = Set(items.filter { place(of: $0) != nil }.map(\.id))
         let files = items.filter { ids.contains($0.id) && $0.file != nil && (asksFirst || received.contains($0.id)) }
         taken(ids.subtracting(files.map(\.id)))
-        guard !files.isEmpty else { return }
+        guard !files.isEmpty, operation != .move else { return }
         arrivals?.stop()
         arrivals = ShelfArrivals(of: files, received: received, in: folder, since: start) { [weak self] in self?.taken([$0]) }
+    }
+
+    /// The file is no longer where it was. An app that saved over it leaves another one in its place, and nothing has moved.
+    private func left(_ id: UUID) {
+        guard let file = items.first(where: { $0.id == id })?.file else { return }
+        Task {
+            let (isThere, found) = await Task.detached { (FileManager.default.fileExists(atPath: file.path), file.located()) }.value
+            guard !isThere else { return }
+            // On another disk or in the Trash there is nothing to follow.
+            if let found, options.keepsAfterDragOut { follow([id: found]) } else { taken([id]) }
+        }
     }
 
     /// Another app may still be reading what was dropped on it, so jpy's own copies wait before they go.
@@ -453,11 +520,19 @@ final class ShelfModel: ActivityModel {
         guard !Task.isCancelled else { return }
 
         let located = Dictionary(uniqueKeysWithValues: results)
-        let updated = items.map { item in
-            guard let file = located[item.id] ?? nil else { return item }
-            return ShelfItem(id: item.id, content: .file(file), added: item.added)
-        }.withoutDuplicates()
         missing = Set(located.filter { $0.value == nil }.keys)
+        follow(located.compactMapValues { $0 })
+        // A download somebody threw away leaves no hole.
+        drop(missing.intersection(items.filter { $0.isDownload == true }.map(\.id)))
+    }
+
+    private func follow(_ found: [UUID: ShelfFile]) {
+        let updated = items.map { item in
+            guard let file = found[item.id] else { return item }
+            var item = item
+            item.content = .file(file)
+            return item
+        }.withoutDuplicates()
         guard updated != items else { return }
         items = updated
         forgetRemoved()
