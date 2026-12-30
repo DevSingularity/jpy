@@ -21,6 +21,10 @@ struct QuickMatcher {
     /// The ones to switch to, so without the one in use.
     var setups: [Setup] = []
     var running: () -> [AppEntry] = { [] }
+    /// Where sound can go instead.
+    var outputs: [OutputDevice] = []
+    /// Copied images with words in them, newest first.
+    var pictures: [ClipboardItem] = []
     var usage: QuickUsage
     var options: QuickOptions
     var hasCommands: Bool
@@ -38,7 +42,7 @@ struct QuickMatcher {
         return Self.commands.map { command in
             guard let activity = command.item.component else { return command }
             return (QuickItem(content: .command(.open(activity, place(activity)))), command.title, command.aliases)
-        } + setups.map { Self.entry(.setup($0.id, name: $0.name)) }
+        } + setups.map { Self.entry(.setup($0.id, name: $0.name)) } + outputs.map { Self.entry(.output($0)) }
     }
 
     private static let commands = QuickCommand.all.map(entry)
@@ -93,7 +97,11 @@ struct QuickMatcher {
         let text = query.trimmingCharacters(in: .whitespaces)
         if let wanted = Emoji.query(in: text) { return emoji(wanted) + (snippetGroup(text).map { [$0] } ?? []) }
         let search = Search(text: text, key: text.lowercased(), wanted: SearchText(text))
-        let groups = options.order.filter(shows).compactMap { group($0, search) }
+        var groups = options.order.filter(shows).compactMap { group($0, search) }
+        // With a good answer above them, files are an aside.
+        if groups.contains(where: { $0.best > 0.85 }), let files = groups.firstIndex(where: { $0.section.title == QuickKind.files.title }) {
+            groups[files].section.items = Array(groups[files].section.items.prefix(3))
+        }
         let sections = (options.keepsOrder ? groups : groups.sorted { $0.best > $1.best }).map(\.section)
         return sections + (sections.isEmpty ? fallback(text) : webSearch(text, unless: sections))
     }
@@ -129,6 +137,7 @@ struct QuickMatcher {
         }, search, limit: 4)
         case .agenda: ranked(kind, agendaMatches(search), search, limit: 5)
         case .files: fileGroup(search)
+        case .pictures: ranked(kind, pictureMatches(search), search, limit: 3)
         }
     }
 
@@ -148,11 +157,12 @@ struct QuickMatcher {
     }
 
     private func commandMatches(_ search: Search) -> [(QuickItem, Double?)] {
-        let action = QuickAction.parse(search.text).filter { acting.contains($0.activity) }
+        let action = QuickAction.parse(search.text, now: now).filter { acting.contains($0.activity) }
         let quitting: [(QuickItem, Double?)] = !hasCommands ? [] : QuickCommand.forApps(search.key, running).map { command, app, rest in
             (.init(content: .command(command)), rest.isEmpty ? 1.2 : SearchText(app.name).score(SearchText(rest)).map { $0 + 1 })
         }
-        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + quitting + commands.map { command in
+        let level: [(QuickItem, Double?)] = hasCommands ? VolumeChange(typed: search.text).map { [(.init(content: .command(.volume($0))), 1.4)] } ?? [] : []
+        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + level + quitting + commands.map { command in
             // Loose matches on words the row does not show would look like mistakes.
             let alias = command.aliases.compactMap { $0.score(search.wanted) }.filter { $0 >= 0.5 }.max().map { $0 * 0.92 }
             return (command.item, [command.title.score(search.wanted), alias].compactMap { $0 }.max())
@@ -173,11 +183,29 @@ struct QuickMatcher {
     /// Files arrive last, so they stay below any good match instead of pushing it away.
     private func fileGroup(_ search: Search) -> Group? {
         guard Self.fileWords(search.text) != nil else { return nil }
-        let matches: [(QuickItem, Double?)] = files.map { file in
+        let matches: [(QuickItem, Double?)] = withoutCopies.map { file in
             let days = file.lastUsed.map { max(0, now.timeIntervalSince($0)) / 86_400 }
-            return (.init(content: .file(file)), SearchText(file.name).score(search.wanted).map { $0 + (days.map { 0.1 + 0.3 * exp(-$0 / 30) } ?? 0) })
+            return (.init(content: .file(file)), SearchText(file.name).score(search.wanted).map { $0 + (days.map { 0.1 + 0.3 * exp(-$0 / 30) } ?? 0) - (file.isLikelyBuilt ? 0.4 : 0) })
         }
         return ranked(.files, matches, search, limit: 6).map { ($0.section, min($0.best, 1) * 0.5) }
+    }
+
+    /// Ten checkouts of a project hold ten files nobody can tell apart. One stands for those nobody opened.
+    private var withoutCopies: [FileEntry] {
+        let opened = files.filter { $0.lastUsed != nil }
+        var known = Set(opened.map(\.copyKey))
+        return opened + files.filter { $0.lastUsed == nil }.sorted { ($0.path.count, $0.path) < ($1.path.count, $1.path) }.filter { known.insert($0.copyKey).inserted }
+    }
+
+    /// Every word has to begin a word in the image. Below files, because a name is the better match.
+    private func pictureMatches(_ search: Search) -> [(QuickItem, Double?)] {
+        let words = search.text.split(separator: " ").map { ClipboardRanking.fold(String($0)) }
+        guard let longest = words.max(by: { $0.count < $1.count }), longest.count > 2 else { return [] }
+        func has(_ word: [UInt8], _ text: [UInt8]) -> Bool { ClipboardRanking.quality(of: word, in: text) > 1 }
+        return pictures.lazy.filter { item in words.allSatisfy { has($0, item.searchText) } }.prefix(3).enumerated().map { place, item in
+            let line = item.found?.split(whereSeparator: \.isNewline).first { has(longest, ClipboardRanking.fold(String($0))) }
+            return (.init(content: .picture(item, line: item.name ?? line.map { $0.trimmingCharacters(in: .whitespaces) } ?? item.title)), 0.45 - Double(place) / 1000)
+        }
     }
 
     /// What to ask Spotlight. nil when a file name is not a likely meaning.

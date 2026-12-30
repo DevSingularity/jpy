@@ -235,6 +235,15 @@ private let german = Locale(identifier: "de_DE")
         }
     }
 
+    @Test func leavesOutPackagesButKeepsWhatSomebodyMeans() {
+        for path in ["/Users/sam/go/pkg/mod/golang.org/x/mod@v0.17.0/sumdb/note/note_test.go", "/Users/sam/app/DerivedData/a.o", "/Users/sam/py/site-packages/note.py"] {
+            #expect(!SpotlightFiles.isWanted(path), "\(path)")
+        }
+        for path in ["/Users/sam/Build/Plan.pdf", "/Users/sam/dist/jpy.dmg", "/Users/sam/Pods/Episode 1.mp3"] { #expect(SpotlightFiles.isWanted(path), "\(path)") }
+        #expect(FileEntry(path: "/Users/sam/web/dist/notes.js").isLikelyBuilt)
+        #expect(!FileEntry(path: "/Users/sam/web/dist/notes.js", lastUsed: .now).isLikelyBuilt && !FileEntry(path: "/Users/sam/Documents/dist").isLikelyBuilt)
+    }
+
     @Test func onlyLooksWhenANameIsLikely() {
         #expect(QuickMatcher.fileWords("budget-2026.pdf") == ["budget", "2026", "pdf"])
         for text in ["b", " ", "12*3", "--"] { #expect(QuickMatcher.fileWords(text) == nil, "\(text)") }
@@ -259,6 +268,9 @@ private actor StubFiles: FileFinder {
     private var dismissals = 0, locks = 0, sleeps = 0, emptied = 0, looks = 0
     private var quits: [String] = []
     private var installed = true
+    private var volumes: [VolumeChange] = [], used: [String] = [], forward = 0
+    private var level: AudioState? = AudioState(level: 0.5, isMuted: false)
+    private var ejected = (text: "Ejected Camera. You can unplug now.", isDone: true)
     private let preferences = Preferences(defaults: nil)
     private lazy var paster = Paster(preferences: preferences) { [unowned self] in dismissals += 1 }
 
@@ -270,7 +282,10 @@ private actor StubFiles: FileFinder {
                                    showInFinder: { [unowned self] in shown.append($0) }, open: { [unowned self] in visited.append($0.absoluteString) },
                                    lockScreen: { [unowned self] in locks += 1; return installed }, sleep: { [unowned self] in sleeps += 1; return installed },
                                    runningApps: { [unowned self] in looks += 1; return ["Safari", "Slack"].map { AppEntry(name: $0, path: "/Apps/\($0).app", version: nil) } },
-                                   quit: { [unowned self] in quits.append("\($0.name) \($1)") }, emptyClipboard: { [unowned self] in emptied += 1 }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
+                                   quit: { [unowned self] in quits.append("\($0.name) \($1)") }, emptyClipboard: { [unowned self] in emptied += 1 },
+                                   ejectDisks: { [unowned self] in ejected }, comeForward: { [unowned self] in forward += 1 },
+                                   changeVolume: { [unowned self] in volumes.append($0); return level }, outputs: { [OutputDevice(id: 7, name: "Studio Display")] },
+                                   useOutput: { [unowned self] in used.append($0.name); return installed }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
         let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: finder)
         model.links = links
         model.setApps(apps.map { AppEntry(name: $0, path: "/Apps/\($0).app", version: nil) })
@@ -336,6 +351,111 @@ private actor StubFiles: FileFinder {
         model.query = "sleep"
         model.run(model.selected!, paster: paster)
         #expect(model.failure != nil && dismissals == 2)
+    }
+
+    /// The rows of the recording from 30 December: one folder in each checkout of a project.
+    @Test func copiesOfAProjectAreOneRow() async throws {
+        let tail = "Sources/JPYKit/Activities/Clocks"
+        let copies = (0..<12).map { FileEntry(path: "/Users/sam/work/copy\($0)/\(tail)", isFolder: true) }
+        let mine = FileEntry(path: "/Users/sam/work/copy9/longer/\(tail)", lastUsed: .now, isFolder: true)
+        let model = makeModel(finder: StubFiles(copies + [mine, FileEntry(path: "/Users/sam/Pictures/Clocks.png")]))
+        model.query = "clocks"
+        #expect(model.selected?.title == "Open Clocks")
+        try await eventually("the files") { model.items.contains { $0.title == "Clocks.png" } }
+        #expect(model.items.compactMap(\.file?.path) == [mine.path, "/Users/sam/Pictures/Clocks.png"], "The opened one stands for the rest")
+    }
+
+    @Test func filesAreAnAsideUnderAGoodAnswerAndBuildOutputComesLast() async throws {
+        let model = makeModel(finder: StubFiles((1...5).map { FileEntry(path: "/Files/\($0)/Safari \($0).txt") } + [FileEntry(path: "/web/dist/Report.js"), FileEntry(path: "/Files/Annual Report.pdf")]))
+        model.query = "safari"
+        try await eventually("the files") { model.items.count > 1 }
+        #expect(model.items.compactMap(\.file).count == 3 && model.items.first?.title == "Safari")
+        model.query = "safari 4"
+        try await eventually("the file") { model.items.contains { $0.title == "Safari 4.txt" } }
+        model.query = "report"
+        try await eventually("both") { model.items.count == 2 }
+        #expect(model.items.map(\.title) == ["Annual Report.pdf", "Report.js"], "Last, not gone")
+    }
+
+    @Test func looksAtAFileAndCopiesItsPath() async throws {
+        let file = FileEntry(path: "/Files/Budget 2026.xlsx"), model = makeModel(finder: StubFiles([file]))
+        var isHeld = false
+        model.holdOpen = { isHeld = $0 }
+        model.query = "budget"
+        try await eventually("the file") { model.selected?.file != nil }
+        model.look(at: file)
+        #expect(model.preview?.path == file.path && isHeld && forward == 1 && dismissals == 0)
+        model.look(at: file)
+        #expect(model.preview == nil && !isHeld)
+        model.copyPath(file, paster: paster)
+        #expect(copied == [file.path] && dismissals == 1)
+        installed = false
+        model.look(at: file)
+        #expect(model.preview == nil && model.failure != nil && forward == 1)
+    }
+
+    @Test func stepsTheVolumeAndStaysForMore() {
+        let model = makeModel()
+        model.query = "volume up"
+        #expect(model.selected?.title == "Turn the volume up")
+        for _ in 0..<2 { model.run(model.selected!, paster: paster) }
+        #expect(volumes == [.up, .up] && dismissals == 0 && model.result == "The volume is 50% now." && model.spokenSelection == model.result)
+        model.move(.down)
+        #expect(model.result == nil)
+        for query in ["volume 40", "set the volume to 40%", "vol 40"] {
+            model.query = query
+            #expect(model.selected?.title == "Set the volume to 40%", "\(query)")
+        }
+        model.run(model.selected!, paster: paster)
+        #expect(volumes.last == .set(40) && dismissals == 1)
+        #expect(VolumeChange(typed: "volume 400") == nil && VolumeChange(typed: "volume") == nil)
+        level = nil
+        model.query = "mute sound"
+        model.run(model.selected!, paster: paster)
+        #expect(volumes.last == .mute && model.failure != nil && dismissals == 1)
+    }
+
+    @Test func switchesTheSoundOutput() async throws {
+        let model = makeModel()
+        model.opened()
+        try await eventually("the outputs") { model.query = ""; model.query = "sound output"; return model.selected?.title == "Play sound on Studio Display" }
+        model.query = "studio display"
+        model.run(try #require(model.selected), paster: paster)
+        #expect(used == ["Studio Display"] && dismissals == 1)
+        installed = false
+        model.run(try #require(model.selected), paster: paster)
+        #expect(model.failure == "macOS did not switch to Studio Display." && dismissals == 1)
+    }
+
+    @Test func ejectsAndSaysHowItWent() async throws {
+        let model = makeModel()
+        model.query = "eject"
+        #expect(model.selected?.title == "Eject all disks")
+        model.run(model.selected!, paster: paster)
+        #expect(model.result?.hasPrefix("Ejecting") == true)
+        try await eventually("done") { model.result == ejected.text }
+        ejected = ("Camera in use.", false)
+        model.run(model.selected!, paster: paster)
+        try await eventually("refused") { model.failure == "Camera in use." }
+        #expect(model.result == nil && dismissals == 0)
+    }
+
+    @Test func findsAScreenshotByItsWords() throws {
+        let model = makeModel(), clipboard = ClipboardModel(preferences: preferences)
+        clipboard.loadDemo()
+        model.clipboard = clipboard
+        model.opened()
+        model.query = "this signu"
+        let found = try #require(model.selected)
+        #expect(found.title == "Signups this week" && found.detail?.hasPrefix("Preview") == true)
+        // Not in the middle of a word, not by the app it came from, and not other copies.
+        for query in ["ignups", "preview", "quick turnaround", "si"] {
+            model.query = query
+            #expect(!model.items.contains { if case .picture = $0.content { true } else { false } }, "\(query)")
+        }
+        model.options.setShown(.pictures, false)
+        model.query = "signups"
+        #expect(model.items.isEmpty)
     }
 
     @Test func opensRevealsAndLearns() throws {
@@ -431,7 +551,7 @@ private actor StubFiles: FileFinder {
         let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
         #expect(file.load() == model.options)
         let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
-        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .pictures, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
         #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
     }
 
@@ -696,6 +816,7 @@ private actor StubFiles: FileFinder {
         }
         #expect(try press(36, "\r", .command) == .second)
         #expect(try press(20, "3", .command) == .number(3))
+        #expect(try press(16, "y", .command) == .look && press(8, "c", [.command, .option]) == .copyPath && press(8, "c", .command) == nil)
         #expect(try press(20, "3", [.command, .shift]) == nil)
         #expect(try press(9, "v", .command) == nil)
     }

@@ -301,6 +301,25 @@ final class CalendarModel: ActivityModel {
         }
     }
 
+    /// Typed in Search. What cannot be saved waits here as a draft, next to the reason.
+    func add(_ text: String) {
+        guard !isDemo, let event = QuickAdd.parse(text, on: today, now: now, calendar: calendar) else { return }
+        let isFree = draft?.text.isEmpty != false
+        Task {
+            guard await reader.access() == .granted else {
+                if isFree { draft = Draft(text: text) }
+                return
+            }
+            do {
+                try await reader.add(event, to: destination?.id ?? preferences.values.newEventCalendar)
+                select(event.start)
+                load()
+            } catch {
+                draft = Draft(text: isFree ? text : draft?.text ?? text, failure: "Could not add “\(event.title)”. \(error.localizedDescription)")
+            }
+        }
+    }
+
     // MARK: Refreshing
 
     /// Keeps the list of calendars right until the task ends, also while Calendar is not in use. A new account shows up by itself.

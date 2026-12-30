@@ -7,6 +7,13 @@ struct FileEntry: Equatable, Sendable {
     var isFolder = false
 
     var name: String { (path as NSString).lastPathComponent }
+    /// Folders that tools fill, and people too. What nobody opened there goes last instead of away.
+    var isLikelyBuilt: Bool { lastUsed == nil && path.split(separator: "/").dropLast().contains { Self.built.contains(String($0)) } }
+    private static let built: Set<String> = ["build", "dist", "target", "out", "obj", "vendor", "Pods", "Carthage", "coverage", "venv"]
+
+    /// The same in each copy of a project: the name and three folders above it.
+    var copyKey: String { path.split(separator: "/").suffix(4).joined(separator: "/") }
+
     /// "~/Documents/Work", so two files with one name can be told apart.
     var folder: String { ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath }
 }
@@ -47,6 +54,9 @@ actor SpotlightFiles: FileFinder {
     /// Leaves out apps, which have their own group, and folders that programs fill.
     static func isWanted(_ path: String) -> Bool {
         guard !path.hasSuffix(".app") else { return false }
-        return !path.split(separator: "/").contains { $0.hasPrefix(".") || $0 == "Library" || $0 == "node_modules" || $0.hasSuffix(".app") }
+        guard !path.contains("/go/pkg/") else { return false }
+        return !path.split(separator: "/").contains { $0.hasPrefix(".") || filled.contains(String($0)) || $0.hasSuffix(".app") }
     }
+
+    private static let filled: Set<String> = ["Library", "node_modules", "bower_components", "site-packages", "__pycache__", "DerivedData", "Caches"]
 }
