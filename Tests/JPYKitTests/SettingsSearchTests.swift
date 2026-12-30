@@ -56,4 +56,16 @@ import Testing
         #expect(scrolls(host).contains { $0.contentView.bounds.minY > 50 })
         _ = window
     }
+
+    /// Never ordered in, so it does not reach the screen.
+    @Test func closingSettingsStopsThePreview() async throws {
+        TestWindows.refusesOtherProcesses
+        let services = Screen.demoServices(), navigation = SettingsNavigation()
+        navigation.section = .component(.system)
+        let window = SettingsWindow(services: services, navigation: navigation)
+        window.layoutIfNeeded()
+        try await eventually("the preview shows") { services.isShown(.system) }
+        window.close()
+        try await eventually("the preview stops") { !services.isShown(.system) }
+    }
 }

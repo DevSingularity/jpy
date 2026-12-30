@@ -5,7 +5,13 @@ struct EventList: View {
     let isWide: Bool
 
     private static let nowID = "now"
-    @FocusState private var focused: CalendarEvent.ID?
+    @FocusState private var focused: Row?
+
+    /// An event that lasts several days has a row in each.
+    struct Row: Hashable {
+        var day: Date
+        var event: CalendarEvent.ID
+    }
 
     var body: some View {
         if let agenda = model.agenda(), let first = agenda.first {
@@ -41,7 +47,7 @@ struct EventList: View {
                     }
                 }
             }
-            .arrowKeys(through: (schedule.events + later.flatMap(\.events)).map(\.id), focus: $focused)
+            .arrowKeys(through: ([schedule] + later).flatMap { day in day.events.map { Row(day: day.interval.start, event: $0.id) } }, focus: $focused)
             .onChange(of: focused) { if let focused { proxy.scrollTo(focused) } }
             .onAppear { reveal(schedule, proxy) }
         }
@@ -49,17 +55,19 @@ struct EventList: View {
     }
 
     private func row(_ event: CalendarEvent, in schedule: DaySchedule) -> some View {
-        EventRow(event: event, time: schedule.timeText(for: event), isPast: schedule.isPast(event, at: model.now), isWide: isWide,
-                 offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
-                 isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice), focus: $focused,
-                 open: { model.open(event) }, join: { model.join(event) })
+        let row = Row(day: schedule.interval.start, event: event.id)
+        return EventRow(event: event, time: schedule.timeText(for: event), isPast: schedule.isPast(event, at: model.now), isWide: isWide,
+                        offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
+                        isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice), row: row, focus: $focused,
+                        open: { model.open(event) }, join: { model.join(event) })
+            .id(row)
     }
 
     /// Skips what is over, so the list opens on what matters.
     private func reveal(_ schedule: DaySchedule, _ proxy: ScrollViewProxy) {
         guard schedule.nowIndex(at: model.now) != nil, schedule.events.contains(where: { schedule.isPast($0, at: model.now) }) else { return }
         let current = schedule.events.first { !$0.isAllDay && $0.start <= model.now && $0.end > model.now }
-        proxy.scrollTo(current?.id ?? Self.nowID, anchor: .top)
+        if let current { proxy.scrollTo(Row(day: schedule.interval.start, event: current.id), anchor: .top) } else { proxy.scrollTo(Self.nowID, anchor: .top) }
     }
 }
 
@@ -134,7 +142,8 @@ private struct EventRow: View {
     let isWide: Bool
     let offersCall: Bool
     let isLive: Bool
-    let focus: FocusState<CalendarEvent.ID?>.Binding
+    let row: EventList.Row
+    let focus: FocusState<EventList.Row?>.Binding
     let open: () -> Void
     let join: () -> Void
 
@@ -158,7 +167,7 @@ private struct EventRow: View {
                 .padding(.vertical, isWide ? 2 : 0)
                 .frame(height: isWide ? 24 : 30)
             }
-            .focused(focus, equals: event.id)
+            .focused(focus, equals: row)
             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
             .help(event.title)
             .accessibilityLabel([event.title, time, event.isDeclined ? "declined" : openAnswer].compactMap { $0 }.joined(separator: ", "))

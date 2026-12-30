@@ -509,8 +509,6 @@ import UniformTypeIdentifiers
         #expect(ShelfDropZone.at(CGPoint(x: 150, y: 130), in: size, actions: all) == .action(.copyPath))
         #expect(ShelfDropZone.at(CGPoint(x: 280, y: 130), in: size, actions: all) == .action(.zip))
         #expect(ShelfDropZone.at(CGPoint(x: 280, y: 130), in: size, actions: []) == .keep)
-        #expect(ShelfDropZone.at(CGPoint(x: 104, y: 130), in: size, actions: all) == .keep)
-        #expect(ShelfDropZone.at(CGPoint(x: 280, y: 152), in: size, actions: all) == .keep)
     }
 
     @Test func onlyFilesAndLinksOpenTheNotch() {

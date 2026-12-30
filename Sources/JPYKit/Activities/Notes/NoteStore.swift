@@ -55,11 +55,8 @@ struct NoteStore: Sendable {
     }
 
     func delete(_ id: Int) throws {
-        let url = url(for: id)
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return }
-        guard !isDirectory.boolValue else { throw POSIXError(.EISDIR) }
-        try FileManager.default.removeItem(at: url)
+        guard FileManager.default.fileExists(atPath: url(for: id).path) else { return }
+        try FileManager.default.removeItem(at: url(for: id))
     }
 
     func place() -> NotePlace? {

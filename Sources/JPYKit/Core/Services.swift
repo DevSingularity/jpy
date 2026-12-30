@@ -217,9 +217,10 @@ final class Services {
         }
         wanted.subtracting(running).subtracting(visiting).forEach { model(for: $0).start() }
         visiting.subtract(wanted)
-        // Taken out of the notch while still on screen, it runs until it leaves. Another setup must not silence a timer.
+        // Taken out of the notch while still on screen, it runs until it leaves. Another setup must not silence a timer or let the Mac sleep.
         for activity in running.subtracting(wanted) {
-            if viewCounts[activity, default: 0] > 0 || activity == .timer && timer.countdown.isRunning { visiting.insert(activity) } else { model(for: activity).stop() }
+            let isBusy = activity == .timer && timer.countdown.isRunning || activity == .tools && tools.awake.session != nil
+            if isShown(activity) || isBusy { visiting.insert(activity) } else { model(for: activity).stop() }
         }
         running = wanted
     }

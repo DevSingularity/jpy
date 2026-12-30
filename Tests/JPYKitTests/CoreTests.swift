@@ -45,6 +45,8 @@ import Testing
         #expect(values.notesOptions.textSize == .standard)
         #expect(values.notesOptions.counter == .characters)
         #expect(values.notesOptions.checksSpelling)
+        let names = Preferences.decode(Data(#"{"clocksOptions":{"homeName":"Mum's","timeFormat":"decimal"}}"#.utf8))
+        #expect(names.clocksOptions.homeName == "Mum's", "What a person typed cannot be chosen again.")
     }
 
     @Test func absurdNumbersOnlyLoseThemselves() {

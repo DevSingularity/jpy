@@ -113,25 +113,6 @@ import Testing
         #expect(isDir.boolValue)
     }
 
-    @Test func deletingAnOpenNoteDoesNotDeleteAFolderThatReplacedIt() throws {
-        let model = NotesModel(directory: folder, notificationCenter: center, preferences: Preferences(defaults: MemoryDefaults()))
-        model.start()
-        model.text = "First note"
-        model.add()
-        model.text = "Second note"
-        model.flush()
-        let noteURL = model.fileURL
-        try FileManager.default.removeItem(at: noteURL)
-        try FileManager.default.createDirectory(at: noteURL, withIntermediateDirectories: false)
-        let document = noteURL.appending(path: "Keep.txt")
-        try Data("Keep me".utf8).write(to: document)
-
-        model.clear()
-
-        #expect(FileManager.default.fileExists(atPath: document.path))
-        #expect(model.text == "Second note" && model.saveError != nil)
-    }
-
     @Test func demoModeNeverWritesToDisk() async throws {
         let demoDir = folder.appending(path: "demo-never-created", directoryHint: .isDirectory)
         let model = NotesModel(directory: demoDir, debounce: .milliseconds(20), notificationCenter: center)

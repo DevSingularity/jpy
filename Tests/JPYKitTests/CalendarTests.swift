@@ -452,6 +452,28 @@ import Testing
         model.stop()
     }
 
+    @MainActor @Test(.enabled(if: reachesButtons)) func arrowsPassAnEventThatLastsSeveralDays() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.calendarOptions.daysAhead = 2
+        let day = Calendar.current.startOfDay(for: Date()), hour = 3600.0
+        let found = [event("Conference", day + 9 * hour, day + 36 * hour), event("Workshop", day + 38 * hour, day + 39 * hour)]
+        let model = CalendarModel(preferences: preferences, reader: CountingReader(events: found))
+        model.setVisible(true)
+        defer { model.stop() }
+        try await eventually("loads") { model.agenda()?.count == 2 }
+        let walk = KeyboardWalk(EventList(model: model, isWide: true), size: CGSize(width: 400, height: 240))
+        defer { walk.close() }
+        for _ in 0..<10 where walk.focus?.label.hasPrefix("Conference") != true { walk.press(.tab) }
+        let first = walk.focus
+        walk.press(.down)
+        #expect(walk.focus?.label.hasPrefix("Conference") == true && walk.focus != first)
+        walk.press(.down)
+        #expect(walk.focus?.label.hasPrefix("Workshop") == true)
+        walk.press(.up)
+        walk.press(.up)
+        #expect(walk.focus == first)
+    }
+
     @Test func anOpenEventSaysWhichDayItIs() {
         let locale = Locale(identifier: "en_GB")
         func when(_ event: CalendarEvent, from day: Int) -> String { event.when(seenFrom: at(day), calendar: calendar, locale: locale).replacing("\u{2009}", with: "") }
