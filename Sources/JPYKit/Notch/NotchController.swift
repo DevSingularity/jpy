@@ -13,7 +13,7 @@ private extension NSView {
 
 extension Services {
     /// With the other option of the shelf, it is open before the file gets here.
-    var growsForFiles: Bool { preferences.values.growsForFiles && !preferences.values.shelfOptions.opensOnDrag }
+    var growsForFiles: Bool { preferences.values.growsForFiles && preferences.values.shelfOptions.opensOnDrag != .always }
 }
 
 /// Decides where the island hangs, when it opens and when it closes. One display at a time shows the open panel.

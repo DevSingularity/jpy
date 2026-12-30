@@ -176,9 +176,9 @@ import Testing
 
     @Test func growingIsOffWithTheOptionOrWhenTheShelfOpensAnyway() {
         #expect(services.growsForFiles)
-        services.preferences.values.shelfOptions.opensOnDrag = true
+        services.preferences.values.shelfOptions.opensOnDrag = .always
         #expect(!services.growsForFiles)
-        services.preferences.values.shelfOptions.opensOnDrag = false
+        services.preferences.values.shelfOptions.opensOnDrag = .shaken
         services.preferences.values.growsForFiles = false
         #expect(!services.growsForFiles)
     }
