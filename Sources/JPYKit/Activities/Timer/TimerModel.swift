@@ -23,7 +23,7 @@ final class TimerModel: ActivityModel {
     static let fewPresets = [5, 15, 30]
     static let announcement: TimeInterval = 60
     static let storageKey = "timer.countdown"
-    static let focusKey = "timer.focus"
+    nonisolated static let focusKey = "timer.focus"
 
     @ObservationIgnored let preferences: Preferences
     @ObservationIgnored private let defaults: UserDefaults?

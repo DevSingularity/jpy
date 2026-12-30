@@ -26,6 +26,8 @@ struct DataSettings: View {
                 Text("Leaving jpy")
                 Text("Erase first, then drag jpy to the Trash.")
             }
+        } header: {
+            Text("Stored on this Mac")
         } footer: {
             SectionNote("The folder holds notes, scripts, countdowns, the shelf and copies. macOS keeps settings and focus times, your Keychain keeps tokens.")
         }

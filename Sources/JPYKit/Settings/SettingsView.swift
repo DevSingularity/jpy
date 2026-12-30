@@ -31,13 +31,7 @@ struct SettingsPage: View {
     private var page: some View {
         let preferences = services.preferences
         switch navigation.section {
-        case .general:
-            Form {
-                GeneralSettings(preferences: preferences)
-                UpdateSettings(model: services.updates, preferences: preferences, isDemo: services.isDemo)
-                DataSettings(services: services)
-            }
-            .formStyle(.grouped)
+        case .general: Form { GeneralSettings(services: services, navigation: navigation) }.formStyle(.grouped)
         case .appearance: AppearanceSettings(preferences: preferences, navigation: navigation)
         case .library: LibraryView(preferences: preferences, navigation: navigation)
         case .connections: Form { ConnectionsSettings(services: services) }.formStyle(.grouped)

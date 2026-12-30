@@ -14,7 +14,7 @@ final class ColorPicker {
     private(set) var copied: PickedColor?
 
     static let limit = 6
-    static let key = "tools.colors"
+    nonisolated static let key = "tools.colors"
 
     /// Calls back once with the colour, or nil when cancelled.
     typealias Sampler = @MainActor (@escaping @MainActor (NSColor?) -> Void) -> Void

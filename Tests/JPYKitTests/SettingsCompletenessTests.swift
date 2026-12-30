@@ -6,7 +6,7 @@ import Testing
 @MainActor @Suite(.serialized) struct SettingsCompletenessTests {
     /// On every component's page, or the button beside a row that is indexed.
     private static let shared: Set<String> = [
-        "Half", "Whole page", "On a page", "While closed", "In its own window", "More", "Allow", "Show in Finder", "Erase everything", "Forget", "Refresh now", "Open System Settings", "Connect", "Add",
+        "Half", "Whole page", "On a page", "While closed", "In its own window", "More", "Allow", "Show in Finder", "Erase everything", "Forget", "Refresh now", "Open GitHub", "Save a backup…", "Open a backup…", "Open System Settings", "Connect", "Add",
         "Copy undo", "Copy command", "What it does", "Choose file…", "Add link", "Add snippet", "Name", "Start", "End", "Weather data by Open-Meteo.com",
         "The usual one", "Same as this Mac", "Another colour", "Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Violet",
     ]

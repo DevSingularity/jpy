@@ -194,12 +194,28 @@ enum Renderer {
             }
         }
         renderShortcuts(to: folder)
+        renderGeneral(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()
             navigation.section = section
             write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
+        }
+    }
+
+    /// The whole page, with everything fine and with every kind of thing to do.
+    private static func renderGeneral(to folder: URL) {
+        for needs in [false, true] {
+            let services = demoServices()
+            var access: WelcomeAccess?
+            if needs {
+                (services.preferences.values.pinned, services.quick.unavailableShortcuts) = ([.tasks, .windows], [.quick, .clipboard])
+                access = .sample([.calendar: .denied, .reminders: .granted])
+            }
+            let height: CGFloat = needs ? 1560 : 1300
+            write(Form { GeneralSettings(services: services, navigation: SettingsNavigation(), access: access) }.formStyle(.grouped).frame(width: 540, height: height)
+                .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: height), to: folder.appending(path: "general-\(needs ? "needs-you" : "fine").png"))
         }
     }
 

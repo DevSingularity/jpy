@@ -31,7 +31,7 @@ struct SetupsView: View {
                 if values.setups.isEmpty { Text("No setups yet").foregroundStyle(.secondary) }
                 Button("Import…") { isImporting = true }.disabled(isFull)
             } header: { Text("Your setups") } footer: {
-                SectionNote("Your own things, such as places and shortcuts, are the same in every setup. Exports leave them out, like tokens, notes, commands, copies and device names.")
+                SectionNote("Your own things, such as places and shortcuts, are the same in every setup. Exports leave them out, like tokens, notes, commands, copies and device names. To take everything to another Mac, use Back up in General.")
             }
         }
         .formStyle(.grouped)

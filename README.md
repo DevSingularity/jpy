@@ -144,6 +144,12 @@ In Settings, **General**, click **Check for updates**, or let jpy look once a we
 
 Because jpy is not notarized, macOS also forgets Accessibility after an update, while its list still shows jpy as allowed. Remove jpy from the list with the minus button, then add it again. jpy tells you when this happens.
 
+## Back up, or move to another Mac
+
+In Settings, **General**, click **Save a backup…**. One file holds your settings, notes, scripts, countdowns, snippets and focus times. It is not locked, so keep it somewhere only you can open. Your clipboard history, the shelf and connected accounts are not in it.
+
+On the other Mac, open jpy and click **Open a backup…** in the same place. It replaces what is there, after keeping a backup of that in jpy's folder. jpy quits, and you open it again. Then connect your accounts, and allow what General lists. Open only backups you made yourself, because one can hold commands that jpy runs.
+
 ## Uninstall
 
 1. Did you run the command for Claude Code limits? In Settings, **Agents**, click **Copy undo** and run it in Terminal first.
