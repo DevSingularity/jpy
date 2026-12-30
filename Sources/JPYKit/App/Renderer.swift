@@ -298,6 +298,27 @@ enum Renderer {
                 services.quick.query = query
             }
         }
+        for look in Look.allCases {
+            for (name, query) in [("translate", "translate Thanks for the quick reply, see you tomorrow! to german"), ("translate-long", "translate Thank you for getting back to us so quickly about the privacy rules. We will talk about the speed limit tomorrow afternoon. to german"), ("translate-missing", "translate good morning to japanese"), ("rates", "2,500 usd in rupees"),
+                                  ("port", "port 3000"), ("password", "password 20"), ("qr", "qr https://example.com/menu")] {
+                island("quick-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    services.quick.query = query
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+                }
+            }
+            island("clipboard-translated-\(look.rawValue)", height: 440) { services in
+                services.preferences.values.appearanceOptions = look.options
+                (services.state.phase, services.state.tall) = (.open, .clipboard)
+                let paster = Paster(preferences: services.preferences) {}
+                Task {
+                    services.clipboard.finder.filter = .text
+                    [.forms, .move(20)].forEach { services.clipboard.perform($0, with: paster) }
+                    await services.clipboard.translateShown()
+                }
+            }
+        }
         island("quick-quit", height: 440) { services in
             (services.state.phase, services.state.tall) = (.open, .quick)
             services.quick.query = "quit"
