@@ -38,14 +38,15 @@ struct NotchRootView: View {
     }
 
     private func island(_ layout: NotchLayout, isOpen: Bool) -> some View {
-        let shape = NotchShape(flare: layout.flare, radius: layout.radius, isFloating: layout.isFloating), closed = services.whileClosed(at: place), items = closed.items
+        let shape = NotchShape(flare: layout.flare, radius: layout.radius, isFloating: layout.isFloating), closed = services.whileClosed(at: place), items = closed.items,
+            metrics = place?.metrics ?? services.state.metrics
         return ZStack(alignment: .top) {
             if isOpen {
-                PanelView(services: services, metrics: place?.metrics ?? services.state.metrics, openSettings: openSettings, close: close)
+                PanelView(services: services, metrics: metrics, openSettings: openSettings, close: close)
                     .padding(.horizontal, layout.flare)
                     .transition(.opacity)
             } else {
-                ClosedIsland(layout: layout, content: closed, open: open)
+                ClosedIsland(layout: layout, content: closed, landingTop: services.isLanding(at: place) ? (metrics.hasNotch ? metrics.height : 0) : nil, open: open)
                     .padding(.horizontal, layout.flare)
                     .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .transition(Self.closedContent)

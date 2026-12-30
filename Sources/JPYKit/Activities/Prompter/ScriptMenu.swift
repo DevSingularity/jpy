@@ -47,7 +47,9 @@ struct ScriptMenu: View {
                 return item
             }
         }
-        var items: [NSMenuItem] = (parts.count > 1 ? [.sectionHeader(title: "Go to")] + parts + [.sectionHeader(title: "Scripts")] : []) + scripts + [
+        let stops = ActionMenuItem(title: "Stop after each part") { model.toggleStops() }
+        stops.state = model.options.stopsAfterParts ? .on : .off
+        var items: [NSMenuItem] = (parts.count > 1 ? [.sectionHeader(title: "Go to")] + parts + [.separator(), stops] + [.sectionHeader(title: "Scripts")] : []) + scripts + [
             .separator(),
             ActionMenuItem(title: "New script") { model.add(PrompterScript()) },
             ActionMenuItem(title: "Paste as new script") { model.paste(Clipboard.general.string(forType: .string)) },

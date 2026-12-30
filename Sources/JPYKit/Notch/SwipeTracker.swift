@@ -2,7 +2,7 @@ import AppKit
 
 /// Turns a two-finger scroll into at most one swipe per gesture.
 struct SwipeTracker {
-    enum Swipe { case left, right, down }
+    enum Swipe { case left, right, up, down }
     private var total = CGSize.zero
     private var fired = false
     private(set) var isHorizontal = false
@@ -23,6 +23,8 @@ struct SwipeTracker {
         guard !fired else { return nil }
         if isHorizontal, abs(total.width) > 36 { fired = true; return total.width < 0 ? .left : .right }
         if !isHorizontal, total.height > 24 { fired = true; return .down }
+        // Closing by accident costs more than opening.
+        if !isHorizontal, total.height < -36 { fired = true; return .up }
         return nil
     }
 }

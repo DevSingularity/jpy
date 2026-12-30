@@ -21,7 +21,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Clipboard | Recent copies, on this Mac only | |
 | Notes | Quick notes and checklists that are always there | |
 | Clocks | Other time zones, with a planner to find a time that suits both | |
-| Tools | Keep awake, pick a colour, mute the microphone, switch the sound output, eject disks | |
+| Tools | Keep awake, dark mode, a clean desktop, pick a colour, mute the microphone, switch the sound output, eject disks | |
 | Teleprompter | Text right under the camera, so your eyes stay on it | |
 | Windows | Snap windows, the reason people buy window managers | |
 | Devices | Headphones, mouse and keyboard battery before they run out | |
@@ -57,7 +57,7 @@ macOS already syncs Google accounts both ways, including invitations and repeati
 
 ## Behaviour people ask for
 
-Requests on other notch apps shaped the defaults: a calm motion option, hiding in full screen, choosing the display, and low battery use.
+Requests on other notch apps shaped the defaults: a calm motion option, hiding in full screen, choosing the display, low battery use, a trackpad tap you can turn off, and a closed notch that grows for files but not for tabs and bookmarks.
 
 ## Next
 

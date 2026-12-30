@@ -30,6 +30,10 @@ struct PrompterSettings: View {
                 ForEach(PrompterOptions.countdowns, id: \.self) { Text($0 == 0 ? "Off" : "\($0) seconds").tag($0) }
             }
             Toggle("Pause while I point at the text", isOn: $preferences.values.prompterOptions.pausesOnHover)
+            Toggle(isOn: $preferences.values.prompterOptions.stopsAfterParts) {
+                Text("Stop after each part")
+                Text("For recording in takes. A part starts at a line with #, or at each paragraph when there is none.")
+            }
             Toggle(isOn: $preferences.values.prompterOptions.usesClicker) {
                 Text("Use a clicker")
                 Text("Page Down starts the script, then goes to the next part. Page Up reads the part again. Your slides do not get these keys while a script is on screen.")

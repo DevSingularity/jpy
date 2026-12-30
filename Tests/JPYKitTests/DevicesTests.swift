@@ -168,6 +168,49 @@ private func device(_ name: String, _ level: Int? = nil, _ kind: Device.Kind = .
         #expect(next(2) == nil)
     }
 
+    @Test func aWarningNobodyCanSeeIsNotSpent() {
+        var alerts = DeviceAlerts()
+        let options = DevicesOptions(), mouse = device("Mouse", 15), buds = device("Buds", 15, .headphones)
+        #expect(alerts.next([mouse], options: options, isSeen: false) == nil)
+        #expect(alerts.next([mouse, buds], options: options, isSeen: false) == nil)
+        #expect(alerts.next([mouse, buds], options: options)?.reason == .low, "Hidden by a full screen app or a locked Mac, it waits.")
+        #expect(alerts.next([mouse, buds], options: options)?.reason == .low, "The other one, not its arrival from before.")
+        #expect(alerts.next([mouse, buds], options: options) == nil)
+    }
+
+    @Test func aLastWarningComesAtHalfTheLevel() {
+        var alerts = DeviceAlerts()
+        let options = DevicesOptions()
+        func next(_ level: Int) -> DeviceAlert? { alerts.next([device("Mouse", level)], options: options, timeLeft: { _ in "About 2h left" }) }
+        #expect(next(19)?.event.text == "About 2h left" && next(10) == nil)
+        #expect(next(9)?.event.leading == "Mouse 9%" && next(5) == nil && next(12) == nil && next(8) == nil)
+        #expect(next(70) == nil && next(9) != nil && next(8) == nil, "Below both at once is one warning.")
+    }
+
+    @Test func theModelAsksWhetherItCanBeSeen() async throws {
+        let (model, watcher) = make(FakeReader(DeviceReport(devices: [device("Mouse", 12)])))
+        var warned: [DeviceAlert] = [], isSeen = false
+        model.warn = { warned.append($0) }
+        model.canBeSeen = { isSeen }
+        model.start()
+        try await eventually("reads") { model.report != nil }
+        #expect(warned.isEmpty)
+        isSeen = true
+        watcher.onChange?()
+        try await eventually("warns once it is seen") { warned.count == 1 }
+        model.stop()
+    }
+
+    @Test func theClosedNotchCanWaitUntilItMatters() {
+        var options = DevicesOptions()
+        options.closedOnlyWhenLow = true
+        #expect(options.closed([device("Mouse", 60)]) == nil && options.closed([device("Mouse", 60), device("Keys", 19)])?.id == "Keys")
+        options.closedDevice = "Mouse"
+        #expect(options.closed([device("Mouse", 60), device("Keys", 19)]) == nil)
+        options.warnBelow = 0
+        #expect(options.closed([device("Mouse", 12)]) == nil && options.closed([device("Mouse", 9)]) != nil)
+    }
+
     @Test func lowHeadphonesSpeakOnce() {
         var alerts = DeviceAlerts()
         let options = DevicesOptions(), buds = device("Buds", 9, .headphones)

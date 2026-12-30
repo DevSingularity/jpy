@@ -10,6 +10,14 @@ extension AXUIElement {
         return app.element(kAXFocusedWindowAttribute) ?? app.element(kAXMainWindowAttribute)
     }
 
+    static func windows(of pid: pid_t) -> [AXUIElement] {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, patience)
+        let windows = app.value(kAXWindowsAttribute) as? [AXUIElement] ?? []
+        windows.forEach { AXUIElementSetMessagingTimeout($0, patience) }
+        return windows
+    }
+
     /// What the app says when asked for anything at all.
     static func focusError(of pid: pid_t) -> AXError {
         let app = AXUIElementCreateApplication(pid)

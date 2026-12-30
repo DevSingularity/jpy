@@ -18,6 +18,8 @@ struct PrompterOptions: Codable, Equatable {
     /// Seconds before the text moves.
     var countdown = 3
     var pausesOnHover = true
+    /// For recording in takes. The text waits at the next part until somebody plays it.
+    var stopsAfterParts = false
     /// Off, because the app in front does not get Page Up and Page Down while this is on.
     var usesClicker = false
     /// Used by the window. Some versions of macOS ignore it.

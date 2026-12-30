@@ -66,19 +66,24 @@ struct AgentLimitPanel: View {
     private func limitHero(_ limit: AgentLimit) -> some View {
         let warning = limit.projectedRunout(at: snapshot.now, in: .fiveHour)
         let tint = options.isLow(limit) ? Theme.orange : Theme.violet
-        let reset = Text("Resets \(limit.resetsAt.formatted(date: .omitted, time: .shortened))")
+        let reset = Text("\(limit.remaining == 0 ? "Back" : "Resets") \(limit.resetsAt.formatted(date: .omitted, time: .shortened))")
             .font(.islandCaption)
             .foregroundStyle(Theme.secondary)
             .lineLimit(1)
             .help(fiveHourDetail(limit, warning: warning))
-        return VStack(alignment: .leading, spacing: 5) {
-            Text(warning == nil ? "5-hour limit left" : (limit.remaining == 0 ? "5-hour limit reached" : "5h left · At risk"))
+        // Half a page may need a line for the week as well.
+        return VStack(alignment: .leading, spacing: size == .full ? 5 : 3) {
+            Text(caption(limit, warning: warning))
                 .font(.islandCaption)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .foregroundStyle(warning == nil ? Theme.secondary : Theme.primary)
                 .help(fiveHourDetail(limit, warning: warning))
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(percent(limit))
+                Text(limit.remaining == 0 ? timeLeft(limit) : percent(limit))
                     .font(.islandHero)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
                     .foregroundStyle(Theme.primary)
                     .contentTransition(.numericText())
                 if size == .full {
@@ -90,14 +95,30 @@ struct AgentLimitPanel: View {
             paceBar(limit, tint: tint)
             if size == .half { reset }
         }
-        .padding(.bottom, 3)
+        .padding(.bottom, size == .full ? 3 : 1)
+    }
+
+    private func caption(_ limit: AgentLimit, warning: Date?) -> String {
+        guard limit.remaining > 0 else { return size == .full ? "5-hour limit reached, back in" : "Limit back in" }
+        guard let warning else { return "5-hour limit left" }
+        // Early in a window the pace says little.
+        guard limit.remaining <= 0.5 else { return "5h left · At risk" }
+        return size == .full ? "5h left, until about \(time(warning))" : "Until about \(time(warning))"
+    }
+
+    private func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+
+    private func timeLeft(_ limit: AgentLimit) -> String {
+        let minutes = max(1, Int((limit.resetsAt.timeIntervalSince(snapshot.now) / 60).rounded(.up)))
+        return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(minutes % 60)m"
     }
 
     private func tokenLeadLimit(_ limit: AgentLimit) -> some View {
         let warning = limit.projectedRunout(at: snapshot.now, in: .fiveHour)
         let tint = options.isLow(limit) ? Theme.orange : Theme.violet
         let reset = limit.resetsAt.formatted(date: .omitted, time: .shortened)
-        let caption = if limit.remaining == 0 { "5h limit reached" }
+        let caption = if limit.remaining == 0 { "5h limit back \(reset)" }
+            else if size == .full, let warning, limit.remaining <= 0.5 { "5h \(percent(limit)) left · Until about \(time(warning))" }
             else if warning != nil { "5h \(percent(limit)) · At risk" }
             else if size == .full { "5h \(percent(limit)) left · Resets \(reset)" }
             else { "5h \(percent(limit)) · \(reset)" }

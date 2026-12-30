@@ -29,7 +29,13 @@ extension Services {
                 timer.startFocus()
                 notice("Focus, \(timer.focusMinutes) min", action)
             }
+        case .darkMode: say(tools.darkMode.toggle(), .darkMode, action)
+        case .desktopIcons: say(tools.desktopIcons.toggle(), .desktopIcons, action)
         }
+    }
+
+    private func say(_ isOn: Bool?, _ labels: SwitchLabels, _ action: GlobalAction) {
+        notice(isOn == nil ? "\(labels.title) not available" : "\(labels.title) \(labels.state(isOn).lowercased())", action)
     }
 
     func announceTimerEnd() { notice(timer.countdown.session?.isFocus == true ? "Focus over" : "Time is up", .focus, symbol: "bell.fill") }

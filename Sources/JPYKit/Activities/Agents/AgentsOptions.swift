@@ -28,9 +28,16 @@ struct AgentsOptions: Codable, Equatable {
         }
     }
 
+    enum Chart: String, CaseIterable, Codable {
+        case days, projects
+
+        var title: String { self == .days ? "Tokens by day" : "Share of each project" }
+    }
+
     var tools = AgentTool.allCases
     var compact: Compact = .limit
     var hero: Hero = .limits
+    var chart = Chart.days
     var showsPace = true
     var lowLimitPercent = 15
     var showsProject = true

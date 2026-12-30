@@ -62,6 +62,9 @@ struct ScriptLayout: Equatable {
         max(0, (lines.firstIndex { $0.top > position } ?? lines.count) - 1)
     }
 
+    /// Where the line before this word ends, without the heading and the space that may follow.
+    func end(beforeWord word: Int) -> Double { lines.last { $0.words > 0 && $0.firstWord < word }.map { $0.top + 1 } ?? 0 }
+
     /// The part with this word.
     func part(at word: Int) -> Int? { parts.lastIndex { $0.word <= word } }
 

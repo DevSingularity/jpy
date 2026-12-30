@@ -17,11 +17,14 @@ struct MirrorFrame<Picture: View, Controls: View>: View {
                 picture
                     .clipShape(.rect(cornerRadius: options.hasLight ? Theme.tileRadius - Self.lightWidth + 4 : 0, style: .continuous))
                     .padding(options.hasLight ? Self.lightWidth : 0)
+            case .whole:
+                picture.aspectRatio(MirrorOptions.callAspect, contentMode: .fit).clipShape(.rect(cornerRadius: 12, style: .continuous))
+                    .padding(options.hasLight ? Self.lightWidth : 6)
             case .circle:
                 picture.aspectRatio(1, contentMode: .fit).clipShape(.circle).padding(options.hasLight ? Self.lightWidth : 10)
             }
             controls
-                .padding(options.shape == .tile && options.hasLight ? Self.lightWidth + 6 : 10)
+                .padding(options.shape != .circle && options.hasLight ? Self.lightWidth + 6 : 10)
                 .opacity(showsControls ? 1 : 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,10 +37,25 @@ struct MirrorControls: View {
     let size: ActivitySize
 
     private var options: MirrorOptions { model.options }
+    /// Beside the picture when the tile has room there, so nothing covers it.
+    private var sideWidth: CGFloat? {
+        switch options.shape {
+        case .tile: nil
+        case .whole: size == .full ? Theme.halfWidth + 70 : nil
+        case .circle: Theme.halfWidth
+        }
+    }
 
     var body: some View {
-        switch options.shape {
-        case .tile:
+        if let sideWidth {
+            HStack(spacing: 0) {
+                VStack(spacing: 6) { look }
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 6) { action }
+            }
+            .frame(maxWidth: sideWidth)
+            .overlay(alignment: .bottom) { feedback }
+        } else {
             HStack(spacing: 6) {
                 look
                 Spacer(minLength: 0)
@@ -45,15 +63,9 @@ struct MirrorControls: View {
             }
             .overlay(alignment: .top) { if size == .half { feedback.offset(y: -34) } }
             .overlay { if size == .full { feedback } }
+            // The whole picture leaves a strip on each side.
+            .padding(.horizontal, options.shape == .whole ? (options.hasLight ? 22 : 18) : 0)
             .frame(maxHeight: .infinity, alignment: .bottom)
-        case .circle:
-            HStack(spacing: 0) {
-                VStack(spacing: 6) { look }
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 6) { action }
-            }
-            .frame(maxWidth: Theme.halfWidth)
-            .overlay(alignment: .bottom) { feedback }
         }
     }
 

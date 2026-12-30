@@ -33,7 +33,7 @@ struct TimerSettings: View {
                 Toggle("Start breaks by themselves", isOn: $preferences.values.timerOptions.startsBreaks)
                 Toggle(isOn: $preferences.values.timerOptions.holdsAlerts) {
                     Text("Hold alerts during focus")
-                    Text("Agents, Countdowns and low device batteries wait until the round is over. Calls still come through.")
+                    Text("Agents, Pull requests, Countdowns and low device batteries wait until the round is over. Calls still come through.")
                 }
             }
             Section {

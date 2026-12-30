@@ -49,7 +49,7 @@ The weather now and in the coming hours or days, for any city. When rain is abou
 
 A timer you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
 
-During a focus round, alerts from Agents and Countdowns and low device batteries wait. The last three come one after another when the round is over. Calls, and what you do yourself, still show at once.
+During a focus round, alerts from Agents, Pull requests and Countdowns and low device batteries wait. The last three come one after another when the round is over. Calls, and what you do yourself, still show at once.
 
 **Options:** length of focus and breaks, a long break after several rounds, whether breaks start by themselves, whether alerts wait, up to four presets, the end sound, and time left or end time while closed.
 
@@ -101,9 +101,11 @@ The days until dates you look forward to, or since something began. Type "Lisbon
 
 ![Agents](images/agents.jpg)
 
-What is left of your Codex and Claude Code limits, when they reset (half a page mentions the week only when it runs low), and the tokens you used each day for two weeks. Recent lists the sessions of the last hour and says which are still working.
+What is left of your Codex and Claude Code limits, when they reset (half a page mentions the week only when it runs low), and the tokens you used each day for two weeks. From half a limit on it says when that runs out at this pace, and once it is used up, how long until it is back. The folder button above the chart shows which projects used the tokens instead: since the five hours began, or today if that limit is not known. Those are the tokens used on this Mac, and the limit can also count other devices.
 
-**Options:** which tools and which first, lead with limits, tokens or recent sessions, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early, a note when a session is done (off to start with), and what to show while closed.
+Recent lists the sessions of the last day and says which are still working. The menu beside each one copies the command that goes on with it in Terminal (once it is quiet), copies the path of its folder, or shows the folder in Finder.
+
+**Options:** which tools and which first, lead with limits, tokens or recent sessions, tokens by day or by project, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early or is back, a note when a session is done (off to start with), and what to show while closed.
 
 **Needs:** Codex or Claude Code on this Mac. jpy reads their local logs and sends nothing. Claude Code gives its limits only to a status line, so for those you run one command in Terminal. It adds a small script to your Claude Code settings and keeps the status line you had. **Copy undo** gives you the command that takes it out.
 
@@ -111,9 +113,9 @@ What is left of your Codex and Claude Code limits, when they reset (half a page 
 
 ![Teleprompter](images/prompter.jpg)
 
-Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
+Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. To record in takes, let it stop after each part: it waits at the next one, stays open and counts down again when you play. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
+**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, stop after each part, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
 
 **Needs:** nothing at a steady speed. Following your voice needs Microphone and Speech Recognition, and stays on this Mac. It has not been tried by hand yet. If you share or record your screen, assume the script can be seen.
 
@@ -123,11 +125,11 @@ Your script right under the camera. It scrolls at a steady speed, or follows you
 
 How many reviews wait for you, and your own open pull requests beside them. Each one shows whether its checks pass, fail or still run, its approvals, requested changes and conflicts, and whether it is a draft. Click one to open it in your browser.
 
-It asks GitHub once a minute while you look at it. While closed it asks every five minutes, and only if you turned that on.
+It asks GitHub once a minute while you look at it. While closed it asks every five minutes, and only if you turned that on. With **Say when checks finish** it asks once a minute while checks still run, and says once whether they passed or failed.
 
-**Options:** which owners or repositories, hide drafts, hide bots (on to start with), the order, and waiting reviews or your failing checks while closed.
+**Options:** which owners or repositories, hide drafts, hide bots (on to start with), the order, waiting reviews or your failing checks while closed, and a note when the checks on your own pull requests finish (off to start with).
 
-**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, and failing checks stay out of the closed notch. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that. A real GitHub account has not been tried by hand yet.
+**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, failing checks stay out of the closed notch, and no note comes when they finish. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that. A real GitHub account has not been tried by hand yet.
 
 ## Script
 
@@ -191,7 +193,7 @@ It reads your Mac only while you look at it. While closed, it reads just the one
 
 A quick look at yourself before a call. The first time, press Start and macOS asks for the camera. After that, opening Mirror from the header or Search starts it, and leaving stops it. On a page it always waits until you press Start. Take a photo if you like what you see.
 
-**Options:** which camera, the shape of the picture, flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
+**Options:** which camera, the shape of the picture (the whole picture as a call shows it, a filled tile, or a circle), flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
 
 **Needs:** Camera permission. It has not been tried by hand with a real camera yet, so the picture above shows it switched off.
 
@@ -199,7 +201,7 @@ A quick look at yourself before a call. The first time, press Start and macOS as
 
 ![Tools](images/tools.jpg)
 
-Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone, switch the sound output, eject disks, and remove the formatting from copied text. The first three are there to start with.
+Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone, switch the sound output, eject disks, remove the formatting from copied text, switch dark mode, and hide the desktop icons before you share your screen. The first three are there to start with. A whole page fits six, half a page three. Search knows "dark mode" and "hide desktop" too, and both can have a shortcut. Hidden icons stay hidden when jpy quits. To get them back without jpy, turn on the items on the desktop in System Settings, **Desktop & Dock**.
 
 **Options:** which tools and in what order, how long to stay awake, keep the display on, stop when the battery is low, and how colours are copied (HEX, RGB, HSL or SwiftUI).
 
@@ -209,7 +211,7 @@ Small switches: keep the Mac awake, also while an app runs or while plugged in, 
 
 ![Windows](images/windows.jpg)
 
-Snap the front window to a half, a quarter, a third, the centre or the whole screen, or send it to the next display. Restore puts it back.
+Snap the front window to a half, a quarter, a third, the centre or the whole screen, or send it to the next display. Restore puts it back. Side by side takes two: the front window goes left and the one behind it right, and a second click swaps them. Each window has its own Restore.
 
 **Options:** which layouts to show and in what order, the gap around windows, a shortcut for each layout, and whether pressing it again changes the size.
 
@@ -219,9 +221,9 @@ Snap the front window to a half, a quarter, a third, the centre or the whole scr
 
 ![Devices](images/devices.jpg)
 
-The battery of your Bluetooth headphones, mouse, keyboard and more, with the lowest one large. After a while it also says about how many hours of use are left. Not every device reports its battery.
+The battery of your Bluetooth headphones, mouse, keyboard and more, with the lowest one large. After a while it also says about how many hours of use are left. Not every device reports its battery. A low battery warns once, with the hours left when they are known, and a last time at half that level. A warning you could not see, because the Mac was locked or an app filled the display, comes later.
 
-**Options:** which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect, and which device to show while closed.
+**Options:** which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect, which device to show while closed, and whether it shows only when it is low.
 
 **Needs:** nothing. It reads what macOS already knows. If Bluetooth access for jpy is off in System Settings, the tile says so.
 
@@ -231,7 +233,7 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Search](images/search.jpg)
 
-Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script", "dark mode" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
 
 Copy "Dinner with Ana Friday 7pm" or an address, open Search within five minutes, and a row offers Calendar or Maps. ⌘1 takes it. Calendar opens with the event filled in and saves nothing until you press Return. The row uses your clipboard history, so without a history there is none.
 

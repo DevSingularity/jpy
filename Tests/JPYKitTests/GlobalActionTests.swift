@@ -12,6 +12,7 @@ import Testing
 
     private let log = Log()
     private let mic = Mic()
+    private let dark = Switch(), icons = Switch()
     private let events: Events
     private let services: Services
 
@@ -25,7 +26,7 @@ import Testing
         services = Services(
             preferences: preferences, calendar: CalendarModel(preferences: preferences, reader: events) { link, _ in log.joined.append(link.url.lastPathComponent) },
             timer: TimerModel(preferences: preferences, defaults: nil),
-            tools: ToolsModel(microphone: Microphone(inputs: mic, defaults: nil), preferences: preferences),
+            tools: ToolsModel(microphone: Microphone(inputs: mic, defaults: nil), darkMode: dark, desktopIcons: icons, preferences: preferences),
             prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil, beat: .milliseconds(5)))
     }
 
@@ -49,6 +50,18 @@ import Testing
         mic.isThere = false
         await run(.microphone)
         #expect(notice == "No microphone")
+    }
+
+    @Test func theSwitchesSayWhatTheMacIsNow() async {
+        await run(.darkMode)
+        #expect(dark.isOn == true && notice == "Dark mode on")
+        await run(.darkMode)
+        #expect(dark.isOn == false && notice == "Dark mode off")
+        await run(.desktopIcons)
+        #expect(icons.isOn == true && notice == "Desktop icons hidden" && log.revealed.isEmpty)
+        icons.isOn = nil
+        await run(.desktopIcons)
+        #expect(notice == "Desktop icons not available")
     }
 
     // MARK: Join
@@ -246,14 +259,22 @@ import Testing
         #expect(!model.items.contains { $0.title == "Use Travel" }, "Already in use")
     }
 
-    @Test(arguments: [("mute", GlobalAction.microphone), ("focus", .focus), ("join", .join), ("play", .script), ("pause", .script), ("stop focus", .focus)])
-    func theFourAreCommandsToo(query: String, action: GlobalAction) {
+    @Test(arguments: [("mute", GlobalAction.microphone), ("focus", .focus), ("join", .join), ("play", .script), ("pause", .script), ("stop focus", .focus), ("dark mode", .darkMode), ("light mode", .darkMode), ("hide desktop", .desktopIcons)])
+    func theyAreCommandsToo(query: String, action: GlobalAction) {
         let model = search()
         model.query = query
         #expect(model.selected?.content == .command(.act(action)))
     }
 
     // MARK: Speed
+}
+
+private final class Switch: SwitchAccess {
+    var isOn: Bool? = false
+    nonisolated init() {}
+    func set(_ isOn: Bool) { self.isOn = isOn }
+    func listen(_ onChange: @escaping @MainActor () -> Void) {}
+    func stopListening() {}
 }
 
 private final class Mic: AudioInputs, InputDevice {

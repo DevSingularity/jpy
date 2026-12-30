@@ -37,7 +37,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Notes** | Quick notes and checklists |
 | **Countdowns** | The days until a date, or since one |
 | **Work** | |
-| **Agents** | What is left of your Codex and Claude Code limits, and your daily tokens |
+| **Agents** | What is left of your Codex and Claude Code limits, which projects used them, and your sessions of the last day |
 | **Teleprompter** | Your script right under the camera |
 | **Pull requests** | Reviews waiting for you, and whether your checks pass |
 | **Script** | The output of your own command |
@@ -46,8 +46,8 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Clipboard** | What you copied, ready to paste again |
 | **System** | What uses your CPU, memory, energy, disk and network |
 | **Mirror** | A quick look at yourself before a call |
-| **Tools** | Keep awake, pick a colour, mute the microphone, switch the sound output and more |
-| **Windows** | Snap windows into place |
+| **Tools** | Keep awake, dark mode, pick a colour, mute the microphone, switch the sound output and more |
+| **Windows** | Snap windows into place, one or two at a time |
 | **Devices** | The battery of your headphones, mouse and keyboard |
 
 [docs/COMPONENTS.md](docs/COMPONENTS.md) shows every one, with what you can set and what it needs.
@@ -81,7 +81,8 @@ A component does not need a place in the notch. Open it from Search, with its ow
 ## Open it
 
 - Point at the notch, click it, or swipe down on it with two fingers.
-- Swipe sideways to change pages.
+- Swipe sideways to change pages, and up to close it.
+- Drag a file close to the closed notch, and it grows so you can drop the file on it.
 - Right-click a component to customize or remove it.
 - Change the colours and letters in Settings, **Appearance**.
 

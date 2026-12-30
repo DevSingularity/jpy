@@ -10,6 +10,8 @@ final class DevicesModel: ActivityModel {
 
     /// Headphones that connected, or a battery running low.
     @ObservationIgnored var warn: (DeviceAlert) -> Void = { _ in }
+    /// False while the Mac is locked or another app covers the notch.
+    @ObservationIgnored var canBeSeen: () -> Bool = { true }
 
     /// By address.
     private(set) var use: [String: BatteryUse] = [:]
@@ -166,7 +168,8 @@ final class DevicesModel: ActivityModel {
         guard let report else { return }
         self.report = report
         if report.state == .on { follow(report.devices, at: Date()) }
-        if let alert = alerts.next(report.devices, options: options, isPatient: isPatient) { warn(alert) }
+        if let alert = alerts.next(report.devices, options: options, isPatient: isPatient, isSeen: canBeSeen(), timeLeft: { use[$0.id]?.brief }) { warn(alert) }
+
     }
 
     /// Split out so tests can choose the time.

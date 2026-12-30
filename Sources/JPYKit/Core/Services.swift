@@ -214,6 +214,7 @@ final class Services {
         clipboard.warnBlocked = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: "lock.fill", tint: Theme.orange, level: nil, text: "Copies blocked"), for: 6) }
         clipboard.say = { [hud] in hud.show($0, for: 3) }
         Paster.onlyCopied = { [hud] in hud.show(.onlyCopied, for: 3) }
+        pulls.warn = { [alerts] in alerts.say($0, for: 6) }
         countdown.warn = { [alerts] in alerts.say($0, for: 6) }
         connectComponents()
         syncRunning()

@@ -1,12 +1,15 @@
 import Foundation
 
 struct LimitAlert: Equatable {
-    enum Reason { case runsOut, unused }
+    enum Reason { case runsOut, unused, back }
     var tool: AgentTool
     var reason: Reason
     var remaining: Double
 
     var event: HUDEvent {
+        if reason == .back {
+            return HUDEvent(kind: .limit, symbol: "checkmark.circle.fill", tint: Theme.violet, level: nil, text: "Limit is back", leading: tool.title)
+        }
         let percent = "\(Int((remaining * 100).rounded()))%"
         return HUDEvent(kind: .limit, symbol: reason == .runsOut ? "gauge.with.dots.needle.0percent" : "clock.arrow.circlepath",
                         tint: reason == .runsOut ? Theme.orange : Theme.violet, level: nil,
@@ -23,10 +26,24 @@ struct LimitAlerts {
     }
 
     private var warned: [Key: Date] = [:]
+    /// Windows with nothing left, and when they start again. Logs may say no more until then.
+    private var used: [Key: Date] = [:]
+    /// After a night's sleep it is no news.
+    private static let fresh: TimeInterval = 3_600
 
     /// One at a time, so two warnings never replace each other on screen.
     mutating func next(limits: [AgentTool: AgentLimits], tools: [AgentTool], now: Date) -> LimitAlert? {
         for tool in tools {
+            for window in AgentLimitWindow.allCases {
+                guard let limit = limits[tool]?[window], !limit.isExpired(at: now) else { continue }
+                used[Key(tool: tool, window: window, reason: .back)] = limit.remaining == 0 ? limit.resetsAt : nil
+            }
+            let back = used.filter { $0.key.tool == tool && $0.value <= now }
+            back.keys.forEach { used[$0] = nil }
+            // Five hours are of no use while the week is used up.
+            if back.values.contains(where: { now.timeIntervalSince($0) < Self.fresh }), !used.keys.contains(where: { $0.tool == tool }) {
+                return LimitAlert(tool: tool, reason: .back, remaining: 1)
+            }
             for window in AgentLimitWindow.allCases {
                 guard let limit = limits[tool]?[window], !limit.isExpired(at: now) else { continue }
                 // Early in a window the pace says little.

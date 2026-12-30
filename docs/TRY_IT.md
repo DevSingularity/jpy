@@ -3,7 +3,7 @@
 The tests cover what a machine can prove. These ten things need a person at a real Mac. If one goes differently, [tell me what happened](https://github.com/DevSingularity/jpy/issues) and which Mac you have.
 
 1. **The camera:** look at the closed notch with nothing running, on a white wallpaper, and you should see only the camera housing of your Mac, with no black edge or step around it.
-2. **Two fingers:** turn off opening on hover in Settings, then swipe down on the notch with two fingers, and it should open once and stay open while you use it.
+2. **Two fingers:** turn off opening on hover in Settings, then swipe down on the notch with two fingers, and it should open once and stay open while you use it. A light tap in the trackpad should come with it, and a swipe up should close it.
 3. **Volume and brightness:** turn on **Replace system alerts**, allow Accessibility, press the volume and brightness keys, and the level should change with one alert in the notch and none from macOS.
 4. **Headphones and power:** connect your headphones, then plug in the charger, and each should show one short alert in the notch that goes away by itself.
 5. **Pasting:** allow Accessibility, copy three things, choose one with Shift Command V while you write in another app, and it should land at your cursor without another key.

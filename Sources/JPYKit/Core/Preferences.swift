@@ -52,6 +52,10 @@ struct PreferenceValues: Codable, Equatable {
     var compactOrder: [ActivityID] = [.timer, .agents, .calendar]
     var opensOnHover = true
     var hoverDelay = 0.12
+    /// Felt only with a finger on the trackpad.
+    var tapsTrackpad = true
+    /// The closed notch grows when a file is dragged close to it.
+    var growsForFiles = true
     /// Added to the hardware notch height.
     var notchHeightAdjustment = 0.0
     /// Height of the drawn island on displays without a notch.
