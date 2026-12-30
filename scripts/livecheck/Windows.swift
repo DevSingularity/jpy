@@ -104,6 +104,18 @@ extension Check {
         await escape(in: history)
         expect("and then closes", windows.open.isEmpty)
 
+        await scriptPrivacy(windows)
+
+        windows.show(.weather)
+        await wait(0.3)
+        let weather = windows.open[.weather]!.panel!
+        if let city = find("Choose weather place, \(services.weather.place.name)", in: weather) { await click(city, in: weather) }
+        expect("a click on the city lists the places", services.weather.list == .places)
+        await escape(in: weather)
+        expect("Escape leaves the list first", services.weather.list == nil && windows.open[.weather] != nil)
+        await escape(in: weather)
+        expect("then the window", windows.open.isEmpty)
+
         for (link, activity) in [("jpy://open/clocks", ActivityID.clocks), ("jpy://open/script", nil), ("jpy://open/clocks?x=1", nil), ("jpy://OPEN/clocks", nil)] {
             URL(string: link).flatMap(ActivityID.init(link:)).map { windows.show($0) }
             await wait(0.2)
@@ -120,6 +132,37 @@ extension Check {
         windows.close(.timer)
         await wait(0.3)
         expect("no window left behind", !visible.contains { $0.contains("Standalone") }, "\(visible)")
+    }
+
+    /// Hiding, showing and hiding again, while somebody types in the script.
+    private func scriptPrivacy(_ windows: StandaloneWindows) async {
+        func hide(_ hides: Bool) async { services.preferences.values.prompterOptions.hidesFromScreenSharing = hides; await wait(0.3) }
+        var panel: StandalonePanel { windows.open[.prompter]!.panel }
+        let prompter = services.prompter
+        await hide(true)
+        windows.show(.prompter)
+        // Also after a failure, or the steps that follow find a window too many.
+        defer { prompter.isEditing = false; windows.close(.prompter) }
+        await wait(0.5)
+        prompter.move(by: 3)
+        prompter.isEditing = true
+        await wait(0.5)
+        // A click would wait here for a real mouse button. What counts below is that the focus stays.
+        func editor(in view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap { editor(in: $0) }.first }
+        if let text = editor(in: panel.contentView!) { panel.makeFirstResponder(text) }
+        let frame = panel.frame, position = prompter.position(at: .now), before = prompter.text.count
+        guard let text = panel.firstResponder as? NSTextView else { return expect("the script has the typing focus", false, "\(String(describing: panel.firstResponder))") }
+        for round in 1...3 {
+            expect("the script window is kept out of recordings, time \(round)", !isRecorded(panel))
+            await hide(false)
+            expect("and let back in", isRecorded(panel) && panel.isVisible)
+            await hide(true)
+            expect("in the same place, pinned, with the keyboard, at the same line", panel.frame == frame && windows.open[.prompter]?.isPinned == true
+                && panel.isKeyWindow && panel.firstResponder === text && prompter.position(at: .now) == position, "\(panel.frame), \(String(describing: panel.firstResponder))")
+            await press("a", code: 0, in: panel)
+            expect("and typing goes on", prompter.text.count == before + round, "\(prompter.text.count - before) letters")
+        }
+        expect("hidden at the end", !isRecorded(panel))
     }
 
     func search() async {

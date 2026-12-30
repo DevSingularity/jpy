@@ -113,9 +113,11 @@ final class Check {
         services.hardware.loadDemo()
     }
 
+    var isRecorded: Bool { isRecorded(laptop.panel) }
+
     /// Asked of the window server, because the window itself keeps saying it is hidden.
-    var isRecorded: Bool {
-        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(laptop.panel.windowNumber)) as? [[CFString: Any]]
+    func isRecorded(_ window: NSWindow) -> Bool {
+        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[CFString: Any]]
         return info?.first?[kCGWindowSharingState] as? Int != 0
     }
 

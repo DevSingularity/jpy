@@ -23,16 +23,26 @@ final class NotchPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown { lastClick = event.timestamp }
+        guard event.type == .leftMouseDown || event.type == .leftMouseUp else { return super.sendEvent(event) }
+        lastClick = ProcessInfo.processInfo.systemUptime
         super.sendEvent(event)
+        // Counted from the end, or a busy Mac uses the time up.
+        lastClick = ProcessInfo.processInfo.systemUptime
+        // Only now, because AppKit is still deciding about the keyboard while it handles the click.
+        guard !isKeyWindow, isVisible, let view = firstResponder as? NSView, view.window === self,
+              view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else { return }
+        makeKey()
     }
 
     /// A button that opens a text field moves the focus there just after the click. A tile that takes the focus by itself gets no keys.
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let done = super.makeFirstResponder(responder)
-        if done, !isKeyWindow, responder is NSView, ProcessInfo.processInfo.systemUptime - lastClick < 0.5 { makeKey() }
+        if done, !isKeyWindow, responder is NSView, ProcessInfo.processInfo.systemUptime - lastClick < 2 { makeKey() }
         return done
     }
+
+    /// The focus moves once more while the panel closes, and must not take the keyboard back.
+    func forgetClick() { lastClick = -.infinity }
 
     var isTyping: Bool { isKeyWindow && firstResponder is NSTextView }
 }
@@ -93,20 +103,11 @@ final class Island {
         host.frame = CGRect(x: axis - reach - frame.minX, y: 0, width: reach * 2, height: frame.height)
     }
 
-    /// Keeps the window out of recordings, or lets it back in. macOS hides a window only once: after it has been shown again,
-    /// hiding it does nothing and nothing says so. A new window takes over instead.
     func hideFromCapture(_ hides: Bool) {
-        guard !hides else { return panel.sharingType = .none }
-        guard panel.sharingType == .none else { return }
-        let old = panel, content = old.contentView
-        panel = NotchPanel()
-        panel.collectionBehavior = old.collectionBehavior
-        panel.setFrame(old.frame, display: false)
-        old.contentView = nil
-        panel.contentView = content
-        if old.isVisible { panel.orderFrontRegardless() }
-        if old.isKeyWindow { panel.makeKey() }
-        old.orderOut(nil)
+        panel.hideFromCapture(hides) {
+            panel = NotchPanel()
+            return panel
+        }
     }
 
     func remove() {
@@ -116,6 +117,7 @@ final class Island {
 
     /// Hands the keyboard back to the app in front.
     func releaseKeyboard() {
+        panel.forgetClick()
         guard panel.isKeyWindow else { return }
         panel.orderOut(nil)
         panel.orderFrontRegardless()

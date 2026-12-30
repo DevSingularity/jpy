@@ -11,8 +11,10 @@ Everything you can put in jpy, what you can change about it, and what it needs. 
 
 - **On a page.** A page holds two components side by side, or one with more room. Agents always gets a page to itself. You can have up to eight pages.
 - **In the header.** Up to four shortcuts beside the page tabs.
-- **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Clocks, Countdowns, Agents, Tools and Devices have something to show there.
+- **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Weather, Clocks, Countdowns, Agents, Pull requests, System, Script, Tools and Devices have something to show there.
 - **In a window of its own.** Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Script has no link.
+
+Settings, Appearance has three finished looks and the colours, letters and shape behind them. Each component can also have a colour of its own.
 
 Right-click a component to customize it, show it while closed, or remove it. One that is in none of these places does no work, except that a running timer and keep awake carry on when their window closes. Clipboard is the exception: it keeps collecting while one of its shortcuts is set.
 
@@ -34,11 +36,11 @@ Click the month to see all of it and jump to a day. Click an event for its place
 
 ![Weather](images/weather.jpg)
 
-The weather now and in the coming hours, for any city.
+The weather now and in the coming hours or days, for any city. When rain is about to start or stop within two hours, it says so. Click the city to choose another of your places, and the two arrows to change between hours and days.
 
-**Options:** your places, Celsius or Fahrenheit.
+**Options:** your places, their order and your own names for them, hourly or daily, which details to show (rain, wind, UV index, humidity, air quality, sunrise and sunset), units for temperature, wind, rain and air quality, and whether the closed notch adds the chance of rain.
 
-**Needs:** an internet connection. It starts with the city your time zone is named after. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/).
+**Needs:** an internet connection. It starts with the city your time zone is named after. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/), and air quality by [CAMS](https://atmosphere.copernicus.eu/).
 
 ## Timer
 
@@ -114,11 +116,27 @@ Your script right under the camera. It scrolls at a steady speed, or follows you
 
 ## Pull requests
 
-> **Still being built.** Reviews waiting for you, and whether your checks pass. The picture, options and needs go here when it is ready, with what it sends to GitHub.
+![Pull requests](images/pulls.jpg)
+
+How many reviews wait for you, and your own open pull requests beside them. Each one shows whether its checks pass, fail or still run, its approvals, requested changes and conflicts, and whether it is a draft. Click one to open it in your browser.
+
+It asks GitHub once a minute while you look at it. While closed it asks every five minutes, and only if you turned that on.
+
+**Options:** which owners or repositories, hide drafts, hide bots (on to start with), the order, and waiting reviews or your failing checks while closed.
+
+**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, and failing checks stay out of the closed notch. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that. A real GitHub account has not been tried by hand yet.
 
 ## Script
 
-> **Still being built.** The output of your own command. The picture, options and needs go here when it is ready.
+![Script](images/script.jpg)
+
+What your own command prints. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
+
+It runs only the commands you saved in Settings, and only while you can see it or while it shows beside the camera. A command stops after 10 seconds, together with everything it started, and jpy keeps up to 16 KB of what it prints.
+
+**Options:** several commands with names, how often to run, red when a command fails, the first line or the exit status while closed, and what a click does: copy, open the first link, or run again.
+
+**Needs:** nothing. A command runs in zsh and may do whatever your account may do, so save only what you trust. It skips your shell profile. Tools from Homebrew, such as `gh`, work by name. Others you installed need their full path, such as `~/.cargo/bin/just`.
 
 ## Shelf
 
@@ -140,7 +158,7 @@ What you copied: text, links, images, files and colours. Press ⇧⌘V to search
 
 Press ⌘K on a copy for everything you can do with it: paste it or only copy it, edit it first, give it a name, pin it, or save it as a snippet for Search. It also reads the text and QR codes in images. At the end of the same list you can delete the last 5 minutes, 15 minutes or hour, or all of today. Pinned copies stay.
 
-**Options:** keep a history or not, recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Under Search you can set a shortcut for "Paste one after another". It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera.
+**Options:** keep a history or not, recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Settings, Shortcuts has "Paste one after another", which has no keys until you record them. It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera.
 
 **Limits:** a text can be up to 50 MB and a picture up to 250 MB. Text and pictures copied on your other devices are kept too, but not files, because looking at one would fetch all of it.
 
@@ -150,11 +168,13 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 
 ![System](images/system.jpg)
 
-What uses your CPU, memory, energy, disk and network, with the top apps for each.
+What uses your CPU, memory, energy, disk and network, with the top apps for each and a graph of the last 24 seconds. A whole page also splits memory into app, wired and compressed. Energy per app is an estimate.
 
-**Options:** none yet.
+It reads your Mac only while you look at it. While closed, it reads just the one or two values shown there.
 
-**Needs:** nothing. Only apps macOS lets jpy read are counted.
+**Options:** which readings and in what order, which one it opens to, a new reading every 2, 4 or 6 seconds, bytes or bits for the network, how many top apps, what sits left and right of the camera, and a level for each reading above which it takes a warning colour.
+
+**Needs:** nothing. Only apps macOS lets jpy read are counted. A Mac without a battery shows no power draw.
 
 ## Mirror
 
@@ -202,9 +222,9 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Search](images/search.jpg)
 
-Press ⌥Space in any app. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. Type : and a word for emoji and symbols, such as :heart. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard history asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+Press ⌥Space in any app. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard history asks for a second Return first. A file that can run something is shown in Finder instead of opened.
 
-**Options:** the shortcuts, your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things appear before you type.
+**Options:** your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
 
 **Needs:** nothing for most of it. A web link opens in your browser. What it learns about your habits stays on this Mac.
 
@@ -216,6 +236,6 @@ Press ⌥Space in any app. Open apps, find files by name in your home folder, wo
 
 Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Replace system alerts**, because macOS shows its own. Agents, Devices and Countdowns show their warnings there too, each with its own option.
 
-**Options:** alerts on or off, volume and brightness, an alert when power is connected or disconnected, and whether they replace the ones macOS shows.
+**Options:** each alert on or off (volume, brightness, keyboard light, headphones, power connected or disconnected, low battery and at what level), a bar or only the number, how long they stay, and whether they replace the ones macOS shows.
 
 **Needs:** nothing to show them. Replacing the macOS display needs Accessibility.

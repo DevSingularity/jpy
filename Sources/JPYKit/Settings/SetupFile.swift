@@ -18,7 +18,7 @@ struct SetupFile {
 
     /// Types are checked by reading the value as the option it belongs to. Everything with more room than that needs a rule.
     enum Rule {
-        case any, list
+        case any, list, optional
         case within(ClosedRange<Double>)
         case oneOf([Int])
         case text([String])
@@ -35,6 +35,10 @@ struct SetupFile {
     static let rules: [String: Rule] = [
         "opensOnHover": .any, "hoverDelay": .within(0...1), "calmMotion": .any, "hidesInFullscreen": .any, "display": .any, "keepsRightSideFree": .any,
         "showsHUD": .any, "hudOptions.showsLevels": .any, "showsChargingHUD": .any,
+        "hudOptions.volume": .any, "hudOptions.brightness": .any, "hudOptions.keyboardLight": .any, "hudOptions.headphones": .any,
+        "hudOptions.lowBattery": .any, "hudOptions.batteryThreshold": .within(5...50), "hudOptions.duration": .any, "hudOptions.style": .any,
+        "weatherOptions.details": .any, "weatherOptions.windUnit": .any, "weatherOptions.rainUnit": .any, "weatherOptions.airQualityScale": .any,
+        "weatherOptions.period": .any, "weatherOptions.closed": .any,
         "timerSound": .any, "focusMinutes": .within(1...180), "breakMinutes": .within(1...180), "prompterSpeed": .within(60...300),
         "calendarOptions.closedText": .any, "calendarOptions.notice": .oneOf(CalendarOptions.notices), "calendarOptions.announcesCalls": .any,
         "calendarOptions.strip": .any, "calendarOptions.daysAhead": .oneOf(CalendarOptions.reaches), "calendarOptions.showsAllDay": .any, "calendarOptions.showsDeclined": .any,
@@ -43,8 +47,13 @@ struct SetupFile {
         "shelfOptions.opensOnDrag": .any, "shelfOptions.dropActions": .list,
         "agentsOptions.tools": .list, "agentsOptions.compact": .any, "agentsOptions.hero": .any, "agentsOptions.showsPace": .any,
         "agentsOptions.lowLimitPercent": .within(0...100), "agentsOptions.warnsAboutLimits": .any, "agentsOptions.saysWhenDone": .any,
+        "systemOptions.order": .list, "systemOptions.hidden": .any, "systemOptions.opensTo": .any,
+        "systemOptions.closedRight": .any, "systemOptions.closedLeft": .optional, "systemOptions.refresh": .oneOf(SystemRefresh.allCases.map(\.rawValue)),
+        "systemOptions.networkUnit": .any, "systemOptions.warnings": .any, "systemOptions.appCount": .oneOf(Array(0...3)),
         "mirrorOptions.isFlipped": .any, "mirrorOptions.zoom": .within(MirrorOptions.zoomRange), "mirrorOptions.shape": .any, "mirrorOptions.hasLight": .any,
         "tasksOptions.grouping": .any, "tasksOptions.order": .any, "tasksOptions.overdueFirst": .any, "tasksOptions.showsDone": .any, "tasksOptions.defaultDue": .any,
+        "pullsOptions.hideDrafts": .any, "pullsOptions.hideBots": .any, "pullsOptions.order": .any, "pullsOptions.closed": .any,
+        "scriptOptions.minutes": .within(1...1440), "scriptOptions.colorsByExitStatus": .any, "scriptOptions.closed": .any, "scriptOptions.click": .any,
         "clipboardOptions.rows": .any, "clipboardOptions.tile": .any, "clipboardOptions.playsSound": .any, "clipboardOptions.pastesPlain": .any, "clipboardOptions.movesUsed": .any,
         "notesOptions.textSize": .any, "notesOptions.counter": .any, "notesOptions.checksSpelling": .any,
         "clocksOptions.timeFormat": .any, "clocksOptions.fullView": .any, "clocksOptions.closedShowsPeriod": .any,
@@ -111,8 +120,10 @@ struct SetupFile {
 
     private static func checked(_ value: Any, as path: String, _ rule: Rule) -> Any? {
         var value = value
+        var acceptsNull = false
         switch rule {
         case .any: break
+        case .optional: acceptsNull = true
         case .list:
             guard let list = value as? [String], !list.isEmpty, list.count <= 64 else { return nil }
             value = list.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -121,7 +132,7 @@ struct SetupFile {
         case .text(let choices): guard let text = value as? String, choices.contains(text) else { return nil }
         }
         // An option that cannot be read falls back to its default. The answer is used, never the raw value.
-        guard let read = PreferenceValues().setting([path: value]).fields[path], !(read is NSNull), (read as AnyObject).isEqual(value) else { return nil }
+        guard let read = PreferenceValues().setting([path: value]).fields[path], (acceptsNull || !(read is NSNull)), (read as AnyObject).isEqual(value) else { return nil }
         return read
     }
 

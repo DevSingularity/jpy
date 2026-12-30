@@ -68,12 +68,22 @@ enum SettingsIndex {
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
             ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Paste one after another", ""),
         ]),
-        (.alerts, [("Show hardware alerts", "Charging, Volume, Brightness"), ("Show volume and brightness", "Sound, Double, Twice"), ("Show when power is plugged in or out", "Charging, Battery, Connected"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission")]),
+        (.alerts, [
+            ("Show hardware alerts", "Charging, Volume, Brightness"), ("Show volume and brightness", "Sound, Double, Twice"), ("Volume", "Speaker, Mute"),
+            ("Display brightness", "Screen"), ("Keyboard light", "Backlight"), ("Headphones", "Audio, Connected"), ("Show when power is plugged in or out", "Charging, Battery, Connected"),
+            ("Low battery alert", "Warning"), ("Battery alert level", "Threshold, Percentage"), ("Alert style", "Number, Bar"), ("Alert duration", "Time, Short, Long"),
+            ("Preview alert", "Sample"), ("Play preview", "Example"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission"),
+        ]),
         (.component(.calendar), [
             ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Only in working hours", "Quiet, Weekend"),
             ("Day strip", "Week, Monday, Sunday"), ("List", "Days ahead"), ("All-day events", ""), ("Declined events", ""), ("Add new events to", "Default calendar"), ("Sync accounts", "Refresh"),
         ]),
-        (.component(.weather), [("Current place", "City, Location"), ("Add a place", "City"), ("Temperature", "Celsius, Fahrenheit, Unit")]),
+        (.component(.weather), [
+            ("Current place", "City, Location, Name, Order"), ("Add a place", "City"), ("Default forecast", "Hourly, Daily"), ("Beside the camera", "Temperature, Rain chance, While closed"),
+            ("Rain", "Chance, Forecast"), ("Wind", "Forecast"), ("UV index", "Sun, Forecast"), ("Humidity", "Forecast"), ("Air quality", "AQI, Forecast"),
+            ("Sunrise", "Daylight"), ("Sunset", "Daylight"), ("Temperature", "Celsius, Fahrenheit, Unit"), ("Wind speed", "Kilometers, Miles, Unit"),
+            ("Rain amount", "Millimeters, Inches, Unit"), ("Air quality index", "US AQI, European AQI"), ("Air quality data by CAMS", "Air quality, Attribution"),
+        ]),
         (.component(.timer), [
             ("Focus", "Pomodoro, Length"), ("Break", "Pomodoro, Length"), ("Long break", "Pomodoro, Rounds"), ("Long break length", ""), ("Start breaks by themselves", "Automatic"), ("Add preset", ""),
             ("Sound", "Alarm, Ring"), ("Beside the camera", "While closed, End time"),
@@ -81,6 +91,15 @@ enum SettingsIndex {
         (.component(.tasks), [
             ("Group by", ""), ("Sort by", "Priority, Due"), ("Overdue first", ""), ("Show what you finished today", "Done, Completed"), ("Add to", "Default list, Reminders"), ("Due, unless you type a date", "Tomorrow"),
             ("Beside the camera", "While closed, Next task, Privacy"),
+        ]),
+        (.component(.pulls), [
+            ("Owners or repositories", "GitHub, Organizations, Filter"), ("Hide drafts", ""), ("Hide bots", "Automation"), ("Order", "Sort, Attention"),
+            ("Beside the camera", "While closed, Reviews, Failing checks"),
+        ]),
+        (.component(.script), [
+            ("Show command", "Select, Shell"), ("Add command", "Example, Disk space, Git status, Battery health"), ("Edit command…", "Shell, zsh"), ("Delete command", "Remove"),
+            ("Run every", "Interval, Schedule, Refresh"), ("Colour by exit status", "Code, Success, Failure"),
+            ("Beside the camera", "While closed, First line, Exit status"), ("When clicked", "Copy, Open link, Run again"),
         ]),
         (.component(.clocks), [
             ("Add a city", "Time zone, World clock"), ("City", "Home, Your name"), ("Short label", "Home, Abbreviation"), ("Has working hours", "Office hours"), ("Show AM and PM while closed", "12 hour"), ("Left of the camera", "While closed"), ("Right of the camera", "While closed"),
@@ -94,6 +113,14 @@ enum SettingsIndex {
             ("First tool", "Codex, Claude Code"), ("Lead with", "Limits, Tokens"), ("Show even pace mark", ""), ("Show project names", "Privacy"), ("Turn limits orange at", "Warning"),
             ("Warn about limits", "Notification, Alert"), ("Say when a session is done", "Notification, Finished"), ("Beside the camera", "While closed"),
             ("Codex", "Show, Hide"), ("Claude Code", "Show, Hide"), ("Set up in Terminal", "Claude Code limits, Status line, Command"),
+        ]),
+        (.component(.system), [
+            ("CPU", "Show, Hide, Order, Processor"), ("Memory", "Show, Hide, Order, RAM"), ("Energy", "Show, Hide, Order, Battery"),
+            ("Disk", "Show, Hide, Order, Storage"), ("Network", "Show, Hide, Order, Bandwidth"),
+            ("Open to", "First reading, Default"), ("Refresh every", "Sampling, Update rate, Seconds"),
+            ("Network units", "Bits, Bytes, Bandwidth"), ("Top apps", "App count, Processes"),
+            ("Left of the camera", "While closed"), ("Right of the camera", "While closed"),
+            ("Reading to highlight", "Warning"), ("Highlight high readings", "Warning, Threshold"), ("Warning level", "Limit, Threshold"),
         ]),
         (.component(.prompter), [
             ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),

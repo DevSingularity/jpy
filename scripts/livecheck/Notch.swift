@@ -159,7 +159,9 @@ extension Check {
         await open { $0.solo = .clocks }
         if let time = find("Time to compare") { await click(time, in: laptop.panel) }
         await wait(0.3)
-        expect("a click on the day in Clocks takes it", laptop.panel.isKeyWindow)
+        let focused = laptop.panel.firstResponder as? NSView
+        expect("a click on the day in Clocks takes it", laptop.panel.isKeyWindow,
+               "\(type(of: laptop.panel.firstResponder!)), under the pointer \(focused.map { $0.bounds.contains($0.convert(laptop.panel.convertPoint(fromScreen: pointer), from: nil)) } ?? false), \(whoAsked)")
         let compared = services.clocks.localEntry.spokenTime
         await press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124, with: [.function, .numericPad])
         expect("and the arrows move the time", services.clocks.localEntry.spokenTime != compared, compared)

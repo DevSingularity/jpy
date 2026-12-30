@@ -3,15 +3,15 @@ import SwiftUI
 
 struct SystemAppList: View {
     let resource: SystemResource
+    let options: SystemOptions
     let ranking: SystemRanking
-    let full: Bool
+    let incomplete: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(resource == .energy ? "Estimated app power" : "Top apps")
+        VStack(alignment: .leading, spacing: 3) {
+            Text(resource == .energy ? "Top apps · Estimated" : "Top apps")
                 .font(.islandCaption)
                 .foregroundStyle(Theme.secondary)
-                .help("Only apps macOS lets jpy read are counted.")
             switch ranking {
             case .loading:
                 status("Reading apps")
@@ -21,14 +21,20 @@ struct SystemAppList: View {
                 if apps.isEmpty {
                     status("No app activity")
                 } else {
-                    ForEach(apps) { app in
-                        SystemAppRow(app: app, value: resource.appValue(app.value).label)
+                    ForEach(apps.prefix(options.topApps)) { app in
+                        SystemAppRow(app: app, value: options.value(for: resource, amount: app.value).label,
+                                     rowHeight: incomplete ? 16 : 18)
                     }
                 }
             }
+            if incomplete {
+                Text("Some apps skipped")
+                    .font(.islandCaption)
+                    .foregroundStyle(Theme.secondary)
+                    .help("macOS did not allow access to some apps’ usage data.")
+            }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(resource == .energy ? "Estimated app power" : "Top apps")
     }
 
     private func status(_ text: String) -> some View {
@@ -42,6 +48,7 @@ struct SystemAppList: View {
 private struct SystemAppRow: View {
     let app: SystemAppValue
     let value: String
+    let rowHeight: CGFloat
     @State private var details: SystemAppDetails?
 
     private var name: String {
@@ -70,7 +77,7 @@ private struct SystemAppRow: View {
                 .fixedSize()
         }
         .font(.islandCaption)
-        .frame(height: 18)
+        .frame(height: rowHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(value)")
         .task(id: app.id) {

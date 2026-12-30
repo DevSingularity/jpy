@@ -542,7 +542,9 @@ final class TasksModel: ActivityModel {
         writes[item.id] = write
         Task {
             _ = await write.value
-            if writes[item.id] == write { writes[item.id] = nil }
+            // A newer change reads again when it is done. Before that, the old date would come back.
+            guard writes[item.id] == write else { return }
+            writes[item.id] = nil
             reload(source)
         }
     }

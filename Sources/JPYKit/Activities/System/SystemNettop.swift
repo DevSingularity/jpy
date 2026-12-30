@@ -58,9 +58,10 @@ struct NettopProcess: Equatable, Sendable {
 struct NettopSnapshot: Sendable {
     let time: SystemSampleTime
     let processes: [Int32: NettopProcess]
+    var incompleteApps = false
 
-    func ranking(since previous: Self?) -> SystemRanking {
-        guard let previous, let seconds = time.interval(since: previous.time) else { return .loading }
+    func ranking(since previous: Self?, maximumInterval: Double = 4.5) -> SystemRanking {
+        guard let previous, let seconds = time.interval(since: previous.time, maximum: maximumInterval) else { return .loading }
         return SystemRanking.group(processes.compactMap { pid, process in
             guard let baseline = previous.processes[pid], baseline.start == process.start,
                   baseline.app == process.app, baseline.row.process == process.row.process,
@@ -131,15 +132,19 @@ private final class NettopCommand: Sendable {
 
         let time = SystemSampler.now()
         var processes: [Int32: NettopProcess] = [:]
+        var incomplete = false
         for (pid, row) in rows {
             if Task.isCancelled { return nil }
             var info = proc_bsdinfo()
             let size = Int32(MemoryLayout.size(ofValue: info))
-            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
-                  let app = SystemSampler.appPath(pid: pid) else { continue }
+            guard let app = SystemSampler.appPath(pid: pid) else { continue }
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else {
+                if errno == EPERM || errno == EACCES { incomplete = true }
+                continue
+            }
             let start = info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
             processes[pid] = NettopProcess(row: row, app: app, start: start)
         }
-        return NettopSnapshot(time: time, processes: processes)
+        return NettopSnapshot(time: time, processes: processes, incompleteApps: incomplete)
     }
 }

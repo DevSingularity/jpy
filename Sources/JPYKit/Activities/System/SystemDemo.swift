@@ -12,12 +12,12 @@ enum SystemDemo {
             apps: [("Xcode", "hammer.fill", 2.1e9), ("Safari", "safari.fill", 1.4e9), ("Mail", "envelope.fill", 534e6)]
         ),
         .energy: make(
-            reading: .energy(SystemEnergy(battery: .measured(draw: 8.4, isCharging: false), thermal: .nominal)),
+            reading: .energy(SystemEnergy(battery: .measured(draw: 8.4, isCharging: false), thermal: .nominal, health: .init(nominalCapacity: 4940, designCapacity: 5200, cycleCount: 82))),
             history: [4.2, 4.1, 5.6, 7.8, 6.2, 5.8, 4.1, 8.5, 9.2, 7.4, 6.5, 8.4],
             apps: [("Safari", "safari.fill", 0.92), ("Xcode", "hammer.fill", 0.46), ("Music", "music.note", 0.11)]
         ),
         .disk: make(
-            reading: .disk(SystemRate(input: 21.4e6, output: 7.6e6)),
+            reading: .disk(SystemRate(input: 21.4e6, output: 7.6e6), freeSpace: 186_000_000_000),
             history: [4, 12, 14, 9, 16, 8, 34, 17, 11, 20, 17, 29].map { $0 * 1e6 },
             apps: [("Xcode", "hammer.fill", 7.2e6), ("Safari", "safari.fill", 2.1e6), ("Finder", "folder.fill", 0.8e6)]
         ),

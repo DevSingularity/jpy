@@ -4,7 +4,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 
 ## Rules
 
-- The notch is for what stays in sight, a window for what you need now. Nobody needs every component in the notch, so each one also opens on its own from Search, a shortcut or a link such as `jpy://open/clocks`.
+- The notch is for what stays in sight, a window for what you need now. Nobody needs every component in the notch, so each one also opens on its own from Search, a shortcut or, except for Script, a link such as `jpy://open/clocks`.
 - A component that is not on a page, in the header, shown while closed or in an open window does no work. A timer that is running and a Mac that is kept awake are the exceptions, and Clipboard while one of its shortcuts is set.
 - No jpy server and no shared app secrets. A connection either goes through macOS or uses a token you create, kept in the Keychain.
 - Each component works or explains itself without a connection.
@@ -17,20 +17,20 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Calendar | Next event, join the call, quick add | macOS Calendar, Google through macOS, calendar links |
 | Weather, Timer, Shelf, Agents, System, Mirror | First release | |
 | Tasks | Today's list, tick things off | Reminders, Todoist, Linear |
-| Pull requests, still being built | What waits for you, and whether checks pass | GitHub |
+| Pull requests | What waits for you, and whether checks pass | GitHub |
 | Clipboard | Recent copies, on this Mac only | |
 | Notes | Quick notes and checklists that are always there | |
 | Clocks | Other time zones, with a planner to find a time that suits both | |
-| Tools | Keep awake, pick a colour, mute the microphone, switch the sound output | |
+| Tools | Keep awake, pick a colour, mute the microphone, switch the sound output, eject disks | |
 | Teleprompter | Text right under the camera, so your eyes stay on it | |
 | Windows | Snap windows, the reason people buy window managers | |
 | Devices | Headphones, mouse and keyboard battery before they run out | |
 | Countdowns | Days until a launch, a trip or a birthday | |
-| Script, still being built | Shows the output of your own command | |
+| Script | Shows the output of your own command | |
 
 ## Make it yours
 
-Each component is worth customizing, not only choosing. Examples: two cities either side of the camera, which calendars count, how long a focus round is. System has no options yet, and shows nothing while closed. See Customization in DESIGN.md for the rules.
+Each component is worth customizing, not only choosing. Examples: two cities either side of the camera, which calendars count, how long a focus round is, which two readings System shows while closed. Colours and letters are chosen once for all of jpy, under Appearance. See Customization in DESIGN.md for the rules.
 
 A setup keeps a whole arrangement under a name, so one Mac can look different for work, recording and travel. Setups can be shared as files, so what goes into one is a short list of allowed options, and anything personal stays out.
 
@@ -49,8 +49,6 @@ macOS already syncs Google accounts both ways, including invitations and repeati
 Requests on other notch apps shaped the defaults: a calm motion option, hiding in full screen, choosing the display, and low battery use.
 
 ## Later
-
-Pull requests and Script come first. Both are in the Library, but empty.
 
 Some things are finished or close to it, but wait on a branch of their own until they are tried on a real Mac. [PARKED.md](PARKED.md) says what could go wrong, how to try each one, and how to merge it:
 

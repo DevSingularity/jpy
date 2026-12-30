@@ -192,12 +192,12 @@ import Testing
         #expect(CalendarLink("file:///etc/passwd") == nil)
     }
 
-    @MainActor @Test func powerAlertsHaveTheirOwnSwitch() {
-        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        #expect(!services.preferences.values.showsLevels)
+    @MainActor @Test func onlyVolumeAndBrightnessWaitForReplacingTheirs() {
         for (name, event) in HardwareMonitor.demoEvents {
+            let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+            #expect(!services.preferences.values.showsLevels)
             services.hud.show(event)
-            #expect((services.visibleHUD != nil) == (name == "power"))
+            #expect((services.visibleHUD != nil) == !["volume", "brightness"].contains(name), "\(name)")
         }
     }
 
