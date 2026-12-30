@@ -912,6 +912,18 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(sent().contains("2026-03-14"))
     }
 
+    @Test func anOpenListIsReadAgainOnceItIsOld() async throws {
+        let transport = FakeTransport(todoist(todoistTask("a")))
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        try await eventually("loaded") { model.items.map(\.key) == ["a"] }
+        transport.respond(todoist(todoistTask("b")))
+        clock.now += TasksModel.freshness
+        model.tick()
+        try await eventually("read again") { model.items.map(\.key) == ["b"] }
+    }
+
     @Test func listsAreReadAgainAfterMidnight() async throws {
         let transport = FakeTransport(todoist())
         let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
