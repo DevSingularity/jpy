@@ -51,8 +51,10 @@ private final class FakeReminders: RemindersProvider, @unchecked Sendable {
     private var done: [TaskItem]
     private var log: [String] = []
     private let completeFails: Bool
+    private let moveFails: Bool
 
-    init(_ open: [TaskItem] = [], done: [TaskItem] = [], access: RemindersAccess = .granted, completeFails: Bool = false) {
+    init(_ open: [TaskItem] = [], done: [TaskItem] = [], access: RemindersAccess = .granted, completeFails: Bool = false, moveFails: Bool = false) {
+        self.moveFails = moveFails
         self.open = open
         self.done = done
         self.access = access
@@ -77,6 +79,16 @@ private final class FakeReminders: RemindersProvider, @unchecked Sendable {
         note("undo \(item.key)") {
             open.append(item)
             done.removeAll { $0.id == item.id }
+        }
+    }
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws {
+        note("move \(item.key) to \(due.label(at: noon, calendar: calendar, locale: Locale(identifier: "en_GB")))")
+        if moveFails { throw TaskFailure.notFound }
+        lock.withLock {
+            open.removeAll { $0.id == item.id }
+            var moved = item
+            moved.due = due
+            if due.date < at(12) { open.append(moved) }
         }
     }
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async { note("add \(draft.title) to \(place.title)") }
@@ -126,7 +138,7 @@ private func todoist(_ tasks: String...) -> (URLRequest) -> FakeTransport.Reply 
 private struct AddCommand: Decodable {
     struct Due: Decodable { var date: String }
     struct Arguments: Decodable {
-        var content, project_id: String
+        var id, content, project_id: String?
         var due: Due?
     }
     var type, uuid: String
@@ -273,6 +285,30 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(transport.requests.allSatisfy { $0.value(forHTTPHeaderField: "Content-Type") == "application/x-www-form-urlencoded" })
     }
 
+    @Test func servicesMoveATaskToAnotherDay() async throws {
+        let todoistTransport = FakeTransport(todoist()), todoist = TodoistSource(token: "t", transport: todoistTransport)
+        let task = TaskItem(source: .todoist, key: "a", title: "A", due: .day(at(11)))
+        try await todoist.move(task, to: .day(at(12)), calendar: newYork)
+        try await todoist.move(task, to: .time(at(13, 9)), calendar: newYork)
+        let commands = todoistTransport.requests.compactMap(addCommand)
+        #expect(commands.map(\.args.due?.date) == ["2026-03-12", "2026-03-13T09:00:00"])
+        // Nothing but the date is sent, so nothing else can change.
+        #expect(commands.allSatisfy { $0.type == "item_update" && $0.args.id == "a" && $0.args.content == nil && $0.args.project_id == nil })
+
+        let linear = FakeTransport { _ in .init(body: #"{"data":{"change":{"success":true}}}"#) }
+        try await LinearSource(token: "k", transport: linear).move(TaskItem(source: .linear, key: "i1", title: "Fix"), to: .day(at(12)), calendar: newYork)
+        let sent = try #require(JSONSerialization.jsonObject(with: linear.requests[0].httpBody!) as? [String: Any])["variables"] as? [String: String]
+        #expect(sent == ["id": "i1", "due": "2026-03-12"])
+    }
+
+    @Test func notesComeAlong() async throws {
+        let page = todoistPage([todoistTask("a").replacing(#""checked""#, with: #""description":" Ring twice \n","checked""#), todoistTask("b")])
+        let transport = FakeTransport { .init(body: $0.url!.path().hasSuffix("/projects") ? projects : page) }
+        #expect(try await TodoistSource(token: "t", transport: transport).today(query).items.map(\.note) == ["Ring twice", nil])
+        let issues = linearPage.replacing(#""title":"Fix it""#, with: #""title":"Fix it","description":"Steps""#)
+        #expect(try await LinearSource(token: "k", transport: FakeTransport { _ in .init(body: issues) }).today(query).items.map(\.note) == ["Steps", nil])
+    }
+
     @Test func todoistReportsAProblemInsideAGoodAnswer() async {
         let id = UUID()
         func failure(_ result: String) async -> TaskFailure? {
@@ -390,6 +426,17 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(label(.day(at(2))) == "2 Mar")
         #expect(label(.time(at(12, 15))) == "Tomorrow, 15:00")
         #expect(label(.day(at(13))) == "Fri")
+    }
+
+    @Test func movingKeepsTheTimeUnlessItIsOver() {
+        func moved(_ due: TaskDue, _ day: Int) -> TaskDue { due.moved(to: at(day, 5), now: noon, calendar: newYork) }
+        #expect(moved(.day(at(9)), 12) == .day(at(12)))
+        #expect(moved(.time(at(6, 9)), 12) == .time(at(12, 9)))
+        #expect(moved(.time(at(6, 15)), 11) == .time(at(11, 15)))
+        #expect(moved(.time(at(6, 9)), 11) == .day(at(11)))
+        // Clocks go forward on the 8th, and an alert at 9 stays at 9.
+        #expect(RemindersSource.moved(at(6, 9), from: .day(at(6)), to: .day(at(9)), calendar: newYork) == at(9, 9))
+        #expect(!reminder("a", repeating: true).canMove && !reminder("a", nil).canMove && reminder("a").canMove)
     }
 
     @Test func remindersDates() {
@@ -541,6 +588,38 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         try await eventually("left") { gate.release(); return model.items.map(\.key) == ["b"] }
         try await eventually("undo over") { gate.release(); return !model.canUndo }
         #expect(model.openItems.map(\.key) == ["b"])
+        model.setVisible(false)
+    }
+
+    @Test func movingSaysSoAndCanBeTakenBack() async throws {
+        let reminders = FakeReminders([reminder("a", .time(at(10, 9))), reminder("b")])
+        let model = model(connections(), reminders)
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 2 }
+        let a = try #require(model.items.first { $0.key == "a" })
+        #expect(model.days(for: a).count == 8 && model.days(for: model.items.first { $0.key == "b" }!).first?.name == "Tomorrow")
+        model.move(a, to: at(12))
+        #expect(model.items.map(\.key) == ["b"] && model.note == nil)
+        try await eventually("said") { model.note?.text == "Moved to tomorrow" }
+        model.undoMove()
+        try await eventually("back") { model.note?.text == "Moved back" }
+        #expect(model.items.first { $0.key == "a" }?.due == a.due && model.note?.move == nil)
+        model.move(a, to: at(11))
+        try await eventually("today") { model.note?.text == "Moved to today, at any time" }
+        #expect(model.items.count == 2)
+        #expect(reminders.writes.count == 3)
+        model.setVisible(false)
+    }
+
+    @Test func aFailedMoveComesBack() async throws {
+        let reminders = FakeReminders([reminder("a")], moveFails: true)
+        let model = model(connections(), reminders)
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 1 }
+        model.move(model.items[0], to: at(13))
+        #expect(model.items.isEmpty)
+        try await eventually("failed") { model.note?.isFailure == true }
+        #expect(model.items.map(\.due) == [.day(at(11))] && model.note?.move == nil)
         model.setVisible(false)
     }
 

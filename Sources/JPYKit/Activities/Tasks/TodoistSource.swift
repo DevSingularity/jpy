@@ -44,12 +44,15 @@ struct TodoistSource: TaskSource {
 
     /// Through Sync, because only its commands have an id. Todoist runs one id once, however often it is sent.
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws {
-        // Without a time zone the time is floating, the kind Todoist itself creates.
-        let date = draft.due.map { due in
-            if case .time(let time) = due { "\(Stamp.day(time, calendar))T\(Stamp.minute(time, calendar)):00" } else { Stamp.day(due.date, calendar) }
-        }
-        let command = AddCommand(uuid: (draft.id ?? UUID()).uuidString.lowercased(), temp_id: UUID().uuidString.lowercased(),
-                                 args: .init(content: draft.title, project_id: place.key, due: date.map { .init(date: $0) }))
+        try await run(Command(type: "item_add", uuid: (draft.id ?? UUID()).uuidString.lowercased(), temp_id: UUID().uuidString.lowercased(),
+                              args: .init(content: draft.title, project_id: place.key, due: draft.due.map { .init($0, calendar) })))
+    }
+
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws {
+        try await run(Command(type: "item_update", uuid: UUID().uuidString.lowercased(), args: .init(id: item.key, due: .init(due, calendar))))
+    }
+
+    private func run(_ command: Command) async throws {
         let commands = String(decoding: try JSONEncoder().encode([command]), as: UTF8.self)
         let form = "commands=" + (commands.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
         let answer = try await client.send("/api/v1/sync", body: Data(form.utf8), method: "POST", type: "application/x-www-form-urlencoded")
@@ -57,14 +60,22 @@ struct TodoistSource: TaskSource {
         if let failure = result.failure { throw failure }
     }
 
-    private struct AddCommand: Encodable {
-        struct Due: Encodable { var date: String }
+    private struct Command: Encodable {
+        struct Due: Encodable {
+            var date: String
+
+            /// Without a time zone the time is floating, the kind Todoist itself creates.
+            init(_ due: TaskDue, _ calendar: Calendar) {
+                let day = Stamp.day(due.date, calendar)
+                date = if case .time(let time) = due { "\(day)T\(Stamp.minute(time, calendar)):00" } else { day }
+            }
+        }
         struct Arguments: Encodable {
-            var content, project_id: String
+            var id, content, project_id: String?
             var due: Due?
         }
-        var type = "item_add"
-        var uuid, temp_id: String
+        var type, uuid: String
+        var temp_id: String?
         var args: Arguments
     }
 
@@ -118,6 +129,7 @@ struct TodoistSource: TaskSource {
         }
         var id: String
         var content: String
+        var description: String?
         var project_id: String?
         var priority: Int?
         var due: Due?
@@ -129,7 +141,7 @@ struct TodoistSource: TaskSource {
                             priority: TaskPriority(rawValue: (priority ?? 1) == 1 ? 0 : priority ?? 0) ?? .none,
                             isRepeating: due?.is_recurring ?? false,
                             links: ["todoist://task?id=\(id)", "https://app.todoist.com/app/task/\(id)"].compactMap(URL.init),
-                            place: project_id.map { TaskPlace.id(.todoist, $0) })
+                            place: project_id.map { TaskPlace.id(.todoist, $0) }, note: TaskItem.note(description))
         }
     }
 }

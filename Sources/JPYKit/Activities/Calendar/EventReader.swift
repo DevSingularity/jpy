@@ -57,8 +57,23 @@ actor EventReader: EventReading {
                                  start: start, end: end, isAllDay: event.isAllDay, isRepeating: event.hasRecurrenceRules,
                                  isDeclined: event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } == true,
                                  calendarID: calendar.calendarIdentifier, color: Self.color(of: calendar),
-                                 meeting: MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]))
+                                 meeting: MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]),
+                                 place: event.location, notes: event.notes.map { String($0.prefix(4000)) }, guests: event.attendees?.compactMap(Self.guest) ?? [])
         }
+    }
+
+    private static func guest(_ person: EKParticipant) -> EventGuest? {
+        // Rooms are already in the place.
+        guard person.participantType != .room, person.participantType != .resource else { return nil }
+        let address = person.url.scheme?.lowercased() == "mailto" ? String(person.url.absoluteString.dropFirst("mailto:".count)) : nil
+        guard let name = person.isCurrentUser ? "You" : person.name ?? address else { return nil }
+        let answer: EventGuest.Answer = switch person.participantStatus {
+        case .accepted, .completed, .inProcess: .yes
+        case .tentative: .maybe
+        case .declined: .no
+        default: .none
+        }
+        return EventGuest(name: name, answer: answer)
     }
 
     func add(_ new: NewEvent, to calendarID: String?) throws {
