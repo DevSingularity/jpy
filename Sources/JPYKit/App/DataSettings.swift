@@ -19,7 +19,7 @@ struct DataSettings: View {
             }
             LabeledContent {
                 Button("Erase everything", role: .destructive) {
-                    usesLimitScript = ClaudeLimitSetup.isInUse()
+                    usesLimitScript = ClaudeLimitSetup.isInUse(by: services.preferences.values.agentsOptions)
                     isAsking = true
                 }
             } label: {

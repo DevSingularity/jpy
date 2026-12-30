@@ -23,7 +23,7 @@ import Testing
                 let expected = try SlowReading.days(in: fixture.paths[tool], tool: tool, now: fixture.now, calendar: calendar)
                 #expect(expected.compactMap { $0 }.count > 3)
                 for reader in readers {
-                    let days = await reader.refresh(now: fixture.now, calendar: calendar, tools: [tool])[tool]?.days
+                    let days = await reader.refresh(now: fixture.now, calendar: calendar, sources: [AgentSource(tool: tool)])[AgentSource(tool: tool)]?.days
                     #expect(days?.map(\.tokens) == expected, "step \(step)")
                     #expect(days?.allSatisfy { $0.isRead } == true)
                 }
@@ -49,7 +49,7 @@ import Testing
             try logs.write(to: fixture.file(.claude, "sample/\(number).jsonl"), tool: .claude, now: fixture.now.addingTimeInterval(-Double(number) * 86_400), padding: 200_000)
         }
         let seen = Seen()
-        let last = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, tools: [.claude]) { await seen.add($0) }
+        let last = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, sources: [.claude]) { await seen.add($0) }
         let final = try #require(last[.claude]?.days)
         let steps = await seen.days
         let start = try #require(steps.first)
@@ -62,7 +62,7 @@ import Testing
         // Later passes only replace what is there.
         let count = steps.count
         try logs.finishLine(of: fixture.file(.claude, "sample/0.jsonl"), tool: .claude)
-        _ = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, tools: [.claude]) { await seen.add($0) }
+        _ = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, sources: [.claude]) { await seen.add($0) }
         #expect(await seen.days.count == count)
     }
 
@@ -120,6 +120,7 @@ import Testing
         let first = await AgentsReader(paths: paths).refresh(now: fixture.now, calendar: fixture.calendar)
         let second = await AgentsReader(paths: paths).refresh(now: fixture.now, calendar: fixture.calendar)
         for tool in AgentTool.allCases {
+            let tool = AgentSource(tool: tool)
             #expect(second[tool]?.session?.project == "workbench")
             #expect(second[tool]?.session?.verb == first[tool]?.session?.verb)
             #expect(second[tool]?.runs == first[tool]?.runs)
@@ -157,7 +158,7 @@ import Testing
 
 private actor Seen {
     var days: [[AgentDay]] = []
-    func add(_ snapshots: [AgentTool: AgentSnapshot]) { if let known = snapshots[.claude]?.days { days.append(known) } }
+    func add(_ snapshots: [AgentSource: AgentSnapshot]) { if let known = snapshots[.claude]?.days { days.append(known) } }
 }
 
 extension AgentFixture {

@@ -108,9 +108,11 @@ What is left of your Codex and Claude Code limits, when they reset (half a page 
 
 Recent lists the sessions of the last day and says which are still working. The menu beside each one copies the command that goes on with it in Terminal (once it is quiet), copies the path of its folder, or shows the folder in Finder.
 
-**Options:** which tools and which first, lead with limits, tokens or recent sessions, tokens by day or by project, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early or is back, a note when a session is done (off to start with), and what to show while closed.
+Moved the folder of Codex or Claude Code, or more than one account? Add each folder in Settings, **Agents**, and give it a name. Each one then has its own tab, limits and tokens.
 
-**Needs:** Codex or Claude Code on this Mac. jpy reads their local logs and sends nothing. Claude Code gives its limits only to a status line, so for those you run one command in Terminal. It adds a small script to your Claude Code settings and keeps the status line you had. **Copy undo** gives you the command that takes it out.
+**Options:** which tools and which first, their folders, lead with limits, tokens or recent sessions, tokens by day or by project, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early or is back, a note when a session is done (off to start with), and what to show while closed.
+
+**Needs:** Codex or Claude Code on this Mac. jpy reads their local logs and sends nothing. Claude Code gives its limits only to a status line, so for those you run one command in Terminal. It adds a small script to your Claude Code settings and keeps the status line you had. With several accounts there is one command for each. **Copy undo** gives you the command that takes it out.
 
 ## Teleprompter
 

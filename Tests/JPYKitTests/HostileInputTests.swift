@@ -214,7 +214,7 @@ private let us = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE
                     _ = total?.countedTokens
                     if let limit = limits?.fiveHour { #expect(limit.resetsAt.timeIntervalSince1970 < 1e12) }
                 case .turn(let mark, let date):
-                    var run = AgentRun(id: "a", tool: .codex, turn: AgentTurn(mark, at: date), lastWrite: date)
+                    var run = AgentRun(id: "a", source: .codex, turn: AgentTurn(mark, at: date), lastWrite: date)
                     run.helperWrite = date + 30
                     #expect(run.status(at: date + 40).hasPrefix("Working"))
                 default: break

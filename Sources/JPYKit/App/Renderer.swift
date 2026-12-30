@@ -33,7 +33,7 @@ enum Renderer {
         for (name, event) in HardwareMonitor.demoEvents {
             island("hud-\(name)", height: 60) { $0.preferences.values.replacesSystemAlerts = true; $0.hud.show(event, for: 60) }
         }
-        island("hud-limit", height: 60) { $0.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
+        island("hud-limit", height: 60) { $0.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
         for index in PreferenceValues().pages.indices {
             island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
         }
@@ -130,11 +130,13 @@ enum Renderer {
                 }
             }
             agents("projects", first: .claude, chart: .projects)
+            agents("accounts", first: .claude) { $0.showDemoAccounts(["Private", "Work"]) }
+            agents("many-accounts", first: .claude) { $0.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"]) }
             agents("reached") { $0.showDemoReached() }
             agents("risk", first: .claude, chart: .projects) { $0.showDemoReached() }
         }
         island("closed-agents-reached", height: 60) { $0.preferences.values.compactOrder = [.agents]; $0.agents.showDemoReached() }
-        island("hud-limit-back", height: 60) { $0.hud.show(LimitAlert(tool: .codex, reason: .back, remaining: 1).event, for: 60) }
+        island("hud-limit-back", height: 60) { $0.hud.show(LimitAlert(source: .codex, reason: .back, remaining: 1).event, for: 60) }
         island("hud-checks", height: 60) { services in
             var notices = CheckNotices()
             _ = notices.next([PullLists.sample(90, "", .running)])
@@ -371,6 +373,10 @@ enum Renderer {
         search.quick.options.scriptFolders = ["/Users/sam/Scripts"]
         write(Form { QuickSettings(model: search.quick) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 2100), to: folder.appending(path: "settings-search-whole.png"))
+        let agents = demoServices()
+        agents.agents.showDemoAccounts(["Private", "Work"])
+        write(Form { AgentsSettings(model: agents.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 1300), to: folder.appending(path: "settings-agents-whole.png"))
         renderFeedback(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
