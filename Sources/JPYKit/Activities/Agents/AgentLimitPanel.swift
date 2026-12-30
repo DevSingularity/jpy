@@ -93,6 +93,8 @@ struct AgentLimitPanel: View {
                 }
             }
             .padding(.vertical, -6)
+            // The week then stands on the line of the dates beside it.
+            if size == .full { Spacer(minLength: 0) }
             paceBar(limit, tint: tint)
             if size == .half { reset }
         }
