@@ -7,11 +7,31 @@ final class DisplayBrightness {
     private typealias Register = @convention(c) (CGDirectDisplayID, UInt32, CFNotificationCallback) -> Int32
     private typealias Unregister = @convention(c) (CGDirectDisplayID, UInt32) -> Int32
 
-    private let library: UnsafeMutableRawPointer
-    private let get: Get
-    private let set: Set?
-    private let register: Register?
-    private let unregister: Unregister?
+    private final class API: @unchecked Sendable {
+        private let library: UnsafeMutableRawPointer
+        let get: Get
+        let set: Set?
+        let register: Register?
+        let unregister: Unregister?
+
+        init?() {
+            guard let library = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices",
+                                       RTLD_LAZY | RTLD_LOCAL) else { return nil }
+            guard let get = dlsym(library, "DisplayServicesGetBrightness") else {
+                dlclose(library)
+                return nil
+            }
+            self.library = library
+            self.get = unsafeBitCast(get, to: Get.self)
+            set = dlsym(library, "DisplayServicesSetBrightness").map { unsafeBitCast($0, to: Set.self) }
+            register = dlsym(library, "DisplayServicesRegisterForBrightnessChangeNotifications").map { unsafeBitCast($0, to: Register.self) }
+            unregister = dlsym(library, "DisplayServicesUnregisterForBrightnessChangeNotifications").map { unsafeBitCast($0, to: Unregister.self) }
+        }
+
+        deinit { dlclose(library) }
+    }
+
+    private let api: API
     private var registeredDisplay: CGDirectDisplayID?
     private(set) var display: CGDirectDisplayID?
 
@@ -19,22 +39,12 @@ final class DisplayBrightness {
     private static let changes = Notification.Name("jpy.DisplayBrightnessChanged")
 
     nonisolated init?() {
-        guard let library = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices",
-                                   RTLD_LAZY | RTLD_LOCAL) else { return nil }
-        guard let getSymbol = dlsym(library, "DisplayServicesGetBrightness") else {
-            dlclose(library)
-            return nil
-        }
-        self.library = library
-        get = unsafeBitCast(getSymbol, to: Get.self)
-        set = dlsym(library, "DisplayServicesSetBrightness").map { unsafeBitCast($0, to: Set.self) }
-        register = dlsym(library, "DisplayServicesRegisterForBrightnessChangeNotifications").map { unsafeBitCast($0, to: Register.self) }
-        unregister = dlsym(library, "DisplayServicesUnregisterForBrightnessChangeNotifications").map { unsafeBitCast($0, to: Unregister.self) }
+        guard let api = API() else { return nil }
+        self.api = api
     }
 
     deinit {
-        if let registeredDisplay { _ = unregister?(registeredDisplay, registeredDisplay) }
-        dlclose(library)
+        if let registeredDisplay { _ = api.unregister?(registeredDisplay, registeredDisplay) }
     }
 
     func updateDisplay() {
@@ -43,10 +53,10 @@ final class DisplayBrightness {
         }.first { CGDisplayIsBuiltin($0) != 0 && CGDisplayIsActive($0) != 0 }
 
         if next == display { return }
-        if let registeredDisplay { _ = unregister?(registeredDisplay, registeredDisplay) }
+        if let registeredDisplay { _ = api.unregister?(registeredDisplay, registeredDisplay) }
         registeredDisplay = nil
         display = next
-        guard let next, let register, unregister != nil else { return }
+        guard let next, let register = api.register, api.unregister != nil else { return }
 
         let status = register(next, next) { _, observer, _, _, _ in
             guard let observer else { return }
@@ -70,13 +80,13 @@ final class DisplayBrightness {
     var level: Double? {
         guard let display, CGDisplayIsAsleep(display) == 0 else { return nil }
         var level: Float = 0
-        guard get(display, &level) == 0, level.isFinite else { return nil }
+        guard api.get(display, &level) == 0, level.isFinite else { return nil }
         return min(max(Double(level), 0), 1)
     }
 
     func step(up: Bool, fine: Bool, pointer: CGPoint) -> Double? {
         guard let display, CGDisplayIsActive(display) != 0, CGDisplayBounds(display).contains(pointer),
-              let set, let level else { return nil }
+              let set = api.set, let level else { return nil }
         let target = MediaKey.steppedLevel(level, up: up, fine: fine)
         return set(display, Float(target)) == 0 ? target : nil
     }

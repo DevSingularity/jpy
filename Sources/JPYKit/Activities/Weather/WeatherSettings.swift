@@ -177,8 +177,7 @@ private struct WeatherPlaceName: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            TextField("Custom name for \(place.name)", text: $name, prompt: Text(place.name))
-                .labelsHidden()
+            TextField("", text: $name, prompt: Text(place.name))
                 .accessibilityLabel("Edit \(place.name)")
                 .multilineTextAlignment(.leading)
                 .textFieldStyle(.plain)

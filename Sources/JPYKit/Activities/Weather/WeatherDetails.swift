@@ -8,7 +8,8 @@ struct WeatherReading: Identifiable {
 
 extension Forecast {
     func readings(options: WeatherOptions, airQuality: AirQuality?, at date: Date) -> [WeatherReading] {
-        WeatherDetail.allCases.filter(options.details.contains).map { detail in
+        let details = WeatherDetail.allCases.filter(options.details.contains)
+        return details.map { (detail: WeatherDetail) -> WeatherReading in
             let value: String?
             switch detail {
             case .rain:

@@ -67,6 +67,7 @@ struct DailyWeatherRange: View {
     let report: Forecast
     let unit: TemperatureUnit
     let tint: Color
+    let size: ActivitySize
 
     var body: some View {
         HStack(spacing: 0) {
@@ -74,7 +75,7 @@ struct DailyWeatherRange: View {
                 let name = day.time.formatted(Date.FormatStyle(timeZone: report.timeZone).weekday(.abbreviated))
                 let high = unit.format(day.high)
                 let low = unit.format(day.low)
-                VStack(spacing: 0) {
+                VStack(spacing: size == .full ? 4 : 0) {
                     Image(systemName: day.condition.symbol)
                         .symbolRenderingMode(.monochrome)
                         .foregroundStyle(tint)

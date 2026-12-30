@@ -28,6 +28,7 @@ final class WeatherModel: ActivityModel {
     @ObservationIgnored private var requestedPlaceID: String?
     @ObservationIgnored private var requestedFullForecast = false
     @ObservationIgnored private var requestedAirID: String?
+    @ObservationIgnored private var overlay: (id: UUID, close: () -> Void)?
     @ObservationIgnored var openSettings: (() -> Void)?
 
     convenience init(preferences: Preferences) {
@@ -82,7 +83,23 @@ final class WeatherModel: ActivityModel {
     func stop() {
         observation = nil
         isVisible = false
+        _ = escape()
         syncSampling()
+    }
+
+    func presentsOverlay(_ id: UUID, close: @escaping () -> Void) {
+        overlay = (id, close)
+    }
+
+    func dismissesOverlay(_ id: UUID) {
+        if overlay?.id == id { overlay = nil }
+    }
+
+    func escape() -> Bool {
+        guard let overlay else { return false }
+        self.overlay = nil
+        overlay.close()
+        return true
     }
 
     func setVisible(_ visible: Bool) {

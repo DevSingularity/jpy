@@ -5,6 +5,8 @@ struct WeatherView: View {
     let size: ActivitySize
     @State private var choosesPlace = false
     @State private var showsDetails = false
+    @State private var overlayID = UUID()
+    @FocusState private var focusedPlace: String?
 
     private let tint = ActivityID.weather.tint
 
@@ -42,6 +44,19 @@ struct WeatherView: View {
             }
             .focusSection()
         }
+        .onChange(of: choosesPlace || showsDetails) { _, open in
+            if open {
+                let choosing = $choosesPlace
+                let details = $showsDetails
+                model.presentsOverlay(overlayID) {
+                    choosing.wrappedValue = false
+                    details.wrappedValue = false
+                }
+            } else {
+                model.dismissesOverlay(overlayID)
+            }
+        }
+        .onDisappear { model.dismissesOverlay(overlayID) }
     }
 
     private var header: some View {
@@ -152,9 +167,11 @@ struct WeatherView: View {
                                     in: .rect(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
+                    .focused($focusedPlace, equals: place.id)
                     .accessibilityAddTraits(place.id == model.place.id ? .isSelected : [])
                 }
             }
+            .arrowKeys(through: model.places.map(\.id), focus: $focusedPlace)
         }
     }
 
@@ -168,6 +185,7 @@ struct WeatherView: View {
                 .font(.islandHero)
                 .foregroundStyle(tint)
                 .fixedSize()
+                .contentTransition(.numericText())
 
             VStack(alignment: .leading, spacing: 2) {
                 Label(condition.title, systemImage: condition.symbol)
@@ -196,16 +214,19 @@ struct WeatherView: View {
         let condition = current.condition
         let day = report.dayIndex(at: model.forecastTime) ?? 0
         let rain = model.options.details.contains(.rain) ? report.rainChange(at: model.forecastTime) : nil
-        return VStack(alignment: .leading, spacing: 2) {
-            Label(condition.title, systemImage: condition.symbol)
-                .font(.islandBody)
-                .lineLimit(1)
-            if let rain {
-                Text(rain.sentence).font(.islandCaption).foregroundStyle(tint)
-            } else if let apparent = current.apparentTemperature {
-                Text("Feels like \(model.unit.format(apparent))")
-                    .font(.islandCaption).foregroundStyle(Theme.secondary)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Label(condition.title, systemImage: condition.symbol)
+                    .font(.islandBody)
+                    .lineLimit(1)
+                if let rain {
+                    Text(rain.sentence).font(.islandCaption).foregroundStyle(tint).fixedSize()
+                } else if let apparent = current.apparentTemperature {
+                    Text("Feels like \(model.unit.format(apparent))")
+                        .font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize()
+                }
             }
+            .frame(height: 17)
             HStack(alignment: .lastTextBaseline, spacing: 10) {
                 Text(model.unit.format(current.temperature, includeUnit: true))
                     .font(.islandDisplay)
@@ -220,10 +241,10 @@ struct WeatherView: View {
                         limit("arrow.down", "Low", low)
                     }
                 }
-                .alignmentGuide(.lastTextBaseline) { $0[.lastTextBaseline] }
                 .font(.islandCaption)
                 .foregroundStyle(Theme.secondary)
             }
+            .frame(height: 64, alignment: .bottom)
         }
     }
 
@@ -234,7 +255,7 @@ struct WeatherView: View {
             if days.isEmpty {
                 Text("Daily forecast unavailable").font(.islandCaption).foregroundStyle(Theme.secondary)
             } else {
-                DailyWeatherRange(days: days, report: report, unit: model.unit, tint: tint)
+                DailyWeatherRange(days: days, report: report, unit: model.unit, tint: tint, size: size)
             }
         } else {
             let hours = report.nextHours(after: model.forecastTime, count: size == .half ? 5 : 7)
