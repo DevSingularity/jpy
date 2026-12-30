@@ -22,6 +22,7 @@ public enum JPYApp {
                 Renderer.renderDiskImage(to: URL(fileURLWithPath: arguments[index + 1]))
                 return
             }
+            Clipboard.isLive = true
             let delegate = AppDelegate(isDemo: arguments.contains("--demo"))
             self.delegate = delegate
             app.delegate = delegate
@@ -41,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsWindow: NSWindow?
     private var welcomeWindow: NSWindow?
     private let settings = SettingsNavigation()
+    /// A link can start jpy, and arrives before anything is ready.
+    private var waitingLinks: [URL]? = []
 
     init(isDemo: Bool) {
         services = Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
@@ -77,11 +80,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         services.quick.pauseShortcuts = pause
         services.windows.pauseShortcuts = pause
+        services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         installStatusItem()
         installMainMenu()
         if isNew { showWelcome() }
+        let links = waitingLinks ?? []
+        waitingLinks = nil
+        application(NSApp, open: links)
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard waitingLinks == nil else { return waitingLinks! += urls }
+        urls.compactMap(ActivityID.init(link:)).forEach(services.standalone.show)
     }
 
     private func showWelcome() {
@@ -154,6 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for action in WindowAction.allCases {
             hotKeys.set(values.inUse.contains(.windows) ? values.windowsOptions.shortcuts[action] : nil, for: .window(action))
         }
+        for activity in ActivityID.allCases { hotKeys.set(values.standaloneOptions.shortcuts[activity], for: .component(activity)) }
         services.quick.unavailableShortcuts = hotKeys.unavailable
         services.windows.unavailableShortcuts = Set(WindowAction.allCases.filter { hotKeys.unavailable.contains(.window($0)) })
     }
@@ -166,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let paster = Paster(preferences: services.preferences) { [weak self] in self?.notch?.close() }
             services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
+        case .component(let activity): services.standalone.toggle(activity)
         }
     }
 
@@ -179,7 +193,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func perform(_ command: QuickCommand) {
         let state = services.state
         switch command {
-        case .open(let activity):
+        case .open(let activity, .window):
+            notch?.close()
+            services.standalone.show(activity)
+        case .open(let activity, .notch):
             state.solo = activity
             state.tall = nil
         case .clipboard:

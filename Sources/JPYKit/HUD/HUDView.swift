@@ -7,12 +7,15 @@ struct HUDView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Image(systemName: event.symbol)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(event.tint)
-                .contentTransition(.symbolEffect(.replace))
-                .padding(.leading, 12)
-                .frame(width: wing, alignment: .leading)
+            HStack(spacing: 6) {
+                Image(systemName: event.symbol)
+                    .font(.system(size: 13, weight: .bold))
+                    .contentTransition(.symbolEffect(.replace))
+                if let leading = event.leading { Text(leading).font(.islandTitle).lineLimit(1).fixedSize() }
+            }
+            .foregroundStyle(event.tint)
+            .padding(.leading, 12)
+            .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 if let level = event.level, wing >= 64 {
@@ -43,7 +46,7 @@ struct HUDView: View {
         case .brightness:
             "Brightness \(event.text) percent"
         case .limit:
-            event.text
+            [event.leading, event.text].compactMap { $0 }.joined(separator: ". ")
         case .power:
             event.symbol == "bolt.fill" ? "Power connected, battery \(event.text)" : "Power disconnected, battery \(event.text)"
         }

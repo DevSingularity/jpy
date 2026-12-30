@@ -23,14 +23,14 @@ struct DataSettings: View {
                 Text("Erase first, then drag jpy to the Trash.")
             }
         } footer: {
-            SectionNote("The folder holds notes, scripts, countdowns, the shelf and copies. macOS keeps settings, your Keychain keeps tokens.")
+            SectionNote("The folder holds notes, scripts, countdowns, the shelf and copies. macOS keeps settings and focus times, your Keychain keeps tokens.")
         }
         .disabled(services.isDemo)
         .alert("Erase everything jpy stored?", isPresented: $isAsking) {
             Button("Erase and quit", role: .destructive) { AppEraser.eraseAndQuit(services) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This erases your settings, notes, scripts, countdowns, shelf, clipboard history and connected accounts, and stops jpy from opening at login. Files the shelf only points to stay where they are. You cannot undo this.")
+            Text("This erases your settings, focus times, notes, scripts, countdowns, shelf, clipboard history and connected accounts, and stops jpy from opening at login. Files the shelf only points to stay where they are. You cannot undo this.")
         }
     }
 }

@@ -44,6 +44,7 @@ struct QuickSettings: View {
             }
             if let failure = model.saveFailure { Caution(failure, isError: true) }
             Button("Add snippet") { draft = Draft(snippet: Snippet(), isNew: true) }
+            RaycastImportButton(model: model)
         } header: { Text("Snippets") } footer: {
             SectionNote("Type a snippet's name or keyword in Search, then press Return to paste it.")
         }

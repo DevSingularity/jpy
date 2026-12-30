@@ -33,8 +33,10 @@ struct ComponentSettings: View {
                         if let replaced = preferences.values.replacedWhileClosed(by: activity) { Text("Takes the place of \(replaced.title).") }
                     }
                 }
+                TypedExamples(activity: activity, shortcut: preferences.values.quickShortcut)
             } header: { Text("Where it shows") }
             services.options(for: activity)
+            StandaloneSettings(activity: activity, quick: services.quick, preferences: preferences)
             Section {} footer: {
                 Button("Reset to defaults", action: reset)
                     .disabled(preferences.values.customized(activity).isEmpty)

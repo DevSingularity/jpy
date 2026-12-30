@@ -55,8 +55,7 @@ struct AgentsSettings: View {
                     .textSelection(.enabled)
                 Text("Give your own status line the same `$input`. If it already reads stdin, reuse its variable.")
                 Button(copied ? "Copied" : "Copy command") {
-                    NSPasteboard.general.clearContents()
-                    copied = NSPasteboard.general.setString(Self.claudeCommand, forType: .string)
+                    copied = Clipboard.write { $0.setString(Self.claudeCommand, forType: .string) }
                 }
                 DisclosureGroup("View command") {
                     Text(verbatim: Self.claudeCommand)

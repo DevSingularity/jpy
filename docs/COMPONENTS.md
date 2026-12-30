@@ -13,7 +13,7 @@ Everything you can put in jpy, what you can change about it, and what it needs. 
 - **In the header.** Up to four shortcuts beside the page tabs.
 - **In the closed notch.** Up to three. The first sits beside the camera and the next waits in a bubble. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Clocks, Countdowns, Agents, Tools and Devices have something to show there.
 
-Right-click a component to change it, show it while closed, or remove it. One that is in none of these places does no work. Clipboard is the exception: it keeps collecting while its shortcut is set.
+Right-click a component to change it, show it while closed, or remove it. One that is in none of these places does no work. Clipboard is the exception: it keeps collecting while one of its shortcuts is set.
 
 ---
 
@@ -21,7 +21,7 @@ Right-click a component to change it, show it while closed, or remove it. One th
 
 ![Calendar](images/calendar.jpg)
 
-Your week, the next event, and a button to join its call. Type "Lunch 1pm tomorrow" to add an event.
+Your week, the next event, and a button to join its call, beside the camera from a minute before it starts until you join, for up to ten minutes. Type "Lunch 1pm tomorrow" to add an event.
 
 **Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which calendars to show, and where new events go.
 
@@ -35,15 +35,15 @@ The weather now and in the coming hours, for any city.
 
 **Options:** your places, Celsius or Fahrenheit.
 
-**Needs:** an internet connection. It starts with San Francisco. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/).
+**Needs:** an internet connection. It starts with the city your time zone is named after. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/).
 
 ## Timer
 
 ![Timer](images/timer.jpg)
 
-A timer you set by dragging a tape, a stopwatch, and focus sessions with breaks. The time left stays in the closed notch.
+A timer you set by dragging a tape, a stopwatch, and focus sessions with breaks. The time left stays in the closed notch. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
 
-**Options:** length of focus and breaks, a long break after several sessions, breaks that start by themselves, up to four presets, the end sound, and time left or end time while closed.
+**Options:** length of focus and breaks, a long break after several sessions, whether breaks start by themselves, up to four presets, the end sound, and time left or end time while closed.
 
 **Needs:** nothing.
 
@@ -103,7 +103,7 @@ What is left of your Codex and Claude Code limits, when they reset, and the toke
 
 Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown or RTF, put cues in [brackets], and fit the reading to a length of time. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Options:** steady speed or your voice, words per minute, a count down before it starts, pause when you point at it, text size, column width, line spacing, highlight a word or a line, and mirrored text.
+**Options:** steady speed or your voice, words per minute, a count down before it starts, pause when you point at it, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
 
 **Needs:** nothing at a steady speed. Following your voice needs Microphone and Speech Recognition, and stays on this Mac. It has not been tried by hand yet. If you share or record your screen, assume the script can be seen.
 
@@ -131,7 +131,11 @@ Drop files, links or text on the notch and drag them out later. Files stay where
 
 What you copied: text, links, images, files and colours. Press ⇧⌘V to search it from any app. It also finds the text inside images.
 
-**Options:** recent or pinned on the tile, row size, pinned groups, paste straight into the app you are in, paste without styling, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound.
+Press ⌘K on a copy for everything you can do with it: paste it or only copy it, edit it first, give it a name, pin it, or save it as a snippet for Search. It also reads the text and QR codes in images. At the end of the same list you can delete the last 5 minutes, 15 minutes or hour, or all of today. Pinned copies stay.
+
+**Options:** recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Under Search you can set a shortcut for "Paste one after another". It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera.
+
+**Limits:** a text can be up to 50 MB and a picture up to 250 MB. Text and pictures copied on your other devices are kept too, but not files, because looking at one would fetch all of it.
 
 **Needs:** Accessibility to paste for you. Without it, jpy copies and you paste. A newer macOS may also ask whether jpy can paste from other apps. The history is not encrypted. It stays on this Mac, in a folder only your account can open. What password managers mark as private is skipped.
 
@@ -149,7 +153,7 @@ What uses your CPU, memory, energy, disk and network, with the top apps for each
 
 ![Mirror before the camera is started](images/mirror.jpg)
 
-A quick look at yourself before a call. The camera stays off until you press Start. Take a photo if you like what you see.
+A quick look at yourself before a call. Opening Mirror from the header or Search starts the camera, and leaving stops it. On a page it waits until you press Start. Take a photo if you like what you see.
 
 **Options:** which camera, the shape of the picture, flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
 
@@ -193,9 +197,11 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 Press ⌥Space in any app. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, and "task call Sam" adds a task.
 
-**Options:** the shortcut, your links and snippets, which kinds of results to show and in what order, and whether recent things appear before you type.
+**Options:** the shortcuts, your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things appear before you type.
 
 **Needs:** nothing for most of it. A web link opens in your browser. What it learns about your habits stays on this Mac.
+
+**Coming from Raycast:** run Export Snippets or Export Quicklinks there, then choose the file in Settings, Search, Snippets. jpy shows how many it found before it adds any, skips the ones you already have, and opens nothing. Links to files, and links with more than one blank to fill in, are left out.
 
 ## Alerts
 

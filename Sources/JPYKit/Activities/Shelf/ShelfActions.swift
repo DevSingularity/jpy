@@ -7,10 +7,14 @@ final class ShelfActions: NSObject {
     enum Hold { case menu, share, openPanel, preview }
 
     weak var state: NotchState?
-    weak var keyboard: NSView?
-    weak var shareAnchor: NSView?
+    /// The notch and a window can both show the shelf. Each adds its views here.
+    let keyboards = NSHashTable<NSView>.weakObjects()
+    let shareAnchors = NSHashTable<NSView>.weakObjects()
+    private var keyboard: NSView? { inUse(keyboards) }
+    private var shareAnchor: NSView? { inUse(shareAnchors) }
     private unowned let model: ShelfModel
-    private var holds: Set<Hold> = []
+    /// With whom each hold was taken, so the same one gets it back.
+    private var holds: [Hold: NotchState] = [:]
     private var picker: NSSharingServicePicker?
     private var draggedOut: Set<UUID> = []
 
@@ -20,11 +24,19 @@ final class ShelfActions: NSObject {
 
     /// Safe to call twice, so the count can never drift.
     func hold(_ reason: Hold) {
-        if holds.insert(reason).inserted { state?.holds += 1 }
+        guard holds[reason] == nil, let state = (keyboard as? ShelfKeyboard.KeyView)?.state ?? state else { return }
+        holds[reason] = state
+        state.holds += 1
     }
 
     func release(_ reason: Hold) {
-        if holds.remove(reason) != nil { state?.holds -= 1 }
+        holds.removeValue(forKey: reason)?.holds -= 1
+    }
+
+    /// The one in the window that was just used.
+    private func inUse(_ views: NSHashTable<NSView>) -> NSView? {
+        let shown = views.allObjects.filter { $0.window != nil }, window = NSApplication.shared.currentEvent?.window
+        return shown.first { $0.window === window } ?? shown.first { $0.window?.isKeyWindow == true } ?? shown.first
     }
 
     func viewDisappeared() {
@@ -47,8 +59,7 @@ final class ShelfActions: NSObject {
     func copySelection() {
         let items = model.usableSelection
         guard !items.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects(items.map(\.payload))
+        Clipboard.write { $0.writeObjects(items.map(\.payload)) }
     }
 
     /// Returns false when this Mac cannot send them.
@@ -62,7 +73,7 @@ final class ShelfActions: NSObject {
     }
 
     /// Paths for files, addresses for links, and text as it is.
-    func copyPaths(of items: [ShelfItem], to pasteboard: NSPasteboard = .general) {
+    func copyPaths(of items: [ShelfItem], to pasteboard: NSPasteboard = Clipboard.general) {
         let lines = items.map { item in
             switch item.content {
             case .file(let file): file.path
@@ -70,8 +81,7 @@ final class ShelfActions: NSObject {
             case .text(let text): text
             }
         }
-        pasteboard.clearContents()
-        pasteboard.setString(lines.joined(separator: "\n"), forType: .string)
+        Clipboard.write(to: pasteboard) { $0.setString(lines.joined(separator: "\n"), forType: .string) }
     }
 
     func removeSelection() { model.remove(model.selection) }
@@ -82,7 +92,7 @@ final class ShelfActions: NSObject {
     }
 
     func addFiles() {
-        guard !holds.contains(.openPanel) else { return }
+        guard holds[.openPanel] == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true

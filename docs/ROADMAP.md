@@ -1,10 +1,11 @@
 # Library and connections
 
-jpy is a set of components you choose from, not a fixed set of tabs. A component does one job in the notch. A connection brings in data from a service, and a component can use several.
+jpy is a set of components you choose from, not a fixed set of tabs. A component does one job. A connection brings in data from a service, and a component can use several.
 
 ## Rules
 
-- A component that is not on a page, in the header or in the closed notch does no work at all.
+- The notch is for what stays in sight, a window for what you need now. Nobody needs every component in the notch, so each one also opens on its own from Search, a shortcut or a link such as `jpy://open/clocks`.
+- A component that is not on a page, in the header, in the closed notch or in an open window does no work at all.
 - No jpy server and no shared app secrets. A connection either goes through macOS or uses a token you create, kept in the Keychain.
 - Each component works or explains itself without a connection.
 - Everything is built in. Third-party code is not loaded. The Script component is the way to extend jpy.

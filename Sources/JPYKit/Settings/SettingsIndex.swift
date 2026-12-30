@@ -29,7 +29,7 @@ enum SettingsIndex {
 
     private static let all: [(hit: SettingsHit, title: SearchText, words: [SearchText])] = {
         let sections = SettingsSection.main.map { SettingsHit(section: $0, row: nil, words: pages[$0] ?? []) }
-            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: [$0.summary, "Reset \($0.title)", "Undo"]) }
+            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: [$0.summary, "Reset \($0.title)", "Undo", "In its own window", "Link"]) }
         let rows = options.flatMap { section, rows in rows.map { SettingsHit(section: section, row: $0.0, words: $0.1.isEmpty ? [] : $0.1.components(separatedBy: ", ")) } }
         return (sections + rows).map { ($0, SearchText($0.title), $0.words.map(SearchText.init)) }
     }()
@@ -54,6 +54,7 @@ enum SettingsIndex {
         (.search, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Paste one after another", "Shortcut, Paste next, Clipboard"), ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Files", "Spotlight"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("What you use", "Forget, Privacy, Habits"),
+            ("Import from Raycast", "Choose file, Snippets, Quicklinks"),
         ]),
         (.alerts, [("Show hardware alerts", "Volume, Brightness, Sound"), ("Show when power is plugged in or out", "Charging, Battery, Connected"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission")]),
         (.component(.calendar), [
@@ -84,7 +85,7 @@ enum SettingsIndex {
         ]),
         (.component(.prompter), [
             ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Size", "Text size, Font"), ("Column", "Width"),
-            ("Line spacing", ""), ("Highlight", "Word, Line"), ("Mirror the text", "Glass"),
+            ("Line spacing", ""), ("Highlight", "Word, Line"), ("Mirror the text", "Glass"), ("Hide from screen sharing", "Privacy, Recording"),
         ]),
         (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Open when a drag starts", "Drop"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),
         (.component(.mirror), [("Camera", "Webcam"), ("Shape", "Circle"), ("Flip the picture", "Mirrored"), ("Zoom", ""), ("Light around the picture", "Ring light"), ("Put photos", "Shelf, Clipboard")]),

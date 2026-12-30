@@ -1,16 +1,12 @@
-import ServiceManagement
 import SwiftUI
 
 struct GeneralSettings: View {
     @Bindable var preferences: Preferences
-    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
+    @State private var login = LoginItem()
 
     var body: some View {
         Section {
-            Toggle("Open at login", isOn: $opensAtLogin)
-                .onChange(of: opensAtLogin) { _, enabled in setLoginItem(enabled) }
-            if let loginError { Caution(loginError, isError: true) }
+            LoginToggle(item: login)
             Picker("Show on", selection: $preferences.values.display) {
                 Text("Display with a notch").tag(DisplayChoice.notch)
                 Text("Main display").tag(DisplayChoice.main)
@@ -29,17 +25,6 @@ struct GeneralSettings: View {
             .disabled(!preferences.values.opensOnHover)
         } footer: {
             SectionNote("A click or a two-finger swipe down always works.")
-        }
-    }
-
-    private func setLoginItem(_ enabled: Bool) {
-        guard enabled != (SMAppService.mainApp.status == .enabled) else { return }
-        do {
-            enabled ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister()
-            loginError = nil
-        } catch {
-            loginError = "Could not change the login item. \(error.localizedDescription)"
-            opensAtLogin = SMAppService.mainApp.status == .enabled
         }
     }
 }

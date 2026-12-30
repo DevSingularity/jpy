@@ -43,7 +43,7 @@ struct FocusTotal: View {
 
     private var rounds: Int { model.roundsToday }
     /// Rounds from before jpy kept their length have no time.
-    private var time: String? { model.secondsToday > 0 ? TimerFormat.total(model.secondsToday) : nil }
+    private var time: String? { model.secondsToday >= 60 ? TimerFormat.total(model.secondsToday) : nil }
 
     var body: some View {
         HStack(spacing: 5) {
@@ -59,8 +59,8 @@ struct FocusTotal: View {
     private var text: String {
         guard let time else { return "\(rounds) today" }
         return switch detail {
-        case .rounds: "\(time) in \(rounds) \(rounds == 1 ? "round" : "rounds")"
-        case .today: "\(time) today"
+        case .rounds where rounds > 0: "\(time) in \(rounds) \(rounds == 1 ? "round" : "rounds")"
+        case .rounds, .today: "\(time) today"
         case .none: time
         }
     }

@@ -68,7 +68,7 @@ struct CalendarSettings: View {
         Section {
             Toggle(isOn: options.announcesCalls) {
                 Text("Widen for calls")
-                Text("Shows the title for the minute before and after the start.")
+                Text("Shows the title and Join from a minute before until you join, for ten minutes at most.")
             }
             Toggle(isOn: options.keepsWorkingHours) {
                 Text("Only in working hours")

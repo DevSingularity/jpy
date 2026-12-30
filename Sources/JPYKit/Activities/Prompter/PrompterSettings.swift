@@ -48,6 +48,10 @@ struct PrompterSettings: View {
                 Text("Mirror the text")
                 Text("For teleprompter glass.")
             }
+            Toggle(isOn: $preferences.values.prompterOptions.hidesFromScreenSharing) {
+                Text("Hide from screen sharing")
+                Text("While a script is open. macOS may ignore it, so try a test recording first.")
+            }
         }
     }
 
