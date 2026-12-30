@@ -253,6 +253,31 @@ import Testing
         #expect(ids.contains("com.apple.Safari") && !ids.contains("com.apple.TextEdit"))
     }
 
+    @MainActor @Test func tomorrowComesAlongOnceTodayIsOver() {
+        let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
+        model.loadDemo()
+        #expect(model.agenda()?.count == 1)
+        // From 10:17 to after climbing ends at 20:00.
+        model.showDemoCall(minutesLate: 9 * 60 + 40)
+        #expect(model.agenda()?.count == 1)
+        model.showDemoCall(minutesLate: 10)
+        #expect(model.agenda()?.map { $0.events.map(\.title) }.last == ["Dentist"] && model.agenda()?.count == 2)
+        model.select(model.today.addingTimeInterval(-86400))
+        #expect(model.agenda()?.count == 1, "only for today")
+    }
+
+    @Test func aDayWithNothingTimedIsNotOver() {
+        let day = DaySchedule(day: at(10), events: [event("Trip", at(10), at(11), allDay: true)], calendar: calendar)
+        #expect(!day.isOver(at: at(10, 23)))
+    }
+
+    @MainActor @Test func theCallLinkCanBeCopied() throws {
+        let pasteboard = NSPasteboard.withUniqueName(), model = CalendarModel(preferences: Preferences(defaults: nil))
+        defer { pasteboard.releaseGlobally() }
+        model.copyLink(try #require(call("https://meet.google.com/abc-defg-hij")), to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == "https://meet.google.com/abc-defg-hij")
+    }
+
     @Test func eventLinksNameTheOccurrence() {
         let once = event("AB-1", at(10, 9), at(10, 10))
         #expect(CalendarLinks.url(for: once)?.absoluteString == "ical://ekevent/AB-1?method=show&options=more")

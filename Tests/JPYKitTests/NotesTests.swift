@@ -45,6 +45,20 @@ import Testing
         #expect(relaunched.text == "First line\nSecond line")
     }
 
+    @Test func aHeadingOpensItsNoteAgain() {
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        model.text = "Groceries"
+        model.open(heading: "Design review, 11 March")
+        #expect(model.notes.count == 2 && model.text == "Design review, 11 March\n" && model.cursor == 24)
+        model.text += "- [ ] Ask about tiles"
+        model.select(1)
+        model.open(heading: "Design review, 11 March")
+        #expect(model.notes.count == 2 && model.text.hasSuffix("tiles"))
+        model.open(heading: "Design review, 18 March")
+        #expect(model.notes.count == 3 && model.notes[0].text == "Groceries")
+    }
+
     @Test func debouncesAutosave() async throws {
         let model = NotesModel(directory: folder, debounce: .milliseconds(80), notificationCenter: center)
         model.start()

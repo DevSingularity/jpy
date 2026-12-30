@@ -133,6 +133,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.windows.pauseShortcuts = pause
         services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
+        services.bring = { [weak self] activity in
+            guard let self else { return }
+            let isWindow = services.standalone.open[activity] != nil || services.preferences.values.place(of: activity) == .window
+            if !isWindow, services.state.phase == .open { return services.present(activity) }
+            if isWindow { notch.close() }
+            reveal(activity)
+        }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         services.pulls.openConnections = { [weak self] in self?.showSettings(.connections) }
         services.script.openSettings = { [weak self] in self?.showSettings(.component(.script)) }

@@ -65,6 +65,12 @@ struct DaySchedule: Equatable {
         return events.firstIndex { !Self.fills($0, interval) && $0.start > now } ?? events.count
     }
 
+    /// There was something at a set time today, and all of it has ended.
+    func isOver(at now: Date) -> Bool {
+        let timed = events.filter { !Self.fills($0, interval) && !$0.isDeclined }
+        return !timed.isEmpty && timed.allSatisfy { isPast($0, at: now) }
+    }
+
     func isPast(_ event: CalendarEvent, at now: Date) -> Bool { event.end <= now || interval.end <= now }
 
     func timeText(for event: CalendarEvent, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
