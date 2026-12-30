@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import JPYKit
 
@@ -175,12 +176,47 @@ import Testing
         #expect(model.services.clocks.places == [place] && model.stage.clocks.places == [place])
     }
 
-    @Test func nothingOpensAtLoginUntilSomebodyAsks() {
-        let model = makeModel()
-        WelcomeStep.allCases.forEach(model.go)
-        #expect(!model.login.isOn)
-        model.login.set(true)
-        #expect(model.login.isOn && model.login.problem == nil)
+    /// What macOS has, what jpy remembers, and a Welcome that uses both.
+    private func atLogin(_ login: LoginItem) -> WelcomeModel { WelcomeModel(services: Services(preferences: Preferences(defaults: nil), isDemo: true), login: login) }
+
+    @Test func openingAtLoginIsTickedAndSetOnlyByFinishing() {
+        for finishes in [true, false] {
+            let model = atLogin(LoginItem(.sample()))
+            WelcomeStep.allCases.forEach(model.go)
+            #expect(model.opensAtLogin && !model.login.isOn)
+            if finishes { #expect(model.finish()) } else { model.leave() }
+            #expect(model.login.isOn == finishes)
+        }
+    }
+
+    @Test func aClearedTickStaysClearedAlsoAfterQuittingHalfway() {
+        let defaults = MemoryDefaults(), model = atLogin(LoginItem(.sample(), defaults: defaults))
+        model.setOpensAtLogin(false)
+        let again = atLogin(LoginItem(.sample(), defaults: defaults))
+        #expect(!again.opensAtLogin && again.finish() && !again.login.isOn)
+    }
+
+    @Test func turningItOffInSettingsCountsToo() {
+        let defaults = MemoryDefaults(), settings = LoginItem(.sample(), defaults: defaults)
+        settings.set(true)
+        #expect(atLogin(LoginItem(.sample(.on), defaults: defaults)).opensAtLogin)
+        settings.set(false)
+        #expect(!atLogin(LoginItem(.sample(), defaults: defaults)).opensAtLogin)
+        // Turned off in System Settings, which jpy only sees as waiting.
+        #expect(!atLogin(LoginItem(.sample(.needsApproval))).opensAtLogin)
+    }
+
+    @Test func welcomeSaysWhenMacOSRefusesAndLetsGo() {
+        let model = atLogin(LoginItem(.init { .off } set: { _ in throw CocoaError(.featureUnsupported) }))
+        #expect(!model.finish() && model.login.problem != nil && !model.opensAtLogin)
+        #expect(model.finish())
+    }
+
+    @Test func theTickIsOnTheLastStep() {
+        let model = atLogin(LoginItem(.sample()))
+        model.go(to: .open)
+        let ticks = AccessibilityTree.read(WelcomeView(model: model) {}, size: WelcomeView.size).filter { $0.role == "AXCheckBox" }
+        #expect(ticks.first { $0.label == "Open at login" }?.value == "1", "\(ticks)")
     }
 
     @Test func theLoginSwitchSaysWhatWentWrong() {
@@ -188,10 +224,21 @@ import Testing
         let blocked = LoginItem(.init { status } set: { asked.append($0); status = .needsApproval })
         #expect(asked.isEmpty)
         blocked.set(true)
-        #expect(asked == [true] && !blocked.isOn && blocked.problem?.contains("Login Items") == true)
+        #expect(asked == [true] && blocked.isOn)
         let failing = LoginItem(.init { .off } set: { _ in throw CocoaError(.featureUnsupported) })
         failing.set(true)
         #expect(!failing.isOn && failing.problem != nil)
+    }
+
+    /// The next time the page opens, macOS still waits.
+    @Test func theLoginSwitchSaysThatMacOSWaitsEveryTime() {
+        var status = LoginItem.Status.needsApproval
+        let item = LoginItem(.init { status } set: { status = $0 ? .needsApproval : .off })
+        func said() -> [AXItem] { AccessibilityTree.read(Form { LoginToggle(item: item) }.formStyle(.grouped), size: CGSize(width: 540, height: 200)) }
+        #expect(item.isOn && said().contains { ($0.label + $0.value).contains("Login Items") })
+        #expect(said().contains { $0.role == "AXButton" && $0.label == "Open System Settings for Login Items" })
+        item.set(false)
+        #expect(status == .off && !item.isOn && !said().contains { $0.role == "AXButton" })
     }
 
     @Test func choicesKeepOtherPreferences() {

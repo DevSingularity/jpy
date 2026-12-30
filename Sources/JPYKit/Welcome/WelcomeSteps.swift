@@ -173,11 +173,15 @@ struct WelcomeGestures: View {
         VStack(spacing: 12) {
             gestures.fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 10) {
-                if values.running.contains(.clipboard) { copies }
                 VStack(alignment: .leading, spacing: 2) {
-                    LoginToggle(item: model.login).toggleStyle(.checkbox)
-                    note("Without it, jpy stays closed after a restart.")
+                    Toggle("Open at login", isOn: Binding { model.opensAtLogin } set: { model.setOpensAtLogin($0) }).toggleStyle(.checkbox)
+                    if let problem = model.login.problem {
+                        Caution(problem, isError: true).padding(.leading, 20)
+                    } else {
+                        note("jpy is there again after a restart. Set only when you click Done.")
+                    }
                 }
+                if values.running.contains(.clipboard) { copies }
                 Text("Right-click a component to change or remove it. Settings and Quit are under the jpy icon in the menu bar. No icon there? Open jpy again and Settings opens.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

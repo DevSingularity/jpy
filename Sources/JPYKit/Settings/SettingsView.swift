@@ -39,7 +39,11 @@ struct SettingsPage: View {
         case .shortcuts: Form { ShortcutsSettings(quick: services.quick, preferences: preferences) }.formStyle(.grouped)
         case .pages: PagesView(preferences: preferences, navigation: navigation)
         case .setups: SetupsView(preferences: preferences, navigation: navigation)
-        case .alerts: Form { HUDSettings(monitor: services.hardware, preferences: preferences) }.formStyle(.grouped)
+        case .alerts: Form {
+            HUDSettings(monitor: services.hardware, preferences: preferences) {
+                if let row = SettingsIndex.rows.first(where: { $0.section == .component(.devices) && $0.row == "Headphones connecting" }) { navigation.open(row) }
+            }
+        }.formStyle(.grouped)
         case .about: AboutView()
         case .component(let activity): ComponentSettings(activity: activity, services: services, navigation: navigation).id(activity)
         }

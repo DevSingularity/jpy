@@ -228,7 +228,7 @@ Snap the front window to a half, a quarter, a third, the centre or the whole scr
 
 The battery of your Bluetooth headphones, mouse, keyboard and more, with the lowest one large. After a while it also says about how many hours of use are left. Not every device reports its battery. A low battery warns once, with the hours left when they are known, and a last time at half that level. A warning you could not see, because the Mac was locked or an app filled the display, comes later.
 
-**Options:** which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect, which device to show while closed, and whether it shows only when it is low.
+**Options:** which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect (also without Devices in the notch, then without name and battery), which device to show while closed, and whether it shows only when it is low.
 
 **Needs:** nothing. It reads what macOS already knows. If Bluetooth access for jpy is off in System Settings, the tile says so.
 
@@ -260,8 +260,8 @@ Copy "Dinner with Ana Friday 7pm" or an address, open Search within five minutes
 
 ![The volume shown in the notch](images/alert.jpg)
 
-Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Replace system alerts**, because macOS shows its own. In full screen and while jpy is open the keys still get the display of macOS, because the closed notch is not there to show it. Agents, Devices and Countdowns show their warnings there too, each with its own option.
+Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Show volume and brightness in the notch**, first in Settings, Alerts. It replaces the display of macOS and asks for the permission that takes. In full screen and while jpy is open the keys still get the display of macOS, because the closed notch is not there to show it. Agents, Devices and Countdowns show their warnings there too, each with its own option.
 
-**Options:** each alert on or off (volume, brightness, keyboard light, headphones, power connected or disconnected, low battery and at what level), a bar or only the number, how long they stay, and whether they replace the ones macOS shows.
+**Options:** volume and brightness in the notch, both or one of them, and whether they replace the ones macOS shows. Power connected or disconnected, low battery and at what level, and keyboard light, each on or off. A bar or only the number, and how long they stay. Headphones connecting is an option of [Devices](#devices).
 
 **Needs:** nothing to show them. Replacing the macOS display needs Accessibility, on macOS 27.3 for all apps.

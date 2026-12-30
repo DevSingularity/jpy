@@ -11,11 +11,11 @@ import Testing
     }
 
     @Test func onlyWhatIsUsedAndMissingNeedsThePerson() {
-        #expect(JPYStatus.items(for: values(), status: { _ in .notAsked }).isEmpty)
-        #expect(JPYStatus.items(for: values([.calendar, .windows]), status: { _ in .granted }).isEmpty)
-        #expect(JPYStatus.items(for: values([.calendar, .windows]), status: { $0 == .calendar ? .denied : .notAsked })
-            == [.permission(.calendar, .denied), .permission(.accessibility, .notAsked)])
-        #expect(JPYStatus.items(for: values([.windows]), status: { _ in .notAsked }, isForgotten: true, takenShortcuts: 2) == [.forgotten, .shortcutsTaken(2)])
+        #expect(JPYStatus.items(for: values(), status: { _ in .notAsked }).needed.isEmpty)
+        #expect(JPYStatus.items(for: values([.calendar, .windows]), status: { _ in .granted }).needed.isEmpty)
+        let some = JPYStatus.items(for: values([.calendar, .windows]), status: { $0 == .calendar ? .denied : .notAsked })
+        #expect(some.needed == [.permission(.calendar, .denied)] && some.optional == [.permission(.accessibility, .notAsked)])
+        #expect(JPYStatus.items(for: values([.windows]), status: { _ in .notAsked }, isForgotten: true, takenShortcuts: 2).needed == [.forgotten, .shortcutsTaken(2)])
     }
 
     @Test func replacingSystemAlertsNeedsAccessibility() {
@@ -27,9 +27,9 @@ import Testing
 
     @Test func blockedCopiesMatterOnlyWhileTheyAreKept() {
         var values = values([.clipboard])
-        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true) == [.copiesBlocked])
+        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true).needed == [.copiesBlocked])
         values.clipboardOptions.keepsHistory = false
-        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true).isEmpty)
+        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true).needed.isEmpty)
     }
 
     @Test func refusingAccessibilityLeadsToSystemSettings() async {
@@ -38,25 +38,67 @@ import Testing
         services.preferences.values = values([.windows])
         var asked: [WelcomePermission] = []
         let status = JPYStatus(services: services, access: WelcomeAccess { _ in .notAsked } request: { asked.append($0) })
-        #expect(status.items == [.permission(.accessibility, .notAsked)] && asked.isEmpty, "looking asks nothing")
+        #expect(status.optional == [.permission(.accessibility, .notAsked)] && status.items.isEmpty && asked.isEmpty, "looking asks nothing")
         await status.ask(for: .accessibility)
-        #expect(status.items == [.permission(.accessibility, .denied)] && asked == [.accessibility])
+        #expect(status.items == [.permission(.accessibility, .denied)] && status.optional.isEmpty && asked == [.accessibility])
+    }
+
+    /// Somebody new, who went through Welcome without allowing anything.
+    @Test func whatNobodyAskedForIsNotAWarning() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        services.preferences.values.pinned = [.windows, .tasks, .clipboard]
+        #expect(JPYStatus(services: services, access: .sample()).items.isEmpty)
+        // Refused, or turned off after it worked.
+        #expect(JPYStatus(services: services, access: .sample([.calendar: .denied])).items == [.permission(.calendar, .denied)])
+        // Turned on by hand, and it does nothing without.
+        services.preferences.values.replacesSystemAlerts = true
+        #expect(JPYStatus(services: services, access: .sample()).items == [.permission(.accessibility, .notAsked)])
+    }
+
+    @Test func thePageOffersItQuietly() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        let texts = AccessibilityTree.read(Form { GeneralSettings(services: services, navigation: SettingsNavigation(), access: .sample()) }.formStyle(.grouped), size: CGSize(width: 540, height: 1500)).map { $0.label + $0.value }
+        #expect(texts.contains { $0.contains("Nothing needs you") } && texts.contains("Optional") && texts.contains("Allow Camera"), "\(texts)")
+        #expect(!texts.contains { $0.contains("Everything works") || $0.contains("need you") })
+    }
+
+    @Test func aLoginItemThatWaitsNeedsThePersonUntilMacOSAgrees() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        var answer = LoginItem.Status.needsApproval
+        let login = LoginItem(.init { answer } set: { _ in }), access = WelcomeAccess { _ in .granted } request: { _ in }
+        let texts = AccessibilityTree.read(Form { GeneralSettings(services: services, navigation: SettingsNavigation(), access: access, login: login) }.formStyle(.grouped), size: CGSize(width: 540, height: 1500)).map { $0.label + $0.value }
+        #expect(texts.contains { $0.contains("1 thing needs you") } && texts.filter { $0 == "Open System Settings for Login Items" }.count == 2, "\(texts)")
+        let status = JPYStatus(services: services, access: access, login: login)
+        #expect(status.items == [.loginBlocked])
+        answer = .on
+        status.refresh()
+        #expect(status.items.isEmpty && login.status == .on)
+    }
+
+    @Test func theKeysNeedEveryApp() {
+        var values = values([.windows])
+        #expect(WelcomeAccess.isEnough(.chosenApps, for: values) && !WelcomeAccess.isEnough(.nothing, for: values))
+        values.replacesSystemAlerts = true
+        #expect(!WelcomeAccess.isEnough(.chosenApps, for: values) && WelcomeAccess.isEnough(.everyApp, for: values))
     }
 
     @Test func copiesWithoutAPlaceInTheNotchStillMatter() {
         var values = values()
-        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true) == [.copiesBlocked], "The shortcut keeps it running")
+        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true).needed == [.copiesBlocked], "The shortcut keeps it running")
         (values.clipboardShortcut, values.clipboardOptions.pasteNextShortcut) = (nil, nil)
-        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true).isEmpty)
+        #expect(JPYStatus.items(for: values, status: { _ in .granted }, isClipboardBlocked: true).needed.isEmpty)
     }
 
     @Test func tasksFromElsewhereDoNotNeedReminders() {
-        #expect(JPYStatus.items(for: values([.tasks]), status: { _ in .denied }, hasOtherTasks: true).isEmpty)
-        #expect(JPYStatus.items(for: values([.tasks]), status: { _ in .denied }) == [.permission(.reminders, .denied)])
+        #expect(JPYStatus.items(for: values([.tasks]), status: { _ in .denied }, hasOtherTasks: true).needed.isEmpty)
+        #expect(JPYStatus.items(for: values([.tasks]), status: { _ in .denied }).needed == [.permission(.reminders, .denied)])
     }
 
     @Test func aTokenThatIsRefusedIsNotFine() {
-        #expect(JPYStatus.items(for: values([.tasks]), status: { _ in .granted }, refused: [.todoist]) == [.refused(.todoist)])
+        #expect(JPYStatus.items(for: values([.tasks]), status: { _ in .granted }, refused: [.todoist]).needed == [.refused(.todoist)])
     }
 
     /// Somebody turns a permission off in System Settings while this page is open beside it.
