@@ -3,7 +3,7 @@ import Foundation
 
 @MainActor
 final class CoreAudioInputs: AudioInputs {
-    private var system: AudioListener?
+    private var system: [AudioListener] = []
     private var device: [AudioListener] = []
     private var onChange: (@MainActor () -> Void)?
 
@@ -11,16 +11,27 @@ final class CoreAudioInputs: AudioInputs {
 
     var current: (any InputDevice)? { CoreAudioInput.current }
 
+    var all: [any InputDevice] {
+        AudioObject.choosable(kAudioObjectPropertyScopeInput).map(CoreAudioInput.init).map { (input: $0, name: $0.name) }.sorted { ($0.name, $0.input.object) < ($1.name, $1.input.object) }.map(\.input)
+    }
+
+    func select(_ id: String) -> Bool {
+        guard let input = AudioObject.choosable(kAudioObjectPropertyScopeInput).map(CoreAudioInput.init).first(where: { $0.id == id }) else { return false }
+        return AudioObject.setDefault(kAudioHardwarePropertyDefaultInputDevice, to: input.object)
+    }
+
     func listen(_ onChange: @escaping @MainActor () -> Void) {
         self.onChange = onChange
-        system = AudioListener(object: AudioObject.system, address: CoreAudioInput.defaultInput) { [weak self] in
-            self?.followDevice()
-            self?.onChange?()
+        system = [CoreAudioInput.defaultInput, AudioObject.address(kAudioHardwarePropertyDevices)].compactMap { address in
+            AudioListener(object: AudioObject.system, address: address) { [weak self] in
+                self?.followDevice()
+                self?.onChange?()
+            }
         }
         followDevice()
     }
 
-    func stopListening() { (system, device, onChange) = (nil, [], nil) }
+    func stopListening() { (system, device, onChange) = ([], [], nil) }
 
     private func followDevice() {
         guard let input = CoreAudioInput.current else { return device = [] }

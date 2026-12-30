@@ -329,6 +329,8 @@ private final class Mic: AudioInputs, InputDevice {
     var listens = 0
     nonisolated init() {}
     var current: (any InputDevice)? { isThere ? self : nil }
+    var all: [any InputDevice] { isThere ? [self] : [] }
+    func select(_ id: String) -> Bool { false }
     func listen(_ onChange: @escaping @MainActor () -> Void) { listens += 1 }
     func stopListening() {}
     nonisolated var id: String { "mic" }

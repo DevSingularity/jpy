@@ -30,8 +30,15 @@ private final class FakeDevice: InputDevice {
 
 @MainActor private final class FakeInputs: AudioInputs {
     var current: (any InputDevice)? { didSet { onChange?() } }
+    var all: [any InputDevice]
+    var refuses = false
     var onChange: (@MainActor () -> Void)?
-    init(_ device: FakeDevice?) { current = device }
+    init(_ device: FakeDevice?, others: FakeDevice...) { (current, all) = (device, [device].compactMap { $0 } + others) }
+    func select(_ id: String) -> Bool {
+        guard !refuses, let next = all.first(where: { $0.id == id }) else { return false }
+        current = next
+        return true
+    }
     func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
     func stopListening() { onChange = nil }
 }
@@ -341,6 +348,23 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
         #expect(inputs.onChange == nil)
     }
 
+    @Test func choosesTheMicrophoneAndShowsWhatTheMacUses() {
+        let inputs = FakeInputs(FakeDevice("Built-in", mute: false), others: FakeDevice("Buds", mute: true)), microphone = Microphone(inputs: inputs, defaults: nil)
+        microphone.setVisible(true)
+        #expect(microphone.choices.map(\.name) == ["Built-in", "Buds"] && microphone.current?.name == "Built-in")
+        microphone.select(microphone.choices[1])
+        #expect(inputs.current?.id == "Buds" && microphone.status == .ready(name: "Buds", isMuted: true))
+        inputs.refuses = true
+        microphone.select(microphone.choices[0])
+        #expect(microphone.current?.name == "Buds" && microphone.refused?.name == "Built-in", "It never shows what was only asked for")
+        inputs.current = inputs.all[0]
+        #expect(microphone.refused == nil && microphone.current?.name == "Built-in")
+        inputs.current = nil
+        #expect(microphone.current == nil)
+        microphone.setVisible(false)
+        #expect(inputs.onChange == nil)
+    }
+
     // MARK: All together
 
     @Test func demoLeavesTheMacAlone() {
@@ -479,6 +503,29 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
         try await eventually("a hidden tool stops") { inputs.onChange == nil && model.awake.session == nil }
         #expect(power.live.isEmpty)
         model.stop()
+    }
+
+    @Test func staysAwakeUntilATimeOfDay() async throws {
+        let power = FakePower(), awake = KeepAwake(power: power, battery: FakeBattery(nil), defaults: nil), end = Date() + 5400
+        awake.turnOn(until: end)
+        #expect(awake.session == .init(end: end, length: awake.session?.length) && awake.ending == "Until \(KeepAwake.time(end))")
+        #expect(awake.timeLeft == "1h 30m" && (awake.fractionLeft ?? 0) > 0.99)
+        awake.turnOn(.hour)
+        #expect(awake.ending == nil && power.live.count == 1)
+        awake.turnOn(until: Date() - 1)
+        #expect(awake.session?.span == .hour, "A time that is over changes nothing")
+        awake.turnOn(until: Date() + 0.1)
+        try await eventually("ends") { awake.session == nil && power.live.isEmpty }
+    }
+
+    @Test func theHoursToChooseAreFullAndInOrder() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Berlin"))
+        // The night the clocks go forward, so there is no two o'clock.
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 28, hour: 22, minute: 40)))
+        let hours = KeepAwake.hours(after: now, calendar: calendar)
+        #expect(hours.count == 12 && hours.map { calendar.component(.hour, from: $0) }.prefix(5) == [23, 0, 1, 3, 4])
+        #expect(hours.allSatisfy { calendar.component(.minute, from: $0) == 0 } && hours == hours.sorted())
     }
 
     @Test func endsOnTimeWithoutShowingIt() async throws {
