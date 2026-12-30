@@ -59,6 +59,9 @@ enum Theme {
     static let margin: CGFloat = 14
     static let tileRadius: CGFloat = 20
     static let gap: CGFloat = 10
+    /// Rows that light up reach past the margin, so their text stays on it.
+    static let rowInset: CGFloat = 6
+    static let rowRadius = tileRadius - rowInset
 
     static let panelWidth: CGFloat = 640
     /// Space an activity gets, below the header.
@@ -67,7 +70,7 @@ enum Theme {
     static let tallContentHeight: CGFloat = 372
     static let fullWidth: CGFloat = panelWidth - margin * 2
 
-    // Motion. Opening has a little give, closing has none.
+    // Motion. Neither overshoots.
     static let open = Animation.spring(response: 0.42, dampingFraction: 1)
     /// For people who prefer no give at all.
     static let calm = Animation.easeOut(duration: 0.22)
