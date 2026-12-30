@@ -83,18 +83,18 @@ struct Template: Equatable {
         return (result, caret.map { result.distance(from: $0, to: result.endIndex) } ?? 0)
     }
 
-    /// Editors turn straight quotes into curly ones.
-    private static var pattern: Regex<(Substring, Substring, Substring, Substring)> {
-        #/\{(\w+)((?:\s+\w+\s*=\s*(?:["“”][^"“”]*["“”]|[^\s}|"“”]+))*)((?:\s*\|\s*[\w-]+)*)\s*\}/#
-    }
+    /// Editors turn straight quotes into curly ones. Kept, because Search reads its links on every key and building this costs more than using it.
+    private static let pattern = #/\{(\w+)((?:\s+\w+\s*=\s*(?:["“”][^"“”]*["“”]|[^\s}|"“”]+))*)((?:\s*\|\s*[\w-]+)*)\s*\}/#
 }
 
 private extension Template.Filled {
+    private static let option = #/(\w+)\s*=\s*(?:["“”]([^"“”]*)["“”]|([^\s}|"“”]+))/#
+
     /// nil when Raycast would not fill it in either.
     init?(_ name: Substring, options text: Substring, changes list: Substring, in place: Template.Place) {
         guard let kind = Template.Kind(rawValue: String(name)), kind != (place == .snippet ? .query : .cursor) else { return nil }
         var options: [String: String] = [:]
-        for option in text.matches(of: #/(\w+)\s*=\s*(?:["“”]([^"“”]*)["“”]|([^\s}|"“”]+))/#) { options[String(option.1)] = String(option.2 ?? option.3 ?? "") }
+        for option in text.matches(of: Self.option) { options[String(option.1)] = String(option.2 ?? option.3 ?? "") }
         let names = list.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }, changes = names.compactMap(Template.Change.init)
         let allowed: Set<String> = switch kind {
         case .date, .time, .datetime, .day: ["offset", "format", "locale"]
