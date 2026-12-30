@@ -38,6 +38,7 @@ import Testing
         case let model as TimerModel: model.isTicking
         case let model as MirrorModel: model.phase != .off
         case let model as AgentsModel: model.samplingMode != nil
+        case let model as SystemModel: model.plan != nil
         default: false
         }
     }

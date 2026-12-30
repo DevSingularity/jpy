@@ -166,11 +166,13 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 
 ![System](images/system.jpg)
 
-What uses your CPU, memory, energy, disk and network, with the top apps for each.
+What uses your CPU, memory, energy, disk and network, with the top apps for each and a graph of the last 24 seconds. A whole page also splits memory into app, wired and compressed. Energy per app is an estimate.
 
-**Options:** none yet.
+It reads your Mac only while you look at it. While closed, it reads just the one or two values shown there.
 
-**Needs:** nothing. Only apps macOS lets jpy read are counted.
+**Options:** which readings and in what order, which one it opens to, a new reading every 2, 4 or 6 seconds, bytes or bits for the network, how many top apps, what sits left and right of the camera, and a level for each reading above which it takes a warning colour.
+
+**Needs:** nothing. Only apps macOS lets jpy read are counted. A Mac without a battery shows no power draw.
 
 ## Mirror
 
