@@ -47,10 +47,15 @@ struct StandaloneView: View {
         .ignoresSafeArea()
     }
 
+    /// These have their name on the tile, but the clipboard's history does not.
+    private var saysItsName: Bool { activity == .shelf || activity == .clipboard && !window.isTall }
+
     private var header: some View {
         HStack(spacing: 6) {
-            Image(systemName: activity.symbol).symbolRenderingMode(.monochrome).font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
-            Text(activity.title).font(.islandBody).accessibilityAddTraits(.isHeader)
+            if !saysItsName {
+                Image(systemName: activity.symbol).symbolRenderingMode(.monochrome).font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+                Text(activity.title).font(.islandBody).accessibilityAddTraits(.isHeader)
+            }
             Spacer(minLength: 0)
             HStack(spacing: 2) {
                 IconButton(symbol: window.isPinned ? "pin.fill" : "pin", label: "Keep open", tint: window.isPinned ? Theme.primary : Theme.secondary,

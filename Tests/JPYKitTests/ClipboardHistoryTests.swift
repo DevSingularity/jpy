@@ -468,6 +468,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         try await eventually("search again") { editor()?.isFieldEditor == true }
 
         editor()?.insertText("ha", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await model.finder.settled()
         #expect(model.finder.query == "ha" && model.finder.selected?.text == "Harbour Street 14")
         editor()?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         try await eventually("used and closed") { self.closed == 1 }

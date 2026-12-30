@@ -25,6 +25,7 @@ MainActor.assumeIsolated {
         case "windows": await check.windows()
         case "search": await check.search()
         case "rounds": await check.rounds()
+        case "keys": await check.keys()
         case "memory": await check.memory()
         case "opening": await check.opening()
         case "launch": await check.launch()

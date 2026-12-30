@@ -68,6 +68,7 @@ struct QuickSearchField: NSViewRepresentable {
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             guard currentEditor() != nil, let key = Self.key(for: event) else { return super.performKeyEquivalent(with: event) }
+            guard !event.isARepeat else { return true }
             onKey(key)
             return true
         }
@@ -98,7 +99,9 @@ struct QuickSearchField: NSViewRepresentable {
             // With text in the field these move the caret.
             case #selector(NSResponder.moveLeft(_:)) where textView.string.isEmpty: parent.onKey(.move(.left))
             case #selector(NSResponder.moveRight(_:)) where textView.string.isEmpty: parent.onKey(.move(.right))
-            case #selector(NSResponder.insertNewline(_:)): parent.onKey(.run)
+            case #selector(NSResponder.insertNewline(_:)):
+                // Held down, it would answer its own question.
+                if NSApp.currentEvent.map({ $0.type == .keyDown && $0.isARepeat }) != true { parent.onKey(.run) }
             default: return false
             }
             return true

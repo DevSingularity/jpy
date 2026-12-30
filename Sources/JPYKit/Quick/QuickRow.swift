@@ -43,6 +43,7 @@ struct QuickIcon: View {
                 AppIconImage(source: .app(app.path))
             case .command(.window(let action)):
                 WindowDiagram(action: action, size: CGSize(width: size, height: (size * 0.67).rounded()), fill: AnyShapeStyle(ActivityID.windows.tint)).accessibilityHidden(true)
+            case .command(.quit(let app)), .command(.restart(let app)): AppIconImage(source: .app(app.path))
             case .command(.open(let activity, _)): symbol(activity.symbol, activity.tint)
             case .command(.act(let action)): symbol(action.symbol, action.activity.tint)
             case .command(let command): symbol(command.symbol, Theme.primary)

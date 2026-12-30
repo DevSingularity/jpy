@@ -138,7 +138,7 @@ struct QuickView: View {
                 }
             }
             Spacer(minLength: 0)
-            if model.items.count > 1 { KeyHint(keys: model.sections.contains(where: \.isGrid) ? ["←", "↑", "↓", "→"] : ["↑", "↓"], title: "Choose").accessibilityHidden(true) }
+            if model.items.count > 1 { KeyHint(keys: model.sections.contains(where: \.isGrid) ? ["↑↓←→"] : ["↑↓"], title: "Choose").accessibilityHidden(true) }
             KeyHint(keys: ["esc"], title: model.query.isEmpty ? "Close" : "Clear") { if !model.escape() { paster.dismiss() } }
         }
         .padding(.horizontal, 5)

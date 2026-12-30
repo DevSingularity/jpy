@@ -49,7 +49,7 @@ Run the last line from the jpy project. Then open your normal jpy.
 
 ## Capture
 
-Branch `parked/capture`. Up to date with `build/v1`.
+Branch `parked/capture`. It has everything `build/v1` had on 30 December 2026.
 
 **What it does.** Select part of the screen and its text lands on your clipboard, also from a video or a slide. It reads QR and bar codes, and takes pictures of an area, a window or the screen. The last ten pictures stay on the tile to copy or drag out. It uses the macOS screenshot tool to select, and reads everything on this Mac.
 
@@ -83,7 +83,7 @@ git merge origin/parked/capture
 scripts/test.sh
 ```
 
-It brings its own section for `COMPONENTS.md` and its lines for the README. Run `scripts/screenshots.sh` for the pictures in the docs. The welcome does not mention Capture yet, on purpose: asking for Screen Recording in the first minute puts people off. Add it to a need in `Welcome.swift` if you disagree.
+If the README conflicts, keep both sides. It brings its own section for `COMPONENTS.md` and its lines for the README. Run `scripts/screenshots.sh` for the pictures in the docs. The welcome does not mention Capture yet, on purpose: asking for Screen Recording in the first minute puts people off. Add it to a need in `Welcome.swift` if you disagree.
 
 ---
 
@@ -123,7 +123,7 @@ Branch `parked/agent-approvals`.
 
 If anything looks wrong, put your copies back. That undoes everything jpy did to those files.
 
-**How to merge it.** An ordinary merge, but `build/v1` has moved on, and six files conflict today: the README, `COMPONENTS.md`, `AgentsSettings.swift`, `AppEraser.swift`, `DataSettings.swift` and `InstallTests.swift`. Take care in `AppEraser.swift`: "Erase everything" has to take the lines out of the tools' settings before it deletes jpy's folder. Then run `scripts/test.sh`, which also names any option that is missing from the Settings index or the setup rules.
+**How to merge it.** An ordinary merge, but `build/v1` has moved on, and seven files conflict today: the README, `COMPONENTS.md`, `AgentsSettings.swift`, `AgentsView.swift`, `AppEraser.swift`, `DataSettings.swift` and `InstallTests.swift`. Take care in `AppEraser.swift`: "Erase everything" has to take the lines out of the tools' settings before it deletes jpy's folder. Then run `scripts/test.sh`, which also names any option that is missing from the Settings index or the setup rules.
 
 ---
 
@@ -163,7 +163,7 @@ git switch build/v1
 git revert fc974a7
 ```
 
-Only the README conflicts today.
+The README and the wording in `InstallOffer.swift` conflict today.
 
 ---
 

@@ -86,7 +86,7 @@ struct ClipboardBrowser: View {
             Tile(padding: 0) { ClipboardEditor(text: $finder.draft, perform: perform) }
         } else if model.items.isEmpty {
             ClipboardEmptyNotice(model: model)
-        } else if let selected = finder.selected {
+        } else if let selected = finder.selected ?? finder.slots.lazy.compactMap(\.item).first {
             HStack(spacing: 8) {
                 list.frame(width: Self.listWidth)
                 Group {
@@ -98,12 +98,17 @@ struct ClipboardBrowser: View {
                 }
                 .filled()
             }
-        } else {
-            Notice(symbol: "magnifyingglass", title: "Nothing found", message: finder.query.isEmpty
-                ? "There are no \(finder.filter.title.lowercased()) in your history."
-                : "Try fewer letters\(finder.filter == .all ? "" : " or look in all kinds").",
-                   actionTitle: finder.filter == .all ? nil : "Show all kinds") { finder.filter = .all }
-        }
+            // Kept for when something is found again.
+            .unseen(finder.selected == nil)
+            .overlay { if finder.selected == nil { nothing } }
+        } else { nothing }
+    }
+
+    private var nothing: some View {
+        Notice(symbol: "magnifyingglass", title: "Nothing found", message: finder.query.isEmpty
+            ? "There are no \(finder.filter.title.lowercased()) in your history."
+            : "Try fewer letters\(finder.filter == .all ? "" : " or look in all kinds").",
+               actionTitle: finder.filter == .all ? nil : "Show all kinds") { finder.filter = .all }
     }
 
     private var list: some View {
@@ -111,17 +116,20 @@ struct ClipboardBrowser: View {
             FadingScroll {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     // Named by place, so a keystroke fills the rows that are there. Making new ones takes longer than a frame.
-                    ForEach(finder.rows.indices, id: \.self) { place in
-                        let row = finder.rows[place]
-                        switch row {
-                        case .header(let title, _):
-                            Text(title).font(.islandCaption).foregroundStyle(Theme.secondary)
-                                .padding(.leading, 10).frame(height: 24)
-                                .accessibilityAddTraits(.isHeader)
-                        case .item(let item, let index):
-                            ClipboardRow(item: item, index: index, isSelected: index == finder.index, model: model, paster: paster)
-                                .onAppear { if row == finder.rows.last { finder.showMore() } }
+                    ForEach(finder.slots.indices, id: \.self) { place in
+                        let row = finder.slots[place]
+                        Group {
+                            switch row {
+                            case .header(let title, _):
+                                Text(title).font(.islandCaption).foregroundStyle(Theme.secondary)
+                                    .padding(.leading, 10).frame(height: 24)
+                                    .accessibilityAddTraits(.isHeader)
+                            case .item(let item, let index):
+                                ClipboardRow(item: item, index: index, isSelected: index == finder.index, model: model, paster: paster)
+                                    .onAppear { if row == finder.rows.last { finder.showMore() } }
+                            }
                         }
+                        .unseen(place >= finder.rows.count)
                     }
                 }
             }

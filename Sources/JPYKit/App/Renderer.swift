@@ -120,6 +120,11 @@ enum Renderer {
                 services.quick.query = query
             }
         }
+        island("quick-quit", height: 440) { services in
+            (services.state.phase, services.state.tall) = (.open, .quick)
+            services.quick.query = "quit"
+            services.quick.selected.map { services.quick.run($0, paster: Paster(preferences: services.preferences) {}) }
+        }
         island("hud-mic", height: 60) { $0.hud.show(HUDEvent(kind: .limit, symbol: "mic.slash.fill", tint: Theme.red, level: nil, text: "Mic muted"), for: 60) }
         island("quick-private", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.options.showsRecent = false }
         island("quick-snippet", height: 440) { services in
