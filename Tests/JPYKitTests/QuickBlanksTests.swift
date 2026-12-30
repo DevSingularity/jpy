@@ -9,6 +9,8 @@ final class QuickBench {
     let preferences = Preferences(defaults: nil), pasteboard = NSPasteboard.withUniqueName()
     var opened: [String] = [], shown: [String] = [], copied: [String] = [], dismissals = 0, steps: [Int] = [], quits: [String] = [], missing: Set<String> = [], definitions: [String: String] = [:]
     var clipboard: String? = "copied"
+    let translations = FakeTranslations()
+    var rates: String? = CurrencyTests.file, requests = 0, ports: [UInt16] = [], ended: [pid_t] = []
 
     private(set) lazy var model: QuickModel = {
         var effects = QuickEffects()
@@ -23,15 +25,25 @@ final class QuickBench {
         effects.clipboard = { [unowned self] in clipboard }
         effects.define = { [weak self] in self?.definitions[$0] }
         effects.copy = { [unowned self] in copied.append($0) }
+        effects.copyAnswer = { [unowned self] in copied.append($0.copy) }
+        effects.programs = { [unowned self] port in
+            ports.append(port)
+            return port == 3000 ? [PortProgram(pid: 7, name: "node", port: port, folder: "~/shop")] : port == 5000 ? [PortProgram(pid: 8, name: "ControlCenter", port: port, isPartOfMacOS: true)] : []
+        }
+        effects.end = { [unowned self] in ended.append($0.pid); return true }
         effects.copyFile = { [unowned self] in copied.append("file \($0)") }
-        let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: StubFiles())
+        let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: StubFiles(), translator: translations.translator(), rates: ExchangeRates(folder: folder) { [unowned self] request in
+            requests += 1
+            guard let rates else { throw URLError(.notConnectedToInternet) }
+            return (Data(rates.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
         model.links = []
         model.perform = { _ in }
         model.setApps(["Safari", "Slack", "Calendar", "Code"].map { AppEntry(name: $0, path: "/Apps/\($0).app") })
         return model
     }()
 
-    private(set) lazy var paster = Paster(preferences: preferences, front: .init(canPaste: { true }, pasteboard: { [pasteboard] in pasteboard }, isAccepted: { true }, pressKeys: {},
+    private(set) lazy var paster = Paster(preferences: preferences, front: .init(app: { 1 }, canPaste: { true }, pasteboard: { [pasteboard] in pasteboard }, isAccepted: { true }, pressKeys: {},
                                                                                   stepBack: { [unowned self] in steps.append($0) })) { [unowned self] in dismissals += 1 }
 
     /// Types and presses Return.

@@ -218,9 +218,11 @@ import Testing
     @MainActor @Test func callWidensTheClosedNotchAndNothingIsReadWhenOff() async throws {
         let preferences = Preferences(defaults: nil)
         preferences.values.compactOrder = []
-        var soon = event("Weekly sync", Date() + 40, Date() + 1800)
+        // It stands still, or a busy machine gets past the start before the end of the test.
+        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 10))!
+        var soon = event("Weekly sync", now + 40, now + 1800)
         soon.meeting = call("https://meet.google.com/abc-defg-hij")
-        let reader = CountingReader(events: [soon]), model = CalendarModel(preferences: preferences, reader: reader)
+        let reader = CountingReader(events: [soon]), model = CalendarModel(preferences: preferences, reader: reader, clock: { now })
         model.start()
         model.refresh()
         #expect(model.compact == nil && !model.isWorking)

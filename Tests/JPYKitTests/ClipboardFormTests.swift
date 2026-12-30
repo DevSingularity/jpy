@@ -54,6 +54,52 @@ import Testing
         #expect(forms(.text, "{not json}")["JSON laid out"] == nil)
     }
 
+    /// On a made up Mac with English and German. "Translated" turns the letters around.
+    @MainActor private func history(_ text: String) async throws -> (ClipboardModel, Paster, NSPasteboard, FakeTranslations, URL) {
+        let mac = FakeTranslations(), board = NSPasteboard.withUniqueName(), folder = FileManager.default.temporaryDirectory.appending(path: "jpy-forms-\(UUID().uuidString)"), preferences = Preferences(defaults: nil)
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: board)
+        (model.translator, model.isTrusted, model.isAllowed) = (mac.translator(), { false }, { _ in true })
+        model.start()
+        await model.loaded()
+        model.keep(try #require(ClipboardReader.entry(for: .string(text, rich: []), source: .unknown, date: .now)))
+        model.browserOpened()
+        return (model, Paster(preferences: preferences) {}, board, mac, folder)
+    }
+
+    @Test @MainActor func aCopyInAnotherLanguage() async throws {
+        let (model, paster, board, mac, folder) = try await history("good")
+        defer { model.stop(); board.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }
+        model.perform(.forms, with: paster)
+        #expect(model.forms.last?.title == "Translated" && model.forms.last?.text == "Translating")
+        await model.translateShown()
+        #expect(mac.asked.isEmpty, "Nobody is on that row yet")
+        model.perform(.move(10), with: paster)
+        await model.translateShown()
+        #expect(model.forms.last?.text == "doog")
+        model.perform(.use, with: paster)
+        try await eventually("the copy") { board.string(forType: .string) == "doog" }
+        #expect(model.items.first?.text == "good")
+    }
+
+    @Test @MainActor func aCopyWhoseLanguageIsMissing() async throws {
+        let (model, paster, board, _, folder) = try await history("good")
+        defer { model.stop(); board.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }
+        var settings = 0
+        model.translator?.openSettings = { settings += 1 }
+        model.translator?.chosen = "ja"
+        model.perform(.forms, with: paster)
+        model.perform(.move(10), with: paster)
+        await model.translateShown()
+        #expect(model.forms.last?.text == "English to Japanese is not on this Mac yet" && settings == 0)
+        model.perform(.use, with: paster)
+        try await eventually("the download") { settings == 1 }
+        #expect(!model.isPasting && board.string(forType: .string) == nil)
+        // Without words, or before macOS 15, there is nothing to offer.
+        #expect(!model.translates(ClipboardItem(id: "n", kind: .text, text: "12 34", source: .unknown, date: .now)))
+        model.translator = Translator(engine: nil)
+        #expect(model.forms.last?.title != "Translated")
+    }
+
     @Test func severalAsOneText() {
         #expect(ClipboardJoin.allCases.map { $0.joined(["a", "b"]) } == ["a, b", "a b", "a\n\nb", "- a\n- b", "1. a\n2. b"])
     }

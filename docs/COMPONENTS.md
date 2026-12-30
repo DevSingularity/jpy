@@ -32,7 +32,11 @@ Your week, the next event, and a button to join its call. The button also shows 
 
 Click the month to see all of it and jump to a day. When the last event of today is over, tomorrow shows below it. The list says where an event is when there is room for it. Click an event for its place, people and notes, with links you can open. **Do not announce** there is for a call you skip or a block of focus time. The closed notch goes on to the next event. Nothing changes in your calendar. The note button starts a note of your own with the name and date of the event, and opens the same one next time. When two events on one day have the same name, the time is in there too, so each has its own. You can also copy the link to the call. A right-click on an event does these things too. To move or cancel an event, open it in Calendar from there.
 
-**Options:** what the closed notch says (title, place, time) and how early (5 to 60 minutes before), more room when a call starts, the offer of Mirror, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
+**An alert you cannot miss.** Off to start with. In Settings, Calendar, "Alert on every display", choose the start or 1, 2 or 5 minutes before it. A large card then lies over every display, with the title, the time, the place and who is in it. **Join** opens the call, **Snooze** brings the card back in a minute or at the start, and **Dismiss**, Escape or a click beside the card closes it. The app in front keeps the keyboard, so a Return meant for a mail closes nothing. Several events at one time share one card. It ends by itself three minutes after the start, and one that is more than a minute old after sleep does not appear. It comes for every event with a time, or only for those with a call or people. All-day, declined and hidden events, time shown as free, and events set to **Do not announce** never bring it, and working hours count for it too. A focus round does not hold it back. Calendar has to be in jpy for it, on a page, in the header or while closed.
+
+The card stays away while macOS reports that the screen is recorded or shared, and while a display is mirrored. The closed notch then says it as usual. While another app keeps the display on, as calls, slides and films do, jpy cannot know who is looking. The card then says "An event" and names nothing. That check rests on a part of macOS Apple does not document, so without an answer from it the card names nothing either.
+
+**Options:** the alert above and which events it is for, what the closed notch says (title, place, time) and how early (5 to 60 minutes before), the time left while an event runs with a short note five minutes before its end, more room when a call starts, the offer of Mirror, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
 
 **Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings. Settings, Connections walks you through it for Google and notices when it worked. An invitation you have not answered has a hollow mark. Answer opens it in Calendar, because macOS does not let jpy answer for you.
 
@@ -86,9 +90,17 @@ A planner that lays working hours side by side, so you can find a time that suit
 
 Notes and checklists. The checklist button turns lines into things to tick, and a list pasted into a checklist becomes items. End a line with `=`, such as "Tickets 3 * 48 + 12 =", to see the answer. Return or Tab keeps it. Each note is a plain text file. An event in Calendar can start one too.
 
-**Options:** text size, count words or characters, check spelling.
+**Your own folder:** in the settings of Notes you can choose another folder, such as an Obsidian vault or one in iCloud Drive. jpy then lists the 200 .md and .txt files in it that changed last, without those in folders inside. A new note is named after its first line when you leave it, and keeps that name. Choosing a folder never moves or deletes a file. jpy offers to copy the notes you have, and the originals stay. A note you delete there goes to the Trash.
 
-**Needs:** nothing. The files stay on this Mac.
+**When something else changes a note:** jpy reads it again, while Notes is open and each time you open it. If you were writing in the same note, both texts stay: yours gets a file of its own beside the other, and the tile says "Both kept". What a folder cannot take, such as one on a drive you pulled out, waits in jpy until the folder is back. Line endings, tags and what Obsidian keeps at the top of a file stay as they are. A note still in the cloud loads when you open it. Links to other places are left out, and files over 500 KB or that are not text are only shown in Finder.
+
+**Today's note:** the calendar button opens or starts it, and so does "today's note" in Search or a shortcut you choose. In a folder of your own it is called 2026-12-31.md. Obsidian can name its daily notes in other ways. Copy the format from there, with the folder in front if there is one: `Daily/YYYY-MM-DD`. The file is made with the first word you write.
+
+**Search** finds words in your notes, those in the title first. It reads the 2,000 notes changed last, and only once you type.
+
+**Options:** text size, count words or characters, check spelling, the folder, the name of today's note.
+
+**Needs:** nothing. jpy sends the files nowhere, but a folder that syncs takes them along. A backup of jpy holds the notes in its own folder, not those in a folder you chose.
 
 ## Countdowns
 
@@ -241,7 +253,7 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 
 **Options:** keep a history or not, recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Settings, Shortcuts has "Paste one after another", which has no keys until you record them. It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera. Without Accessibility each press puts the next copy ready, and you paste it with ⌘V.
 
-**In another form:** ⌘J lists the other ways to paste a copy, with a preview of each. Text can go on one line, as a list, in capitals, small letters or title case, and JSON laid out or on one line. A link can go without its tracking, as a Markdown link or as only the site. A colour can go as Hex, RGB, HSL or SwiftUI, and a file as its name, its path or a path for Terminal. The copy itself stays as it was.
+**In another form:** ⌘J lists the other ways to paste a copy, with a preview of each. Text can go on one line, as a list, in capitals, small letters or title case, and JSON laid out or on one line. A link can go without its tracking, as a Markdown link or as only the site. A colour can go as Hex, RGB, HSL or SwiftUI, and a file as its name, its path or a path for Terminal. The last form is a translation into the language chosen in Settings, Search, from macOS 15. The preview shows the start of a long text, and Return pastes all of it. The copy itself stays as it was.
 
 **Search:** a word with a typing mistake still finds its copy. Those come under "Close to what you typed", and only when nothing matches exactly.
 
@@ -311,7 +323,13 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Search](images/search.jpg)
 
-Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "define" and a word looks it up in the dictionary of macOS, and "20% off 80" works out the price. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script", "dark mode" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, currencies, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. "define" and a word looks it up in the dictionary of macOS, and "20% off 80" works out the price. "volume 40" sets the volume, "sound output" lists where sound can go, "eject" ejects all disks, and "event lunch 1pm tomorrow" adds an event. Words in a note find that note, and words in a copied image find that image. On a file, ⌘Y is Quick Look and ⌥⌘C copies its path. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script", "dark mode" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+
+**Translations:** "translate good morning to german" and "good morning in german" show the translation, and Return copies it. "translate" and only the words goes into the language chosen in Settings, Search, Translations. Until you choose, that is the other language of this Mac, or English. Names of languages work in English and in the language of your Mac. macOS translates on this Mac. If a language is missing, Search says so, and Return opens Settings, where macOS asks before it downloads the language from Apple. This needs macOS 15. Before that, nothing about it shows.
+
+**Currencies:** "20 usd in eur" or "€20 in rupees". The rates are the ones the European Central Bank publishes each working day. jpy loads the whole table when you ask for a currency, keeps it for the day, and never sends what you typed. Without the internet it goes on with the last table. The day of the rates always shows. They are for information, and a bank will charge its own.
+
+**Ports, passwords and codes:** "port 3000" shows which of your programs uses that port, and ends it after a second Return. What belongs to macOS is only named. "password 20" makes a password with 20 characters, between 8 and 128. It is marked as private when you copy it, so clipboard histories that respect that leave it out, as jpy does. "qr" and a link or a text shows a code, and Return copies it as a picture.
 
 **Actions:** ⌘K on any result lists what you can do with it. There you can also give it a keyword of your own, or a shortcut that works in every app. Settings, Search lists them all.
 
@@ -323,9 +341,9 @@ Press ⌥Space in any app. If another app already has it, Welcome and Settings, 
 
 Copy "Dinner with Ana Friday 7pm" or an address, open Search within five minutes, and a row offers Calendar or Maps. ⌘1 takes it. Calendar opens with the event filled in and saves nothing until you press Return. The row uses your clipboard history, so without a history there is none.
 
-**Options:** your links and snippets, an import for both from Raycast, keywords and shortcuts, folders with scripts, which kinds of results to show and in what order, and whether recent things and what fits a copy appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
+**Options:** your links and snippets, an import for both from Raycast, keywords and shortcuts, folders with scripts, which kinds of results to show and in what order, the language to translate into, and whether recent things and what fits a copy appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
 
-**Needs:** nothing for most of it. A web link opens in your browser. What it learns about your habits stays on this Mac.
+**Needs:** nothing for most of it. A web link opens in your browser. Translations need macOS 15 and a language downloaded once, and currencies need the internet once a day. What it learns about your habits stays on this Mac.
 
 **Coming from Raycast:** run Export Snippets or Export Quicklinks there, then choose the file in Settings, Search, Snippets. jpy shows how many it found before it adds any, skips the ones you already have, and opens nothing. Links to files and links with several blanks come along too. The `.rayconfig` file is locked and cannot be read. [How Search compares](SEARCH_COMPARED.md) says what you gain and what you lose.
 

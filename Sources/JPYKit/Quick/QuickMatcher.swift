@@ -21,8 +21,8 @@ struct QuickMatcher {
     var agenda = QuickAgenda()
     /// The ones to switch to, so without the one in use.
     var setups: [Setup] = []
-    /// From the dictionary of macOS, once it was asked for.
-    var definition: QuickAnswer?
+    /// What took a moment to find out.
+    var late: LateAnswer?
     /// What to do with the last copy, before anything is typed.
     var copied: QuickItem?
     var running: () -> [AppEntry] = { [] }
@@ -30,6 +30,8 @@ struct QuickMatcher {
     var outputs: [OutputDevice] = []
     /// Copied images with words in them, newest first.
     var pictures: [ClipboardItem] = []
+    /// With the words in the title first.
+    var notes: [NoteHit] = []
     /// The keyword people gave to a result, by its identifier.
     var keywords: [String: String] = [:]
     var usage: QuickUsage
@@ -125,7 +127,7 @@ struct QuickMatcher {
         let search = search(text)
         let shown = options.order.filter(shows), found = shown.map { group($0, search) }
         // Files arrive late and match loosely, so they do not count.
-        let isFound = zip(shown, found).contains { $1 != nil && $0 != .files && $0 != .pictures }
+        let isFound = zip(shown, found).contains { $1 != nil && ![.files, .pictures, .notes].contains($0) }
         var groups = found.compactMap { $0 }
         let guesses = isFound ? [] : zip(shown, found).compactMap { $1 == nil ? guess($0, search) : nil }
         // With a good answer above them, files are an aside.
@@ -134,7 +136,8 @@ struct QuickMatcher {
         }
         // What really matches always stands above what was probably meant.
         let sections = [groups, guesses].flatMap { options.keepsOrder ? $0 : $0.sorted { $0.best > $1.best } }.map(\.section)
-        return sections + (sections.isEmpty ? fallback(text) : webSearch(text, unless: sections))
+        let aside = shows(.answers) && late?.isAside == true ? [QuickSection(title: "Answer", items: late?.items ?? [])] : []
+        return sections + (sections.isEmpty ? fallback(text) : webSearch(text, unless: sections)) + aside
     }
 
     /// Snippet keywords can start with ":" too.
@@ -175,7 +178,7 @@ struct QuickMatcher {
     private func group(_ kind: QuickKind, _ search: Search) -> Group? {
         switch kind {
         // An answer is exact, so it beats any match.
-        case .answers: (answer(to: search.text) ?? definition).map { (QuickSection(title: "Answer", items: [.init(content: .answer($0))]), .infinity) }
+        case .answers: answerGroup(search.text)
         case .apps: ranked(kind, apps.map { (.init(content: .app($0.app)), search.score($0.text)) }, search, limit: 8)
         case .commands: ranked(kind, commandMatches(search), search, limit: 6)
         case .snippets: ranked(kind, snippets.map { (.init(content: .snippet($0)), Self.best($0.name, $0.keyword, search)) }, search, limit: 5)
@@ -187,8 +190,18 @@ struct QuickMatcher {
         case .scripts: ranked(kind, scripts.map { (.init(content: .script($0)), search.score(SearchText($0.title))) }, search, limit: 5)
         case .agenda: ranked(kind, agendaMatches(search), search, limit: 5)
         case .files: fileGroup(search)
+        // Below an app of that name, and words in a text below nearly everything.
+        case .notes: ranked(kind, notes.enumerated().map { (.init(content: .note($1)), ($1.line.isEmpty ? 0.8 : 0.46) - Double($0) / 1000) }, search, limit: 4)
         case .pictures: ranked(kind, pictureMatches(search), search, limit: 3)
         }
+    }
+
+    private func answerGroup(_ text: String) -> Group? {
+        if let answer = answer(to: text) { return (QuickSection(title: "Answer", items: [.init(content: .answer(answer))]), .infinity) }
+        guard let late, !late.isAside else { return nil }
+        // Somebody's own keyword means their link.
+        let isOwn = links.contains { $0.takesQuery && $0.query(in: text) != nil }
+        return (QuickSection(title: "Answer", items: late.items), late.isLoose || isOwn ? 0.01 : .infinity)
     }
 
     private func guess(_ kind: QuickKind, _ search: Search) -> Group? {

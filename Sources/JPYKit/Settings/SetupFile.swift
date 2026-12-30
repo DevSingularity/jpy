@@ -41,6 +41,7 @@ struct SetupFile {
         "weatherOptions.period": .any, "weatherOptions.closed": .any, "weatherOptions.jacketBelow": .oneOf(WeatherAdvice.jacketChoices),
         "timerSound": .any, "focusMinutes": .within(1...180), "breakMinutes": .within(1...180), "prompterSpeed": .within(60...300),
         "calendarOptions.closedText": .any, "calendarOptions.notice": .oneOf(CalendarOptions.notices), "calendarOptions.announcesCalls": .any, "calendarOptions.offersMirror": .any,
+        "calendarOptions.alert": .any, "calendarOptions.alertsFor": .any, "calendarOptions.showsTimeLeft": .any,
         "calendarOptions.strip": .any, "calendarOptions.daysAhead": .oneOf(CalendarOptions.reaches), "calendarOptions.showsAllDay": .any, "calendarOptions.showsDeclined": .any,
         "timerOptions.longBreakEvery": .oneOf([0] + Array(2...8)), "timerOptions.longBreakMinutes": .within(1...180), "timerOptions.startsBreaks": .any, "timerOptions.holdsAlerts": .any,
         "timerOptions.endSound": .text(TimerOptions.sounds), "timerOptions.closedText": .any,

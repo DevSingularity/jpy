@@ -28,6 +28,10 @@ struct QuickEffects {
     var copy: (String) -> Void = { write($0, to: Clipboard.general) }
     var runScript: (String) async -> ScriptOutput? = { await ScriptRunner.commands.run($0) }
     var define: (String) async -> String? = DictionaryLookup.definition
+    var programs: (UInt16) async -> [PortProgram] = { port in await Task.detached(priority: .userInitiated) { PortProgram.listening(on: port) }.value }
+    /// False when it goes on.
+    var end: (PortProgram) async -> Bool = { await $0.end() }
+    var copyAnswer: (QuickAnswer) -> Void = { answer in Clipboard.write(isOwn: true) { write(answer, on: $0) } }
     var copyFile: (String) -> Void = { path in Clipboard.write { _ = $0.writeObjects([URL(fileURLWithPath: path) as NSURL]) } }
 
     /// nil when a password manager or another app marked it as private.
@@ -35,6 +39,12 @@ struct QuickEffects {
         // jpy's own mark only keeps things out of the history. What it copied itself is fine to use.
         let types = ((board.types ?? []) + (board.pasteboardItems ?? []).flatMap(\.types)).filter { $0 != Paster.ownType }
         return ClipboardReader.isPrivate(types) ? nil : board.string(forType: .string)
+    }
+
+    /// A code goes as a picture. A password is marked the way password managers do, see nspasteboard.org.
+    static func write(_ answer: QuickAnswer, on board: NSPasteboard) {
+        if let picture = answer.picture { board.setData(picture, forType: .png) } else { board.setString(answer.copy, forType: .string) }
+        if answer.use == .copyPrivately { board.setData(Data(), forType: .init("org.nspasteboard.ConcealedType")) }
     }
 
     /// Marked as jpy's own, so the clipboard history skips it.
@@ -59,7 +69,8 @@ final class QuickModel {
             typedAt = .now
             webSearch?.cancel()
             webSearch = nil
-            define()
+            matcher.shows(.answers) ? late.ask(query) : late.cancel()
+            findNotes()
             refresh()
             findFiles()
         }
@@ -98,6 +109,7 @@ final class QuickModel {
         didSet {
             guard options != oldValue else { return }
             try? optionsFile?.save(options)
+            translator.chosen = options.translatesInto
             if options.scriptFolders != oldValue.scriptFolders { loadScripts() }
             refresh()
         }
@@ -116,6 +128,8 @@ final class QuickModel {
     @ObservationIgnored var act: ((QuickAction) -> Void)? { didSet { refresh() } }
     /// Events and tasks. Until it is set, Search leaves them out.
     @ObservationIgnored var agendaSource: QuickAgendaSource?
+    /// Notes by the words in them.
+    @ObservationIgnored let notes = QuickNotes()
     /// What fits the newest copy in the history. The clipboard itself is not read for this, or macOS would ask.
     @ObservationIgnored private var copied: QuickItem?
     @ObservationIgnored private var demoCopy: ClipboardItem?
@@ -126,7 +140,7 @@ final class QuickModel {
     /// Pauses the global shortcuts while a new one is recorded, or they would fire instead.
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
     /// Opens Settings where snippets and links are.
-    @ObservationIgnored var editInSettings: () -> Void = {}
+    @ObservationIgnored var editInSettings: () -> Void = {} { didSet { translator.openSettings = editInSettings } }
     /// Shows a line beside the camera, for a script that ends after Search closed.
     @ObservationIgnored var say: (_ text: String, _ works: Bool) -> Void = { _, _ in }
     @ObservationIgnored private var scriptScan: Task<Void, Never>?
@@ -141,6 +155,9 @@ final class QuickModel {
     @ObservationIgnored private var lastStart: (id: String, time: ContinuousClock.Instant)?
 
     @ObservationIgnored let preferences: Preferences
+    /// The clipboard history uses the same one.
+    @ObservationIgnored let translator: Translator
+    @ObservationIgnored private let late: LateAnswers
     @ObservationIgnored var confirmDelay = Duration.milliseconds(400)
     /// How long Return on the web row waits for files.
     @ObservationIgnored var fileWait = Duration.milliseconds(600)
@@ -163,8 +180,6 @@ final class QuickModel {
     @ObservationIgnored private var pictures: [ClipboardItem] = []
     /// Only while it is running.
     @ObservationIgnored private var fileSearch: Task<Void, Never>?
-    @ObservationIgnored private var definition: QuickAnswer?
-    @ObservationIgnored private var lookup: Task<Void, Never>?
     @ObservationIgnored private var webSearch: Task<Void, Never>?
     /// Looked up when somebody first types "quit", once per visit.
     @ObservationIgnored private var running: [AppEntry]?
@@ -172,14 +187,20 @@ final class QuickModel {
     @ObservationIgnored private var hasChosen = false
 
     init(preferences: Preferences, folder: URL = .applicationSupportDirectory.appending(path: "jpy"), effects: QuickEffects? = nil,
-         finder: any FileFinder = SpotlightFiles()) {
+         finder: any FileFinder = SpotlightFiles(), translator: Translator? = nil, rates: ExchangeRates? = nil) {
         self.preferences = preferences
         self.effects = effects ?? QuickEffects()
+        self.translator = translator ?? Translator(engine: .system)
+        late = LateAnswers(translator: self.translator, rates: rates ?? ExchangeRates(folder: folder), effects: self.effects)
         self.finder = finder
         linkFile = JSONFile(url: folder.appending(path: "links.json"))
         snippetFile = JSONFile(url: folder.appending(path: "snippets.json"))
         usageFile = JSONFile(url: folder.appending(path: "search-usage.json"))
         optionsFile = JSONFile(url: folder.appending(path: "search-options.json"))
+        late.changed = { [weak self] in
+            guard let self else { return }
+            refresh(keepingSelection: hasChosen)
+        }
     }
 
     var isDemo: Bool { frozen != nil }
@@ -202,6 +223,7 @@ final class QuickModel {
         linkFile = nil
         perform = { _ in }
         act = { _ in }
+        late.loadDemo()
         agenda = QuickAgenda(events: QuickAgenda.demoEvents(at: now), tasks: QuickAgenda.demoTasks)
         files = ["Documents/Budget 2026.xlsx", "Documents/Clients/Budget review.pdf", "Desktop/Notes from Lisbon.md", "Pictures/Calendar cover.png"].map {
             FileCandidate(FileEntry(path: NSHomeDirectory() + "/" + $0, lastUsed: now.addingTimeInterval(-86_400)))
@@ -270,6 +292,9 @@ final class QuickModel {
         // A script that runs goes on, and says how it ended in the notch.
         (isOpen, isLeaving, output) = (false, false, nil)
         fileSearch?.cancel()
+        webSearch?.cancel()
+        late.cancel()
+        notes.close()
         files = []
         pictures = []
         preview = nil
@@ -344,19 +369,12 @@ final class QuickModel {
         }
     }
 
-    // MARK: Dictionary
+    // MARK: Notes
 
-    private func define() {
-        lookup?.cancel()
-        definition = nil
-        guard matcher.shows(.answers), let word = DictionaryLookup.word(in: query) else { return }
-        lookup = Task { [weak self, look = effects.define] in
-            // Every letter on the way is not a word to look for.
-            try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled, let entry = await look(word), let self, !Task.isCancelled else { return }
-            definition = DictionaryLookup.answer(word, entry)
-            refresh(keepingSelection: hasChosen)
-        }
+    private func findNotes() {
+        let words = matcher.shows(.notes) ? NoteSearch.words(query) : nil
+        if isDemo { return notes.loadDemo(words) }
+        notes.find(words) { [weak self] in self.map { $0.refresh(keepingSelection: $0.hasChosen) } }
     }
 
     // MARK: Files
@@ -399,7 +417,7 @@ final class QuickModel {
     /// Set while the selected result waits for a second Return.
     var question: String? {
         guard let asked, asked.id == selectedID else { return nil }
-        return selected?.question ?? (asked.id == QuickItem.webID ? "Still looking for files. Search the web?" : nil)
+        return selected?.question ?? (asked.id == QuickItem.webID ? "Still looking on this Mac. Search the web?" : nil)
     }
 
     /// The keyboard stays in the field, so VoiceOver notices nothing else by itself.
@@ -448,7 +466,7 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, scripts: scripts, files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, definition: definition, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, late: late.found, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures, notes: notes.hits(for: query),
                      keywords: Dictionary(preferences.values.searchHandles.filter { !$0.keyword.isEmpty }.map { ($0.id, $0.keyword) }) { first, _ in first }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
                      place: preferences.values.place, now: now)
@@ -578,8 +596,8 @@ final class QuickModel {
             return (filling, failure) = (next, nil)
         }
         if isDemo { return paster.dismiss() }
-        if case .link = item.content, item.isFallback, filled == nil, item.id == selectedID, !hasChosen, !secondary, let fileSearch, !fileSearch.isCancelled {
-            return searchWeb(item, after: fileSearch, paster: paster)
+        if case .link = item.content, item.isFallback, filled == nil, item.id == selectedID, !hasChosen, !secondary, isLooking {
+            return searchWeb(item, paster: paster)
         }
         let values = filled ?? known(item)
         switch item.content {
@@ -611,6 +629,7 @@ final class QuickModel {
             guard effects.sleep() else { return failure = "macOS did not sleep. Use the Apple menu." }
             paster.dismiss()
         case .command(.ejectDisks): ejectDisks(item.id)
+        case .command(.end(let program)): end(program, item.id)
         case .command(.volume(let change)):
             guard let state = effects.changeVolume(change) else { return failure = "This sound output has no volume to change." }
             if case .set = change { paster.dismiss() } else { (failure, outcome) = (nil, (item.id, state.spoken)) }
@@ -635,6 +654,7 @@ final class QuickModel {
         case .task(let task, _):
             paster.dismiss()
             agendaSource?.open(task)
+        case .note(let note): leave { notes.open(note) }
         case .file(let file):
             paster.dismiss()
             secondary || effects.isRisky(file.path) ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))
@@ -656,13 +676,25 @@ final class QuickModel {
         case .emoji(let emoji):
             if secondary { copy(emoji.text, paster) } else { paster.paste { $0.setString(emoji.text, forType: .string) } }
         case .answer(let answer):
-            if secondary { paster.paste { $0.setString(answer.copy, forType: .string) } } else { copy(answer.copy, paster) }
+            switch answer.use {
+            case .nothing: break
+            case .tryAgain: late.retry(query)
+            case .download(let pair): leave { translator.download(pair) }
+            case _ where secondary: paster.paste { QuickEffects.write(answer, on: $0) }
+            case .copy: copy(answer.copy, paster)
+            case .copyPrivately, .copyPicture:
+                effects.copyAnswer(answer)
+                paster.dismiss()
+            }
         }
     }
 
+    /// For files and notes, and for words that may still turn into a translation.
+    private var isLooking: Bool { fileSearch.map { !$0.isCancelled } ?? false || late.isLooking || notes.isLooking }
+
     /// Return is often faster than Spotlight, and the name of a file is nobody's business on the web.
     /// When a file turns up it is chosen instead, and waits for a Return of its own. When the search takes long, a second Return decides.
-    private func searchWeb(_ item: QuickItem, after files: Task<Void, Never>, paster: Paster) {
+    private func searchWeb(_ item: QuickItem, paster: Paster) {
         if let asked, asked.id == item.id {
             guard asked.time.duration(to: .now) > confirmDelay else { return }
             hasChosen = true
@@ -671,11 +703,11 @@ final class QuickModel {
         guard webSearch == nil else { return }
         webSearch = Task {
             let end = ContinuousClock.now + fileWait
-            while fileSearch == files, !files.isCancelled, .now < end { try? await Task.sleep(for: .milliseconds(10)) }
+            while isLooking, !Task.isCancelled, .now < end { try? await Task.sleep(for: .milliseconds(10)) }
             guard !Task.isCancelled else { return }
             webSearch = nil
-            guard !files.isCancelled, selectedID == item.id else { return }
-            guard fileSearch != files else { return asked = (item.id, .now) }
+            guard selectedID == item.id else { return }
+            guard !isLooking else { return asked = (item.id, .now) }
             hasChosen = true
             run(item, paster: paster)
         }
@@ -788,6 +820,15 @@ final class QuickModel {
             // Somebody has moved on.
             guard outcome?.id == id else { return }
             if isDone { outcome = (id, text) } else { (failure, outcome) = (text, nil) }
+        }
+    }
+
+    private func end(_ program: PortProgram, _ id: String) {
+        (failure, outcome) = (nil, (id, "Ending"))
+        Task {
+            let isOver = await effects.end(program)
+            guard outcome?.id == id else { return }
+            if isOver { outcome = (id, "It has ended. Port \(program.port) is free.") } else { (failure, outcome) = ("\(program.name) did not end. It may be asking you something.", nil) }
         }
     }
 

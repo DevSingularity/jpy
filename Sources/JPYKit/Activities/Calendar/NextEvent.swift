@@ -23,7 +23,11 @@ enum NextEvent {
 
     static func spokenWait(_ seconds: TimeInterval) -> String {
         guard seconds > 0 else { return "now" }
-        return "in \(Duration.seconds((seconds / 60).rounded(.up) * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)))"
+        return "in \(spoken(seconds))"
+    }
+
+    static func spoken(_ seconds: TimeInterval) -> String {
+        Duration.seconds((seconds / 60).rounded(.up) * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
     }
 
     /// The next timed event that has not started.
@@ -68,6 +72,20 @@ enum NextEvent {
     static func nextChange(in events: [CalendarEvent], after now: Date, notice: Int) -> Date? {
         if due(in: events, at: now, notice: notice) != nil || startingCall(in: events, at: now) != nil { return nextMinute(after: now) }
         return upcoming(in: events, after: now)?.start.addingTimeInterval(-TimeInterval(notice * 60))
+    }
+
+    /// Close enough to the end to say it once.
+    static let lastCall: TimeInterval = 5 * 60
+
+    /// The one that started last, so a meeting wins over the block of time around it.
+    static func running(in events: [CalendarEvent], at now: Date) -> CalendarEvent? {
+        events.filter { counts($0) && $0.start <= now && $0.end > now }.max { ($0.start, -doubt($0), $0.title) < ($1.start, -doubt($1), $1.title) }
+    }
+
+    static func left(_ seconds: TimeInterval) -> String {
+        let minutes = max(Int((seconds / 60).rounded(.up)), 1)
+        if minutes < 60 { return "\(minutes)m left" }
+        return minutes % 60 == 0 ? "\(minutes / 60)h left" : "\(minutes / 60)h \(minutes % 60)m left"
     }
 
     static func nextMinute(after now: Date) -> Date {

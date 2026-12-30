@@ -46,7 +46,7 @@ struct EventPane: View {
                         let isSkipped = model.isSkipped(event)
                         Button { model.skip(event, !isSkipped) } label: { line(isSkipped ? "bell.slash" : "bell", isSkipped ? "Announce again" : "Do not announce").frame(minHeight: 24) }
                             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
-                            .help(isSkipped ? "Shows it beside the camera again" : "Leaves it out beside the camera")
+                            .help(isSkipped ? "Says again when it starts" : "Stays quiet when it starts")
                     }
                     ForEach(Array(EventGuest.lines(others).enumerated()), id: \.offset) { index, guests in
                         line(index == 0 ? "person.2" : nil, guests)
