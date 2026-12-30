@@ -52,8 +52,8 @@ enum SettingsIndex {
             ("Tap the trackpad", "Haptic, Feedback, Vibration, Feel"), ("Grow for files", "Drag, Drop, Shelf"),
             ("Hide in full screen", "Fullscreen, Video, Games"), ("Except calls and timers", "Fullscreen, Meeting, Join, Alarm"), ("Show on", "Every display, Monitor, External screen"),
             ("Check for updates", "Version, New version, Release"), ("Check once a week", "Update, Automatic"),
-            ("Send feedback", "Report a bug, Idea, Feature request, Contact, Help, Problem"),
             ("Back up", "Backup, Save a backup, Export, Move to another Mac, Transfer"), ("Restore", "Open a backup, Import, New Mac, Migrate"),
+            ("Feedback", "Report a bug, Idea, Feature request, Contact, Help, Problem"),
             ("Your data", "Folder, Show in Finder, Files"), ("Leaving jpy", "Uninstall, Delete, Erase everything, Remove"),
         ]),
         (.appearance, [

@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let accessItem = NSMenuItem(title: "\(AppAccess.system.name) Is Off…", action: #selector(openAccess), keyEquivalent: "")
     private var settingsWindow: NSWindow?
     private var welcomeWindow: NSWindow?
+    private var feedback: (model: FeedbackModel, window: FeedbackWindow)?
     private let settings = SettingsNavigation()
     private let report: LaunchReport?
     /// A link can start jpy, and arrives before anything is ready.
@@ -118,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let state = services.standalone.open[.prompter]?.state ?? services.state
             key == .next ? services.prompter.next(holding: state) : services.prompter.back()
         }
+        services.openFeedback = { [weak self] in self?.showFeedback($0) }
         services.quick.perform = { [weak self] in self?.perform($0) }
         services.quick.act = { [weak self] action in
             guard let self else { return }
@@ -205,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         services.preferences.flush()
+        feedback?.model.save()
         // Notices an answer given since the start, for after the next update.
         if notch != nil, !services.isDemo { AccessMemory.shared.refresh() }
     }
@@ -231,7 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard services.tasks.prepareToQuit() else { return .terminateNow }
         let panels: [NSWindow] = (notch?.islands.values.map(\.panel) ?? []) + services.standalone.open.values.map(\.panel)
-        let shown = (panels + [settingsWindow, welcomeWindow].compactMap { $0 }).filter(\.isVisible)
+        let shown = (panels + [settingsWindow, welcomeWindow, feedback?.window].compactMap { $0 }).filter(\.isVisible)
         shown.forEach { $0.orderOut(nil) }
         quitWait.begin { [services] in await services.tasks.settle(within: .seconds(4)) } answer: { quits in
             if !quits { shown.forEach { $0.orderFrontRegardless() } }
@@ -321,6 +324,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showSettings(.general)
         case .library:
             showSettings(.library)
+        case .feedback:
+            showFeedback(nil)
         case .window(let action):
             if services.windows.perform(action) { return notch?.close() ?? () }
             showWindowsAccess()
@@ -358,6 +363,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let setups = menu.addItem(withTitle: "Setups", action: nil, keyEquivalent: "")
         setups.submenu = SetupMenu(preferences: services.preferences) { [weak self] in self?.showSettings(.setups) }
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        let help = NSMenu()
+        help.addItem(withTitle: "Report a Bug…", action: #selector(reportBug), keyEquivalent: "").target = self
+        help.addItem(withTitle: "Suggest an Idea…", action: #selector(suggestIdea), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Help", action: nil, keyEquivalent: "").submenu = help
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit jpy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -387,6 +396,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openPanel() { notch?.open() }
 
     @objc private func openSettings() { showSettings(settings.section) }
+    @objc private func reportBug() { showFeedback(nil, as: .bug) }
+    @objc private func suggestIdea() { showFeedback(nil, as: .idea) }
+
+    private func showFeedback(_ failure: String?, as kind: FeedbackKind? = nil) {
+        notch?.close()
+        if feedback == nil {
+            var world = FeedbackModel.World()
+            if !services.isDemo { world.details = { [services] in .current(services.preferences.values) } }
+            world.drawPanel = { [services] in await FeedbackPicture.draw(like: services) }
+            let folder = services.isDemo ? URL.temporaryDirectory.appending(path: "jpy-demo-feedback") : FeedbackStore().folder
+            let model = FeedbackModel(store: FeedbackStore(folder: folder), world: world)
+            feedback = (model, FeedbackWindow(model: model))
+        }
+        guard let feedback else { return }
+        feedback.model.opened()
+        if let failure { feedback.model.begin(failure) }
+        if let kind, feedback.model.draft.isEmpty { feedback.model.kind = kind }
+        bringForward(feedback.window)
+    }
 
     private func showSettings(_ section: SettingsSection) {
         notch?.close()

@@ -9,7 +9,7 @@ struct PrompterView: View {
         if let failure = model.archive.loadFailure {
             Tile {
                 Notice(symbol: "exclamationmark.triangle", title: "Could not read your scripts", message: "\(failure) The file is left as it was.",
-                       actionTitle: "Try again", action: model.archive.load)
+                       actionTitle: "Try again", action: model.archive.load, isFault: true)
             }
         } else {
             switch model.pane {

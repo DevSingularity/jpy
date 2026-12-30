@@ -1,0 +1,15 @@
+name: Other
+description: Anything else you want to say
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: Your message
+      description: Everyone can read this.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Pictures and videos
+      description: Click here and press Command V. jpy has put your files on the clipboard. You can also drag files here, up to 10 MB each.

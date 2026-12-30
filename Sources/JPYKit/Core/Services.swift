@@ -44,6 +44,8 @@ final class Services {
     private var alertWatch: ChoiceWatch<[Bool]>?
     private var callWatch: ChoiceWatch<Bool>?
     private var setupSwitcher: SetupSwitcher?
+    /// Opens the feedback panel, about a failure or empty. Set by the app.
+    var openFeedback: ((_ failure: String?) -> Void)?
 
     init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil, shelf: ShelfModel? = nil,
          tools: ToolsModel? = nil, prompter: PrompterModel? = nil) {
@@ -113,6 +115,7 @@ final class Services {
         tile(for: activity, size: size, state: window ?? state)
             .environment(\.component, activity)
             .appearance(preferences.values.appearanceOptions)
+            .environment(\.reportFailure, openFeedback)
             .modifier(TileFocus(isFirst: window != nil || (state.solo ?? currentPage.left) == activity))
             .environment(\.component, activity).appearance(preferences.values.appearanceOptions)
     }

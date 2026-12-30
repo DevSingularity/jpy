@@ -22,7 +22,7 @@ struct GeneralSettings: View {
         } footer: {
             SectionNote("GitHub sees your IP address, and nothing else about you. Updates are never installed for you.")
         }
-        Section { FeedbackRow() }
+        FeedbackSettings { services.openFeedback?(nil) }
         BackupSettings(services: services)
         Section {
             Toggle("Open on hover", isOn: $preferences.values.opensOnHover)

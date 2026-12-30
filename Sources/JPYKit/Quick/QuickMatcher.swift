@@ -168,6 +168,8 @@ struct QuickMatcher {
         }
         let level: [(QuickItem, Double?)] = hasCommands ? VolumeChange(typed: search.text).map { [(.init(content: .command(.volume($0))), 1.4)] } ?? [] : []
         return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + level + quitting + commands.map { command in
+            // "Report" alone is far more often a file than a bug.
+            if command.item.content == .command(.feedback), "report".hasPrefix(search.key) { return (command.item, nil) }
             // Loose matches on words the row does not show would look like mistakes.
             let alias = command.aliases.compactMap { $0.score(search.wanted) }.filter { $0 >= 0.5 }.max().map { $0 * 0.92 }
             return (command.item, [command.title.score(search.wanted), alias].compactMap { $0 }.max())

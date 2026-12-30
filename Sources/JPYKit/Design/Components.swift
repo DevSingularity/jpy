@@ -173,6 +173,9 @@ struct Notice: View {
     var action: (() -> Void)?
     /// A quieter way out beside the main one.
     var other: (title: String, action: () -> Void)?
+    /// jpy may be to blame, so the title can be reported.
+    var isFault = false
+    @Environment(\.reportFailure) private var reportFailure
 
     var body: some View {
         VStack(spacing: 6) {
@@ -186,6 +189,7 @@ struct Notice: View {
             .accessibilityElement(children: .combine)
             if let actionTitle, let action {
                 HStack(spacing: 6) {
+                    if isFault, let reportFailure { Button("Report") { reportFailure(title) }.buttonStyle(IslandButtonStyle()) }
                     if let other { Button(other.title, action: other.action).buttonStyle(IslandButtonStyle()) }
                     Button(actionTitle, action: action).buttonStyle(IslandButtonStyle(kind: .filled))
                 }
