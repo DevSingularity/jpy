@@ -43,7 +43,7 @@ private extension ActivityID {
         case .tasks: ["To-do list", "Things"]
         case .pulls: ["Merge requests", "CI"]
         case .clipboard: ["Copy and paste", "Clipboard manager", "Paste"]
-        case .notes: ["Stickies", "Sticky notes", "Text", "Apple Notes"]
+        case .notes: ["Stickies", "Sticky notes", "Text", "Apple Notes", "Obsidian"]
         case .clocks: ["Time difference", "Meeting planner"]
         case .tools: ["Amphetamine", "Eyedropper", "Dark mode", "Utilities"]
         case .windows: ["Snap windows", "Magnet", "Rectangle", "Split screen", "Window manager"]
