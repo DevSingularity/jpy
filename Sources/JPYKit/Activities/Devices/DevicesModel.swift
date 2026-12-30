@@ -204,5 +204,10 @@ final class DevicesModel: ActivityModel {
             Device(id: "a00000000003", name: "Keyboard", kind: .keyboard, battery: .init(main: 91)),
             Device(id: "a00000000004", name: "Kitchen speaker", kind: .speaker, isConnected: false),
         ])
+        // Lost a percent every 18 minutes, so its 34 last about 10 hours.
+        let start = Date(timeIntervalSince1970: 0)
+        var mouse = BatteryUse(level: 41, at: start)
+        for drop in 0...6 { mouse.see(40 - drop, at: start + Double(drop) * 18 * 60) }
+        use = ["a00000000002": mouse]
     }
 }

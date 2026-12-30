@@ -339,5 +339,6 @@ private func device(_ name: String, _ level: Int? = nil, _ kind: Device.Kind = .
         model.retry()
         #expect(!model.isWorking && watcher.onChange == nil)
         #expect(await reader.reads == 0)
+        #expect(model.shown.compactMap(model.timeLeft) == ["About 10h of use left"], "From the sample, not from this Mac")
     }
 }
