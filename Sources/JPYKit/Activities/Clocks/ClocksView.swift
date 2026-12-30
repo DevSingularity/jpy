@@ -78,7 +78,7 @@ private struct ClocksGlance: View {
                 ClockTime(entry: model.localEntry, font: .islandValue)
                 Text(model.home.displayName).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1)
                 Spacer(minLength: 4)
-                IconButton(symbol: "calendar.badge.clock", label: "Plan a time") {
+                IconButton(symbol: "calendar.badge.clock", label: "Show planner") {
                     model.fullViewForNow = .planner
                     state.solo = .clocks
                 }

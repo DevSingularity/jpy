@@ -94,7 +94,7 @@ import Testing
             let defaults = MemoryDefaults()
             let saved = Countdown(duration: 60, phase: .running(end: Date() - endedAgo))
             defaults.set(try JSONEncoder().encode(saved), forKey: TimerModel.storageKey)
-            let model = TimerModel(preferences: Preferences(defaults: nil), defaults: defaults)
+            let model = TimerModel(preferences: quiet(), defaults: defaults)
             model.start()
             return model
         }
@@ -103,6 +103,49 @@ import Testing
         recent.setVisible(true)
         #expect(recent.compact == nil)
         #expect(try relaunch(endedAgo: 600).compact == nil)
+    }
+
+    /// Asleep or not running at the end, jpy notices it `late` seconds after.
+    @MainActor private func noticed(late: TimeInterval, restarts: Bool, _ session: FocusSession? = nil) throws -> (model: TimerModel, end: Date, rung: Int, said: [HUDEvent]) {
+        let defaults = MemoryDefaults(), time = TestClock(), end = restarts ? time.now - late : time.now + 60
+        var rung = 0, said: [HUDEvent] = []
+        let preferences = Preferences(defaults: nil)
+        preferences.values.timerOptions.startsBreaks = false
+        let model = TimerModel(preferences: preferences, defaults: defaults, clock: { time.now }, ring: { _ in rung += 1 })
+        model.warn = { said.append($0) }
+        defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: end), session: session)), forKey: TimerModel.storageKey)
+        model.start()
+        if !restarts {
+            model.macWillSleep()
+            time.now = end + late
+            model.macDidWake()
+            model.clockChanged()
+        }
+        return (model, end, rung, said)
+    }
+
+    @MainActor @Test(arguments: [true, false]) func anEndNobodyHeardIsShownWithoutSound(restarts: Bool) throws {
+        for (session, name) in [(nil, "Timer"), (.focus(minutes: 25), "Focus"), (.rest(minutes: 5), "Break")] as [(FocusSession?, String)] {
+            let (model, end, rung, said) = try noticed(late: 61, restarts: restarts, session)
+            #expect(rung == 0 && said.map(\.leading) == [name] && said.map(\.text) == ["Ended \(model.label(end))"])
+            #expect(model.missedEnd == end && !model.announcesEnd && model.compact == nil, "Said once, by the alert")
+            model.startTimer()
+            #expect(model.missedEnd == nil)
+            model.stop()
+        }
+    }
+
+    @MainActor @Test(arguments: [true, false]) func anEndWithinTheLastMinuteSoundsAsUsual(restarts: Bool) throws {
+        let (model, _, rung, said) = try noticed(late: 50, restarts: restarts)
+        #expect(rung == 1 && said.isEmpty && model.missedEnd == nil && model.compact?.text == "Done")
+        model.stop()
+    }
+
+    @MainActor @Test func anEndOnAnotherDaySaysWhichDay() throws {
+        let (model, end, _, _) = try noticed(late: 3 * 86_400, restarts: true)
+        #expect(model.label(end) == end.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+        #expect(model.label(model.now) == model.now.formatted(date: .omitted, time: .shortened))
+        model.stop()
     }
 
     @MainActor @Test func timerFinishesOnTime() async throws {
