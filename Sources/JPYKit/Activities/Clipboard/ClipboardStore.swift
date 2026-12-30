@@ -80,7 +80,7 @@ final class ClipboardStore: @unchecked Sendable {
     func forgetUses() { write { try $0.run("UPDATE items SET used = NULL WHERE used IS NOT NULL") } }
 
     func delete(_ items: [ClipboardItem]) {
-        write { database in
+        erase { database in
             try database.transaction {
                 for item in items { try database.run("DELETE FROM items WHERE id = ?", [.text(item.id)]) }
             }
@@ -95,11 +95,12 @@ final class ClipboardStore: @unchecked Sendable {
     }
 
     func clear(keepsPinned: Bool) {
-        write { database in
+        erase { database in
             try database.run("DELETE FROM items" + (keepsPinned ? " WHERE pinned = 0" : ""))
             for url in self.setAside { try? FileManager.default.removeItem(at: url) }
             try self.removeLostImages(database)
-            try database.run("VACUUM")
+            // Needs room for a second file. What was deleted is overwritten already.
+            try? database.run("VACUUM")
         }
     }
 
@@ -110,13 +111,27 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
+    /// Deleting makes room and can be about something private, so a full disk does not put it off.
+    private func erase(_ work: @escaping (SQLiteDatabase) throws -> Void) {
+        write(work)
+        queue.async {
+            guard self.isBehind, let database = try? self.database() else { return }
+            // The one on disk needs room.
+            try? database.run("PRAGMA journal_mode = MEMORY")
+            defer { try? database.run("PRAGMA journal_mode = DELETE") }
+            // All in order, because clearing keeps what was pinned just before. From the first failure on they stay in line and run again.
+            let written = self.waiting.map { (try? $0(database)) != nil }.prefix { $0 }
+            self.waiting.removeFirst(written.count)
+            self.catchUp()
+        }
+    }
+
     // MARK: On the queue
 
     private func catchUp() {
         do {
-            let database = try database()
             while let next = waiting.first {
-                try next(database)
+                try repairing(next)
                 waiting.removeFirst()
             }
             if isBehind { onSaving?(true) }
@@ -145,6 +160,39 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
+    /// The list can be fine while an index is damaged, which only shows when something is written or looked up.
+    private func repairing<T>(_ work: (SQLiteDatabase) throws -> T) throws -> T {
+        do { return try work(database()) } catch let error as SQLiteError where error.isUnreadable {
+            try moveToNewFile()
+            return try work(database())
+        }
+    }
+
+    /// Stays set aside only when its copies cannot be read either.
+    private func moveToNewFile() throws {
+        opened = nil
+        let old = folder.appending(path: Self.asidePrefix + "\(UUID().uuidString).sqlite")
+        try FileManager.default.moveItem(at: file, to: old)
+        do {
+            let database = try database()
+            try database.run("ATTACH ? AS old", [.text(old.path)])
+            defer { try? database.run("DETACH old") }
+            // Without an order SQLite copies the damaged index as well.
+            try database.run("INSERT INTO items (\(Self.columns)) SELECT \(Self.columns) FROM old.items ORDER BY rowid")
+        } catch let error as SQLiteError where error.isUnreadable {
+            return
+        } catch {
+            opened = nil
+            try? FileManager.default.removeItem(at: file)
+            try FileManager.default.moveItem(at: old, to: file)
+            throw error
+        }
+        try FileManager.default.removeItem(at: old)
+    }
+
+    private static let columns = """
+        id, kind, text, files, image, width, height, bytes, words, found, rich, richType, bundleID, sourceName, date, pinned, groupID, name, code, used
+        """
     private static let asidePrefix = "unreadable-"
     private var setAside: [URL] {
         ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
@@ -223,8 +271,10 @@ final class ClipboardStore: @unchecked Sendable {
     private func readPayload(_ item: ClipboardItem) -> ClipboardPayload {
         if let entry = unsaved[item.id] { return entry.payload }
         if let image = item.image { return ClipboardPayload(image: try? Data(contentsOf: imageURL(image))) }
-        let stored = try? database().query("SELECT text, richType, rich FROM items WHERE id = ?", [.text(item.id)]) { row in
-            ClipboardPayload(text: row.text(0) ?? "", rich: Self.unpack(row.blob(2) ?? Data(), type: row.text(1)))
+        let stored = try? repairing {
+            try $0.query("SELECT text, richType, rich FROM items WHERE id = ?", [.text(item.id)]) { row in
+                ClipboardPayload(text: row.text(0) ?? "", rich: Self.unpack(row.blob(2) ?? Data(), type: row.text(1)))
+            }
         }.first
         return stored ?? ClipboardPayload(text: item.text)
     }
@@ -242,7 +292,7 @@ final class ClipboardStore: @unchecked Sendable {
         let text = item.kind == .link ? item.text : entry.payload.text
         let rich = try Self.pack(entry.payload.rich)
         try database.run("""
-            INSERT INTO items (id, kind, text, files, image, width, height, bytes, words, found, rich, richType, bundleID, sourceName, date, pinned, groupID, name, code, used)
+            INSERT INTO items (\(Self.columns))
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET rich = excluded.rich, richType = excluded.richType, bundleID = excluded.bundleID,
                 sourceName = excluded.sourceName, date = excluded.date, used = excluded.used
