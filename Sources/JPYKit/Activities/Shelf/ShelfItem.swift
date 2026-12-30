@@ -30,6 +30,8 @@ struct ShelfItem: Codable, Equatable, Identifiable {
     var content: Content
     /// When it arrived. nil on shelves saved before this was noted.
     var added: Date?
+    /// Set when it came here by itself as a finished download. Only the last few stay.
+    var isDownload: Bool?
 
     var file: ShelfFile? {
         if case .file(let file) = content { file } else { nil }
@@ -75,9 +77,16 @@ extension [ShelfItem] {
     /// Puts new items first. Something already on the shelf moves up and keeps its identity.
     func adding(_ new: [ShelfItem]) -> [ShelfItem] {
         let known = Dictionary(map { ($0.key, $0.id) }, uniquingKeysWith: { first, _ in first })
-        let front = new.map { ShelfItem(id: known[$0.key] ?? $0.id, content: $0.content, added: $0.added) }
+        let front = new.map { item in
+            var item = item
+            item.id = known[item.key] ?? item.id
+            return item
+        }
         return (front + self).withoutDuplicates()
     }
+
+    /// Downloads that make room for newer ones.
+    var olderDownloads: Set<UUID> { Set(filter { $0.isDownload == true }.dropFirst(Downloads.kept).map(\.id)) }
 
     /// Items that have been here longer than `days`. 0 means they may stay.
     func expired(afterDays days: Int, now: Date) -> Set<UUID> {

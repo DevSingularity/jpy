@@ -34,9 +34,7 @@ struct AppearanceSettings: View {
                     Text("None").tag(AppearanceOptions.Colours.none)
                 }
                 if options.colours == .one {
-                    LabeledContent("Colour") {
-                        PigmentPicker(selection: Binding { options.accent } set: { preferences.values.appearanceOptions.accent = $0 ?? .mac }, first: .mac, firstTitle: "Same as this Mac")
-                    }
+                    PigmentPicker(selection: Binding { options.accent } set: { preferences.values.appearanceOptions.accent = $0 ?? .mac }, first: .mac, firstTitle: Pigment.mac.name)
                 }
                 Toggle("White while closed", isOn: $preferences.values.appearanceOptions.isWhiteWhileClosed)
                 Picker("Letters", selection: $preferences.values.appearanceOptions.letters) {
@@ -102,44 +100,6 @@ struct AppearanceSettings: View {
     }
 }
 
-/// Our own colours, and any other. nil is the first one, when that means "leave it".
-struct PigmentPicker: View {
-    @Binding var selection: Pigment?
-    let first: Pigment
-    let firstTitle: String
-
-    private var hues: [Hue] { Hue.allCases.filter { .hue($0) != first && $0 != .brand } }
-
-    private var custom: Binding<Color> {
-        Binding { (selection ?? first).color } set: { selection = Pigment($0) }
-    }
-
-    var body: some View {
-        HStack(spacing: 7) {
-            swatch(first, title: firstTitle, isSelected: selection == nil || selection == first)
-            Divider().frame(height: 16)
-            ForEach(hues, id: \.self) { hue in swatch(.hue(hue), title: hue.rawValue.capitalized, isSelected: selection == .hue(hue)) }
-            // jpy has a ColorPicker of its own, in Tools.
-            SwiftUI.ColorPicker("Another colour", selection: custom, supportsOpacity: false).labelsHidden().help("Another colour")
-        }
-    }
-
-    private func swatch(_ pigment: Pigment, title: String, isSelected: Bool) -> some View {
-        Button { selection = pigment } label: {
-            Circle().fill(pigment.color)
-                .overlay { Circle().strokeBorder(.black.opacity(0.15), lineWidth: 0.5) }
-                .frame(width: 18, height: 18)
-                .padding(3)
-                .overlay { if isSelected { Circle().strokeBorder(.primary, lineWidth: 2) } }
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .help(title)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
 /// For the page of a component. Only where each one has its own.
 struct ComponentColour: View {
     let activity: ActivityID
@@ -147,10 +107,8 @@ struct ComponentColour: View {
 
     var body: some View {
         if let hue = activity.hue, preferences.values.appearanceOptions.colours == .own {
-            LabeledContent("Colour") {
-                PigmentPicker(selection: Binding { preferences.values.appearanceOptions.componentColours[activity] } set: { change($0, from: hue) },
-                         first: .hue(hue), firstTitle: "The usual one")
-            }
+            PigmentPicker(selection: Binding { preferences.values.appearanceOptions.componentColours[activity] } set: { change($0, from: hue) },
+                          first: .hue(hue), firstTitle: "The usual one")
         }
     }
 

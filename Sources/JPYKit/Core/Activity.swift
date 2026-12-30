@@ -93,26 +93,27 @@ extension ActivityID {
         }
     }
 
+    /// Starts with what a person can do.
     var summary: String {
         switch self {
-        case .calendar: "Your week, the next event and a button to join the call."
-        case .weather: "Now and the coming hours, for any city."
-        case .timer: "Timer, stopwatch and focus rounds that stay in sight."
+        case .calendar: "See your week and join the next call with one click."
+        case .weather: "Check the weather now and in the coming hours, for any city."
+        case .timer: "Keep a timer, a stopwatch or a focus round in sight."
         case .shelf: "Park files, links and text, then drag them out."
-        case .agents: "Codex and Claude Code limits and daily tokens."
-        case .system: "What uses your CPU, memory, energy, disk and network."
-        case .mirror: "A quick look through your camera."
-        case .tasks: "Today's list. Tick things off without opening an app."
-        case .pulls: "Reviews waiting for you, and whether your checks pass."
-        case .clipboard: "Recent copies, kept on this Mac only."
-        case .notes: "Quick notes and checklists that are always there."
-        case .clocks: "Two places beside the camera, and a planner to find a time that suits both."
-        case .tools: "Keep awake, dark mode, pick a colour, mute the microphone."
+        case .agents: "Watch your Codex and Claude Code limits and daily tokens."
+        case .system: "See what uses your CPU, memory, energy, disk and network."
+        case .mirror: "Check how you look before a call."
+        case .tasks: "Tick off today's list without opening an app."
+        case .pulls: "See which reviews wait for you, and whether your checks pass."
+        case .clipboard: "Find and paste what you copied before. It stays on this Mac."
+        case .notes: "Write quick notes and checklists that are always there."
+        case .clocks: "Keep two places beside the camera, and find a time that suits both."
+        case .tools: "Keep your Mac awake, pick a colour, mute the microphone and more."
         case .windows: "Snap the front window to a half, a quarter or the whole screen."
-        case .prompter: "Your script right under the camera, at your pace."
-        case .script: "The output of your own command."
-        case .devices: "Battery of your headphones, mouse and keyboard."
-        case .countdown: "Days until the dates you look forward to."
+        case .prompter: "Read your script right under the camera, at your pace."
+        case .script: "Show what your own commands print, as text or cards."
+        case .devices: "See the battery of your headphones, mouse and keyboard."
+        case .countdown: "Count the days until the dates you look forward to."
         }
     }
 

@@ -141,6 +141,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 | Bluetooth | Connecting headphones and speakers. macOS asks when you first press **Connect** in Devices, not before |
 | Accessibility | Moving windows, pasting into the app in front, replacing the system volume and brightness display, and locking the keyboard while you clean it. macOS 27 calls it Device Control and Data Access, and macOS 27.3 System & App Protection Override |
 | Paste from Other Apps | Clipboard. Newer versions of macOS may ask at your first copy. Set jpy to **Allow** in System Settings, because a yes in the question covers one copy only |
+| Downloads folder | Showing downloads on the shelf, once you turn them on |
 
 ## Not there yet
 

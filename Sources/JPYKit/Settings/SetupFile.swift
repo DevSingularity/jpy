@@ -45,7 +45,7 @@ struct SetupFile {
         "calendarOptions.strip": .any, "calendarOptions.daysAhead": .oneOf(CalendarOptions.reaches), "calendarOptions.showsAllDay": .any, "calendarOptions.showsDeclined": .any,
         "timerOptions.longBreakEvery": .oneOf([0] + Array(2...8)), "timerOptions.longBreakMinutes": .within(1...180), "timerOptions.startsBreaks": .any, "timerOptions.holdsAlerts": .any,
         "timerOptions.endSound": .text(TimerOptions.sounds), "timerOptions.closedText": .any,
-        "shelfOptions.opensOnDrag": .any, "shelfOptions.dropActions": .list,
+        "shelfOptions.opensOnDrag": .any, "shelfOptions.alwaysCopies": .any, "shelfOptions.dropActions": .list,
         "agentsOptions.tools": .list, "agentsOptions.compact": .any, "agentsOptions.hero": .any, "agentsOptions.chart": .any, "agentsOptions.showsPace": .any,
         "agentsOptions.lowLimitPercent": .within(0...100), "agentsOptions.warnsAboutLimits": .any, "agentsOptions.saysWhenDone": .any,
         "systemOptions.order": .list, "systemOptions.hidden": .any, "systemOptions.opensTo": .any,

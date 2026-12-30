@@ -362,6 +362,7 @@ enum Renderer {
             services.quick.save(Snippet(name: "Long one", text: (1...40).map { "Line \($0) of a long text" }.joined(separator: "\n")))
             services.quick.query = "long one"
         }
+        renderDownloads(to: folder)
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
         for (index, step) in WelcomeStep.allCases.enumerated() {
             write(WelcomePreview(step: step), size: WelcomeView.size, to: folder.appending(path: "welcome-\(index + 1).png"))
@@ -414,6 +415,7 @@ enum Renderer {
         renderMeetingAlert(to: folder)
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
+        renderLibrary(to: folder)
         renderSetups(to: folder)
         let search = demoServices()
         search.preferences.values.searchHandles = [QuickHandle(id: "app:/System/Applications/Mail.app", name: "Mail", keyword: "m", shortcut: HotKey(keyCode: 46, modifiers: [.control, .option]))]
@@ -439,6 +441,68 @@ enum Renderer {
             navigation.section = section
             write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
+        }
+    }
+
+    private static func renderDownloads(to folder: URL) {
+        func scene(_ name: String, isClosed: Bool = false, half: Bool = false, look: Look? = nil, _ show: (Services) -> Void) {
+            let services = demoServices(), size = CGSize(width: 760, height: isClosed ? 60 : 240)
+            services.preferences.values.pages = [Page(left: .shelf, right: half ? .timer : nil)]
+            if let look { services.preferences.values.appearanceOptions = look.options }
+            (services.state.phase, services.state.pageIndex) = (isClosed ? .closed : .open, 0)
+            show(services)
+            write(NotchRootView(services: services).frame(width: size.width, height: size.height).background(alignment: .top) { Desktop() }, size: size, to: folder.appending(path: "downloads-\(name).png"))
+        }
+        let all = ShelfDemo.downloads
+        for look in Look.allCases {
+            scene("closed-\(look.rawValue)", isClosed: true, look: look) { $0.shelf.downloads.loadDemo([all[0]]) }
+            scene("open-\(look.rawValue)", look: look) { $0.shelf.downloads.loadDemo(all) }
+        }
+        scene("closed-size", isClosed: true) { $0.shelf.downloads.loadDemo([all[2]]) }
+        scene("closed-full", isClosed: true) { $0.shelf.downloads.loadDemo([all[1]]) }
+        scene("closed-done", isClosed: true) { $0.shelf.downloads.loadDemo(justDone: all[0].name) }
+        scene("closed-left", isClosed: true) { $0.preferences.values.keepsRightSideFree = true; $0.shelf.downloads.loadDemo([all[0]]) }
+        for half in [true, false] {
+            let side = half ? "-half" : ""
+            if half { scene("open-half", half: true) { $0.shelf.downloads.loadDemo(all) } }
+            scene("first\(side)", half: half) { $0.shelf.loadEmptyDemo(); $0.shelf.downloads.loadDemo([all[0]]) }
+            scene("refused\(side)", half: half) { $0.shelf.downloads.loadDemo(isRefused: true) }
+            scene("refused-empty\(side)", half: half) { $0.shelf.loadEmptyDemo(); $0.shelf.downloads.loadDemo(isRefused: true) }
+        }
+        let services = demoServices()
+        services.preferences.values.shelfOptions.showsDownloads = true
+        services.shelf.downloads.loadDemo(isRefused: true)
+        write(Form { services.options(for: .shelf) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 900), to: folder.appending(path: "downloads-settings.png"))
+    }
+
+    /// The cards, what a search finds, one up close, and the row of colours, in every look and also on a light Mac.
+    private static func renderLibrary(to folder: URL) {
+        func scene(_ name: String, size: CGSize, isDark: Bool = true, @ViewBuilder _ content: () -> some View) {
+            let view = content().frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))
+            write(view.environment(\.colorScheme, isDark ? .dark : .light), size: size, to: folder.appending(path: "library-\(name).png"), isDark: isDark)
+        }
+        func library(_ query: String = "", shown: ActivityID? = nil, look: Look = .original) -> LibraryView {
+            let services = demoServices()
+            services.preferences.values.appearanceOptions = look.options
+            return LibraryView(preferences: services.preferences, navigation: SettingsNavigation(), tryOut: { _ in }, query: query, shown: shown)
+        }
+        scene("all", size: CGSize(width: 550, height: 3900)) { library() }
+        scene("light", size: CGSize(width: 550, height: 1200), isDark: false) { library() }
+        scene("narrow", size: CGSize(width: 430, height: 900)) { library() }
+        scene("wide", size: CGSize(width: 900, height: 900)) { library() }
+        scene("accent", size: CGSize(width: 550, height: 1200)) { library(look: .accent) }
+        scene("found", size: CGSize(width: 550, height: 700)) { library("color picker") }
+        scene("nothing", size: CGSize(width: 550, height: 420)) { library("music") }
+        for activity in [ActivityID.calendar, .mirror, .system] { scene("detail-\(activity.rawValue)", size: CGSize(width: 550, height: 980)) { library(shown: activity) } }
+        for isDark in [true, false] {
+            scene("colours\(isDark ? "" : "-light")", size: CGSize(width: 500, height: 250), isDark: isDark) {
+                Form {
+                    ForEach([nil, .hue(.green), .custom(0x3A7BD5)] as [Pigment?], id: \.self) { PigmentPicker(selection: .constant($0), first: .hue(.orange), firstTitle: "The usual one") }
+                }
+                .formStyle(.grouped)
+            }
+            scene("exact\(isDark ? "" : "-light")", size: CGSize(width: 380, height: 60), isDark: isDark) { ExactColour(pigment: .hue(.orange), choose: { _ in }) {} }
         }
     }
 
@@ -675,10 +739,12 @@ enum Renderer {
     /// `JPY_SCENES="window- quick"` draws only the scenes that start that way.
     private static let wanted = ProcessInfo.processInfo.environment["JPY_SCENES"]?.split(separator: " ")
 
-    private static func write(_ view: some View, size: CGSize, to url: URL) {
+    private static func write(_ view: some View, size: CGSize, to url: URL, isDark: Bool = true) {
         guard wanted?.contains(where: { url.lastPathComponent.hasPrefix($0) }) != false else { return }
         let window = offscreen(view, size: size)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        if !isDark { window.appearance = NSAppearance(named: .aqua) }
+        let limit = Date().addingTimeInterval(10)
+        repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.25)) } while Showroom.waiting > 0 && Date() < limit
         try? window.contentView.flatMap(snapshot)?.write(to: url)
     }
 

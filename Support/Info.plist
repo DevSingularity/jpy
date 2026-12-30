@@ -25,6 +25,7 @@
 	<key>NSCalendarsFullAccessUsageDescription</key><string>jpy shows your events in the notch and adds the ones you type.</string>
 	<key>NSRemindersFullAccessUsageDescription</key><string>jpy shows your reminders and ticks them off.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key><string>jpy connects your headphones and speakers when you press Connect.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>jpy shows downloads while they run, and the finished files ready to drag out.</string>
 	<key>NSCameraUsageDescription</key><string>jpy uses the camera only while Mirror is on.</string>
 	<key>NSMicrophoneUsageDescription</key><string>jpy listens only while the teleprompter follows your voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>jpy finds your place in the script. Your voice stays on this Mac.</string>

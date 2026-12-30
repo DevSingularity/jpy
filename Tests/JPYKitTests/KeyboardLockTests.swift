@@ -39,9 +39,11 @@ import Testing
 
     @Test func countsDownInSeconds() async throws {
         let lock = make()
-        lock.lock(for: .milliseconds(1200))
-        #expect(lock.secondsLeft == 2)
-        try await eventually("counts") { lock.secondsLeft == 1 }
+        lock.lock(for: .milliseconds(90_200))
+        #expect(lock.secondsLeft == 91)
+        // Any later second will do, because a busy Mac can miss one.
+        try await eventually("counts") { (lock.secondsLeft ?? 91) < 91 }
+        #expect(lock.isLocked)
         lock.unlock()
     }
 

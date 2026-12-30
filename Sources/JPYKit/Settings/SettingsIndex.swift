@@ -27,9 +27,12 @@ enum SettingsIndex {
 
     static var rows: [SettingsHit] { all.map(\.hit).filter { $0.row != nil } }
 
+    /// Every option of a component and the other words for it.
+    static func words(of activity: ActivityID) -> [String] { rows.filter { $0.section == .component(activity) }.flatMap { [$0.title] + $0.words } }
+
     private static let all: [(hit: SettingsHit, title: SearchText, words: [SearchText])] = {
         let sections = SettingsSection.main.map { SettingsHit(section: $0, row: nil, words: pages[$0] ?? []) }
-            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: [$0.summary, "Reset \($0.title)", "Undo", "In its own window", "Link"] + ($0.hue == nil ? [] : ["Colour"])) }
+            + ActivityID.library.map { SettingsHit(section: .component($0), row: nil, words: $0.searchWords + [$0.summary, "Reset \($0.title)", "Undo", "In its own window", "Link"] + ($0.hue == nil ? [] : ["Colour"])) }
         let rows = options.flatMap { section, rows in rows.map { SettingsHit(section: section, row: $0.0, words: $0.1.isEmpty ? [] : $0.1.components(separatedBy: ", ")) } }
         return (sections + rows).map { ($0, SearchText($0.title), $0.words.map(SearchText.init)) }
     }()
@@ -37,7 +40,7 @@ enum SettingsIndex {
     private static let pages: [SettingsSection: [String]] = [
         .general: ["Permissions", "Status", "Allow", "Not working", "Accessibility"],
         .appearance: ["Look", "Theme", "Style", "Colour", "Original", "Mono", "Accent"],
-        .library: ["Add component", "Remove component", "Widgets"],
+        .library: ["Add component", "Remove component", "Widgets", "Gallery", "Try a component", "Find a component", "Make your own", "What it needs"],
         .pages: ["Arrange", "Order", "Header shortcuts", "While closed", "Beside the camera", "Bubble", "Halves", "Whole page"],
         .setups: ["Profiles", "Work", "Recording", "Travel", "Export", "Import", "Share", "Save arrangement", "Use by itself", "Automatic", "Schedule", "External display"],
         .connections: ["Accounts", "Tokens", "GitHub", "Todoist", "Linear", "Reminders", "Google Calendar", "Subscribe to a calendar"],
@@ -140,7 +143,7 @@ enum SettingsIndex {
             ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Stop after each part", "Takes, Recording, Pause"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),
             ("Line spacing", ""), ("Highlight", "Word, Line"), ("Mirror the text", "Glass"), ("Hide from screen sharing", "Privacy, Recording"),
         ]),
-        (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Open while dragging", "Drop, Shake"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),
+        (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Always copy", "Move, Drag out, Option"), ("Show downloads", "Progress, Browser, Safari, Chrome, Firefox"), ("Open while dragging", "Drop, Shake"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),
         (.component(.mirror), [("Camera", "Webcam"), ("Shape", "Circle, Whole picture, Crop"), ("Flip the picture", "Mirrored"), ("Zoom", ""), ("Light around the picture", "Ring light"), ("Put photos", "Shelf, Clipboard")]),
         (.component(.clipboard), [
             ("Keep a history", "Turn off, Privacy"), ("Play a sound when something is copied", ""), ("On the tile", "Pinned"), ("Rows", "Compact"), ("Add group", "Pinned groups"), ("Return", "Paste into the app in front, Copy, Accessibility, \(AppAccess.system.name)"), ("Move used copies to the top", "Order, Sort"),

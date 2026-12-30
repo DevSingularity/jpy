@@ -96,10 +96,11 @@ Toggle("Check spelling", isOn: $preferences.values.notesOptions.checksSpelling)
 
 **5. Register it.** The compiler points at most of these once you add the case:
 
-- `Core/Activity.swift`: a case in `ActivityID`, with its title, symbol, colour, category and one line summary. Add it to `closedChoices` if it has something to show while closed.
+- `Core/Activity.swift`: a case in `ActivityID`, with its title, symbol, colour, category and one line summary that starts with what a person can do. Add it to `closedChoices` if it has something to show while closed.
 - `Core/Preferences.swift`: its options.
 - `Core/Services.swift`: the model, and its view.
 - `Settings/ComponentSettings.swift`: its settings. Rarer options go in a `MoreSettings` group.
+- `Settings/ComponentNeed.swift`: what it needs before it works, and which button makes macOS ask. `Settings/LibrarySearch.swift`: what else people call it.
 - `Settings/SettingsIndex.swift`: every row, so people can find it. A test fails if one is missing.
 - `Settings/SetupFile.swift`: a rule for each option that may go into a shared setup. Leave out anything personal.
 - `Welcome/Welcome.swift`: the need it serves, if it fits one.
