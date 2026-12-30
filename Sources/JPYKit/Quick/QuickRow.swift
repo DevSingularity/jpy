@@ -40,10 +40,10 @@ struct QuickIcon: View {
         Group {
             switch item.content {
             case .app(let app):
-                AppIconImage(source: .app(app.path))
+                AppIconImage(source: .app(app.path), size: size > 24 ? .preview : .row)
             case .command(.window(let action)):
                 WindowDiagram(action: action, size: CGSize(width: size, height: (size * 0.67).rounded()), fill: AnyShapeStyle(ActivityID.windows.tint)).accessibilityHidden(true)
-            case .command(.quit(let app)), .command(.restart(let app)): AppIconImage(source: .app(app.path))
+            case .command(.quit(let app)), .command(.restart(let app)): AppIconImage(source: .app(app.path), size: size > 24 ? .preview : .row)
             case .command(.open(let activity, _)): symbol(activity.symbol, activity.tint)
             case .command(.act(let action)): symbol(action.symbol, action.activity.tint)
             case .command(let command): symbol(command.symbol, Theme.primary)
@@ -52,7 +52,7 @@ struct QuickIcon: View {
             case .snippet: symbol("text.quote", Theme.yellow)
             case .answer(let answer): symbol(answer.symbol, Theme.green)
             case .action(let action): symbol(action.activity.symbol, action.activity.tint)
-            case .file(let file): AppIconImage(source: AppIcons.source(for: file))
+            case .file(let file): AppIconImage(source: AppIcons.source(for: file), size: size > 24 ? .preview : .row)
             case .picture: symbol(QuickKind.pictures.symbol, ActivityID.clipboard.tint)
             case .link: symbol("magnifyingglass", Theme.blue)
             case .emoji(let emoji): Text(emoji.text).font(.system(size: size * 0.75)).foregroundStyle(Theme.primary).fixedSize()

@@ -79,3 +79,12 @@ import Testing
         NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
     }
 }
+
+@MainActor @Suite struct MemoryTests {
+    @Test func rowsOfAppsKeepOnlySmallIcons() async throws {
+        let source = AppIcons.Source.type(.folder)
+        let small = try #require(await AppIcons.load(source, .row)), large = try #require(await AppIcons.load(source, .preview))
+        #expect(small.representations.first?.pixelsWide == 48 && large.representations.first?.pixelsWide == 192)
+        #expect(AppIcons.cached(source, .row) === small)
+    }
+}
