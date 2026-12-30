@@ -158,6 +158,7 @@ final class Services {
     func start() {
         agents.warn = { [hud] in hud.show($0.event, for: 6) }
         devices.warn = { [hud] in hud.show($0.event, for: 4) }
+        countdown.warn = { [hud] in hud.show($0, for: 6) }
         syncRunning()
         quick.start()
         // Slow to set up, so the island is drawn first.

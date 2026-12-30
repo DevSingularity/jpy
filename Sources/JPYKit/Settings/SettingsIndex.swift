@@ -76,7 +76,7 @@ enum SettingsIndex {
         ]),
         (.component(.notes), [("Text size", "Font"), ("Count", "Words, Characters"), ("Check spelling", ""), ("Show in Finder", "Files, Folder")]),
         (.component(.countdown), [
-            ("Add a date", "Birthday, Holiday"), ("Count in", "Weeks, Weekdays"), ("Hours on the last day", ""), ("Order", "Sort"), ("Keep dates that are over", "Past"), ("Tile opens with", "Time passed"), ("Beside the camera", "While closed, Month, Year"),
+            ("Add a date", "Birthday, Holiday"), ("Say it the day before", "Reminder, Notification, Alert"), ("Count in", "Weeks, Weekdays"), ("Hours on the last day", ""), ("Order", "Sort"), ("Keep dates that are over", "Past"), ("Tile opens with", "Time passed"), ("Beside the camera", "While closed, Month, Year"),
         ]),
         (.component(.agents), [
             ("First tool", "Codex, Claude Code"), ("Lead with", "Limits, Tokens"), ("Show even pace mark", ""), ("Show project names", "Privacy"), ("Turn limits orange at", "Warning"),
@@ -95,7 +95,7 @@ enum SettingsIndex {
         ]),
         (.component(.tools), [
             ("Keep awake", "Caffeine, Sleep"), ("Pick a colour", "Colour picker, Eyedropper"), ("Mute the microphone", "Mic"), ("Eject disks", "Drives, USB"), ("Plain text", "Formatting, Clipboard"),
-            ("Usual length", "Keep awake, Caffeine"), ("Keep the display on too", "Keep awake"), ("Stop on low battery", "Keep awake"), ("Copy colours as", "Colour format, Hex"),
+            ("Usual length", "Keep awake, Caffeine"), ("Sound output", "Speakers, Headphones, Volume"), ("Keep the display on too", "Keep awake"), ("Stop on low battery", "Keep awake"), ("Copy colours as", "Colour format, Hex"),
         ]),
         (.component(.windows), [("Space between windows", "Gap, Margin"), ("Layouts on the tile", "Halves, Thirds, Quarters"), ("Left half", "Shortcut"), ("More layouts", "Shortcuts")]),
         (.component(.devices), [("Low battery", "Warning"), ("Headphones connecting", "AirPods"), ("Beside the camera", "While closed")]),
