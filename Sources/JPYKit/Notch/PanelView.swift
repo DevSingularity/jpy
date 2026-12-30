@@ -165,7 +165,7 @@ private struct PageTab: View {
     var body: some View {
         Button(action: action) {
             symbols
-                .frame(minWidth: isSelected ? 28 : nil)
+                .frame(minWidth: isSelected && activities.count == 1 ? 28 : nil)
                 .frame(height: 28)
                 .background(isSelected || hovering ? Theme.raisedHover : .clear, in: .capsule)
                 .contentShape([.interaction, .focusEffect], .capsule)
