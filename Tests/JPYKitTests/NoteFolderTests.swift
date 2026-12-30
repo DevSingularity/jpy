@@ -347,6 +347,21 @@ import Testing
         last.stop()
     }
 
+    @Test func whatSearchAddedWhileTheFolderWasAwayIsThereTheNextTime() async throws {
+        let away = root.appending(path: "Away")
+        try FileManager.default.moveItem(at: vault, to: away)
+        let first = model()
+        first.start()
+        #expect(!first.append("buy milk"), "The tile shows why")
+        try await eventually("looks for the folder") { first.folderFailure != nil }
+        first.stop()
+
+        try FileManager.default.moveItem(at: away, to: vault)
+        let next = try await opened()
+        #expect(next.notes.contains { $0.text == "buy milk" })
+        next.stop()
+    }
+
     @Test func aDeletedNoteGoesToTheTrashAndComesBack() async throws {
         try write("one", "A.md")
         try write("two", "Daily/B.md")
