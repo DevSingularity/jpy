@@ -31,7 +31,7 @@ actor SpotlightFiles: FileFinder {
 
     func files(named words: [String], opened: Bool) -> [FileEntry] {
         guard !Task.isCancelled, let filter = Self.filter(words, opened: opened),
-              let query = MDQueryCreate(nil, filter as CFString, [kMDItemPath, kMDItemLastUsedDate, kMDItemContentType] as CFArray, nil) else { return [] }
+              let query = MDQueryCreate(nil, filter as CFString, [kMDItemLastUsedDate, kMDItemContentType] as CFArray, nil) else { return [] }
         MDQuerySetSearchScope(query, [kMDQueryScopeHome] as CFArray, 0)
         MDQuerySetMaxCount(query, Self.limit)
         guard MDQueryExecute(query, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return [] }
@@ -39,8 +39,11 @@ actor SpotlightFiles: FileFinder {
             guard let pointer = MDQueryGetResultAtIndex(query, index) else { return nil }
             let item = Unmanaged<MDItem>.fromOpaque(pointer).takeUnretainedValue()
             guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String, Self.isWanted(path) else { return nil }
-            return FileEntry(path: path, lastUsed: MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date,
-                             isFolder: MDItemCopyAttribute(item, kMDItemContentType) as? String == "public.folder")
+            // The query has these at hand. Asking the item goes to the index again, a millisecond for each file.
+            func value(_ name: CFString) -> Any? {
+                MDQueryGetAttributeValueOfResultAtIndex(query, name, index).map { Unmanaged<AnyObject>.fromOpaque($0).takeUnretainedValue() }
+            }
+            return FileEntry(path: path, lastUsed: value(kMDItemLastUsedDate) as? Date, isFolder: value(kMDItemContentType) as? String == "public.folder")
         }
     }
 
