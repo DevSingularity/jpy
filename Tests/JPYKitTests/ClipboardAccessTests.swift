@@ -62,6 +62,16 @@ private final class SlowProvider: NSObject, NSPasteboardItemDataProvider {
         model.stop()
     }
 
+    @Test func historyDisabledDuringLoadStaysOff() async {
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, playSound: {})
+        model.start()
+        defer { model.stop() }
+        model.isWaiting = true
+        await model.loaded()
+        copy("before consent", on: model)
+        #expect(!model.isWatching && model.items.isEmpty)
+    }
+
     @Test func saysOnceThatMacOSBlocksCopies() async {
         let model = await started()
         var warnings = 0

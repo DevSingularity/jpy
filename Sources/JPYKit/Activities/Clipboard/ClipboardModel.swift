@@ -5,6 +5,13 @@ import Observation
 final class ClipboardModel: ActivityModel {
     enum Status { case loading, ready, failed, tooNew }
 
+    private struct Unread: Identifiable {
+        let id = UUID()
+        let content: ClipboardReader.Content
+        let source: ClipboardSource
+        let date: Date
+    }
+
     /// Newest first.
     private(set) var items: [ClipboardItem] = [] { didSet { finder.update(items, groups: options.groups) } }
     private(set) var status = Status.loading
@@ -29,7 +36,9 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored private lazy var pasteboard = given ?? Clipboard.general
     @ObservationIgnored private var watcher: ClipboardWatcher?
     @ObservationIgnored private var loading: Task<Void, Never>?
-    /// Large copies still being converted, one after another.
+    /// Large copies still being converted. One that is taken out before that is done is not kept.
+    @ObservationIgnored private var unread: [Unread] = []
+    /// Converts them one after another.
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var recognition: Task<Void, Never>?
     @ObservationIgnored private var dayChange: NSObjectProtocol?
@@ -92,6 +101,8 @@ final class ClipboardModel: ActivityModel {
                 quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.finish() }
                 }
+                // The switch can have changed while loading.
+                watcher = keepsCopies ? watcher ?? makeWatcher() : nil
                 watcher?.start()
                 readImages()
             } catch {
@@ -106,6 +117,7 @@ final class ClipboardModel: ActivityModel {
 
     func stop() {
         loading?.cancel()
+        unread = []
         recognition?.cancel()
         recognition = nil
         dayChange.map(NotificationCenter.default.removeObserver)
@@ -125,6 +137,9 @@ final class ClipboardModel: ActivityModel {
     /// Takes what was copied a moment ago and waits until all of it is on disk.
     func finish() {
         catchUp()
+        let last = unread
+        unread = []
+        last.compactMap { ClipboardReader.entry(for: $0.content, source: $0.source, date: $0.date) }.forEach(keep)
         store?.finish()
     }
 
@@ -203,9 +218,14 @@ final class ClipboardModel: ActivityModel {
             if let entry = ClipboardReader.entry(for: content, source: source, date: date) { keep(entry); confirmCopy() }
             return true
         }
+        let copy = Unread(content: content, source: source, date: date)
+        unread.append(copy)
         reading = Task { [before = reading] in
             await before?.value
+            guard unread.contains(where: { $0.id == copy.id }) else { return }
             let entry = await Task.detached(priority: .userInitiated) { ClipboardReader.entry(for: content, source: source, date: date) }.value
+            guard let place = unread.firstIndex(where: { $0.id == copy.id }) else { return }
+            unread.remove(at: place)
             guard watcher != nil, let entry else { return }
             keep(entry)
             confirmCopy()
@@ -312,14 +332,13 @@ final class ClipboardModel: ActivityModel {
         guard !gone.isEmpty else { return }
         let ids = Set(gone.map(\.id))
         items.removeAll { ids.contains($0.id) }
-        Task {
-            // Read first: undo needs the whole copy, which leaves the disk at once.
-            var entries: [ClipboardEntry] = []
-            for item in gone { entries.append(ClipboardEntry(item: item, payload: await payload(for: item))) }
-            // One that was copied again in the meantime stays.
-            let kept = Set(items.map(\.id))
-            store?.delete(gone.filter { !kept.contains($0.id) })
-            deleted.append(entries)
+        guard let store else { return deleted.append(gone.map { ClipboardEntry(item: $0, payload: ClipboardPayload(text: $0.text)) }) }
+        // Only the browser can undo, so nothing is held on to without it.
+        guard openBrowsers > 0 else { return store.delete(gone) }
+        store.take(gone) { entries in
+            Task { @MainActor [weak self] in
+                if let self, openBrowsers > 0 { deleted.append(entries) }
+            }
         }
     }
 
@@ -333,6 +352,7 @@ final class ClipboardModel: ActivityModel {
 
     func clear(keepsPinned: Bool) {
         deleted = []
+        unread = []
         items = keepsPinned ? items.filter(\.isPinned) : []
         store?.clear(keepsPinned: keepsPinned)
     }

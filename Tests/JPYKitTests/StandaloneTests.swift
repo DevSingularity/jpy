@@ -23,7 +23,8 @@ import Testing
     init() {
         TestWindows.refusesOtherProcesses
         let preferences = Preferences(defaults: nil)
-        services = Services(preferences: preferences, prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil))
+        services = Services(preferences: preferences, timer: TimerModel(preferences: preferences, defaults: defaults),
+                            prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil))
         windows = Self.make(services, defaults, desk)
     }
 
@@ -160,7 +161,6 @@ import Testing
         services.preferences.values.compactOrder = []
         defer {
             services.timer.stop()
-            for key in [TimerModel.storageKey, TimerModel.focusKey] { UserDefaults.standard.removeObject(forKey: key) }
             clean()
         }
         windows.show(.timer)

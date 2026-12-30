@@ -227,6 +227,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
 
         let url = try #require(model.imageURL(for: item))
         #expect(FileManager.default.fileExists(atPath: url.path))
+        model.browserOpened()
         model.delete(item)
         await wait { !model.deleted.isEmpty }
         _ = await model.payload(for: item)

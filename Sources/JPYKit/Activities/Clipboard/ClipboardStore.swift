@@ -88,6 +88,12 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
+    /// Reads the copies for undo and deletes them. Both are in line at once, so quitting right after cannot bring them back.
+    func take(_ items: [ClipboardItem], _ taken: @escaping @Sendable ([ClipboardEntry]) -> Void) {
+        queue.async { taken(items.map { ClipboardEntry(item: $0, payload: self.readPayload($0)) }) }
+        delete(items)
+    }
+
     func clear(keepsPinned: Bool) {
         write { database in
             try database.run("DELETE FROM items" + (keepsPinned ? " WHERE pinned = 0" : ""))

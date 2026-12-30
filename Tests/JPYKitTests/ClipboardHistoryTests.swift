@@ -267,6 +267,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
     @Test func copyingAgainWhileDeletingKeepsTheCopy() async throws {
         let model = await started()
         copy("same", on: model)
+        model.browserOpened()
         model.delete(model.items[0])
         copy("same", on: model)
         try await eventually("deleted") { !model.deleted.isEmpty }
@@ -340,12 +341,72 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
 
     // MARK: Changing
 
+    @Test func largeCopyCannotComeBackAfterClearing() async {
+        let model = await started()
+        defer { model.stop() }
+        copy(String(repeating: "a", count: 200_001), String(repeating: "b", count: 200_001), on: model)
+        model.clear(keepsPinned: false)
+        await model.caughtUp()
+        #expect(model.items.count == 0)
+
+        let again = await reopened(model)
+        defer { again.stop() }
+        #expect(again.items.count == 0)
+    }
+
+    @Test func aDeleteJustBeforeQuittingIsDone() async throws {
+        let model = await started()
+        defer { model.stop() }
+        copy("secret", "kept", on: model)
+        model.browserOpened()
+        model.delete(try #require(model.items.last))
+        model.finish()
+        // Without a pause, as the app is gone after this.
+        let left = try SQLiteDatabase(path: folder.appending(path: "history.sqlite").path).query("SELECT text FROM items") { $0.text(0) }
+        #expect(left == ["kept"])
+    }
+
+    @Test func aLargeCopyJustBeforeQuittingIsKept() async {
+        let model = await started(), large = String(repeating: "a", count: 200_001)
+        copy(large, on: model)
+        let again = await reopened(model)
+        defer { again.stop() }
+        #expect(again.items.map(\.bytes) == [large.utf8.count])
+    }
+
+    @Test func nothingDeletedStaysInMemoryOnceTheHistoryIsClosed() async throws {
+        let model = await started()
+        defer { model.stop() }
+        copy("three", "two", "one", on: model)
+        model.browserOpened()
+        model.delete(try #require(model.items.first))
+        model.browserClosed()
+        // From the tile, which has no undo.
+        model.delete(try #require(model.items.first))
+        _ = await model.payload(for: try #require(model.items.first))
+        for _ in 1...20 { await Task.yield() }
+        #expect(model.items.map(\.text) == ["three"] && model.deleted.isEmpty)
+    }
+
+    @Test func choosingAKindLeavesTheActionsOfAnotherCopy() async throws {
+        let model = await started()
+        defer { model.stop() }
+        copy("https://example.com", "some words", on: model)
+        model.browserOpened()
+        model.perform(.actions, with: paster)
+        #expect(model.finder.subject?.text == "some words")
+        // A click on Links. The list then stands on another copy than the actions.
+        model.finder.filter = .links
+        #expect(model.finder.pane == .preview && model.finder.selected?.text == "https://example.com")
+    }
+
     @Test func deletesARecentSpanAndBringsItBack() async throws {
         let model = await started()
         for (text, minutes) in [("a", 1.0), ("b", 10), ("c", 40), ("d", 3000), ("pin", 2)] { model.keep(entry(text, minutesAgo: minutes)) }
         model.togglePin(try #require(model.items.first { $0.text == "pin" }))
         #expect(model.recent(.fiveMinutes).map(\.text) == ["a"])
         #expect(model.recent(.quarter).map(\.text) == ["a", "b"])
+        model.browserOpened()
         model.perform(.deleteRecent(.hour), with: paster)
         #expect(model.items.map(\.text) == ["pin", "d"])
         try await eventually("deleted") { !model.deleted.isEmpty }

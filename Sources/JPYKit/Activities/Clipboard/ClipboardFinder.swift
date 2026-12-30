@@ -50,7 +50,7 @@ final class ClipboardFinder {
     private static let pageSize = 150
 
     var query = "" { didSet { if query != oldValue { showPreview(); search(keepsSelection: false) } } }
-    var filter = ClipboardFilter.all { didSet { if filter != oldValue { search(keepsSelection: false) } } }
+    var filter = ClipboardFilter.all { didSet { if filter != oldValue { showPreview(); search(keepsSelection: false) } } }
     var results: [ClipboardItem] { found.items }
     /// Not Equatable, or every change would compare ten thousand copies.
     private struct Found { var items: [ClipboardItem] = [] }
