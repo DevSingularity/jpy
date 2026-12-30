@@ -132,8 +132,11 @@ extension Check {
         await wait(1)
         expect("typing keeps it open", isOpen)
         picture("typing")
+        pointer = CGPoint(x: Self.laptop.axis, y: 900)
         await escape()
-        expect("Escape closes and gives the keyboard back", !isOpen && !laptop.panel.isKeyWindow)
+        expect("Escape leaves the field first", isOpen && services.calendar.draft == nil)
+        await escape()
+        expect("then closes and gives the keyboard back", !isOpen && !laptop.panel.isKeyWindow)
         await closed()
 
         await open { $0.solo = .countdown }
@@ -151,7 +154,7 @@ extension Check {
         for activity in [ActivityID.shelf, .tasks, .clocks, .prompter] {
             await open { $0.solo = activity }
             await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
-            expect("a click beside \(activity.title) leaves the keyboard alone", isOpen && !laptop.panel.isKeyWindow)
+            expect("a click beside \(activity.title) leaves the keyboard alone", isOpen && !laptop.panel.isKeyWindow, "open \(isOpen), key \(laptop.panel.isKeyWindow), \(type(of: laptop.panel.firstResponder!))")
         }
         await open { $0.solo = .clocks }
         if let time = find("Time to compare") { await click(time, in: laptop.panel) }
@@ -201,13 +204,17 @@ extension Check {
         await closed()
 
         services.preferences.values.prompterOptions.hidesFromScreenSharing = true
-        await open { $0.solo = .prompter }
-        expect("a script is kept out of recordings", !isRecorded)
-        controller.close()
-        await wait(0.15)
-        expect("also while it fades", !isRecorded)
-        await wait(1)
-        expect("and not afterwards", isRecorded)
+        // More than once, because macOS hides the same window only the first time.
+        for round in 1...3 {
+            await open { $0.solo = .prompter }
+            expect("a script is kept out of recordings, opening \(round)", !isRecorded)
+            controller.close()
+            await wait(0.15)
+            expect("also while it fades", !isRecorded)
+            await wait(1)
+            expect("and not afterwards", isRecorded)
+            expectInPlace("in the same place")
+        }
 
         await open { $0.tall = .quick }
         await swipe(dx: -80, dy: 0)

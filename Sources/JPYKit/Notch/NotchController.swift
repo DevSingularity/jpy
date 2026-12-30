@@ -122,7 +122,7 @@ final class NotchController {
         // Opened on purpose over a fullscreen app, the panel has to be allowed there.
         island.panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle,
                                            hides && !(isFilled && isOpen(on: island)) ? .fullScreenNone : .fullScreenAuxiliary]
-        island.panel.sharingType = hidesFromCapture ? .none : .readOnly
+        if hidesFromCapture { island.hideFromCapture(true) }
         if isFilled, !isOpen(on: island) {
             island.panel.orderOut(nil)
         } else {
@@ -389,6 +389,6 @@ final class NotchController {
 
     private func setHidesFromCapture(_ hides: Bool) {
         hidesFromCapture = hides
-        islands.values.forEach { $0.panel.sharingType = hides ? .none : .readOnly }
+        islands.values.forEach { $0.hideFromCapture(hides) }
     }
 }
