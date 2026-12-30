@@ -25,7 +25,7 @@ final class ShelfArrivals {
         init(originals: [String], found: @escaping @Sendable ([String]) -> Void) { (self.originals, self.found) = (originals, found) }
     }
 
-    /// A build makes thousands of files a second. Read on the main thread, macOS dropped most of them, and the copy with them.
+    /// A build makes thousands of files a second, and none of them should cost the main thread anything.
     private static let queue = DispatchQueue(label: "jpy.shelf.arrivals", qos: .utility)
     private var lookout: Unmanaged<Lookout>?
 
