@@ -69,7 +69,8 @@ struct ScriptTests {
         let marker = folder.appending(path: "child")
         var environment = Self.environment
         environment["CHILD_PID_FILE"] = marker.path
-        let runner = ScriptRunner(environment: environment)
+        // Far beyond the usual limit, so on a busy Mac only cancelling can end it.
+        let runner = ScriptRunner(timeout: .seconds(300), environment: environment)
         let run = Task { await runner.run(command) }
         defer { run.cancel() }
 
