@@ -23,6 +23,7 @@ final class AgentsModel: ActivityModel {
     @ObservationIgnored private(set) var demo = false
     @ObservationIgnored private var alerts = LimitAlerts()
     @ObservationIgnored private var doneNotices = AgentDoneNotices()
+    @ObservationIgnored var openSettings: (() -> Void)?
     @ObservationIgnored var warn: (AgentAlert) -> Void = { _ in }
 
     let live: AgentLive
@@ -151,7 +152,10 @@ final class AgentsModel: ActivityModel {
                 let measuredAt = Date()
                 switch mode {
                 case .visible(let tools):
-                    let snapshots = await reader.refresh(now: measuredAt, calendar: .autoupdatingCurrent, tools: tools)
+                    let snapshots = await reader.refresh(now: measuredAt, calendar: .autoupdatingCurrent, tools: tools) { @MainActor [weak self] known in
+                        guard !Task.isCancelled else { return }
+                        self?.snapshots.merge(known) { _, current in current }
+                    }
                     guard !Task.isCancelled, let self else { return }
                     self.snapshots.merge(snapshots) { _, current in current }
                     self.receive(AgentCompactData(writes: snapshots.compactMapValues { $0.session?.modified },

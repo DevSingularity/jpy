@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
+        services.agents.openSettings = { [weak self] in self?.showSettings(.component(.agents)) }
         installStatusItem()
         installMainMenu()
         if isNew { showWelcome() }

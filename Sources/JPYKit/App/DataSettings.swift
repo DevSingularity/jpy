@@ -30,7 +30,7 @@ struct DataSettings: View {
             Button("Erase and quit", role: .destructive) { AppEraser.eraseAndQuit(services) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This erases your settings, focus times, notes, scripts, countdowns, shelf, clipboard history and connected accounts, and stops jpy from opening at login. Files the shelf only points to stay where they are. You cannot undo this.")
+            Text("This erases your settings, focus times, notes, scripts, countdowns, shelf, clipboard history and connected accounts, takes jpy’s lines out of Claude Code and Codex, and stops jpy from opening at login. Files the shelf only points to, and pictures in Pictures, jpy, stay where they are. You cannot undo this.")
         }
     }
 }

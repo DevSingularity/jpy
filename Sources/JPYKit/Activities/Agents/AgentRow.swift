@@ -19,6 +19,8 @@ struct AgentRow: Identifiable, Equatable {
     var since: Date
     /// jpy knows which terminal it runs in.
     var isLive = false
+    /// A log read from its end can start in the middle of a turn.
+    var isSinceKnown = true
 
     init(_ run: AgentRun, at now: Date) {
         id = run.sessionID
@@ -26,6 +28,7 @@ struct AgentRow: Identifiable, Equatable {
         let isWorking = run.isWorking(at: now)
         state = isWorking ? .working : .quiet
         since = isWorking ? run.turn.start : run.lastActive
+        isSinceKnown = !isWorking || run.turn.isStartKnown
     }
 
     init(_ session: LiveSession) {
@@ -68,7 +71,8 @@ struct AgentRow: Identifiable, Equatable {
     }
 
     func status(at now: Date) -> String {
-        [state.title, AgentDuration.text(from: since, to: now).map { state == .asked ? "\($0) ago" : $0 }].compactMap { $0 }.joined(separator: " ")
+        let time = isSinceKnown ? AgentDuration.text(from: since, to: now) : nil
+        return [state.title, time.map { state == .asked ? "\($0) ago" : $0 }].compactMap { $0 }.joined(separator: " ")
     }
 }
 

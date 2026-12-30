@@ -83,14 +83,19 @@ struct AgentHookFile: Sendable {
             .map { folder.appending(path: $0) }
     }
 
+    private static func stamp(_ date: Date) -> String {
+        date.formatted(.verbatim("\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
+                                 locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: Calendar(identifier: .gregorian)))
+    }
+
     private func save(_ new: Data?, over old: Data?, now: Date) throws -> URL? {
         var copy: URL?
         if let old {
-            let stamp = now.formatted(.verbatim("\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
-                                                locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: Calendar(identifier: .gregorian)))
-            let place = URL(fileURLWithPath: "\(url.path).before-jpy-\(stamp)")
+            // Two changes can fall into the same second, and a copy never replaces another one.
+            let places = (0..<5).map { URL(fileURLWithPath: "\(url.path).before-jpy-\(Self.stamp(now + Double($0)))") }
             // Settings can hold keys, so nobody else may read the copy.
-            guard write(old, to: place, mode: 0o600) else { throw Problem.notWritten }
+            guard let place = places.first(where: { !FileManager.default.fileExists(atPath: $0.path) }),
+                  write(old, to: place, mode: 0o600) else { throw Problem.notWritten }
             copy = place
         }
         do { try replace(old, with: new) } catch {

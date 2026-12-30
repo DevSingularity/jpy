@@ -13,10 +13,17 @@ struct AgentTurn: Equatable, Sendable {
     private(set) var start: Date
     private(set) var end: Date?
     private(set) var hasAnswer = false
+    /// False when reading began in the middle of the turn.
+    private(set) var isStartKnown = true
 
     init(_ mark: AgentTurnMark, at date: Date) {
         start = date
+        isStartKnown = mark == .began
         absorb(mark, at: date)
+    }
+
+    init(start: Date, end: Date?, hasAnswer: Bool, isStartKnown: Bool) {
+        (self.start, self.end, self.hasAnswer, self.isStartKnown) = (start, end, hasAnswer, isStartKnown)
     }
 
     mutating func absorb(_ mark: AgentTurnMark, at date: Date) {
@@ -26,7 +33,7 @@ struct AgentTurn: Equatable, Sendable {
         case .worked:
             if end != nil { self = Self(start: date) }
         case .answered(let seconds):
-            if let seconds, seconds.isFinite, seconds > 0 { start = min(start, date.addingTimeInterval(-seconds)) }
+            if let seconds, seconds.isFinite, seconds > 0 { (start, isStartKnown) = (min(start, date.addingTimeInterval(-seconds)), true) }
             end = date
             hasAnswer = true
         case .stopped:

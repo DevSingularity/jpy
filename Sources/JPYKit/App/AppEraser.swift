@@ -3,6 +3,8 @@ import ServiceManagement
 
 /// Removes everything jpy stored on this Mac. Each part is passed in, so a test never reaches the real one.
 struct AppEraser {
+    /// Takes jpy's lines out of the tools' settings and returns the files that still have some.
+    var removeHooks: () -> [URL] = { [] }
     var folders: [URL]
     var secrets: any SecretStore
     var removeLoginItem: () throws -> Void
@@ -10,7 +12,9 @@ struct AppEraser {
 
     /// What is still there, in words that say where to find it.
     func erase() -> [String] {
-        var left = folders.filter { folder in
+        // First, while the script the lines call is still there.
+        var left = removeHooks().map { "jpy’s lines in \($0.path)" }
+        left += folders.filter { folder in
             do { try FileManager.default.removeItem(at: folder) } catch CocoaError.fileNoSuchFile { return false } catch { return true }
             return false
         }.map { "the folder \($0.path)" }
@@ -24,7 +28,9 @@ struct AppEraser {
     @MainActor static func live() -> AppEraser {
         let id = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
         let library = URL.libraryDirectory
+        let helper = AgentHelper.standard
         return AppEraser(
+            removeHooks: { helper.removeLines(from: helper.files()) },
             folders: [NoteStore.defaultDirectory, library.appending(path: "Caches/\(id)"), library.appending(path: "HTTPStorages/\(id)"),
                       library.appending(path: "Saved Application State/\(id).savedState")],
             secrets: KeychainStore(),

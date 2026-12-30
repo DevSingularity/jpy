@@ -170,6 +170,28 @@ import Testing
         #expect(log == ["login", "defaults"])
     }
 
+    @Test func takesItsLinesOutOfOtherToolsFirst() throws {
+        let data = root.appending(path: "Library/jpy"), home = root.appending(path: "tool")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let helper = AgentHelper(folder: data.appending(path: "agents"))
+        let files = ["good.json", "odd.json", "own.json"].map {
+            AgentHookFile(url: home.appending(path: $0), hooks: AgentHooks(tool: .claude, command: helper.command(for: .claude), hearsInterrupts: true))
+        }
+        let own = Data(#"{ "model": "x" }"#.utf8), odd = Data(#"{ broken \#(helper.script.path)"#.utf8)
+        try own.write(to: files[0].url)
+        try odd.write(to: files[1].url)
+        try own.write(to: files[2].url)
+        try helper.install()
+        try files[0].add()
+
+        var eraser = eraser([data], secrets: MemorySecretStore([:])) { _ in }
+        eraser.removeHooks = { helper.removeLines(from: files) }
+        #expect(eraser.erase() == ["jpy’s lines in \(files[1].url.path)"])
+        #expect(try files.map { try Data(contentsOf: $0.url) } == [own, odd, own])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: home.path).sorted() == ["good.json", "odd.json", "own.json"])
+        #expect(!FileManager.default.fileExists(atPath: data.path))
+    }
+
     @Test func namesWhatIsLeftAndCarriesOn() {
         var log: [String] = []
         let left = eraser([], secrets: LockedSecrets(), log: { log.append($0) }, loginFails: true).erase()

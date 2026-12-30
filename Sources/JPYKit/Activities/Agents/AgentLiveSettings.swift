@@ -89,16 +89,9 @@ private struct AgentHookSetup: View {
         }
     }
 
-    private nonisolated static func files(_ helper: AgentHelper, hearsInterrupts: Bool) -> [AgentTool: AgentHookFile] {
-        let paths = AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment)
-        return Dictionary(uniqueKeysWithValues: AgentTool.allCases.map { tool in
-            (tool, AgentHookFile(url: paths.hookFile(tool), hooks: AgentHooks(tool: tool, command: helper.command(for: tool), hearsInterrupts: hearsInterrupts)))
-        })
-    }
-
     /// Only once following is off, because the running app needs its folder.
     private nonisolated static func cleanUp(_ helper: AgentHelper) {
-        helper.removeIfUnused(by: Array(files(helper, hearsInterrupts: false).values))
+        helper.removeIfUnused(by: helper.files())
     }
 
     private func load() async {
@@ -111,7 +104,7 @@ private struct AgentHookSetup: View {
         }
         let folders = AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment).executableDirectories
         let hearsInterrupts = tool == .claude && isWanted ? await ClaudeVersion.hearsInterrupts(in: folders) : false
-        file = Self.files(helper, hearsInterrupts: hearsInterrupts)[tool]
+        file = helper.files(hearsInterrupts: hearsInterrupts).first { $0.hooks.tool == tool }
         await work { _ in nil }
     }
 

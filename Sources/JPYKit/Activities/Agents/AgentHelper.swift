@@ -31,6 +31,25 @@ struct AgentHelper: Sendable {
         guard chmod(script.path, 0o600) == 0 else { throw POSIXError(.EPERM) }
     }
 
+    /// The settings file of each tool, wherever its own variable puts it.
+    func files(hearsInterrupts: Bool = false) -> [AgentHookFile] {
+        let paths = AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment)
+        return AgentTool.allCases.map { tool in
+            AgentHookFile(url: paths.hookFile(tool), hooks: AgentHooks(tool: tool, command: command(for: tool), hearsInterrupts: hearsInterrupts))
+        }
+    }
+
+    /// Takes jpy's lines out and returns the files that still have some.
+    func removeLines(from files: [AgentHookFile]) -> [URL] {
+        files.filter { file in
+            _ = try? file.remove()
+            do { return try file.mentionsScript() } catch {
+                // jpy cannot take such a file apart, but it can tell whether its script is in there.
+                return (try? Data(contentsOf: file.url))?.range(of: Data("hook.pl".utf8)) != nil
+            }
+        }.map(\.url)
+    }
+
     /// Takes away the script and the folder once no settings file calls the script. Keeps them when one cannot be read.
     func removeIfUnused(by files: [AgentHookFile]) {
         let isUnused = files.allSatisfy { file in

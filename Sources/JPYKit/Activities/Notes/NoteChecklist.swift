@@ -41,4 +41,36 @@ enum NoteChecklist {
         let isCheckbox = match.2.contains("[")
         return .insert("\n" + match.1 + (isCheckbox ? "- [ ] " : String(match.2)))
     }
+
+    /// The words of a line without a box, bullet or number, and the space before them.
+    private static func parts(of line: String) -> (indent: String, words: String, isItem: Bool) {
+        guard let match = line.prefixMatch(of: #/([ \t]*)(- \[[ xX]\] |[-*•] |\d+[.)] )?/#) else { return ("", line, false) }
+        return (String(match.1), String(line[match.range.upperBound...]), match.2?.contains("[") == true)
+    }
+
+    /// Turns lines into things to tick, or back into plain lines when all of them already are.
+    static func toggled(_ lines: String) -> String {
+        let all = lines.components(separatedBy: "\n"), full = all.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        if full.isEmpty { return all.count == 1 ? lines + "- [ ] " : lines }
+        let isList = full.allSatisfy { parts(of: $0).isItem }
+        return all.map { line in
+            let (indent, words, isItem) = parts(of: line)
+            if isList { return isItem ? indent + words : line }
+            return isItem || line.trimmingCharacters(in: .whitespaces).isEmpty ? line : indent + "- [ ] " + words
+        }.joined(separator: "\n")
+    }
+
+    /// Several lines pasted into an item become items of their own. nil when a plain paste will do.
+    static func pasted(_ text: String, at cursor: Int, in note: String) -> String? {
+        let lines = text.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let string = note as NSString
+        guard lines.count > 1, cursor <= string.length else { return nil }
+        let line = string.lineRange(for: NSRange(location: cursor, length: 0))
+        let before = string.substring(with: NSRange(location: line.location, length: cursor - line.location)), (indent, _, isItem) = parts(of: before)
+        guard isItem else { return nil }
+        let items = lines.map { line in parts(of: line) }
+        return items[0].words + zip(lines, items).dropFirst().map { line, item in
+            "\n" + indent + (item.isItem ? line.trimmingCharacters(in: .whitespaces) : "- [ ] " + item.words)
+        }.joined()
+    }
 }

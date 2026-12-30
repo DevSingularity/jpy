@@ -9,11 +9,13 @@ struct AgentHooks: Sendable {
         var line: String
     }
 
+    let tool: AgentTool
     let entries: [Entry]
     private let command: String
 
     /// `hearsInterrupts` needs a recent Claude Code. Older ones warn about events they do not know.
     init(tool: AgentTool, command: String, hearsInterrupts: Bool) {
+        self.tool = tool
         self.command = command
         /// The tools ignore what a hook in the background says, so none of these can allow or deny anything.
         func entry(_ event: String, matcher: String? = nil) -> Entry {
