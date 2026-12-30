@@ -15,6 +15,8 @@ func keepLinksInside() {
 /// A locked Mac gives the keyboard to no window. This remembers which panel asked for it, so the rest of the app behaves as if it had got it.
 nonisolated(unsafe) weak var keyPanel: NSWindow?
 func pretendKeyboard() {
+    // The real one works on a runner.
+    guard !isRunner else { return rememberWhoAsks() }
     let ask: @convention(block) (NSWindow) -> Void = { window in
         guard window !== keyPanel else { return }
         keyPanel = window
@@ -28,6 +30,14 @@ func pretendKeyboard() {
     for (name, block) in [("makeKeyWindow", ask as Any), ("isKeyWindow", has as Any), ("orderOut:", leave as Any)] {
         let selector = NSSelectorFromString(name), method = class_getInstanceMethod(NSWindow.self, selector)!
         for panel in [NotchPanel.self, StandalonePanel.self] { class_addMethod(panel, selector, imp_implementationWithBlock(block), method_getTypeEncoding(method)) }
+    }
+}
+
+/// What made a panel take the keyboard, for the message of a failure.
+nonisolated(unsafe) var whoAsked = "nobody asked"
+private func rememberWhoAsks() {
+    NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) { note in
+        whoAsked = "\(type(of: note.object!)) after " + Thread.callStackSymbols.dropFirst(4).prefix(24).map { $0.split(separator: " ", maxSplits: 3).last.map(String.init) ?? "" }.joined(separator: " < ")
     }
 }
 

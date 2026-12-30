@@ -11,6 +11,8 @@ extension Check {
         services.preferences.values.display = .every
         services.preferences.values.compactOrder = [.timer, .calendar]
         controller.start()
+        // From the start, so a click that takes the keyboard without need shows.
+        if nobodyTypes { pretendKeyboard() }
         await wait(1)
         let windows = visible.count
         expectInPlace("closed on the notch")
@@ -95,7 +97,8 @@ extension Check {
             let label = [page.left, page.right].compactMap { $0?.title }.joined(separator: " and ")
             guard let tab = find(label) else { expect("tab \(label) is there", false); continue }
             await click(tab, in: laptop.panel)
-            expect("tab \(label), first click, no keyboard", state.pageIndex == index && !laptop.panel.isKeyWindow)
+            expect("tab \(label), first click, no keyboard", state.pageIndex == index && !laptop.panel.isKeyWindow,
+                   "page \(state.pageIndex), key \(laptop.panel.isKeyWindow), \(type(of: laptop.panel.firstResponder!)), \(whoAsked)")
         }
         state.pageIndex = 0
         await swipe(dx: -80, dy: 0)
@@ -118,7 +121,6 @@ extension Check {
 
     private func keyboard() async {
         guard nobodyTypes else { return print("  skip  keyboard, the screen is not locked") }
-        pretendKeyboard()
         await open()
         if let add = find("Add an event") ?? find("New event") { await click(add, in: laptop.panel) }
         await wait(0.3)
