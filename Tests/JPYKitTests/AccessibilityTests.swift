@@ -199,8 +199,6 @@ import Testing
             #expect(ratio(over(tile, tint), RGB()) >= 4.5, "black on \(name)")
             // Bars and rings fade to this at the bottom.
             #expect(ratio(over(tile, tint, opacity: 0.62), tile) >= 2.5, "\(name) at the end of a bar")
-            let glow = over(tile, tint, opacity: 0.2)
-            #expect(ratio(over(glow, Theme.secondary), glow) >= 4.5, "secondary on a \(name) glow")
         }
     }
 

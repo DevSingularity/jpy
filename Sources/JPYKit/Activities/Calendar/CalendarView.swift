@@ -5,7 +5,7 @@ struct CalendarView: View {
     let size: ActivitySize
 
     var body: some View {
-        Tile(glow: model.isDueSoon && model.selectedDay == model.today ? Theme.red : nil) {
+        Tile {
             switch model.access {
             case nil: Color.clear
             case .granted where model.list?.sources.isEmpty == true:

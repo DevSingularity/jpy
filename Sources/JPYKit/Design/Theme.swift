@@ -51,9 +51,6 @@ enum Theme {
 
     private static func signal(_ hue: Hue) -> Color { Color(Signal(kind: .hue(hue))) }
 
-    /// A faint pool of an activity's colour behind its hero. At most one per tile.
-    static func glow(_ tint: Color) -> some ShapeStyle { Glow(tint: tint) }
-
     // Shape. Inner radius = panel radius minus margin, so corners stay concentric.
     static let panelRadius: CGFloat = 34
     static let margin: CGFloat = 14
@@ -106,16 +103,6 @@ struct TileSurface: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> LinearGradient {
         let light = environment.surface.tile
         return LinearGradient(colors: [.white.opacity(light.top), .white.opacity(light.bottom)], startPoint: .top, endPoint: .bottom)
-    }
-}
-
-private struct Glow: ShapeStyle {
-    let tint: Color
-
-    func resolve(in environment: EnvironmentValues) -> some ShapeStyle {
-        let strength = environment.surface.glow
-        return .radialGradient(Gradient(colors: [tint.opacity(strength), tint.opacity(strength * 0.35), .clear]).colorSpace(.perceptual),
-                               center: .topLeading, startRadius: 0, endRadius: 220)
     }
 }
 

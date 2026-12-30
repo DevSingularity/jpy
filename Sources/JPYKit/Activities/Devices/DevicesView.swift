@@ -14,7 +14,7 @@ struct DevicesView: View {
     var body: some View {
         let shown = model.shown
         let hero = DevicesOptions.lowest(shown)
-        Tile(glow: hero?.battery.lowest.map { $0 < warnBelow } == true ? Theme.red : nil) {
+        Tile {
             if let hero, let level = hero.battery.lowest {
                 devices(hero, level, shown.filter { $0.id != hero.id })
             } else if shown.count == 1 {
