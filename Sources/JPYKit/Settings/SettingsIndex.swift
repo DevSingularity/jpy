@@ -51,6 +51,7 @@ enum SettingsIndex {
             ("Your data", "Folder, Show in Finder, Files"), ("Leaving jpy", "Uninstall, Delete, Erase everything, Remove"),
         ]),
         (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
+        (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
         (.search, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Paste one after another", "Shortcut, Paste next, Clipboard"), ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Files", "Spotlight"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("What you use", "Forget, Privacy, Habits"),
