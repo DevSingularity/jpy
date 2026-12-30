@@ -86,15 +86,6 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
     }
 }
 
-/// Never touches disk.
-private final class MemoryDefaults: UserDefaults {
-    var stored: [String: Any] = [:]
-    override func object(forKey key: String) -> Any? { stored[key] }
-    override func data(forKey key: String) -> Data? { stored[key] as? Data }
-    override func set(_ value: Any?, forKey key: String) { stored[key] = value }
-    override func set(_ value: Bool, forKey key: String) { stored[key] = value }
-}
-
 @MainActor @Suite struct ToolsTests {
     // MARK: Keep awake
 
