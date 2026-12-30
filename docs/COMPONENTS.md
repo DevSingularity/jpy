@@ -146,13 +146,78 @@ It asks GitHub once a minute while you look at it. While closed it asks every fi
 
 ![Script](images/script.jpg)
 
-What your own command prints. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
+What your own commands print. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. A [card](#cards) can show more. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
 
-It runs only the commands you saved in Settings, and only while you can see it or while it shows beside the camera. A command stops after 10 seconds, together with everything it started, and jpy keeps up to 16 KB of what it prints.
+Half a page shows one command, with an arrow to the next. A whole page and the window show up to four side by side: the first four in Settings, and always the chosen one.
 
-**Options:** several commands with names, how often to run, red when a command fails, the first line or the exit status while closed, and what a click does: copy, open the first link, or run again.
+It runs only the commands you saved in Settings, and only while you can see them or while Script shows beside the camera. Closed, that is the chosen command, and of the first four those whose card could need you. A command stops after 10 seconds, together with everything it started, and jpy keeps up to 16 KB of what it prints. When jpy ends, also by a crash, its commands end with it.
+
+**Options:** several commands with names and their order, how often to run, for all or for one, red when a command fails, the first line or the exit status while closed, what a click does (copy, open the first link, or run again), and the [progress of other programs](#progress-of-other-programs).
 
 **Needs:** nothing. A command runs in zsh and may do whatever your account may do, so save only what you trust. It skips your shell profile. Tools from Homebrew, such as `gh`, work by name. Others you installed need their full path, such as `~/.cargo/bin/just`.
+
+### Cards
+
+Print one JSON object with `"card": 1` and nothing else, and Script draws it. This is a complete command:
+
+```sh
+cat <<CARD
+{
+  "card": 1,
+  "title": "Shop",
+  "symbol": "cart",
+  "closed": "12",
+  "value": "12 orders",
+  "gauge": 0.6,
+  "chart": [3, 5, 4, 8, 12],
+  "rows": [
+    {"label": "Waiting to be sent", "value": "2"},
+    {"label": "Last order", "value": "$(date +%H:%M)", "link": "https://example.com/orders"}
+  ],
+  "attention": false,
+  "link": "https://example.com"
+}
+CARD
+```
+
+Every field except `card` can be left out. Each is checked by itself, so a wrong one is only missing and the rest still shows.
+
+| Field | What it is |
+|---|---|
+| `closed` | Short text beside the camera, up to 16 characters. Without it, the start of `value` |
+| `symbol` | The name of an SF Symbol, such as `hammer.fill` |
+| `title` | Takes the place of the name of the command |
+| `value` | The one big fact |
+| `gauge` | A number from 0 to 1, drawn as a bar, and as a ring while closed |
+| `rows` | Up to 50, each with a `label` and, if you like, a `value` and a `link` |
+| `chart` | 2 to 60 numbers, the newest last |
+| `attention` | `true` when it needs you. It turns orange and comes first while closed |
+| `link` | What a click on the title or the big fact opens |
+
+Links have to start with `https://`. A card can hold no command. Anything that is not such an object, also when there is a warning around it, is shown as plain text. In zsh, `$(( 0.5 * 2 ))` prints `1.`, which is no number in JSON, so use `printf %.2f`.
+
+### Progress of other programs
+
+Switch on **Show progress of other programs** in the settings of Script, and any program can say how far it is. It saves a small file such as `build.json` in `~/Library/Application Support/jpy/live`: a card with these fields as well.
+
+| Field | What it is |
+|---|---|
+| `progress` | A number from 0 to 1 |
+| `done` | `true` when it is finished |
+| `failed` | `true` when it went wrong |
+| `ends` | When jpy should stop showing it, whatever happens: seconds since 1970, or `"2027-01-31T18:00:00Z"`. Without it, an hour after the last save, and never more than a day |
+
+```sh
+live="$HOME/Library/Application Support/jpy/live"
+echo '{"card": 1, "title": "Build", "progress": 0.64}' > "$live/build.json"
+echo '{"card": 1, "title": "Build", "done": true}' > "$live/build.json"
+```
+
+The closed notch says "Build 64%", then shows a tick or a cross for a moment. Open, everything under way is listed with the time that passed. What is over stays in the list for 10 minutes, and then jpy deletes its file. The closed part needs Script to be on **While closed**.
+
+For Terminal, Settings has a short zsh function to copy into `~/.zshrc`. After that, `jpylive make` shows when make started, and how it ended. It passes on the name of the command, its folder and its exit status, not what you typed after the name.
+
+macOS tells jpy when the folder changes, so nothing is asked again and again. jpy reads the 20 newest files of up to 16 KB each, follows no links to other places, and runs nothing it finds there. Switched off, the folder is gone, and programs can see from that that nobody is looking.
 
 ## Shelf
 

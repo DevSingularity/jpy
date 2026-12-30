@@ -74,6 +74,15 @@ import Testing
         #expect(relaunched.text == "First line\nSecond line")
     }
 
+    @Test func aSavedPlaceBeforeTheStartOpensAtTheStart() throws {
+        try FileManager.default.createDirectory(at: folder.appending(path: "notes"), withIntermediateDirectories: true)
+        try Data("Milk".utf8).write(to: folder.appending(path: "note.txt"))
+        try Data(#"{"note":1,"cursor":-5}"#.utf8).write(to: folder.appending(path: "notes/last.json"))
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        #expect(model.cursor == 0)
+    }
+
     @Test func aHeadingOpensItsNoteAgain() {
         let model = NotesModel(directory: folder, notificationCenter: center)
         model.start()

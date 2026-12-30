@@ -223,8 +223,8 @@ final class Services {
 
     var compactItems: [CompactItem] {
         let items = preferences.values.compactOrder.compactMap { model(for: $0).compact }
-        let live = items.filter { !$0.needsAttention && $0.activity.isLive }
-        return items.filter(\.needsAttention) + live + items.filter { !$0.needsAttention && !$0.activity.isLive }
+        let live = items.filter { !$0.needsAttention && $0.isLive }
+        return items.filter(\.needsAttention) + live + items.filter { !$0.needsAttention && !$0.isLive }
     }
 
     func start() {

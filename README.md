@@ -46,7 +46,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Agents** | What is left of your Codex and Claude Code limits, which projects used them, and your sessions of the last day |
 | **Teleprompter** | Your script right under the camera |
 | **Pull requests** | Reviews waiting for you, and whether your checks pass |
-| **Script** | The output of your own command |
+| **Script** | The output of your own commands, and how far other programs are |
 | **Your Mac** | |
 | **Shelf** | Park files, links and text, then drag them out |
 | **Clipboard** | What you copied, ready to paste again |
