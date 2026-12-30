@@ -55,14 +55,32 @@ enum Renderer {
             services.state.solo = .tasks
             services.tasks.items.first { $0.note != nil }.map(services.tasks.toggleNote)
         }
-        func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false) {
+        // Every component in each finished look, with the closed island and the page above.
+        for look in Look.allCases {
+            let services = demoServices()
+            services.preferences.values.appearanceOptions = look.options
+            (services.state.phase, services.state.openDisplay) = (.open, 2)
+            write(LookSheet(services: services), size: LookSheet.size, to: folder.appending(path: "look-\(look.rawValue).png"))
+        }
+        func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false, look: Look = .original) {
             let window = StandaloneWindow(activity: activity, isPinned: isPinned), size = StandaloneView.size(isTall: isTall)
             window.state.tall = isTall ? .clipboard : nil
-            write(StandaloneView(window: window, services: demoServices()).frame(width: size.width, height: size.height).padding(30).background(Color(hex: 0x7A8791)),
+            let services = demoServices()
+            services.preferences.values.appearanceOptions = look.options
+            write(StandaloneView(window: window, services: services).frame(width: size.width, height: size.height).padding(30).background(Color(hex: 0x7A8791)),
                   size: CGSize(width: size.width + 60, height: size.height + 60), to: folder.appending(path: "window-\(name).png"))
         }
         for activity in ActivityID.allCases { window(activity.rawValue, activity, isPinned: activity.startsPinned) }
         window("clipboard-history", .clipboard, isTall: true)
+        for look in Look.allCases {
+            for activity in [ActivityID.clocks, .timer] { window("\(activity.rawValue)-\(look.rawValue)", activity, look: look) }
+            window("clipboard-\(look.rawValue)", .clipboard, isTall: true, look: look)
+            island("quick-look-\(look.rawValue)", height: 440) { services in
+                services.preferences.values.appearanceOptions = look.options
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = "clock"
+            }
+        }
         island("quick-component", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "clock" }
         for (name, query) in [("event", "design"), ("fallback", "xqzt call the printer"), ("setup", "use w"), ("focus", "focus")] {
             island("quick-\(name)", height: 440) { services in

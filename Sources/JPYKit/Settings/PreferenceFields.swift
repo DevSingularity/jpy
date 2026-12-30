@@ -71,5 +71,6 @@ extension PreferenceValues {
     mutating func reset(_ activity: ActivityID) {
         let changed = customized(activity)
         self = setting(PreferenceValues().fields.filter { changed[$0.key] != nil })
+        appearanceOptions.componentColours[activity] = nil
     }
 }

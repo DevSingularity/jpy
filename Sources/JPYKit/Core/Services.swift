@@ -94,8 +94,12 @@ final class Services {
     }
 
     /// A window passes its own state, so nothing it does reaches the notch.
-    @ViewBuilder
     func view(for activity: ActivityID, size: ActivitySize, state: NotchState? = nil) -> some View {
+        content(of: activity, size: size, state: state).environment(\.component, activity).appearance(preferences.values.appearanceOptions)
+    }
+
+    @ViewBuilder
+    private func content(of activity: ActivityID, size: ActivitySize, state: NotchState?) -> some View {
         let state = state ?? self.state
         switch activity {
         case .calendar: CalendarView(model: calendar, size: size)

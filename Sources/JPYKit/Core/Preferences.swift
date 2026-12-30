@@ -112,6 +112,7 @@ struct PreferenceValues: Codable, Equatable {
     var devicesOptions = DevicesOptions()
     var countdownOptions = CountdownOptions()
     var standaloneOptions = StandaloneOptions()
+    var appearanceOptions = AppearanceOptions()
 
     var setups: [Setup] = []
     var activeSetup: UUID?
