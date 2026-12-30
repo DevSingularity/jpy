@@ -14,6 +14,7 @@ func usage() -> (cpu: Double, wakeups: UInt64, megabytes: Double) {
 }
 
 extension Check {
+    /// With sample data nothing is read, so a real jpy takes more. `system` is the check with real readings.
     func idle(_ what: String, seconds: Double = 60) async {
         services.preferences.values.compactOrder = []
         switch what {
