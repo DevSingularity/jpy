@@ -179,7 +179,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .quick: notch?.toggle(.quick)
         case .clipboard: notch?.toggle(.clipboard)
         case .pasteNext:
-            let paster = Paster(preferences: services.preferences) { [weak self] in self?.notch?.close() }
+            let paster = Paster(preferences: services.preferences) { [weak self] in
+                self?.notch?.close()
+                self?.services.standalone.releaseKeyboard()
+            }
             services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
         case .component(let activity): services.standalone.toggle(activity)
@@ -269,6 +272,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// An accessory app has no menu bar, but text fields still need these shortcuts.
     private func installMainMenu() {
         let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")

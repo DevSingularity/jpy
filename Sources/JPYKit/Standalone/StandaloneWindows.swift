@@ -13,7 +13,9 @@ final class StandaloneWindow {
     @ObservationIgnored fileprivate var privacy: ChoiceWatch<Bool>?
     /// Where the pointer and the window were when a drag began.
     @ObservationIgnored fileprivate var grab: (pointer: CGPoint, origin: CGPoint)?
-    /// The display is off, so the component rests.
+    /// The top left before it grew, which can have pushed it up. A drag forgets it.
+    @ObservationIgnored fileprivate var cornerBeforeGrowing: CGPoint?
+    /// Nobody can see it, so the component rests.
     @ObservationIgnored fileprivate var isResting = false
 
     init(activity: ActivityID, isPinned: Bool) {
@@ -47,6 +49,9 @@ final class StandaloneWindows {
         var pointer: () -> CGPoint = { NSEvent.mouseLocation }
     }
 
+    /// Why nobody can see the windows. These overlap: a display wakes while the Mac is still locked.
+    enum Absence { case locked, displayOff, otherUser }
+
     private(set) var open: [ActivityID: StandaloneWindow] = [:]
     var customize: (ActivityID) -> Void = { _ in }
 
@@ -54,6 +59,7 @@ final class StandaloneWindows {
     private let screen: Screen
     private var places: WindowPlaces
     private var clickMonitor: Any?
+    private var absences: Set<Absence> = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
     init(services: Services, defaults: UserDefaults?, screen: Screen? = nil) {
@@ -121,6 +127,11 @@ final class StandaloneWindows {
         return true
     }
 
+    /// Gives the keyboard back to the app in front, for a paste that no window asked for.
+    func releaseKeyboard() {
+        if let window = open.values.first(where: \.panel.isKeyWindow) { dismiss(window.activity) }
+    }
+
     /// After a paste. A pinned window stays and only gives the keyboard back.
     private func dismiss(_ activity: ActivityID) {
         guard let window = open[activity] else { return }
@@ -132,7 +143,17 @@ final class StandaloneWindows {
 
     /// Permission prompts, the menu bar and the Dock belong to macOS, and answering or using them is not leaving.
     func clickedElsewhere() {
-        guard screen.isClickInApp() else { return }
+        if screen.isClickInApp() { leave() }
+    }
+
+    /// The click monitor never sees clicks in jpy itself, so Settings and the notch count once they take the keyboard.
+    func tookKeyboard(_ window: NSWindow) {
+        // Sheets and popovers belong to the window they came from.
+        let family = sequence(first: window) { $0.sheetParent ?? $0.parent }
+        if !family.contains(where: { member in open.values.contains { $0.panel === member } }) { leave() }
+    }
+
+    private func leave() {
         for window in open.values where !window.isPinned && !isHeld(window) { close(window.activity) }
     }
 
@@ -149,11 +170,13 @@ final class StandaloneWindows {
                                                     startsAtTop: window.activity == .prompter, areas: screen.areas(), main: screen.main(), taken: others), display: false)
     }
 
-    /// Grows downwards and stays on its display.
+    /// Grows downwards and stays on its display, then shrinks back to where it was.
     private func resize(_ window: StandaloneWindow) {
         let size = StandaloneView.size(isTall: window.isTall), frame = window.panel.frame
         guard frame.size != size else { return }
-        window.panel.setFrame(WindowPlacement.frame(size: size, corner: CGPoint(x: frame.minX, y: frame.maxY), startsAtTop: false,
+        let corner = CGPoint(x: frame.minX, y: frame.maxY), start = window.cornerBeforeGrowing ?? corner
+        window.cornerBeforeGrowing = window.isTall ? corner : nil
+        window.panel.setFrame(WindowPlacement.frame(size: size, corner: window.isTall ? corner : start, startsAtTop: false,
                                                     areas: screen.areas(), main: screen.main()), display: true)
         window.panel.invalidateShadow()
     }
@@ -163,6 +186,7 @@ final class StandaloneWindows {
         guard let window = open[activity] else { return }
         let pointer = screen.pointer(), grab = window.grab ?? (pointer, window.panel.frame.origin)
         window.grab = grab
+        window.cornerBeforeGrowing = nil
         window.panel.setFrameOrigin(CGPoint(x: grab.origin.x + pointer.x - grab.pointer.x, y: grab.origin.y + pointer.y - grab.pointer.y))
     }
 
@@ -193,13 +217,20 @@ final class StandaloneWindows {
         if open.isEmpty {
             observers.forEach { $0.0.removeObserver($0.1) }
             observers = []
+            absences = []
         } else if observers.isEmpty {
             let workspace = NSWorkspace.shared.notificationCenter
             observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.displaysChanged() }
-            for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] { observe(workspace, name) { $0.rest() } }
-            for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] { observe(workspace, name) { $0.wake() } }
-            observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")) { $0.rest() }
-            observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked")) { $0.wake() }
+            observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.rest(.displayOff) }
+            observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.wake(.displayOff) }
+            observe(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.rest(.otherUser) }
+            observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.wake(.otherUser) }
+            observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")) { $0.rest(.locked) }
+            observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked")) { $0.wake(.locked) }
+            observers.append((.default, NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+                let window = note.object as? NSWindow
+                MainActor.assumeIsolated { if let window { self?.tookKeyboard(window) } }
+            }))
         }
     }
 
@@ -210,7 +241,8 @@ final class StandaloneWindows {
     }
 
     /// Nobody can see a pinned window now, so its component stops sampling and lets go of the camera.
-    func rest() {
+    func rest(_ absence: Absence) {
+        absences.insert(absence)
         for window in open.values {
             guard window.isPinned else { close(window.activity); continue }
             guard !window.isResting, !services.isDemo else { continue }
@@ -219,7 +251,9 @@ final class StandaloneWindows {
         }
     }
 
-    func wake() {
+    func wake(_ absence: Absence) {
+        absences.remove(absence)
+        guard absences.isEmpty else { return }
         for window in open.values where window.isResting {
             window.isResting = false
             services.model(for: window.activity).setVisible(true)

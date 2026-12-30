@@ -106,7 +106,9 @@ struct ClipboardBrowser: View {
         ScrollViewReader { proxy in
             FadingScroll {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(finder.rows) { row in
+                    // Named by place, so a keystroke fills the rows that are there. Making new ones takes longer than a frame.
+                    ForEach(finder.rows.indices, id: \.self) { place in
+                        let row = finder.rows[place]
                         switch row {
                         case .header(let title, _):
                             Text(title).font(.islandCaption).foregroundStyle(Theme.secondary)
@@ -132,13 +134,11 @@ struct ClipboardBrowser: View {
     }
 
     private func reveal(in proxy: ScrollViewProxy, isMovingDown: Bool) {
-        guard let id = finder.selected?.id else { return }
+        guard let id = finder.selected?.id, let place = finder.rows.firstIndex(where: { $0.id == id }) else { return }
         // Going down, the row after it comes into view as well, so the selection is never in the fade.
-        if isMovingDown, finder.index > 0, let place = finder.rows.firstIndex(where: { $0.id == id }), finder.rows.indices.contains(place + 1) {
-            return proxy.scrollTo(finder.rows[place + 1].id)
-        }
+        if isMovingDown, finder.index > 0, finder.rows.indices.contains(place + 1) { return proxy.scrollTo(place + 1) }
         // The first heading comes back into view with the first row.
-        proxy.scrollTo(finder.index == 0 ? finder.rows.first?.id ?? id : id)
+        proxy.scrollTo(finder.index == 0 ? 0 : place)
     }
 
     private func perform(_ command: ClipboardCommand) { model.perform(command, with: paster) }

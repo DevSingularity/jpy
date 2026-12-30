@@ -9,6 +9,8 @@ struct ShortcutRecorder: View {
     let others: [(name: String, key: HotKey)]
     let isUnavailable: Bool
     let pause: (Bool) -> Void
+    /// Only one records at a time, or the first to stop would turn the shortcuts back on under the other.
+    @MainActor private static var stopRunning: () -> Void = {}
     @State private var isRecording = false
     @State private var held: NSEvent.ModifierFlags = []
     @State private var problem: ShortcutProblem?
@@ -56,6 +58,8 @@ struct ShortcutRecorder: View {
     }
 
     private func record() {
+        Self.stopRunning()
+        Self.stopRunning = stop
         problem = nil
         isRecording = true
         pause(true)

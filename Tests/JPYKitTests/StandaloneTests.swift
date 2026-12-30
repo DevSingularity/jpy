@@ -143,6 +143,55 @@ import Testing
         #expect(windows.open.isEmpty)
     }
 
+    @Test func anotherWindowOfJPYTakingTheKeyboardClosesIt() throws {
+        defer { clean() }
+        windows.show(.clocks)
+        windows.show(.system)
+        windows.togglePin(.system)
+        let popover = offscreen(NSView(), CGSize(width: 10, height: 10)), settings = offscreen(NSView(), CGSize(width: 10, height: 10))
+        try panel(.clocks).addChildWindow(popover, ordered: .above)
+        windows.tookKeyboard(try panel(.system))
+        windows.tookKeyboard(popover)
+        #expect(windows.open.count == 2, "Its own popover and another component do not close it")
+        try panel(.clocks).removeChildWindow(popover)
+        windows.open[.clocks]?.state.holds = 1
+        windows.tookKeyboard(settings)
+        #expect(windows.open.count == 2, "A menu or typing keeps it")
+        windows.open[.clocks]?.state.holds = 0
+        // Not posted, because tests that run beside this one listen too.
+        windows.tookKeyboard(settings)
+        #expect(Set(windows.open.keys) == [.system])
+    }
+
+    @Test func theHistoryClosesBackToWhereItWas() async throws {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        let windows = Self.make(services, nil, desk)
+        defer { windows.close(.clipboard) }
+        windows.show(.clipboard)
+        windows.togglePin(.clipboard)
+        let window = try #require(windows.open[.clipboard]), panel = try #require(window.panel)
+        panel.setFrameOrigin(CGPoint(x: 300, y: 90))
+        let low = panel.frame
+        window.state.tall = .clipboard
+        try await eventually("it grows") { panel.frame.height > low.height }
+        #expect(panel.frame.minY == 80, "Pushed up to fit")
+        window.state.tall = nil
+        try await eventually("it shrinks") { panel.frame.height == low.height }
+        #expect(panel.frame == low)
+
+        window.state.tall = .clipboard
+        try await eventually("it grows again") { panel.frame.height > low.height }
+        windows.drag(.clipboard)
+        desk.pointer.x += 40
+        windows.drag(.clipboard)
+        windows.drop(.clipboard)
+        let top = panel.frame.maxY
+        window.state.tall = nil
+        try await eventually("it shrinks again") { panel.frame.height == low.height }
+        #expect(CGPoint(x: panel.frame.minX, y: panel.frame.maxY) == CGPoint(x: 340, y: top), "Dragged there, so it stays")
+    }
+
     @Test func aMessageFromMacOSIsNotAClickElsewhere() {
         defer { clean() }
         windows.show(.clocks)
@@ -190,11 +239,12 @@ import Testing
         windows.togglePin(.clocks)
         windows.show(.system)
         // Posted to our own handler only: other tests listen to the real notifications.
-        windows.rest()
-        windows.rest()
+        windows.rest(.locked)
+        windows.rest(.displayOff)
         #expect(!services.clocks.isTicking && Set(windows.open.keys) == [.clocks])
-        windows.wake()
-        windows.wake()
+        windows.wake(.displayOff)
+        #expect(!services.clocks.isTicking, "Still behind the lock screen")
+        windows.wake(.locked)
         #expect(services.clocks.isTicking)
         windows.close(.clocks)
         #expect(!services.clocks.isTicking)
