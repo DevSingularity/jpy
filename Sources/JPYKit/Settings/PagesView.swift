@@ -6,13 +6,15 @@ struct PagesView: View {
     let navigation: SettingsNavigation
     @State var dragged: BoardItem?
     @State private var target: BoardSpot?
+    @State private var pointed: ActivityID?
     /// The same for every card. Tells the left half from the right one while dragging.
     @State private var cardWidth: CGFloat = 200
 
     private var values: PreferenceValues { preferences.values }
 
     var body: some View {
-        GeometryReader { area in
+        // Takes the height it gets. A narrow guess would stack the tray up and push the window apart.
+        GeometryReader { _ in
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -33,8 +35,7 @@ struct PagesView: View {
                     }
                     .padding(20)
                 }
-                // Short windows keep most of their height for the picture.
-                tray(height: min(max(area.size.height * 0.2, 62), 130))
+                tray
             }
         }
     }
@@ -214,19 +215,17 @@ struct PagesView: View {
 
     // MARK: Tray
 
-    private func tray(height: CGFloat) -> some View {
+    /// Symbols without names, so all of them fit and the picture keeps the window.
+    private var tray: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Components").font(.headline).accessibilityAddTraits(.isHeader)
-                Text("Drag one into the picture, or click it.").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(pointed?.title ?? "Components").font(.headline).accessibilityLabel("Components").accessibilityAddTraits(.isHeader)
+                Text(pointed.map { values.inUse.contains($0) ? "In use" : "Not in use" } ?? "Drag one into the picture, or click it.")
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
-            ScrollView {
-                ChipFlow(spacing: 6) {
-                    ForEach(ActivityID.library) { chip($0) }
-                }
-                .padding(2)
+            ChipFlow(spacing: 4) {
+                ForEach(ActivityID.library) { chip($0) }
             }
-            .frame(height: height)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
@@ -239,17 +238,15 @@ struct PagesView: View {
 
     private func chip(_ activity: ActivityID) -> some View {
         let isUsed = values.inUse.contains(activity)
-        return BoardCell(label: "\(activity.title), \(isUsed ? "in use" : "not in use")", item: .component(activity, from: .tray), radius: 8,
-                         choices: { choices(forChip: activity) }, pickUp: { dragged = $0 }) {
-            HStack(spacing: 6) {
-                SettingsIcon(.component(activity), size: 18)
-                Text(activity.title).font(.callout).lineLimit(1)
-                if isUsed { Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary) }
-            }
-            .padding(.leading, 5)
-            .padding(.trailing, 9)
-            .padding(.vertical, 4)
-            .background(.quaternary.opacity(0.7), in: .rect(cornerRadius: 8, style: .continuous))
+        return BoardCell(label: "\(activity.title), \(isUsed ? "in use" : "not in use")", item: .component(activity, from: .tray), radius: 7,
+                         choices: { choices(forChip: activity) }, pickUp: { dragged = $0 },
+                         onPoint: { if $0 { pointed = activity } else if pointed == activity { pointed = nil } }) {
+            SettingsIcon(.component(activity), size: 24)
+                .overlay(alignment: .bottomTrailing) {
+                    if isUsed {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 11, weight: .bold)).symbolRenderingMode(.palette).foregroundStyle(.white, .black).offset(x: 3, y: 3)
+                    }
+                }
         }
     }
 

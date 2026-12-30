@@ -15,7 +15,7 @@ struct MonthGrid: View {
                 }
                 HStack(spacing: 0) {
                     ForEach(weeks.first ?? [], id: \.self) { day in
-                        Text(day, format: .dateTime.weekday(.narrow)).font(.system(size: 10, weight: .medium, design: .rounded))
+                        Text(day, format: .dateTime.weekday(.narrow)).font(.islandCaption)
                             .foregroundStyle(Theme.secondary).frame(maxWidth: .infinity)
                     }
                 }
@@ -48,7 +48,7 @@ struct MonthGrid: View {
         return Button { model.select(day) } label: {
             Text(day, format: .dateTime.day())
                 .font(.islandCaption)
-                .foregroundStyle(day == model.today ? Theme.red : isInMonth ? Theme.primary : Theme.tertiary)
+                .foregroundStyle(day == model.today && !isSelected ? Theme.red : isInMonth ? Theme.primary : Theme.tertiary)
                 .frame(maxWidth: 28, maxHeight: .infinity)
                 .overlay(alignment: .bottom) {
                     HStack(spacing: 2) { ForEach(dots) { Circle().fill($0.color).frame(width: 3, height: 3) } }
