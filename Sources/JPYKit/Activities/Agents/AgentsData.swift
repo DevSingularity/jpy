@@ -52,7 +52,8 @@ struct AgentLimit: Sendable, Equatable {
 
     init?(usedPercent: Double?, resetEpoch: Double?) {
         guard let usedPercent, usedPercent.isFinite, (0...100).contains(usedPercent),
-              let resetEpoch, resetEpoch.isFinite, resetEpoch > 0 else { return nil }
+              // Up to the year 9999. The minutes to a later one do not fit in a number.
+              let resetEpoch, resetEpoch > 0, resetEpoch < 253_402_300_800 else { return nil }
         remaining = 1 - usedPercent / 100
         resetsAt = Date(timeIntervalSince1970: resetEpoch)
     }

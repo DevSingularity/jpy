@@ -151,7 +151,8 @@ struct GitHubPulls: Sendable {
            let epoch = response.value(forHTTPHeaderField: "X-RateLimit-Reset").flatMap(Double.init), epoch.isFinite {
             dates.append(Date(timeIntervalSince1970: epoch))
         }
-        return dates.max().map { max($0, now.addingTimeInterval(1)) }
+        // GitHub means an hour at most. A wait without end is too long to sleep.
+        return dates.max().map { min(max($0, now.addingTimeInterval(1)), now.addingTimeInterval(86_400)) }
     }
 }
 

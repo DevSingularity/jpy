@@ -33,7 +33,7 @@ struct AgentTurn: Equatable, Sendable {
         case .worked:
             if end != nil { self = Self(start: date) }
         case .answered(let seconds):
-            if let seconds, seconds.isFinite, seconds > 0 { (start, isStartKnown) = (min(start, date.addingTimeInterval(-seconds)), true) }
+            if let seconds, seconds > 0, seconds < 366 * 86_400 { (start, isStartKnown) = (min(start, date.addingTimeInterval(-seconds)), true) }
             end = date
             hasAnswer = true
         case .stopped:
