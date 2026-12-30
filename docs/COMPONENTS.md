@@ -122,7 +122,7 @@ It asks GitHub once a minute while you look at it. While closed it asks every fi
 
 **Options:** which owners or repositories, hide drafts, hide bots (on to start with), the order, and waiting reviews or your failing checks while closed.
 
-**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A token that cannot read checks still shows the rest, with a question mark in place of the checks. A real GitHub account has not been tried by hand yet.
+**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, and failing checks stay out of the closed notch. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that. A real GitHub account has not been tried by hand yet.
 
 ## Script
 
@@ -134,7 +134,7 @@ It runs only the commands you saved in Settings, and only while you can see it o
 
 **Options:** several commands with names, how often to run, red when a command fails, the first line or the exit status while closed, and what a click does: copy, open the first link, or run again.
 
-**Needs:** nothing. A command runs in zsh and may do whatever your account may do, so save only what you trust. It skips your shell profile, so give the full path of tools you installed, such as `/opt/homebrew/bin/gh`.
+**Needs:** nothing. A command runs in zsh and may do whatever your account may do, so save only what you trust. It skips your shell profile. Tools from Homebrew, such as `gh`, work by name. Others you installed need their full path, such as `~/.cargo/bin/just`.
 
 ## Shelf
 

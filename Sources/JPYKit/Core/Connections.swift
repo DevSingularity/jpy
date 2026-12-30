@@ -59,7 +59,7 @@ enum ConnectorID: String, CaseIterable, Codable, Identifiable {
         case .linear: .token(page: URL(string: "https://linear.app/settings/account/security")!,
                              hint: "Create a personal API key with read and write access.")
         case .github: .token(page: URL(string: "https://github.com/settings/personal-access-tokens/new")!,
-                             hint: "Create a token that can read pull requests and checks for your repositories.")
+                             hint: "Give it read access to Pull requests. A fine-grained token covers one owner and cannot read checks, so those show a question mark. A classic token with the repo scope reads them too, but may also change your repositories.")
         }
     }
 }
