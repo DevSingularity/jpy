@@ -54,7 +54,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 
 ## Search and Clipboard
 
-These two are why I need fewer apps.
+These two can take the place of a few other apps.
 
 ![Search](docs/images/search.jpg)
 
