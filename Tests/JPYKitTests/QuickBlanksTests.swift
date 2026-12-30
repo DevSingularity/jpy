@@ -31,7 +31,7 @@ final class QuickBench {
         return model
     }()
 
-    private(set) lazy var paster = Paster(preferences: preferences, front: .init(canPaste: { true }, pasteboard: { [pasteboard] in pasteboard }, isAccepted: { true }, pressKeys: {},
+    private(set) lazy var paster = Paster(preferences: preferences, front: .init(app: { 1 }, canPaste: { true }, pasteboard: { [pasteboard] in pasteboard }, isAccepted: { true }, pressKeys: {},
                                                                                   stepBack: { [unowned self] in steps.append($0) })) { [unowned self] in dismissals += 1 }
 
     /// Types and presses Return.
