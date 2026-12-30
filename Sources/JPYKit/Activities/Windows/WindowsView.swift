@@ -17,10 +17,15 @@ struct WindowsView: View {
     @ViewBuilder
     private var permission: some View {
         if AccessMemory.shared.isForgotten {
-            Notice(symbol: "lock.fill", title: "Accessibility access is off", message: AccessMemory.explanation,
+            Notice(symbol: "lock.fill", title: AppAccess.system.offTitle, message: AccessMemory.explanation,
                    actionTitle: "Open System Settings") { openURL(AccessMemory.settingsPage) }
+        } else if let app = model.refusedApp {
+            Notice(symbol: "lock.fill", title: "jpy may not move \(app.name)", message: "You chose which apps jpy may control. Add \(app.name) to them.",
+                   actionTitle: model.hasAsked ? "Open System Settings" : "Allow access") {
+                if model.hasAsked { openURL(AccessMemory.settingsPage) } else { model.requestAccess() }
+            }
         } else if model.hasAsked {
-            Notice(symbol: "lock.fill", title: "Accessibility access is off", message: "Turn on jpy under Accessibility in System Settings.",
+            Notice(symbol: "lock.fill", title: AppAccess.system.offTitle, message: AppAccess.system.howTo,
                    actionTitle: "Open System Settings") { openURL(AccessMemory.settingsPage) }
         } else {
             firstQuestion
@@ -29,7 +34,7 @@ struct WindowsView: View {
 
     private var firstQuestion: some View {
         Notice(symbol: ActivityID.windows.symbol, title: "Snap windows from here",
-               message: "macOS asks for Accessibility before an app can move windows.",
+               message: "macOS asks for \(AppAccess.system.name) before an app can move windows.",
                actionTitle: "Allow access", action: model.requestAccess)
     }
 

@@ -98,39 +98,30 @@ It brings its own section for `COMPONENTS.md` and its lines for the README. Run 
 
 Branch `parked/agent-approvals`.
 
-**What it does.** When a Claude Code or Codex session asks for permission, the closed notch shows a raised hand. Click the session in Agents and its terminal comes forward. You answer there. jpy cannot allow or deny anything: an early version could, and I took that out, because another program on your Mac could have passed your click on to a different command. That version is only in the history, as `b6426c8`. Leave it there.
+When Claude Code or Codex asks for permission, the closed notch names the project and says **waiting**. A click on the session in Agents brings its terminal forward, and you answer there. jpy only watches and cannot allow or deny anything. It is off until you turn it on.
 
-**Why it waits.** It was tested with made-up messages and temporary folders, never with a real session or a real terminal. It also adds lines to settings files that belong to other tools.
-
-**What could go wrong**
-
-- Your Claude Code or Codex settings file could end up different. jpy writes to it only when you click **Add to file**, and taking the lines out should leave it exactly as it was. Keep your own copy anyway.
-- The added lines start a small script in `~/Library/Application Support/jpy/agents` each time the tool does something. A program that may write in your home folder could change that script, as it could change your settings.
-- If you delete jpy before removing the lines, they stay. They do nothing, but still start each time.
-- A session can say Waiting although you denied the command, until it goes on. Look-alike letters in a project name are not marked.
+**Why it waits.** Nobody has tried it with a real session. It adds hooks to the settings of both tools. On copies of real settings files, taking them out again gave back every byte.
 
 **How to try it**
 
-1. Copy the two files somewhere safe. One of them may not exist, which is fine:
+1. Keep a copy of both files. One may not exist, which is fine:
    ```sh
-   cp ~/.claude/settings.json ~/Desktop/claude-settings-before.json
-   cp ~/.codex/hooks.json ~/Desktop/codex-hooks-before.json
+   cp -p ~/.claude/settings.json ~/Desktop/claude-settings-before.json
+   cp -p ~/.codex/hooks.json ~/Desktop/codex-hooks-before.json
    ```
 2. Follow [Before you try](#before-you-try-any-of-them) with `parked/agent-approvals`.
-3. In Settings, open **Agents** and turn on **Follow sessions live**.
-4. Open **What would be added** for one tool and read it. Then click **Add to file**. In Codex, type `/hooks` once and trust the lines.
-5. Start a new session. Switch to another app and let the session ask for permission. The notch should show a raised hand.
-6. Click the session under Recent in Agents. Its terminal should come forward and the hand should go. Answer in the terminal.
-7. Quit jpy while a session runs. The session should go on as if nothing happened.
-8. **Before you go back**, open jpy again, click **Remove jpy's lines** and turn following off. Then compare:
+3. In Settings, **Agents**, turn on **Follow sessions live**. Under Claude Code, read **What would be added**, then click **Add to file**. Sessions that are already open may start using the hooks too. Try Codex another day, the same way, and type `/hooks` there once to trust them.
+4. Start a new session, switch to another app and let the session ask for permission. The closed notch should say waiting. Open Agents and click the session: its terminal should come forward.
+5. Quit jpy while a session works. The session should go on as if nothing happened.
+6. **Before you go back**, open jpy again, click **Remove jpy’s lines** and turn following off. Then compare. No output means the file is as it was:
    ```sh
    diff ~/Desktop/claude-settings-before.json ~/.claude/settings.json
+   diff ~/Desktop/codex-hooks-before.json ~/.codex/hooks.json
    ```
-   No output means the file is exactly as before. Do the same for Codex.
 
-If anything looks wrong, put your copies back. That undoes everything jpy did to those files.
+If anything looks wrong, copy your files back. If you deleted jpy first, the hooks stay in the settings and do nothing.
 
-**How to merge it.** An ordinary merge, but `build/v1` has moved on, and eight files conflict today: the README, `COMPONENTS.md`, `AgentsSettings.swift`, `AgentsView.swift`, `AppEraser.swift`, `DataSettings.swift`, `SetupFile.swift` and `InstallTests.swift`. Take care in `AppEraser.swift`: "Erase everything" has to take the lines out of the tools' settings before it deletes jpy's folder. Then run `scripts/test.sh`, which also names any option that is missing from the Settings index or the setup rules.
+**How to merge it.** An ordinary merge. `build/v1` is already in it, up to 30 December. Never bring back `b6426c8` from its history: it could answer for you, and another program could have passed your click on to a different command.
 
 ---
 

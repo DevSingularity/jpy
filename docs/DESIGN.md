@@ -57,7 +57,7 @@ A gradient here is light on a surface, never decoration.
 
 - Every control answers within one frame: hover, press and keyboard focus all look different.
 - Things seen a hundred times a day do not animate. Search and clipboard appear at once and results never fade in.
-- Numbers roll, they do not blink. Layout never moves when a value changes width.
+- Numbers roll, they do not blink. One that changes by itself every few seconds, as in System, swaps instead: rolling it takes more than twice the work of everything else on the tile. Layout never moves when a value changes width.
 - Icons share one optical size and weight in a row. Baselines line up across a tile.
 - Real content first: thumbnails, app icons, colour swatches. No placeholder art.
 - Empty and failed states get the same care as full ones.

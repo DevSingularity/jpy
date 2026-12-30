@@ -35,6 +35,7 @@ MainActor.assumeIsolated {
         case "memory": await check.memory()
         case "opening": await check.opening()
         case "launch": await check.launch()
+        case "system": await check.system()
         case _ where mode.hasPrefix("quit-"): await check.quit(mode)
         default: await check.idle(mode)
         }

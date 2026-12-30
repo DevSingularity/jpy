@@ -18,21 +18,21 @@ enum ClipboardImageReader {
     /// and one for all pictures keeps stalled ones from piling up.
     private static let queue = DispatchQueue(label: "jpy.clipboard.pictures", qos: .utility)
 
-    static func read(_ image: URL) async -> Reading {
+    static func read(_ image: URL, within limit: DispatchTimeInterval) async -> Reading {
         // The code first: it is quick, and it is what the picture is for.
         let codes = VNDetectBarcodesRequest(), text = VNRecognizeTextRequest()
         codes.symbologies = [.qr]
         text.recognitionLevel = .accurate
         text.automaticallyDetectsLanguage = true
-        let payloads = await perform(codes, on: image) { (found: [VNBarcodeObservation]) in found.compactMap(\.payloadStringValue) }
-        let lines = await perform(text, on: image) { (found: [VNRecognizedTextObservation]) in found.compactMap { $0.topCandidates(1).first?.string } }
+        let payloads = await perform(codes, on: image, within: limit) { (found: [VNBarcodeObservation]) in found.compactMap(\.payloadStringValue) }
+        let lines = await perform(text, on: image, within: limit) { (found: [VNRecognizedTextObservation]) in found.compactMap { $0.topCandidates(1).first?.string } }
         return Reading(text: lines.map { String($0.joined(separator: "\n").prefix(ClipboardItem.excerptLength)) },
                        code: payloads.map { $0.first { ShelfPasteboard.webURL($0) != nil } ?? $0.first ?? "" })
     }
 
-    private static func perform<Found>(_ request: VNImageBasedRequest, on image: URL, read: @escaping @Sendable ([Found]) -> [String]) async -> [String]? {
+    private static func perform<Found>(_ request: VNImageBasedRequest, on image: URL, within limit: DispatchTimeInterval, read: @escaping @Sendable ([Found]) -> [String]) async -> [String]? {
         nonisolated(unsafe) let request = request
-        return await within(.seconds(20), on: queue, stop: { request.cancel() }) {
+        return await within(limit, on: queue, stop: { request.cancel() }) {
             let handler = shrunk(image).map { VNImageRequestHandler(cgImage: $0) } ?? VNImageRequestHandler(url: image)
             try? handler.perform([request])
             return read((request.results ?? []).compactMap { $0 as? Found })

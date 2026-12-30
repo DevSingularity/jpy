@@ -9,7 +9,6 @@ struct SystemSeries {
     var reading: SystemReading = .loading
     var ranking: SystemRanking = .loading
     var history: [Double?] = []
-    var incompleteApps = false
 
     var isWaitingForFirstReading: Bool {
         switch reading {
@@ -22,6 +21,11 @@ struct SystemSeries {
         self.reading = reading
         history.append(reading.graphValue)
         if history.count > capacity { history.removeFirst(history.count - capacity) }
+    }
+
+    /// Nobody was looking for this many readings.
+    mutating func skip(_ count: Int, capacity: Int = Self.capacity) {
+        history = Array((history + Array(repeating: nil, count: min(count, capacity))).suffix(capacity))
     }
 }
 
@@ -112,6 +116,8 @@ final class SystemModel: ActivityModel {
     @ObservationIgnored private var networkPace: Int?
     @ObservationIgnored private var lastClosedSample: ContinuousClock.Instant?
     @ObservationIgnored private var preferredStart: SystemResource?
+    /// The newest readings on screen, and how far apart they were.
+    @ObservationIgnored private var lastShown: (time: ContinuousClock.Instant, seconds: Int)?
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isRunning = false
@@ -136,10 +142,18 @@ final class SystemModel: ActivityModel {
         isVisible = visible
         if visible {
             selection = nil
-            series = [:]
+            keepRecentReadings()
             start()
         }
         updateSampling()
+    }
+
+    /// The panel opens for a glance, often twice in a row. Numbers from a moment ago beat an empty tile until new ones are in.
+    private func keepRecentReadings() {
+        let seconds = options.refresh.seconds
+        guard let lastShown, lastShown.seconds == seconds, ContinuousClock.now - lastShown.time < .seconds(60) else { return series = [:] }
+        let missed = Int((ContinuousClock.now - lastShown.time).components.seconds) / seconds
+        for resource in series.keys { series[resource]?.skip(missed, capacity: SystemSeries.window / seconds) }
     }
 
     private func watchPreferences() {
@@ -161,7 +175,7 @@ final class SystemModel: ActivityModel {
         if wanted != plan {
             sampling?.cancel()
             sampling = nil
-            if let wanted, wanted.expanded && wanted.seconds != plan?.seconds {
+            if let wanted, let plan, wanted.expanded && plan.expanded && wanted.seconds != plan.seconds {
                 series = [:]
             }
             plan = wanted
@@ -196,10 +210,13 @@ final class SystemModel: ActivityModel {
                     work.cancel()
                 }
                 guard !Task.isCancelled, let snapshot, self != nil else { return }
+                let isFirst = previous == nil
                 self?.accept(snapshot, since: previous, plan: plan)
                 previous = snapshot
                 if !plan.expanded { self?.lastClosedSample = clock.now }
-                try? await clock.sleep(until: (plan.expanded ? now : clock.now) + cadence)
+                // Most numbers need two looks. Somebody who just opened it does not wait the full time for the second.
+                let pause = plan.expanded && isFirst ? SystemSamplingPlan.firstPause : cadence
+                try? await clock.sleep(until: (plan.expanded ? now : clock.now) + pause)
             }
         }
     }
@@ -208,6 +225,7 @@ final class SystemModel: ActivityModel {
         let gap = previous.map { snapshot.time.interval(since: $0.time, maximum: plan.maximumInterval) == nil } ?? false
         let showsCompact = preferences.values.showsWhileClosed(.system)
         if !plan.expanded && !showsCompact { return }
+        if plan.expanded, previous != nil { lastShown = (.now, plan.seconds) }
         for resource in plan.resources {
             let reading = snapshot.reading(for: resource, since: previous, maximumInterval: plan.maximumInterval)
             if showsCompact && (resource == options.right || resource == options.left) {
@@ -219,11 +237,15 @@ final class SystemModel: ActivityModel {
             if plan.expanded {
                 var resourceSeries = series[resource, default: SystemSeries()]
                 if gap { resourceSeries.history.removeAll() }
-                resourceSeries.append(reading, capacity: SystemSeries.window / plan.seconds)
-                if resource != .network && plan.includeApps {
+                if previous != nil {
+                    resourceSeries.append(reading, capacity: SystemSeries.window / plan.seconds)
+                } else if reading.graphValue != nil || resourceSeries.reading.graphValue == nil {
+                    // The next one follows at once and takes this place in the graph.
+                    resourceSeries.reading = reading
+                }
+                if resource != .network && plan.includeApps && (previous != nil || resource == .memory) {
                     resourceSeries.ranking = snapshot.ranking(for: resource, since: previous,
                                                               maximumInterval: plan.maximumInterval)
-                    resourceSeries.incompleteApps = snapshot.incompleteApps || previous?.incompleteApps == true
                 }
                 series[resource] = resourceSeries
             }
@@ -238,18 +260,15 @@ final class SystemModel: ActivityModel {
         networkPace = wanted
         guard let wanted else { return }
         series[.network, default: .init()].ranking = .loading
-        series[.network, default: .init()].incompleteApps = false
         networkSampling = Task { [weak self, nettop] in
             let clock = ContinuousClock()
             var previous: NettopSnapshot?
             while !Task.isCancelled {
-                let next = clock.now + .seconds(wanted)
+                let next = clock.now + (previous == nil ? SystemSamplingPlan.firstPause : .seconds(wanted))
                 let snapshot = await nettop.capture()
                 guard !Task.isCancelled, self != nil else { return }
                 self?.series[.network, default: .init()].ranking =
                     snapshot?.ranking(since: previous, maximumInterval: Double(wanted * 2) + 0.5) ?? .unavailable
-                self?.series[.network, default: .init()].incompleteApps =
-                    snapshot?.incompleteApps == true || previous?.incompleteApps == true
                 previous = snapshot
                 try? await clock.sleep(until: next)
             }

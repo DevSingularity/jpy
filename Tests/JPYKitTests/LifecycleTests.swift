@@ -176,6 +176,10 @@ import Testing
         for item in items { _ = await pictures.load(item, .preview, from: url) }
         let kept = items.filter { pictures.cached($0, .preview) != nil }.count
         #expect(kept > 0 && kept * 900 * 900 * 4 <= ClipboardPictures.memoryLimit)
+
+        _ = await pictures.load(items[0], .row, from: url)
+        pictures.forgetPreviews()
+        #expect(items.allSatisfy { pictures.cached($0, .preview) == nil } && pictures.cached(items[0], .row) != nil)
     }
 }
 
@@ -200,8 +204,8 @@ private struct QuietReminders: RemindersProvider {
 }
 
 private struct QuietWindows: WindowControl {
-    func hasAccess() -> Bool { false }
-    func requestAccess() {}
+    func hasAccess(to app: WindowsModel.Target?) -> Bool { false }
+    func requestAccess(to app: WindowsModel.Target?) {}
     func front(of pid: pid_t, area: SnapArea) async -> FrontWindow { FrontWindow(layout: nil, canRestore: false) }
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) async -> FrontWindow { FrontWindow(layout: nil, canRestore: false) }
     func toggleFill(at point: CGPoint, area: SnapArea) async -> Bool { false }

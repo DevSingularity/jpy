@@ -87,6 +87,26 @@ import Testing
         #expect(log.revealed == [.calendar] && events.asked == 0 && events.reads == 0 && log.joined.isEmpty)
     }
 
+    @Test func aTypedEventIsAddedOrSaysWhyNot() async throws {
+        #expect(QuickAction.parse("event") == nil && QuickAction.parse("meeting notes") == nil)
+        let action = try #require(QuickAction.parse("event Lunch with Sam 1pm"))
+        #expect(action.title == "Add “Lunch with Sam” to Calendar" && action.activity == .calendar && action.summary.contains("1"))
+        #expect(!services.perform(action), "The tile shows it")
+        #expect(events.added.isEmpty, "Showing the tile picks today, so it waits for that")
+        services.onAppear.removeValue(forKey: .calendar)?()
+        try await eventually("added") { events.added == ["Lunch with Sam"] }
+        #expect(services.calendar.draft == nil)
+        events.refuses = true
+        services.calendar.add("Dinner 7pm")
+        try await eventually("refused") { services.calendar.draft?.failure != nil }
+        #expect(services.calendar.draft?.text == "Dinner 7pm")
+        services.calendar.draft = nil
+        events.answer = .notAsked
+        services.calendar.add("Dinner 8pm")
+        try await eventually("kept") { services.calendar.draft?.text == "Dinner 8pm" }
+        #expect(events.asked == 0 && events.added.count == 1)
+    }
+
     // MARK: Focus
 
     @Test func focusRunsOnNoPageAndLeavesNothingBehind() async {
@@ -282,7 +302,12 @@ private final class Events: EventReading, @unchecked Sendable {
     func requestAccess() async { asked += 1 }
     func calendars() async -> CalendarList { CalendarList() }
     func events(in interval: DateInterval) async -> [CalendarEvent] { reads += 1; return found }
-    func add(_ event: NewEvent, to calendarID: String?) async throws {}
+    var added: [String] = []
+    var refuses = false
+    func add(_ event: NewEvent, to calendarID: String?) async throws {
+        if refuses { throw CocoaError(.fileWriteUnknown) }
+        added.append(event.title)
+    }
     func syncAccounts() async {}
 }
 
