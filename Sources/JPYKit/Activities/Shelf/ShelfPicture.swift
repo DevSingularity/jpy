@@ -35,16 +35,11 @@ enum ShelfPicture {
               let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int
         else { throw Failure() }
         let side = max(width, height)
-        // Also turns the pixels the way the camera was held.
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: kind == .smaller ? min(side, smallSide) : side,
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { throw Failure() }
+        guard let image = source.picture(upTo: kind == .smaller ? min(side, smallSide) : side) else { throw Failure() }
         let isPNG = kind == .png || (kind == .smaller && UTType(filenameExtension: url.pathExtension) == .png)
+        guard let data = try isPNG ? image.encoded(as: .png, quality: 1) : opaque(image).encoded(as: .jpeg, quality: 0.85) else { throw Failure() }
         let base = url.deletingPathExtension().lastPathComponent
-        return try write(isPNG ? encode(image, as: .png) : encode(opaque(image), as: .jpeg),
-                         named: base + (kind == .smaller ? " small" : ""), type: isPNG ? "png" : "jpg", in: folder)
+        return try write(data, named: base + (kind == .smaller ? " small" : ""), type: isPNG ? "png" : "jpg", in: folder)
     }
 
     /// Never replaces a file: the second "a.png" becomes "a 2.png".
@@ -58,14 +53,6 @@ enum ShelfPicture {
             } catch CocoaError.fileWriteFileExists { continue }
         }
         throw Failure()
-    }
-
-    private static func encode(_ image: CGImage, as type: UTType) throws -> Data {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { throw Failure() }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { throw Failure() }
-        return data as Data
     }
 
     /// JPEG has no see-through parts. White is what people expect behind them, not black.
