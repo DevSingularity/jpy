@@ -6,15 +6,31 @@ struct PrompterView: View {
     let size: ActivitySize
 
     var body: some View {
-        if let failure = model.loadFailure {
+        if let failure = model.archive.loadFailure {
             Tile {
-                Notice(symbol: "exclamationmark.triangle", title: "Could not read your script", message: "\(failure) It is left as it was.",
-                       actionTitle: "Try again", action: model.load)
+                Notice(symbol: "exclamationmark.triangle", title: "Could not read your scripts", message: "\(failure) The file is left as it was.",
+                       actionTitle: "Try again", action: model.archive.load)
             }
-        } else if model.isEditing {
-            Tile { ScriptEditor(model: model, isFull: size == .full) }
+        } else {
+            switch model.pane {
+            case .editing: Tile { ScriptEditor(model: model, state: state, isFull: size == .full) }
+            case .pace: Tile { PacePane(model: model) }
+            case .rewriting: Tile { RewritePane(model: model, isFull: size == .full) }
+            case .reading: reading
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var reading: some View {
+        if let failure = model.importFailure {
+            Tile {
+                Notice(symbol: "doc.questionmark", title: "Nothing was added", message: failure, actionTitle: "OK", action: model.dismissImportFailure)
+            }
         } else if !model.hasText {
-            Tile { EmptyScript(model: model) }
+            Tile { EmptyScript(model: model, state: state) }
+        } else if let problem = model.voiceProblem {
+            Tile { VoiceNotice(model: model, state: state, problem: problem) }
         } else {
             Tile(padding: 0) { PrompterStage(model: model, state: state, isFull: size == .full) }
         }
@@ -23,6 +39,7 @@ struct PrompterView: View {
 
 private struct EmptyScript: View {
     let model: PrompterModel
+    let state: NotchState
 
     var body: some View {
         VStack(spacing: 6) {
@@ -30,11 +47,39 @@ private struct EmptyScript: View {
             Text("Read it, eyes on the camera").font(.islandTitle)
             Text("Your script scrolls right under the lens.").font(.islandCaption).foregroundStyle(Theme.secondary)
             HStack(spacing: 6) {
+                if model.archive.library.scripts.count > 1 || model.removed != nil { ScriptMenu(model: model, state: state) }
                 Button("Write") { model.isEditing = true }.buttonStyle(IslandButtonStyle())
-                Button("Paste script") { model.replace(with: NSPasteboard.general.string(forType: .string)) }
+                Button("Import") { ScriptPicker.open(model: model, state: state) }.buttonStyle(IslandButtonStyle())
+                Button("Paste script") { model.paste(Clipboard.general.string(forType: .string)) }
                     .buttonStyle(IslandButtonStyle(kind: .filled))
             }
             .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Says why voice does not work, and never leaves the reader stuck.
+private struct VoiceNotice: View {
+    let model: PrompterModel
+    let state: NotchState
+    let problem: VoiceProblem
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "mic.slash.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.secondary)
+            Text(problem.title).font(.islandTitle).lineLimit(1)
+            Text(problem.message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+            HStack(spacing: 6) {
+                if let url = problem.settingsURL {
+                    Button("Open System Settings") { openURL(url); model.dismissVoiceProblem() }.buttonStyle(IslandButtonStyle())
+                } else {
+                    Button("Try again") { model.dismissVoiceProblem(); model.toggle(holding: state) }.buttonStyle(IslandButtonStyle())
+                }
+                Button("Scroll steadily") { model.scrollSteadily(holding: state) }.buttonStyle(IslandButtonStyle(kind: .filled))
+            }
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -44,95 +89,87 @@ private struct PrompterStage: View {
     let model: PrompterModel
     let state: NotchState
     let isFull: Bool
-    @State private var isHovering = false
 
-    private var fontSize: CGFloat {
-        switch model.textSize {
+    var body: some View {
+        let options = model.options
+        ZStack(alignment: .bottom) {
+            ScriptReader(model: model, state: state, width: options.columnWidth.points(isFull: isFull),
+                         fontSize: options.textSize.points(isFull: isFull), spacing: options.lineSpacing.factor)
+                .overlay(alignment: .top) {
+                    if let take = model.finished { TakeNotice(model: model, take: take).frame(height: ReadingPlace.height) }
+                }
+            PrompterControls(model: model, state: state, isFull: isFull)
+                .frame(height: 32)
+                .padding(.horizontal, isFull ? Theme.margin : 10)
+                .padding(.bottom, 10)
+        }
+        .onHover { model.point($0) }
+    }
+}
+
+/// How it went, in the place of the text that is over.
+private struct TakeNotice: View {
+    let model: PrompterModel
+    let take: Take
+
+    private var seconds: Int { Int(take.seconds.rounded()) }
+    private var speed: Int { Int((take.speed(upTo: model.layout.words) / 5).rounded()) * 5 }
+    private var detail: String {
+        [Take.compared(seconds, to: model.script.length), model.options.followsVoice && speed > 0 ? "About \(speed) words a minute" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+    /// The speed is only used to say how long a script takes, so it is worth getting right.
+    private var isNewSpeed: Bool {
+        model.options.followsVoice && model.script.length == nil && Pace.speeds.contains(Double(speed)) && abs(Double(speed) - model.speed) >= 5
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("Read in \(TimerFormat.clock(seconds))").font(.islandValue)
+            if !detail.isEmpty { Text(detail).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1) }
+            HStack(spacing: 6) {
+                if !take.skipped.isEmpty {
+                    Button(take.skipped.count == 1 ? "Show what you skipped" : "Show \(take.skipped.count) skipped parts", action: model.showSkipped)
+                        .buttonStyle(IslandButtonStyle())
+                }
+                if isNewSpeed {
+                    Button("Use \(speed) wpm") { model.setSpeed(Double(speed)) }.buttonStyle(IslandButtonStyle())
+                        .help("Reading times will use your own speed")
+                }
+            }
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+extension PrompterOptions.TextSize {
+    func points(isFull: Bool) -> CGFloat {
+        switch self {
         case .small: isFull ? 22 : 17
         case .medium: isFull ? 28 : 20
         case .large: isFull ? 34 : 24
         }
     }
-    /// Narrow on purpose. Short lines keep the eyes from travelling away from the camera.
-    private var width: CGFloat { isFull ? 480 : Theme.halfWidth - Theme.margin * 2 }
+}
 
-    var body: some View {
-        VStack(spacing: 0) {
-            ScriptReader(model: model, state: state, width: width, fontSize: fontSize)
-            PrompterControls(model: model, state: state, isFull: isFull, showsAll: model.phase == .paused || isHovering)
-                .frame(height: 32)
-                .padding(.horizontal, isFull ? Theme.margin : 10)
-                .padding(.bottom, 10)
+extension PrompterOptions.ColumnWidth {
+    /// Short lines keep the eyes from travelling away from the camera.
+    func points(isFull: Bool) -> CGFloat {
+        switch self {
+        case .narrow: isFull ? 360 : 200
+        case .medium: isFull ? 480 : 250
+        case .wide: (isFull ? Theme.fullWidth : Theme.halfWidth) - Theme.margin * 2
         }
-        .onHover { isHovering = $0 }
     }
 }
 
-/// Only the time stays while the script moves and the pointer is away.
-private struct PrompterControls: View {
-    let model: PrompterModel
-    let state: NotchState
-    let isFull: Bool
-    let showsAll: Bool
-
-    private var isMoving: Bool { model.phase != .paused }
-
-    var body: some View {
-        HStack(spacing: isFull ? 4 : 0) {
-            HStack(spacing: isFull ? 4 : 0) {
-                IconButton(symbol: "pencil", label: "Edit script") { model.isEditing = true }
-                IconButton(symbol: "arrow.counterclockwise", label: "Back to the start", action: model.restart)
-                IconButton(symbol: "textformat.size", label: "Text size", action: model.cycleTextSize)
-                    .accessibilityValue(model.textSize.rawValue)
-            }
-            .opacity(showsAll ? 1 : 0)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button { model.toggle(holding: state) } label: {
-                Image(systemName: isMoving ? "pause.fill" : "play.fill").frame(width: 8)
-            }
-            .buttonStyle(IslandButtonStyle(kind: .filled))
-            .help(playLabel)
-            .accessibilityLabel(playLabel)
-            .disabled(!model.hasScript)
-            .opacity(showsAll ? 1 : 0)
-            HStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    IconButton(symbol: "minus", label: "Slower") { model.changeSpeed(by: -PrompterModel.speedStep) }
-                        .disabled(model.speed <= PrompterModel.speeds.lowerBound)
-                    Text(isFull ? "\(Int(model.speed)) wpm" : "\(Int(model.speed))")
-                        .font(.islandBody)
-                        .contentTransition(.numericText())
-                        .frame(width: isFull ? 58 : 24)
-                        .accessibilityLabel("\(Int(model.speed)) words per minute")
-                    IconButton(symbol: "plus", label: "Faster") { model.changeSpeed(by: PrompterModel.speedStep) }
-                        .disabled(model.speed >= PrompterModel.speeds.upperBound)
-                }
-                .opacity(showsAll ? 1 : 0)
-                timeLeft
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .animation(Theme.content, value: showsAll)
-    }
-
-    private var playLabel: String {
-        switch model.phase {
-        case .paused: model.isAtEnd ? "Play again" : "Play"
-        case .counting: "Skip the count"
-        case .playing: "Pause"
-        }
-    }
-
-    private var timeLeft: some View {
-        TimelineView(.animation(minimumInterval: 0.5, paused: model.phase != .playing)) { context in
-            let seconds = Int(model.timeLeft(at: model.phase == .playing ? context.date : Date()).rounded(.up))
-            Text(isFull ? "\(TimerFormat.clock(seconds)) left" : TimerFormat.clock(seconds))
-                .font(.islandBody)
-                .foregroundStyle(Theme.secondary)
-                .lineLimit(1)
-                .frame(width: isFull ? 72 : 34, alignment: .trailing)
-                .accessibilityLabel("Time left")
-                .accessibilityValue(TimerFormat.spoken(seconds))
+extension PrompterOptions.LineSpacing {
+    var factor: CGFloat {
+        switch self {
+        case .tight: 1.15
+        case .normal: 1.3
+        case .open: 1.5
         }
     }
 }

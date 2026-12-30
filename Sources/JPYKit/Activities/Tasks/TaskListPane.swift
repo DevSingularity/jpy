@@ -4,34 +4,50 @@ import SwiftUI
 struct TaskListPane: View {
     let model: TasksModel
     let isWide: Bool
+    @FocusState private var focused: TaskFocus?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let items = model.items
+        let groups = model.groups, ids = groups.flatMap(\.items).map(\.id)
         VStack(spacing: 4) {
-            if items.isEmpty {
+            if groups.isEmpty {
                 AllDone(hasProblems: !model.problems.isEmpty)
             } else {
-                ScrollView(.vertical) {
+                ScrollViewReader { proxy in FadingScroll {
                     VStack(spacing: isWide ? 0 : 2) {
-                        ForEach(items) { TaskRow(model: model, item: $0, isWide: isWide).transition(.opacity) }
+                        ForEach(groups) { group in
+                            if let title = group.title { GroupHeader(title: title, source: group.source).padding(.top, group.id == groups.first?.id ? 0 : 4) }
+                            ForEach(group.items) { item in
+                                TaskRow(model: model, item: item, isDone: group.isDone || model.isTicked(item), showsSource: group.source == nil, isWide: isWide, focus: $focused)
+                                    .transition(.opacity)
+                            }
+                        }
                     }
-                    .padding(.bottom, isWide ? 0 : 12)
                 }
-                .scrollIndicators(.never)
-                .mask { fade(isOn: !isWide && items.count > 3) }
+                // Straight down the column the focus is in.
+                .arrowKeys(through: ids.map { TaskFocus(id: $0, part: focused?.part ?? .check) }, focus: $focused)
+                .onChange(of: focused) { if let focused { proxy.scrollTo(focused.id) } } }
             }
             TaskMessages(model: model, isWide: isWide)
         }
-        .animation(reduceMotion ? nil : Theme.content, value: items.map(\.id))
+        .animation(reduceMotion ? nil : Theme.content, value: groups)
     }
+}
 
-    /// Rows are cut at the edge here, so the last one trails off instead.
-    private func fade(isOn: Bool) -> some View {
-        VStack(spacing: 0) {
-            Color.black
-            LinearGradient(colors: [.black, .black.opacity(isOn ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 18)
+private struct GroupHeader: View {
+    let title: String
+    let source: ConnectorID?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+            Spacer(minLength: 4)
+            if let source { SourceMark(source: source).padding(.trailing, 6) }
         }
+        .padding(.leading, 6)
+        .frame(height: 18)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -58,14 +74,18 @@ private struct TaskMessages: View {
 
     var body: some View {
         if let note = model.note {
-            MessageLine(text: note.text, isFailure: note.isFailure)
+            MessageLine(text: note.text, isFailure: note.isFailure) {
+                if note.move != nil { MessageButton(title: "Undo", action: model.undoMove) }
+            }
         } else if model.canUndo {
             MessageLine(text: "Completed") { MessageButton(title: "Undo", action: model.undoLast) }
         }
         ForEach(model.problems) { problem in
             MessageLine(text: problem.text, isFailure: true) {
-                if problem.canRetry {
-                    MessageButton(title: "Retry", symbol: isWide ? nil : "arrow.clockwise") { model.retry(problem.id) }
+                if problem.needsToken, problem.canRetry, let open = model.openConnections {
+                    MessageButton(title: "Connections", symbol: isWide ? nil : "link", action: open)
+                } else if problem.canRetry {
+                    MessageButton(title: "Try again", symbol: isWide ? nil : "arrow.clockwise") { model.retry(problem.id) }
                 }
             }
         }

@@ -1,28 +1,62 @@
 import SwiftUI
 
-/// Three tiles on a whole page, three rows on half of one.
+/// Up to three tools get a tile each on a whole page. More, or half a page, turns them into rows.
 struct ToolsView: View {
     let model: ToolsModel
     let state: NotchState
     let size: ActivitySize
 
+    private var tools: [ToolsOptions.Tool] { model.options.tools }
+    private var glow: Color? { model.awake.session == nil ? nil : Theme.orange }
+
     var body: some View {
-        if size == .full {
+        if size == .half {
+            column(tools.prefix(ToolsOptions.halfLimit))
+        } else if tools.count > ToolsOptions.halfLimit {
             HStack(spacing: Theme.gap) {
-                Tile(glow: model.awake.session == nil ? nil : Theme.orange) { AwakeTile(awake: model.awake) }
-                Tile { ColorTile(colors: model.colors, state: state) }
-                Tile { MicrophoneTile(microphone: model.microphone) }
+                column(tools.prefix((tools.count + 1) / 2)).focusSection()
+                column(tools.dropFirst((tools.count + 1) / 2)).focusSection()
             }
         } else {
-            Tile {
-                VStack(spacing: 0) {
-                    AwakeRow(awake: model.awake)
-                    Spacer(minLength: 0)
-                    ColorRow(colors: model.colors, state: state)
-                    Spacer(minLength: 0)
-                    MicrophoneRow(microphone: model.microphone)
-                }
+            HStack(spacing: Theme.gap) {
+                ForEach(tools) { tool in Tile(glow: tool == .awake ? glow : nil) { tile(tool) }.focusSection() }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func column(_ tools: ArraySlice<ToolsOptions.Tool>) -> some View {
+        Tile(glow: tools.contains(.awake) ? glow : nil) {
+            if size == .half, tools.count == 1, let only = tools.first {
+                tile(only)
+            } else {
+                VStack(spacing: 10) { ForEach(tools) { row($0) } }
+                    .frame(maxHeight: .infinity, alignment: self.tools.count == 5 ? .top : .center)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tile(_ tool: ToolsOptions.Tool) -> some View {
+        switch tool {
+        case .awake: AwakeTile(awake: model.awake, usual: model.options.awakeSpan)
+        case .color: ColorTile(colors: model.colors, state: state)
+        case .microphone: MicrophoneTile(microphone: model.microphone)
+        case .output: SoundOutputTile(output: model.output)
+        case .disks: DisksTile(ejector: model.ejector)
+        case .plainText: PlainTextTile(plain: model.plainText)
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ tool: ToolsOptions.Tool) -> some View {
+        switch tool {
+        case .awake: AwakeRow(awake: model.awake, usual: model.options.awakeSpan)
+        case .color: ColorRow(colors: model.colors, state: state)
+        case .microphone: MicrophoneRow(microphone: model.microphone)
+        case .output: SoundOutputRow(output: model.output)
+        case .disks: DisksRow(ejector: model.ejector)
+        case .plainText: PlainTextRow(plain: model.plainText)
         }
     }
 }

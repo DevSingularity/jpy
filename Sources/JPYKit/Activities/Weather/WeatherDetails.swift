@@ -70,8 +70,11 @@ struct WeatherDetails: View {
             if readings.count > limit {
                 Button(action: open) {
                     Label("\(readings.count) details", systemImage: "ellipsis.circle")
+                        .padding(.vertical, 5)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.vertical, -5)
             }
         }
         .font(.islandCaption)

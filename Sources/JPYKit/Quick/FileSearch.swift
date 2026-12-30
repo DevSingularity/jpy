@@ -1,0 +1,52 @@
+import CoreServices
+import Foundation
+
+struct FileEntry: Equatable, Sendable {
+    var path: String
+    var lastUsed: Date?
+    var isFolder = false
+
+    var name: String { (path as NSString).lastPathComponent }
+    /// "~/Documents/Work", so two files with one name can be told apart.
+    var folder: String { ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath }
+}
+
+/// Finds files by name. Replaced in tests.
+protocol FileFinder: Sendable {
+    /// `opened` limits the search to files someone has opened, which is both quicker and more often right.
+    func files(named words: [String], opened: Bool) async -> [FileEntry]
+}
+
+/// Asks the Spotlight index. It reads no file, so macOS asks for nothing. An actor, so searches never pile up.
+actor SpotlightFiles: FileFinder {
+    private static let limit = 300
+
+    func files(named words: [String], opened: Bool) -> [FileEntry] {
+        guard !Task.isCancelled, let filter = Self.filter(words, opened: opened),
+              let query = MDQueryCreate(nil, filter as CFString, [kMDItemPath, kMDItemLastUsedDate, kMDItemContentType] as CFArray, nil) else { return [] }
+        MDQuerySetSearchScope(query, [kMDQueryScopeHome] as CFArray, 0)
+        MDQuerySetMaxCount(query, Self.limit)
+        guard MDQueryExecute(query, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return [] }
+        return (0..<MDQueryGetResultCount(query)).compactMap { index in
+            guard let pointer = MDQueryGetResultAtIndex(query, index) else { return nil }
+            let item = Unmanaged<MDItem>.fromOpaque(pointer).takeUnretainedValue()
+            guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String, Self.isWanted(path) else { return nil }
+            return FileEntry(path: path, lastUsed: MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date,
+                             isFolder: MDItemCopyAttribute(item, kMDItemContentType) as? String == "public.folder")
+        }
+    }
+
+    /// Every word has to begin a word of the name. nil when nothing is left to look for.
+    static func filter(_ words: [String], opened: Bool) -> String? {
+        let words = words.map { $0.filter { !"\"\\*?'".contains($0) } }.filter { !$0.isEmpty }
+        guard !words.isEmpty else { return nil }
+        let names = words.map { "kMDItemFSName == \"\($0)*\"cdw" }
+        return (names + (opened ? ["kMDItemLastUsedDate == \"*\""] : [])).joined(separator: " && ")
+    }
+
+    /// Leaves out apps, which have their own group, and folders that programs fill.
+    static func isWanted(_ path: String) -> Bool {
+        guard !path.hasSuffix(".app") else { return false }
+        return !path.split(separator: "/").contains { $0.hasPrefix(".") || $0 == "Library" || $0 == "node_modules" || $0.hasSuffix(".app") }
+    }
+}

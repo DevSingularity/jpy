@@ -1,0 +1,36 @@
+import Foundation
+import Testing
+@testable import JPYKit
+
+@Suite struct LimitAlertsTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func limit(used: Double, resetsIn hours: Double) -> AgentLimit {
+        AgentLimit(usedPercent: used, resetEpoch: now.timeIntervalSince1970 + hours * 3_600)!
+    }
+
+    @Test func warnsOncePerWindow() {
+        var alerts = LimitAlerts()
+        let limits = [AgentTool.claude: AgentLimits(fiveHour: limit(used: 90, resetsIn: 3))]
+        #expect(alerts.next(limits: limits, tools: [.claude], now: now)?.reason == .runsOut)
+        #expect(alerts.next(limits: limits, tools: [.claude], now: now) == nil)
+        let later = [AgentTool.claude: AgentLimits(fiveHour: limit(used: 90, resetsIn: 8))]
+        #expect(alerts.next(limits: later, tools: [.claude], now: now.addingTimeInterval(5 * 3_600)) != nil)
+    }
+
+    @Test func staysQuietEarlyOnPaceAndForHiddenTools() {
+        var alerts = LimitAlerts()
+        #expect(alerts.next(limits: [.codex: AgentLimits(fiveHour: limit(used: 30, resetsIn: 4.5))], tools: [.codex], now: now) == nil)
+        #expect(alerts.next(limits: [.codex: AgentLimits(fiveHour: limit(used: 60, resetsIn: 1))], tools: [.codex], now: now) == nil)
+        #expect(alerts.next(limits: [.codex: AgentLimits(fiveHour: limit(used: 95, resetsIn: 4))], tools: [.claude], now: now) == nil)
+    }
+
+    @Test func mentionsAnUnusedWeekAndEveryWarningInTurn() {
+        var alerts = LimitAlerts()
+        let limits = [AgentTool.codex: AgentLimits(weekly: limit(used: 20, resetsIn: 12)),
+                      .claude: AgentLimits(fiveHour: limit(used: 90, resetsIn: 3))]
+        #expect(alerts.next(limits: limits, tools: [.codex, .claude], now: now)?.event.text == "Codex 80% unused")
+        #expect(alerts.next(limits: limits, tools: [.codex, .claude], now: now)?.event.text == "Claude 10% left")
+        #expect(alerts.next(limits: limits, tools: [.codex, .claude], now: now) == nil)
+    }
+}

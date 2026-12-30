@@ -42,15 +42,12 @@ struct WeatherSettings: View {
                     .disabled(model.places.count == 1)
                 }
             }
-        }
-
-        Section("Add a place") {
-            TextField("City", text: $city, prompt: Text("Search by name"))
+            TextField("Add a place", text: $city, prompt: Text("City"))
             switch search {
             case .idle: EmptyView()
             case .searching: Text("Searching…").foregroundStyle(.secondary)
             case .failed:
-                LabeledContent("Couldn’t search for places") {
+                LabeledContent("Could not search for places") {
                     Button("Try again") { searchAttempt += 1 }
                 }
             case .results(let results):
@@ -80,7 +77,7 @@ struct WeatherSettings: View {
             Picker("Default forecast", selection: $preferences.values.weatherOptions.period) {
                 ForEach(WeatherPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            Picker("While closed", selection: $preferences.values.weatherOptions.closed) {
+            Picker("Beside the camera", selection: $preferences.values.weatherOptions.closed) {
                 ForEach(WeatherClosedDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
             }
         }
@@ -125,10 +122,9 @@ struct WeatherSettings: View {
 
     private func detailShown(_ detail: WeatherDetail) -> Binding<Bool> {
         Binding { preferences.values.weatherOptions.details.contains(detail) } set: { shown in
-            if shown {
-                preferences.values.weatherOptions.details.insert(detail)
-            } else {
-                preferences.values.weatherOptions.details.remove(detail)
+            let current = preferences.values.weatherOptions.details
+            preferences.values.weatherOptions.details = WeatherDetail.allCases.filter { item in
+                item == detail ? shown : current.contains(item)
             }
         }
     }
@@ -183,7 +179,7 @@ private struct WeatherPlaceName: View {
         VStack(alignment: .leading, spacing: 2) {
             TextField("Custom name for \(place.name)", text: $name, prompt: Text(place.name))
                 .labelsHidden()
-                .accessibilityLabel("Custom name for \(place.name)")
+                .accessibilityLabel("Edit \(place.name)")
                 .multilineTextAlignment(.leading)
                 .textFieldStyle(.plain)
                 .onChange(of: name) { _, value in model.setName(value, for: place) }

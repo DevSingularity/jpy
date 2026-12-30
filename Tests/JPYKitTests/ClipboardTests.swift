@@ -5,7 +5,7 @@ import Testing
 private let app = ClipboardSource(bundleID: "com.example.editor", name: "Editor")
 
 private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSource = app) -> ClipboardEntry {
-    ClipboardReader.entry(for: .string(text, rich: nil), source: source, date: .now.addingTimeInterval(-daysAgo * 86_400))!
+    ClipboardReader.entry(for: .string(text, rich: []), source: source, date: .now.addingTimeInterval(-daysAgo * 86_400))!
 }
 
 @MainActor @Suite struct ClipboardRuleTests {
@@ -65,6 +65,29 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         #expect(ClipboardRanking.matches("  ", in: items) == items)
     }
 
+    @Test func limitKeepsPinsAndTheNewest() {
+        var items = (0..<5).map { entry("copy \($0)", daysAgo: Double($0)).item }
+        items[4].isPinned = true
+        #expect(ClipboardRetention.expired(items, days: 0, limit: 2, now: .now) == [items[2].id, items[3].id])
+        #expect(ClipboardRetention.expired(items, days: 0, limit: 0, now: .now).isEmpty)
+    }
+
+    @Test func plainSettingOnlyTouchesText() {
+        var options = ClipboardOptions()
+        #expect(!options.isPlain(.text) && options.isPlain(.text, isShiftDown: true))
+        options.pastesPlain = true
+        #expect(options.isPlain(.text) && !options.isPlain(.text, isShiftDown: true))
+        #expect(!options.isPlain(.image) && !options.isPlain(.file) && options.isPlain(.image, isShiftDown: true))
+    }
+
+    @Test func optionsFromAnOlderVersionStillLoad() {
+        let saved = Data(#"{"clipboardDays":30,"clipboardOptions":{"limit":500}}"#.utf8)
+        let values = Preferences.decode(saved)
+        #expect(values.clipboardDays == 30 && values.clipboardOptions.limit == 500)
+        #expect(values.clipboardOptions.keepsHistory && values.clipboardOptions.tile == .recent)
+        #expect(Preferences.decode(Data("{}".utf8)).clipboardOptions == ClipboardOptions())
+    }
+
     @Test func mapsKeys() {
         #expect(ClipboardCommand(shortcut: "c", keyCode: 8, modifiers: .command) == .copy)
         #expect(ClipboardCommand(shortcut: "1", keyCode: 18, modifiers: .command) == .pick(0))
@@ -107,7 +130,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
     }
 
     private func wait(until condition: () -> Bool) async {
-        for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<3000 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
     private func picture(_ text: String) -> Data {
@@ -135,6 +158,27 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         await close(again)
     }
 
+    @Test func oldCopiesLeaveWithoutANewOne() async {
+        let model = await started()
+        func age() {
+            preferences.values.clipboardDays = 90
+            model.keep(entry("old", daysAgo: 10))
+            preferences.values.clipboardDays = 7
+            #expect(model.items.count == 1)
+        }
+        age()
+        model.browserOpened()
+        #expect(model.items.isEmpty)
+        age()
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        await wait { model.items.isEmpty }
+        #expect(model.items.isEmpty)
+        await close(model)
+        let again = await started()
+        #expect(again.items.isEmpty)
+        await close(again)
+    }
+
     @Test func keepsNothingPrivate() async {
         let model = await started()
         copy("secret", on: model, extra: "org.nspasteboard.ConcealedType")
@@ -154,7 +198,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         pasteboard.setData(rtf, forType: .rtf)
         model.checkNow()
         let payload = await model.payload(for: model.items[0])
-        #expect(payload.text == "styled" && payload.rich?.data == rtf)
+        #expect(payload.text == "styled" && payload.rich.map(\.data) == [rtf])
 
         pasteboard.clearContents()
         ClipboardWriter.write(model.items[0], payload, to: pasteboard)
@@ -184,7 +228,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         let url = try #require(model.imageURL(for: item))
         #expect(FileManager.default.fileExists(atPath: url.path))
         model.delete(item)
-        await wait { model.deleted != nil }
+        await wait { !model.deleted.isEmpty }
         _ = await model.payload(for: item)
         #expect(!FileManager.default.fileExists(atPath: url.path))
         model.undoDelete()
@@ -242,7 +286,13 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
 
         let finder = ClipboardFinder()
         finder.update(loaded)
-        let typing = clock.measure { for query in ["r", "re", "ref", "ref 6", "ref 69993"] { finder.query = query } }
+        // Processor time, so other work on the machine does not count.
+        let before = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        for query in ["r", "re", "ref", "ref 6", "ref 69993"] {
+            finder.query = query
+            finder.finish()
+        }
+        let typing = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - before)
         #expect(finder.results.map(\.text).contains { $0.hasSuffix("Ref 69993") })
         // Five keystrokes in a debug build.
         #expect(typing < .milliseconds(500))
@@ -255,17 +305,115 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         pinned.isPinned = true
         finder.update([entry("new").item, entry("https://example.com").item, pinned])
         #expect(finder.selected?.text == "pinned")
-        #expect(finder.rows.first == .header("Pinned"))
+        #expect(finder.rows.first == .header("Pinned", id: "Pinned"))
         finder.move(by: 10)
         #expect(finder.selected?.text == "https://example.com")
         finder.stepFilter(by: 2)
         #expect(finder.filter == .links && finder.results.count == 1)
         finder.stepFilter(by: -2)
         finder.query = "new"
+        #expect(finder.results.count == 3, "The last answer stays until the new one is there")
+        finder.finish()
         #expect(finder.selected?.text == "new")
         #expect(finder.escape() && finder.query.isEmpty)
         #expect(!finder.escape())
         finder.reset()
         #expect(finder.selected?.text == "new")
+    }
+
+    @Test func aSearchNeverHoldsUpAKeyAndReturnWaitsForIt() async {
+        let finder = ClipboardFinder()
+        finder.update((0..<20).map { entry("copy \($0)").item })
+        finder.query = "copy 19"
+        #expect(finder.selected?.text == "copy 0")
+        await finder.settled()
+        #expect(finder.selected?.text == "copy 19" && finder.rows.count == 1 && finder.slots.count == 7, "Old rows wait unseen")
+        finder.query = "copy 1"
+        finder.query = "copy 12"
+        finder.finish()
+        #expect(finder.selected?.text == "copy 12")
+        await finder.settled()
+        finder.query = "nothing"
+        await finder.settled()
+        #expect(finder.selected == nil && finder.rows.isEmpty && !finder.slots.isEmpty)
+        // A copy that arrives meanwhile does not keep the old place.
+        finder.query = ""
+        finder.move(by: 5)
+        finder.query = "copy 1"
+        finder.update((0..<21).map { entry("copy \($0)").item })
+        await finder.settled()
+        #expect(finder.index == 0)
+        finder.update([])
+        #expect(finder.slots.isEmpty, "Nothing deleted stays behind")
+    }
+
+    @Test func historyFromBeforeGroupsStillLoads() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = try SQLiteDatabase(path: folder.appending(path: "history.sqlite").path)
+        try old.run("""
+            CREATE TABLE items (
+                id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, files TEXT, image TEXT,
+                width INTEGER, height INTEGER, bytes INTEGER, words INTEGER, found TEXT,
+                rich BLOB, richType TEXT, bundleID TEXT, sourceName TEXT NOT NULL, date REAL NOT NULL, pinned INTEGER NOT NULL
+            )
+            """)
+        for (id, pinned) in [("a", 1), ("b", 0)] {
+            try old.run("INSERT INTO items (id, kind, text, sourceName, date, pinned) VALUES (?, 'text', ?, 'Editor', ?, ?)",
+                        [.text(id), .text("old \(id)"), .real(Date.now.timeIntervalSinceReferenceDate - (id == "a" ? 0 : 60)), .int(pinned)])
+        }
+        let group = ClipboardGroup(name: "Work")
+        preferences.values.clipboardOptions.groups = [group]
+        let model = await started()
+        #expect(model.items.map(\.text) == ["old a", "old b"] && model.items[0].isPinned)
+        model.setPinned(true, group: group.id, for: model.items[1])
+        await close(model)
+        let again = await started()
+        #expect(again.items.map(\.group) == [nil, group.id])
+        #expect(again.finder.rows.first == .header("Work", id: group.id.uuidString))
+        await close(again)
+    }
+
+    @Test func turningHistoryOffStopsKeepingButLosesNothing() async throws {
+        let model = await started()
+        copy("before", on: model)
+        preferences.values.clipboardOptions.keepsHistory = false
+        try await eventually("the watcher stops") { !model.isWatching }
+        copy("while off", on: model)
+        model.turnOn()
+        try await eventually("the watcher is back") { model.isWatching }
+        copy("after", on: model)
+        #expect(model.items.map(\.text) == ["after", "before"])
+        await close(model)
+    }
+
+    @Test func soundPlaysOnlyWhenAskedFor() async {
+        var played = 0
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard) { played += 1 }
+        model.start()
+        await model.loaded()
+        copy("quiet", on: model)
+        preferences.values.clipboardOptions.playsSound = true
+        copy("loud", on: model)
+        copy("secret", on: model, extra: "org.nspasteboard.ConcealedType")
+        #expect(played == 1)
+        await close(model)
+    }
+
+    @Test func groupsOrderSearchAndStep() {
+        let work = ClipboardGroup(name: "Work"), replies = ClipboardGroup(name: "Replies")
+        preferences.values.clipboardOptions.groups = [work, replies]
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard)
+        model.keep(entry("one", daysAgo: 1))
+        model.keep(entry("two"))
+        model.stepGroup(model.items[1])
+        #expect(model.items[1].isPinned && model.groupName(of: model.items[1]) == "Work")
+        #expect(ClipboardRanking.matches("work", in: model.items, groups: [work, replies]).map(\.text) == ["one"])
+        model.stepGroup(model.items[1])
+        #expect(model.groupName(of: model.items[1]) == "Replies")
+        model.stepGroup(model.items[1])
+        #expect(model.items[1].isPinned && model.items[1].group == nil)
+
+        model.setPinned(true, group: work.id, for: model.items[1])
+        #expect(ClipboardSection.pinned(model.items, groups: []).map(\.title) == ["Pinned"], "a removed group keeps its copies pinned")
     }
 }

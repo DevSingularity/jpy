@@ -1,12 +1,14 @@
 import AppKit
+import EventKit
 import SwiftUI
 
 @MainActor
 public enum JPYApp {
     private static var delegate: AppDelegate?
 
-    /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset.
+    /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
+        Task.detached(priority: .userInitiated, operation: wakeSystemServices)
         MainActor.assumeIsolated {
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
@@ -18,42 +20,200 @@ public enum JPYApp {
                 Renderer.renderIconset(to: URL(fileURLWithPath: arguments[index + 1]))
                 return
             }
-            let delegate = AppDelegate(isDemo: arguments.contains("--demo"))
+            if let index = arguments.firstIndex(of: "--disk-image"), arguments.indices.contains(index + 1) {
+                Renderer.renderDiskImage(to: URL(fileURLWithPath: arguments[index + 1]))
+                return
+            }
+            var report: LaunchReport?
+            if let index = arguments.firstIndex(of: "--measure"), arguments.indices.contains(index + 1) {
+                report = LaunchReport(home: arguments[index + 1])
+                guard report != nil else { return print("Run scripts/measure.sh. It uses an empty home folder.") }
+            }
+            Clipboard.isLive = true
+            let isDemo = arguments.contains("--demo")
+            // Before anything is read, so what an older copy saves last is what this one starts with.
+            if !isDemo, report == nil { SingleInstance.replaceOlder(with: .current) }
+            let delegate = AppDelegate(isDemo: isDemo, report: report)
             self.delegate = delegate
             app.delegate = delegate
             app.run()
         }
     }
+
+    /// The first question to each of these waits for another process. Asked here, that wait does not hold up the main thread.
+    private nonisolated static func wakeSystemServices() async {
+        async let calendar = EKEventStore.authorizationStatus(for: .event)
+        async let sound = AudioOutput.defaultDevice
+        async let access: Void = AccessMemory.wake()
+        _ = await (calendar, sound, access)
+    }
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let services: Services
     private var notch: NotchController?
     private var hotKeys: HotKeyCenter?
+    private var clicker: ClickerKeys?
     private var statusItem: NSStatusItem?
+    private let updateItem = NSMenuItem(title: "", action: #selector(openRelease), keyEquivalent: "")
+    private let accessItem = NSMenuItem(title: "Accessibility Is Off…", action: #selector(openAccess), keyEquivalent: "")
     private var settingsWindow: NSWindow?
+    private var welcomeWindow: NSWindow?
     private let settings = SettingsNavigation()
+    private let report: LaunchReport?
+    /// A link can start jpy, and arrives before anything is ready.
+    private var waitingLinks: [URL]? = []
+    /// Another copy was here first, so it gets the links.
+    private var isLeaving = false
+    private var relay: LinkRelay?
 
-    init(isDemo: Bool) {
+    init(isDemo: Bool, report: LaunchReport? = nil) {
+        self.report = report
         services = Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
+        report?.mark("models made")
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        services.isDemo ? services.loadDemo() : services.start()
+        report?.beginTurn()
+        report?.mark("app ready")
+        if !services.isDemo, report == nil {
+            if let first = SingleInstance.alreadyRunning() {
+                isLeaving = true
+                return SingleInstance.handOver(to: first, links: waitingLinks ?? [])
+            }
+            SingleInstance.remember()
+            if InstallOffer.makeIfDue() { return }
+        }
+        if !services.isDemo {
+            AppFolder.makePrivate()
+            AppFolder.keepBeforeOlder(than: .current, preferences: UserDefaults.standard.data(forKey: Preferences.key))
+            services.updates.followChoice(in: services.preferences)
+        }
+        // Asked first, because starting a component can save preferences.
+        let saved = UserDefaults.standard.data(forKey: Preferences.key)
+        let isNew = !services.isDemo && Welcome.isDue(hasSeen: UserDefaults.standard.object(forKey: Welcome.seenKey) as? Bool, savedPreferences: saved)
+        // A page that says "Codex not found" helps nobody who never heard of it.
+        if isNew, report == nil, saved == nil, !AgentPaths.standard.isUsed { services.preferences.values.remove(.agents) }
+        if services.isDemo { services.loadDemo() }
         let notch = NotchController(services: services) { [weak self] in self?.showSettings($0) }
-        notch.start()
         self.notch = notch
-        let hotKeys = HotKeyCenter { [weak notch] action in notch?.toggle(action == .quick ? .quick : .clipboard) }
+        if let report {
+            report.mark("windows made")
+            report.draw(notch.islands.values.map(\.panel))
+            startTheRest()
+            return report.printWhenIdle()
+        }
+        // Nothing is kept before Welcome said so.
+        services.clipboard.isWaiting = isNew
+        notch.start()
+        // Everything below can wait until the island is on screen.
+        CATransaction.flush()
+        startTheRest()
+        let hotKeys = HotKeyCenter { [weak self] in self?.perform($0) }
         self.hotKeys = hotKeys
         syncShortcuts()
+        clicker = ClickerKeys(wants: { [services] in services.prompter.wantsClicker }) { [services] key in
+            let state = services.standalone.open[.prompter]?.state ?? services.state
+            key == .next ? services.prompter.next(holding: state) : services.prompter.back()
+        }
         services.quick.perform = { [weak self] in self?.perform($0) }
-        services.quick.pauseShortcuts = { [weak self] paused in
+        services.quick.act = { [weak self] action in
+            guard let self else { return }
+            if services.perform(action) { return self.notch?.close() ?? () }
+            services.state.solo = action.activity
+            services.state.tall = nil
+        }
+        let pause: (Bool) -> Void = { [weak self] paused in
             guard let self else { return }
             paused ? HotKeyCenter.Action.allCases.forEach { self.hotKeys?.set(nil, for: $0) } : applyShortcuts()
         }
-        installStatusItem()
-        installMainMenu()
+        services.quick.pauseShortcuts = pause
+        services.windows.pauseShortcuts = pause
+        services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
+        services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
+        services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
+        services.weather.openSettings = { [weak self] in self?.showSettings(.component(.weather)) }
+        services.agents.openSettings = { [weak self] in self?.showSettings(.component(.agents)) }
+        if isNew { showWelcome() }
+        let links = waitingLinks ?? []
+        waitingLinks = nil
+        application(NSApp, open: links)
+        if !services.isDemo { relay = LinkRelay { [weak self] link in self?.application(NSApp, open: [link]) } }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if isLeaving { return LinkRelay.pass(on: urls) }
+        guard waitingLinks == nil else { return waitingLinks! += urls }
+        urls.compactMap(ActivityID.init(link:)).forEach { services.standalone.show($0) }
+    }
+
+    /// One thing at a time, with a pause in between, so a click or a frame never waits for all of it.
+    private func startTheRest() {
+        let isDemo = services.isDemo
+        let steps: [(String, () -> Void)] = [
+            ("components started", { [services] in if !isDemo { services.start() } }),
+            ("menu bar icon", { [self] in if report == nil { installStatusItem() } }),
+            ("menu", { [self] in installMainMenu() }),
+            ("access checked", { if !isDemo { AccessMemory.shared.refresh() } }),
+        ]
+        Task {
+            for (name, step) in steps {
+                try? await Task.sleep(for: .milliseconds(1))
+                step()
+                report?.mark(name)
+            }
+        }
+    }
+
+    private func showWelcome() {
+        UserDefaults.standard.set(false, forKey: Welcome.seenKey)
+        let model = WelcomeModel(services: services)
+        let window = WelcomeWindow.make(WelcomeView(model: model) { [weak self] in self?.welcomeWindow?.close() })
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                UserDefaults.standard.set(true, forKey: Welcome.seenKey)
+                model.leave()
+                self?.welcomeWindow = nil
+            }
+        }
+        welcomeWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        services.preferences.flush()
+        // Notices an answer given since the start, for after the next update.
+        if notch != nil, !services.isDemo { AccessMemory.shared.refresh() }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if !services.isDemo { AccessMemory.shared.refresh() }
+        updateItem.isHidden = services.updates.available == nil
+        updateItem.title = services.updates.available.map { "Version \($0.version) Is Out" } ?? ""
+        accessItem.isHidden = !AccessMemory.shared.isForgotten
+    }
+
+    @objc private func openRelease() { services.updates.available.map { _ = NSWorkspace.shared.open($0.page) } }
+    @objc private func openAccess() {
+        let alert = NSAlert()
+        alert.messageText = "jpy lost Accessibility"
+        alert.informativeText = AccessMemory.explanation
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Not now")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(AccessMemory.settingsPage) }
+    }
+
+    /// A task on its way gets a moment to arrive.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard services.tasks.prepareToQuit() else { return .terminateNow }
+        Task {
+            await services.tasks.settle(within: .seconds(4))
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -63,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func syncShortcuts() {
         withObservationTracking {
-            _ = (services.preferences.values.quickShortcut, services.preferences.values.clipboardShortcut)
+            _ = services.preferences.values
         } onChange: { [weak self] in
             Task { @MainActor in self?.syncShortcuts() }
         }
@@ -72,15 +232,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applyShortcuts() {
         guard let hotKeys else { return }
-        hotKeys.set(services.preferences.values.quickShortcut, for: .quick)
-        hotKeys.set(services.preferences.values.clipboardShortcut, for: .clipboard)
+        let values = services.preferences.values
+        for action in HotKeyCenter.Action.allCases { hotKeys.set(values.activeShortcut(action), for: action) }
         services.quick.unavailableShortcuts = hotKeys.unavailable
+        services.windows.unavailableShortcuts = Set(WindowAction.allCases.filter { hotKeys.unavailable.contains(.window($0)) })
+    }
+
+    private func perform(_ action: HotKeyCenter.Action) {
+        switch action {
+        case .quick: notch?.toggle(.quick)
+        case .clipboard: notch?.toggle(.clipboard)
+        case .pasteNext:
+            let paster = Paster(preferences: services.preferences) { [weak self] in
+                self?.notch?.close()
+                self?.services.standalone.releaseKeyboard()
+            }
+            services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
+        case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
+        case .component(let activity): services.standalone.toggle(activity)
+        case .act(let action): run(action)
+        }
+    }
+
+    private func run(_ action: GlobalAction) {
+        Task { await services.run(action) { [weak self] in self?.reveal($0) } }
+    }
+
+    /// The keyboard stays with the app in front, which may be the slides or the recorder.
+    private func reveal(_ activity: ActivityID) {
+        if services.standalone.open[activity] != nil || services.preferences.values.place(of: activity) == .window {
+            return services.standalone.show(activity, takingKeyboard: false)
+        }
+        services.state.tall = nil
+        // Coming from another display closes the panel there, which forgets what it showed.
+        notch?.open(takingKeyboard: false)
+        services.state.solo = activity
+    }
+
+    /// Without Accessibility access nothing can move, so show the tile that asks for it.
+    private func showWindowsAccess() {
+        notch?.open()
+        services.state.solo = .windows
+        services.state.tall = nil
     }
 
     private func perform(_ command: QuickCommand) {
         let state = services.state
         switch command {
-        case .open(let activity):
+        case .open(let activity, .window):
+            notch?.close()
+            services.standalone.show(activity)
+        case .open(let activity, .notch):
             state.solo = activity
             state.tall = nil
         case .clipboard:
@@ -91,10 +293,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showSettings(.library)
         case .window(let action):
             if services.windows.perform(action) { return notch?.close() ?? () }
-            // No Accessibility access yet, so show the tile that asks for it.
-            state.solo = .windows
-            state.tall = nil
-        case .lockScreen:
+            showWindowsAccess()
+        case .act(let action):
+            // The notch shows what happened once it is closed.
+            if action != .script { notch?.close() }
+            run(action)
+        case .setup(let id, _):
+            services.preferences.values.switchTo(id)
+            notch?.close()
+        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart:
+            // Search does these itself.
             break
         }
     }
@@ -108,9 +316,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = icon
         item.button?.setAccessibilityLabel("jpy")
         let menu = NSMenu()
+        menu.delegate = self
+        for item in [updateItem, accessItem] {
+            item.target = self
+            item.isHidden = true
+            menu.addItem(item)
+        }
         menu.addItem(withTitle: "Open jpy", action: #selector(openPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Search", action: #selector(openQuick), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Clipboard History", action: #selector(openClipboard), keyEquivalent: "").target = self
+        let setups = menu.addItem(withTitle: "Setups", action: nil, keyEquivalent: "")
+        setups.submenu = SetupMenu(preferences: services.preferences) { [weak self] in self?.showSettings(.setups) }
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit jpy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -121,6 +337,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// An accessory app has no menu bar, but text fields still need these shortcuts.
     private func installMainMenu() {
         let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
@@ -143,7 +362,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch?.close()
         settings.section = section
         if settingsWindow == nil {
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 560),
+            let room = NSScreen.main?.visibleFrame.height ?? 680
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: min(680, room)),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.title = "jpy Settings"

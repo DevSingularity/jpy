@@ -18,7 +18,7 @@ final class DisplayBrightness {
     // DisplayServices passes an integer observer token through the CF callback.
     private static let changes = Notification.Name("jpy.DisplayBrightnessChanged")
 
-    init?() {
+    nonisolated init?() {
         guard let library = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices",
                                    RTLD_LAZY | RTLD_LOCAL) else { return nil }
         guard let getSymbol = dlsym(library, "DisplayServicesGetBrightness") else {

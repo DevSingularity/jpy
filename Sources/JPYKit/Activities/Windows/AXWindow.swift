@@ -1,0 +1,58 @@
+import ApplicationServices
+
+/// The few Accessibility calls windows need. Each waits for the other app, so never call them on the main thread.
+extension AXUIElement {
+    private static let patience: Float = 1
+
+    static func frontWindow(of pid: pid_t) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, patience)
+        return app.element(kAXFocusedWindowAttribute) ?? app.element(kAXMainWindowAttribute)
+    }
+
+    var pid: pid_t? {
+        var pid: pid_t = 0
+        return AXUIElementGetPid(self, &pid) == .success ? pid : nil
+    }
+
+    var isFullScreen: Bool { value("AXFullScreen") as? Bool == true }
+
+    func value(_ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(self, name as CFString, &value) == .success ? value : nil
+    }
+
+    private func element(_ name: String) -> AXUIElement? {
+        guard let value = value(name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        let element = value as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, Self.patience)
+        return element
+    }
+
+    func canSet(_ name: String) -> Bool {
+        var canSet = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(self, name as CFString, &canSet) == .success && canSet.boolValue
+    }
+
+    var frame: CGRect? {
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard let position = value(kAXPositionAttribute), let extent = value(kAXSizeAttribute),
+              CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(extent) == AXValueGetTypeID(),
+              AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    @discardableResult
+    func set(_ size: CGSize) -> Bool {
+        var size = size
+        guard let value = AXValueCreate(.cgSize, &size) else { return false }
+        return AXUIElementSetAttributeValue(self, kAXSizeAttribute as CFString, value) == .success
+    }
+
+    @discardableResult
+    func set(_ origin: CGPoint) -> Bool {
+        var origin = origin
+        guard let value = AXValueCreate(.cgPoint, &origin) else { return false }
+        return AXUIElementSetAttributeValue(self, kAXPositionAttribute as CFString, value) == .success
+    }
+}

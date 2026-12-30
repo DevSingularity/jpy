@@ -16,6 +16,13 @@ struct WeatherTests {
     }
     """
 
+    @MainActor @Test func knowsThatNobodyChoseTheCity() {
+        let preferences = Preferences(defaults: nil), model = WeatherModel(preferences: preferences)
+        #expect(model.isGuess)
+        preferences.values.places = [Place(name: "Oslo", region: "Norway", latitude: 59.9, longitude: 10.7)]
+        #expect(!model.isGuess)
+    }
+
     @Test func decodesForecastFields() throws {
         let forecast = try JSONDecoder().decode(Forecast.self, from: Data(response.utf8))
         #expect(forecast.current.temperature == 11.4)
@@ -45,7 +52,7 @@ struct WeatherTests {
         #expect(WeatherCondition(code: 66, isDay: true).title == "Freezing rain")
         #expect(WeatherCondition(code: 73, isDay: true).symbol == "cloud.snow.fill")
         #expect(WeatherCondition(code: 99, isDay: false).title == "Thunderstorms with hail")
-        #expect(WeatherCondition(code: nil, isDay: true).title == "Conditions unavailable")
+        #expect(WeatherCondition(code: nil, isDay: true).title == "Unknown weather")
     }
 
     @Test func formatsThePreferredTemperatureUnit() {
@@ -193,5 +200,45 @@ private final class WeatherFetchProbe {
         let pending = replies
         replies = []
         for reply in pending { reply.resume(returning: report) }
+    }
+}
+
+@Suite struct LocalPlaceTests {
+    private let table = """
+    # A comment
+    IN\t+2232+08822\tAsia/Kolkata
+    US\t+340308-1181434\tAmerica/Los_Angeles\tPacific
+    """
+
+    private func zone(_ name: String) -> TimeZone { TimeZone(identifier: name) ?? .gmt }
+
+    @Test func theTimeZoneNamesTheFirstCity() throws {
+        let kolkata = try #require(Place.named(after: zone("Asia/Calcutta"), in: table))
+        #expect(kolkata.name == "Kolkata" && kolkata.region == "India")
+        #expect(abs(kolkata.latitude - 22.533) < 0.001 && abs(kolkata.longitude - 88.367) < 0.001)
+        let west = try #require(Place.named(after: zone("America/Los_Angeles"), in: table))
+        #expect(west.name == "Los Angeles" && abs(west.latitude - 34.052) < 0.001 && abs(west.longitude + 118.243) < 0.001)
+        #expect(Place.named(after: .gmt, in: table) == nil)
+    }
+
+    @Test func retiredNamesLeadToTodaysCity() throws {
+        #expect(Place.renamed(zone("America/Montreal"), in: "# x\nL America/Toronto America/Montreal")?.identifier == "America/Toronto")
+        let lost = TimeZone.knownTimeZoneIdentifiers.filter { id in
+            id.contains("/") && Place.named(after: zone(id), in: Place.zoneTable) == nil
+                && Place.renamed(zone(id)).flatMap { Place.named(after: $0, in: Place.zoneTable) } == nil
+        }
+        #expect(lost == [])
+    }
+
+    @Test func theTableOnThisMacCanBeRead() throws {
+        let place = try #require(Place.named(after: zone("Europe/Copenhagen"), in: Place.zoneTable))
+        #expect(place.region == "Denmark" && abs(place.latitude - 55.67) < 0.05)
+    }
+
+    @MainActor @Test func theirOwnCityIsNotSuggestedAsAnother() {
+        func zones(_ home: String) -> [String] {
+            ClocksModel(preferences: Preferences(defaults: nil), now: Date.init, localTimeZone: TimeZone(identifier: home)).places.map(\.zone)
+        }
+        #expect(zones("Europe/London") == ["America/New_York", "Asia/Tokyo"] && zones("Asia/Kolkata").count == 3)
     }
 }

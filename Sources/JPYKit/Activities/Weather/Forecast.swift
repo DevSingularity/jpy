@@ -200,7 +200,7 @@ struct WeatherCondition: Equatable {
         case 85, 86: (title, symbol) = ("Snow showers", "cloud.snow.fill")
         case 95: (title, symbol) = ("Thunderstorms", "cloud.bolt.rain.fill")
         case 96, 99: (title, symbol) = ("Thunderstorms with hail", "cloud.hail.fill")
-        default: (title, symbol) = ("Conditions unavailable", "questionmark.circle")
+        default: (title, symbol) = ("Unknown weather", "questionmark.circle")
         }
     }
 }

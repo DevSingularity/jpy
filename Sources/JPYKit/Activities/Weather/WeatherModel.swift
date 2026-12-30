@@ -10,7 +10,7 @@ final class WeatherModel: ActivityModel {
 
     private static let refreshInterval: TimeInterval = 15 * 60
     private static let closedInterval: TimeInterval = 30 * 60
-    private static let defaultPlace = PreferenceValues().places[0]
+    private static let defaultPlace = Place.local
     private let preferences: Preferences
     private let fetchForecast: (Place) async throws -> Forecast
     private let fetchClosedForecast: (Place) async throws -> Forecast
@@ -24,11 +24,11 @@ final class WeatherModel: ActivityModel {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var airTask: Task<Void, Never>?
     @ObservationIgnored private var isVisible = false
-    @ObservationIgnored private var isStarted = false
-    @ObservationIgnored private var isObserving = false
+    @ObservationIgnored private var observation: UUID?
     @ObservationIgnored private var requestedPlaceID: String?
     @ObservationIgnored private var requestedFullForecast = false
     @ObservationIgnored private var requestedAirID: String?
+    @ObservationIgnored var openSettings: (() -> Void)?
 
     convenience init(preferences: Preferences) {
         self.init(preferences: preferences, fetchForecast: OpenMeteo.forecast, fetchClosedForecast: OpenMeteo.closedForecast)
@@ -60,6 +60,7 @@ final class WeatherModel: ActivityModel {
     }
 
     var place: Place { places[placeIndex] }
+    var isGuess: Bool { !isDemo && places == [.local] && options.placeNames[place.id] == nil }
     var options: WeatherOptions { preferences.values.weatherOptions }
     var unit: TemperatureUnit { preferences.values.temperatureUnit }
     var forecast: Forecast? { cache[place.id]?.forecast }
@@ -67,21 +68,19 @@ final class WeatherModel: ActivityModel {
     var forecastTime: Date { isDemo ? Self.demoTime : .now }
     var refreshFailed: Bool { failedPlaces.contains(place.id) }
     private var showsWhileClosed: Bool { preferences.values.showsWhileClosed(.weather) }
-    private var samplesForecast: Bool { isStarted && (isVisible || showsWhileClosed) }
-    private var samplesAir: Bool { isStarted && isVisible && options.details.contains(.airQuality) }
+    private var samplesForecast: Bool { observation != nil && (isVisible || showsWhileClosed) }
+    private var samplesAir: Bool { observation != nil && isVisible && options.details.contains(.airQuality) }
 
     func start() {
-        guard !isDemo, !isStarted else { return }
-        isStarted = true
-        if !isObserving {
-            isObserving = true
-            observePreferences()
-        }
+        guard !isDemo, observation == nil else { return }
+        let token = UUID()
+        observation = token
+        observePreferences(token)
         syncSampling()
     }
 
     func stop() {
-        isStarted = false
+        observation = nil
         isVisible = false
         syncSampling()
     }
@@ -89,7 +88,7 @@ final class WeatherModel: ActivityModel {
     func setVisible(_ visible: Bool) {
         guard !isDemo, isVisible != visible else { return }
         isVisible = visible
-        if visible && !isStarted { start() } else { syncSampling(reschedule: true) }
+        if visible && observation == nil { start() } else { syncSampling(reschedule: true) }
     }
 
     func displayName(for place: Place) -> String {
@@ -161,12 +160,12 @@ final class WeatherModel: ActivityModel {
         refreshAir(force: true)
     }
 
-    private func observePreferences() {
+    private func observePreferences(_ token: UUID) {
         withObservationTracking { _ = preferences.values } onChange: { [weak self] in
             Task { @MainActor in
-                guard let self, !self.isDemo else { return }
+                guard let self, self.observation == token else { return }
                 self.syncSampling()
-                self.observePreferences()
+                self.observePreferences(token)
             }
         }
     }
@@ -280,7 +279,7 @@ final class WeatherModel: ActivityModel {
 
     private static let demoTime = Date(timeIntervalSince1970: 1_749_837_000)
     private static let demoPlaces = [
-        defaultPlace,
+        Place.sanFrancisco,
         Place(name: "Copenhagen", region: "Denmark", latitude: 55.6761, longitude: 12.5683),
     ]
 }

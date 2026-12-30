@@ -3,14 +3,8 @@ import Foundation
 
 @MainActor
 final class CoreAudioInputs: AudioInputs {
-    private struct Listener {
-        var object: AudioObjectID
-        var address: AudioObjectPropertyAddress
-        var block: AudioObjectPropertyListenerBlock
-    }
-
-    private var system: [Listener] = []
-    private var device: [Listener] = []
+    private var system: AudioListener?
+    private var device: [AudioListener] = []
     private var onChange: (@MainActor () -> Void)?
 
     nonisolated init() {}
@@ -18,61 +12,42 @@ final class CoreAudioInputs: AudioInputs {
     var current: (any InputDevice)? { CoreAudioInput.current }
 
     func listen(_ onChange: @escaping @MainActor () -> Void) {
-        stopListening()
         self.onChange = onChange
-        system = [add(AudioObjectID(kAudioObjectSystemObject), CoreAudioInput.defaultInput) { [weak self] in
+        system = AudioListener(object: AudioObject.system, address: CoreAudioInput.defaultInput) { [weak self] in
             self?.followDevice()
             self?.onChange?()
-        }].compactMap { $0 }
+        }
         followDevice()
     }
 
-    func stopListening() {
-        (system + device).forEach(remove)
-        (system, device, onChange) = ([], [], nil)
-    }
+    func stopListening() { (system, device, onChange) = (nil, [], nil) }
 
     private func followDevice() {
-        device.forEach(remove)
         guard let input = CoreAudioInput.current else { return device = [] }
         device = input.controls.compactMap { address in
-            add(input.object, address) { [weak self] in self?.onChange?() }
+            AudioListener(object: input.object, address: address) { [weak self] in self?.onChange?() }
         }
-    }
-
-    private func add(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress, _ action: @escaping @MainActor () -> Void) -> Listener? {
-        var address = address
-        let block: AudioObjectPropertyListenerBlock = { _, _ in MainActor.assumeIsolated(action) }
-        guard AudioObjectAddPropertyListenerBlock(object, &address, .main, block) == noErr else { return nil }
-        return Listener(object: object, address: address, block: block)
-    }
-
-    private func remove(_ listener: Listener) {
-        var address = listener.address
-        AudioObjectRemovePropertyListenerBlock(listener.object, &address, .main, listener.block)
     }
 }
 
 struct CoreAudioInput: InputDevice {
     let object: AudioObjectID
 
-    static let defaultInput = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal,
-                                                         mElement: kAudioObjectPropertyElementMain)
+    static let defaultInput = AudioObject.address(kAudioHardwarePropertyDefaultInputDevice)
 
     static var current: CoreAudioInput? {
-        let object: AudioObjectID? = read(AudioObjectID(kAudioObjectSystemObject), defaultInput, AudioObjectID(kAudioObjectUnknown))
-        return object.flatMap { $0 == kAudioObjectUnknown ? nil : CoreAudioInput(object: $0) }
+        AudioObject.read(AudioObject.system, defaultInput, AudioObjectID(kAudioObjectUnknown)).flatMap { $0 == kAudioObjectUnknown ? nil : CoreAudioInput(object: $0) }
     }
 
-    var id: String { text(kAudioDevicePropertyDeviceUID) ?? "\(object)" }
-    var name: String { text(kAudioObjectPropertyName) ?? "Microphone" }
+    var id: String { AudioObject.text(object, kAudioDevicePropertyDeviceUID) ?? "\(object)" }
+    var name: String { AudioObject.text(object, kAudioObjectPropertyName) ?? "Microphone" }
 
     var mute: Bool? {
-        let values = settable(kAudioDevicePropertyMute).compactMap { Self.read(object, $0, UInt32(0)) }
+        let values = settable(kAudioDevicePropertyMute).compactMap { AudioObject.read(object, $0, UInt32(0)) }
         return values.isEmpty ? nil : values.allSatisfy { $0 != 0 }
     }
 
-    var volume: Float? { settable(kAudioDevicePropertyVolumeScalar).compactMap { Self.read(object, $0, Float32(0)) }.max() }
+    var volume: Float? { settable(kAudioDevicePropertyVolumeScalar).compactMap { AudioObject.read(object, $0, Float32(0)) }.max() }
 
     func setMute(_ muted: Bool) { settable(kAudioDevicePropertyMute).forEach { write(UInt32(muted ? 1 : 0), to: $0) } }
     func setVolume(_ volume: Float) { settable(kAudioDevicePropertyVolumeScalar).forEach { write(volume, to: $0) } }
@@ -86,28 +61,12 @@ struct CoreAudioInput: InputDevice {
             var result = DarwinBoolean(false)
             return AudioObjectHasProperty(object, &address) && AudioObjectIsPropertySettable(object, &address, &result) == noErr && result.boolValue
         }
-        func address(_ element: UInt32) -> AudioObjectPropertyAddress {
-            AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeInput, mElement: element)
-        }
-        let main = address(kAudioObjectPropertyElementMain)
-        return isSettable(main) ? [main] : [address(1), address(2)].filter(isSettable)
-    }
-
-    private static func read<Value: BitwiseCopyable>(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress, _ initial: Value) -> Value? {
-        var address = address, value = initial, size = UInt32(MemoryLayout<Value>.size)
-        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
+        let main = AudioObject.address(selector, scope: kAudioObjectPropertyScopeInput)
+        return isSettable(main) ? [main] : [1, 2].map { AudioObject.address(selector, scope: kAudioObjectPropertyScopeInput, element: $0) }.filter(isSettable)
     }
 
     private func write<Value: BitwiseCopyable>(_ value: Value, to address: AudioObjectPropertyAddress) {
         var address = address, value = value
         AudioObjectSetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<Value>.size), &value)
-    }
-
-    private func text(_ selector: AudioObjectPropertySelector) -> String? {
-        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var value: Unmanaged<CFString>?
-        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr else { return nil }
-        return value?.takeRetainedValue() as String?
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 
 struct HUDOptions: Codable, Equatable {
+    var showsLevels = false
     var volume = true
     var brightness = true
     var keyboardLight = false
@@ -11,6 +12,21 @@ struct HUDOptions: Codable, Equatable {
     var style: HUDStyle = .bar
 
     var threshold: Double { Double(min(max(batteryThreshold, 5), 50)) / 100 }
+}
+
+extension PreferenceValues {
+    var showsLevels: Bool { showsHUD && hudOptions.showsLevels }
+
+    var replacesSystemAlerts: Bool {
+        get { showsLevels && replacesSystemHUD && (hudOptions.volume || hudOptions.brightness) }
+        set {
+            replacesSystemHUD = newValue
+            if newValue {
+                (showsHUD, hudOptions.showsLevels) = (true, true)
+                if !hudOptions.volume && !hudOptions.brightness { hudOptions.volume = true }
+            }
+        }
+    }
 }
 
 enum HUDDuration: String, CaseIterable, Codable {

@@ -1,6 +1,6 @@
 import Foundation
 
-enum AgentTool: String, CaseIterable, Sendable {
+enum AgentTool: String, CaseIterable, Codable, Sendable {
     case codex, claude
 
     var title: String { self == .codex ? "Codex" : "Claude" }
@@ -35,9 +35,20 @@ struct AgentSession: Sendable {
     var workingUntil: Date { modified.addingTimeInterval(45) }
 }
 
+enum AgentLimitWindow: Hashable, CaseIterable, Sendable {
+    case fiveHour, weekly
+
+    var duration: TimeInterval { self == .fiveHour ? 5 * 3_600 : 7 * 86_400 }
+}
+
 struct AgentLimit: Sendable, Equatable {
     let remaining: Double
     let resetsAt: Date
+
+    init(remaining: Double, resetsAt: Date) {
+        self.remaining = remaining
+        self.resetsAt = resetsAt
+    }
 
     init?(usedPercent: Double?, resetEpoch: Double?) {
         guard let usedPercent, usedPercent.isFinite, (0...100).contains(usedPercent),
@@ -47,25 +58,58 @@ struct AgentLimit: Sendable, Equatable {
     }
 
     func isExpired(at now: Date) -> Bool { now >= resetsAt }
+
+    func evenPace(at now: Date, for window: AgentLimitWindow) -> Double? {
+        let timeLeft = resetsAt.timeIntervalSince(now)
+        guard timeLeft > 0, timeLeft <= window.duration else { return nil }
+        return timeLeft / window.duration
+    }
+
+    func projectedRunout(at now: Date, in window: AgentLimitWindow) -> Date? {
+        guard let pace = evenPace(at: now, for: window), pace < 1, remaining < pace else { return nil }
+        let start = resetsAt.addingTimeInterval(-window.duration)
+        return start.addingTimeInterval(now.timeIntervalSince(start) / (1 - remaining))
+    }
+
+    func resetsSoonWithMostUnused(at now: Date) -> Bool {
+        let timeLeft = resetsAt.timeIntervalSince(now)
+        return timeLeft > 0 && timeLeft <= 86_400 && remaining > 0.5
+    }
 }
 
-struct AgentLimits: Sendable {
+struct AgentLimits: Sendable, Equatable {
     var fiveHour: AgentLimit?
     var weekly: AgentLimit?
+
+    subscript(window: AgentLimitWindow) -> AgentLimit? { window == .fiveHour ? fiveHour : weekly }
 }
 
-struct AgentUsage: Sendable {
+struct AgentUsage: Sendable, Equatable {
     let date: Date
     let tokens: UInt64
 }
 
-struct AgentDay: Identifiable, Sendable {
+struct AgentDay: Identifiable, Sendable, Equatable {
     let date: Date
+    /// nil when nothing was used, or not known yet.
     var tokens: UInt64?
+    var isRead = true
 
     var id: Date { date }
 
-    static func history(_ usage: some Sequence<AgentUsage>, now: Date, calendar: Calendar) -> [Self] {
+    /// Days are read from today backwards, so the known ones are the latest.
+    static func span(_ days: [Self]) -> String {
+        let known = days.filter(\.isRead).count
+        return known == 1 ? "Today" : "\(known) days"
+    }
+
+    static func total(_ days: [Self]) -> UInt64? {
+        let counts = days.compactMap(\.tokens)
+        return counts.isEmpty ? nil : counts.reduce(0) { $0.addingTokens($1) }
+    }
+
+    /// Logs last written before `unread` may still add to earlier days, so those stay open.
+    static func history(_ usage: some Sequence<AgentUsage>, now: Date, calendar: Calendar, unread: Date? = nil) -> [Self] {
         let today = calendar.startOfDay(for: now)
         let dates = (0..<14).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
         var totals: [Date: UInt64] = [:]
@@ -74,7 +118,10 @@ struct AgentDay: Identifiable, Sendable {
             guard let first = dates.first, day >= first else { continue }
             totals[day] = (totals[day] ?? 0).addingTokens(entry.tokens)
         }
-        return dates.map { Self(date: $0, tokens: totals[$0]) }
+        return dates.map { day in
+            let isRead = unread.map { $0 < day } ?? true
+            return Self(date: day, tokens: isRead ? totals[day] : nil, isRead: isRead)
+        }
     }
 }
 
@@ -103,7 +150,7 @@ struct AgentTokens: Decodable, Hashable, Sendable {
         output = try values.decode(UInt64.self, forKey: .output)
     }
 
-    private init(input: UInt64, cache: UInt64, output: UInt64) {
+    init(input: UInt64, cache: UInt64, output: UInt64) {
         self.input = input
         self.cache = cache
         self.output = output
@@ -142,6 +189,7 @@ struct AgentSnapshot: Sendable {
     var session: AgentSession?
     var limits = AgentLimits()
     var days: [AgentDay] = []
+    var runs: [AgentRun] = []
     var now = Date.distantPast
     var incomplete = false
     var limitsUnreadable = false

@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Observation
 
@@ -13,28 +14,47 @@ struct CameraAccess {
 
 @MainActor @Observable
 final class MirrorModel: ActivityModel {
-    let preferences: Preferences
     enum Phase: Equatable {
         case off, starting, live, interrupted, denied, restricted
         case problem(CameraProblem)
     }
 
+    enum PhotoState: Equatable {
+        case idle, taking, saved(MirrorOptions.Photos), failed
+    }
+
+    let preferences: Preferences
     private(set) var phase = Phase.off
+    private(set) var photo = PhotoState.idle
+    /// Cameras found for the settings page.
+    private(set) var cameras: [CameraOption] = []
+    /// Zoom while fingers are still pinching. Saved when they let go.
+    private(set) var pinch: Double?
     private(set) var feed: CameraFeed?
 
     @ObservationIgnored private let camera: any MirrorCamera
     @ObservationIgnored private let access: CameraAccess
-    @ObservationIgnored /// The half and full views overlap for a moment when one replaces the other.
+    /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
-    @ObservationIgnored private var preferred: String?
+    @ObservationIgnored private let given: NSPasteboard?
+    @ObservationIgnored private lazy var pasteboard = given ?? Clipboard.general
+    @ObservationIgnored private let inbox: NotificationCenter
+    @ObservationIgnored private var isDemo = false
+    @ObservationIgnored private var photoTimer: Task<Void, Never>?
+    /// The camera choice that is running.
+    @ObservationIgnored private var requested: String?
     /// Changes on every start and stop, so late answers from an earlier start are ignored.
     @ObservationIgnored private var attempt = 0
 
-    init(camera: (any MirrorCamera)? = nil, access: CameraAccess = .system, preferences: Preferences? = nil) {
+    init(camera: (any MirrorCamera)? = nil, access: CameraAccess = .system, preferences: Preferences? = nil,
+         pasteboard: NSPasteboard? = nil, inbox: NotificationCenter = .default) {
+        given = pasteboard
+        self.inbox = inbox
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.camera = camera ?? CaptureCamera()
         self.access = access
         self.camera.onEvent = { [weak self] in self?.handle($0) }
+        trackCamera()
     }
 
     var compact: CompactItem? { nil }
@@ -47,9 +67,84 @@ final class MirrorModel: ActivityModel {
         if visibleViews == 0 { turnOff() }
     }
 
-    func loadDemo() {}
+    func loadDemo() { isDemo = true }
 
-    /// The only place that may ask for camera access.
+    // MARK: Options
+
+    private(set) var options: MirrorOptions {
+        get { preferences.values.mirrorOptions }
+        set { preferences.values.mirrorOptions = newValue }
+    }
+
+    var zoom: Double { pinch ?? options.zoom }
+
+    func flip() { options.isFlipped.toggle() }
+    func toggleLight() { options.hasLight.toggle() }
+    func stepZoom() { options.zoom = MirrorOptions.nextZoom(after: options.zoom) }
+
+    func pinched(by amount: Double, isOver: Bool) {
+        let zoom = MirrorOptions.clamped(zoom * (1 + amount))
+        pinch = isOver ? nil : zoom
+        if isOver { options.zoom = (zoom * 10).rounded() / 10 }
+    }
+
+    func findCameras() {
+        guard !isDemo else { return }
+        camera.findCameras { [weak self] in self?.cameras = $0 }
+    }
+
+    /// Another choice in Settings moves a running picture to that camera.
+    private func trackCamera() {
+        withObservationTracking { _ = preferences.values.mirrorOptions } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.phase == .live, self.options.camera != self.requested {
+                    self.attempt += 1
+                    self.run()
+                }
+                self.trackCamera()
+            }
+        }
+    }
+
+    // MARK: Photos
+
+    func takePhoto() {
+        guard phase == .live, photo != .taking else { return }
+        photo = .taking
+        let current = attempt, options = options, zoom = zoom
+        camera.takePhoto { [weak self] data in
+            Task { @MainActor in
+                let picture = await Task.detached(priority: .userInitiated) {
+                    data.flatMap { MirrorPhoto.develop($0, zoom: zoom, isFlipped: options.isFlipped) }
+                }.value
+                guard let self else { return }
+                // Stopped before the picture was taken: there is nothing to report. A finished one is still kept.
+                if picture == nil, current != self.attempt { return self.photo = .idle }
+                self.keep(picture, in: options.photos)
+            }
+        }
+    }
+
+    private func keep(_ picture: Data?, in place: MirrorOptions.Photos) {
+        if let picture {
+            switch place {
+            case .shelf: ShelfInbox.send(picture, named: MirrorPhoto.fileName(at: .now), through: inbox)
+            case .clipboard:
+                Clipboard.write(to: pasteboard) { board in _ = NSImage(data: picture).map { board.writeObjects([$0]) } }
+            }
+        }
+        photo = picture == nil ? .failed : .saved(place)
+        photoTimer?.cancel()
+        photoTimer = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { photo = .idle }
+        }
+    }
+
+    // MARK: Turning on and off
+
+    /// The only place that may ask for camera access. Called by a click on Start, or by opening Mirror itself.
     func turnOn() {
         guard visibleViews > 0, phase != .starting, phase != .live else { return }
         attempt += 1
@@ -73,11 +168,12 @@ final class MirrorModel: ActivityModel {
         if phase != .off { camera.stop() }
         phase = .off
         feed = nil
+        pinch = nil
     }
 
     func switchCamera() {
         guard phase == .live, let feed, let index = feed.options.firstIndex(of: feed.active) else { return }
-        preferred = feed.options[(index + 1) % feed.options.count].id
+        options.camera = feed.options[(index + 1) % feed.options.count].id
         attempt += 1
         run()
     }
@@ -85,7 +181,8 @@ final class MirrorModel: ActivityModel {
     private func run() {
         phase = .starting
         let current = attempt
-        camera.start(preferred: preferred) { [weak self] result in
+        requested = options.camera
+        camera.start(preferred: requested) { [weak self] result in
             guard let self, current == attempt else { return }
             switch result {
             case .success(let feed):

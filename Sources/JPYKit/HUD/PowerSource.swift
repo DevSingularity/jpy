@@ -1,12 +1,12 @@
 import Foundation
 import IOKit.ps
 
-struct BatteryStatus: Equatable {
+struct BatteryStatus: Equatable, Sendable {
     var level: Double
     var isCharging: Bool
 }
 
-struct PowerReading {
+struct PowerReading: Sendable {
     var battery: BatteryStatus
     var isPluggedIn: Bool
 
@@ -30,5 +30,29 @@ struct PowerReading {
                                 isPluggedIn: state == kIOPSACPowerValue)
         }
         return nil
+    }
+}
+
+final class PowerSourceWatch: @unchecked Sendable {
+    private var source: CFRunLoopSource?
+    private let changed: @MainActor () -> Void
+
+    init?(changed: @escaping @MainActor () -> Void) {
+        self.changed = changed
+        guard let source = IOPSNotificationCreateRunLoopSource({ context in
+            guard let context else { return }
+            MainActor.assumeIsolated {
+                Unmanaged<PowerSourceWatch>.fromOpaque(context).takeUnretainedValue().changed()
+            }
+        }, Unmanaged.passUnretained(self).toOpaque())?.takeRetainedValue() else { return nil }
+        self.source = source
+    }
+
+    @MainActor func start() {
+        if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
+    }
+
+    deinit {
+        if let source { CFRunLoopSourceInvalidate(source) }
     }
 }

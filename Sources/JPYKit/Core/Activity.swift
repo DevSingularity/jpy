@@ -2,7 +2,7 @@ import SwiftUI
 
 enum ActivityID: String, CaseIterable, Codable, Identifiable {
     case calendar, weather, timer, shelf, agents, system, mirror
-    case tasks, pulls, clipboard, notes, clocks, tools, windows, prompter, script
+    case tasks, pulls, clipboard, notes, clocks, tools, windows, prompter, script, devices, countdown
 
     var id: String { rawValue }
 
@@ -24,6 +24,8 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .windows: "Windows"
         case .prompter: "Teleprompter"
         case .script: "Script"
+        case .devices: "Devices"
+        case .countdown: "Countdowns"
         }
     }
 
@@ -45,28 +47,36 @@ enum ActivityID: String, CaseIterable, Codable, Identifiable {
         case .windows: "macwindow.on.rectangle"
         case .prompter: "text.alignleft"
         case .script: "curlybraces"
+        case .devices: "headphones"
+        case .countdown: "flag.checkered"
         }
     }
 
-    var tint: Color {
+    /// The one it came with. nil for those that are white by design.
+    var hue: Hue? {
         switch self {
-        case .calendar: Theme.red
-        case .weather: Theme.cyan
-        case .timer: Theme.orange
-        case .shelf: Theme.blue
-        case .agents: Theme.violet
-        case .system: Theme.green
-        case .mirror, .prompter: Theme.primary
-        case .tasks: Theme.blue
-        case .pulls: Theme.green
-        case .clipboard: Theme.cyan
-        case .notes: Theme.yellow
-        case .clocks: Theme.violet
-        case .tools: Theme.orange
-        case .windows: Theme.blue
-        case .script: Theme.brand
+        case .calendar: .red
+        case .weather: .cyan
+        case .timer: .orange
+        case .shelf: .blue
+        case .agents: .violet
+        case .system: .green
+        case .mirror, .prompter: nil
+        case .tasks: .blue
+        case .pulls: .green
+        case .clipboard: .cyan
+        case .notes: .yellow
+        case .clocks: .violet
+        case .tools: .orange
+        case .windows: .blue
+        case .script: .brand
+        case .devices: .green
+        case .countdown: .yellow
         }
     }
+
+    /// The same everywhere, also outside the component. `Theme` has the rules.
+    var tint: Color { hue == nil ? Theme.primary : Color(Signal(kind: .identity(self))) }
 }
 
 extension ActivityID {
@@ -77,9 +87,9 @@ extension ActivityID {
 
     var category: Category {
         switch self {
-        case .calendar, .weather, .timer, .tasks, .clocks, .notes: .day
+        case .calendar, .weather, .timer, .tasks, .clocks, .notes, .countdown: .day
         case .agents, .pulls, .script, .prompter: .work
-        case .shelf, .system, .mirror, .clipboard, .tools, .windows: .mac
+        case .shelf, .system, .mirror, .clipboard, .tools, .windows, .devices: .mac
         }
     }
 
@@ -87,7 +97,7 @@ extension ActivityID {
         switch self {
         case .calendar: "Your week, the next event and a button to join the call."
         case .weather: "Now and the coming hours, for any city."
-        case .timer: "Timer, stopwatch and focus sessions that stay in sight."
+        case .timer: "Timer, stopwatch and focus rounds that stay in sight."
         case .shelf: "Park files, links and text, then drag them out."
         case .agents: "Codex and Claude Code limits and daily tokens."
         case .system: "What uses your CPU, memory, energy, disk and network."
@@ -95,12 +105,14 @@ extension ActivityID {
         case .tasks: "Today's list. Tick things off without opening an app."
         case .pulls: "Reviews waiting for you, and whether your checks pass."
         case .clipboard: "Recent copies, kept on this Mac only."
-        case .notes: "One scratchpad that is always there."
-        case .clocks: "Other time zones, with a slider to plan a call."
-        case .tools: "Keep awake, pick a colour, mute the microphone."
+        case .notes: "Quick notes and checklists that are always there."
+        case .clocks: "Two places beside the camera, and a planner to find a time that suits both."
+        case .tools: "Keep awake, pick a colour, mute the microphone, eject disks."
         case .windows: "Snap the front window to a half, a quarter or the whole screen."
-        case .prompter: "Your script right under the camera."
+        case .prompter: "Your script right under the camera, at your pace."
         case .script: "The output of your own command."
+        case .devices: "Battery of your headphones, mouse and keyboard."
+        case .countdown: "Days until the dates you look forward to."
         }
     }
 
@@ -117,7 +129,15 @@ extension ActivityID {
 
 extension ActivityID {
     /// Components with something worth a glance beside the camera.
-    static let closedChoices: [ActivityID] = [.timer, .agents, .calendar, .clocks, .weather, .system, .tasks, .pulls, .tools, .script]
+    static let closedChoices: [ActivityID] = [.timer, .agents, .calendar, .clocks, .weather, .system, .tasks, .pulls, .tools, .script, .devices, .countdown]
+
+    /// Something is happening now, so it comes before readings that are always there.
+    var isLive: Bool {
+        switch self {
+        case .timer, .calendar, .tools: true
+        default: false
+        }
+    }
 }
 
 /// Half shares a page with another activity. Full has the page to itself.
@@ -136,6 +156,12 @@ struct CompactItem: Equatable {
     var progress: Double?
     /// Replaces the symbol on the left of the camera, as short as `text`.
     var leading: String?
+    /// Set when this one needs the person now, such as an agent waiting for an answer.
+    var needsAttention = false
+    /// For VoiceOver, in place of `leading` and `text`, where those are too short to follow.
+    var spoken: String?
+
+    var spokenText: String { spoken ?? [leading, text].compactMap { $0 }.joined(separator: ", ") }
 }
 
 @MainActor
@@ -150,8 +176,11 @@ protocol ActivityModel: AnyObject {
     func setVisible(_ visible: Bool)
     /// Fills the model with fixed sample data. No timers, network, disk or permissions.
     func loadDemo()
+    /// One step back with Escape, out of a form or a message. False when there is nothing to leave.
+    func escape() -> Bool
 }
 
 extension ActivityModel {
+    func escape() -> Bool { false }
     func stop() { setVisible(false) }
 }

@@ -36,6 +36,13 @@ struct MeetingLink: Equatable, Sendable {
             self = link
             return
         }
+        // Gmail and Google Docs do the same.
+        if ["google.com", "www.google.com"].contains(host), parts.path == "/url" {
+            guard let target = parts.queryItems?.first(where: { $0.name == "q" || $0.name == "url" })?.value.flatMap(URL.init(string:)),
+                  target.host()?.hasSuffix("google.com") == false || target.host() == "meet.google.com", let link = MeetingLink(target) else { return nil }
+            self = link
+            return
+        }
         guard let service = Self.services.first(where: { service in
             service.hosts.contains { Self.host(host, isIn: $0) } && parts.path.firstMatch(of: service.path) != nil
         }) else { return nil }
@@ -43,18 +50,23 @@ struct MeetingLink: Equatable, Sendable {
         self.service = service.name
     }
 
-    init(url: URL, service: String) {
-        self.url = url
-        self.service = service
-    }
-
     /// The first call in the given texts, in order.
     static func find(in texts: [String?]) -> MeetingLink? {
-        for case let text? in texts {
+        for case let raw? in texts {
+            // HTML notes write the "&" in a link this way, and the password would be lost.
+            let text = raw.replacing("&amp;", with: "&")
             let results = detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []
-            if let link = results.lazy.compactMap(\.url).compactMap({ MeetingLink($0) }).first { return link }
+            if let link = results.lazy.compactMap({ secured($0, in: text) }).compactMap({ MeetingLink($0) }).first { return link }
         }
         return nil
+    }
+
+    /// People and Google itself write "meet.google.com/abc-defg-hij". Only a link that says http is left as it is.
+    private static func secured(_ match: NSTextCheckingResult, in text: String) -> URL? {
+        guard let url = match.url, let range = Range(match.range, in: text), !text[range].contains("://"), url.scheme == "http",
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return match.url }
+        parts.scheme = "https"
+        return parts.url
     }
 
     private static func host(_ host: String, isIn domain: String) -> Bool { host == domain || host.hasSuffix("." + domain) }

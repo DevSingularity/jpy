@@ -19,20 +19,28 @@ struct WeatherView: View {
                     if showsDetails && !readings.isEmpty {
                         WeatherDetailList(readings: readings)
                     } else {
-                        conditions(report)
-                            .frame(height: 44)
-                        Spacer(minLength: 0)
-                        forecastRange(report)
+                        if size == .full {
+                            HStack(alignment: .bottom, spacing: 20) {
+                                wholePageConditions(report)
+                                    .frame(width: 250, alignment: .leading)
+                                forecastRange(report)
+                            }
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                        } else {
+                            conditions(report).frame(height: 41)
+                            Spacer(minLength: 0)
+                            forecastRange(report)
+                        }
                         WeatherDetails(readings: readings, size: size) { showsDetails = true }
-                            .padding(.top, 1)
                     }
                 } else if model.refreshFailed {
-                    Notice(symbol: "cloud.slash", title: "Weather unavailable",
-                           message: "Couldn’t load the forecast.", actionTitle: "Try again", action: model.refresh)
+                    Notice(symbol: "cloud.slash", title: "No weather",
+                           message: "Could not load the forecast.", actionTitle: "Try again", action: model.refresh)
                 } else {
-                    Notice(symbol: "cloud", title: "Loading forecast…")
+                    Notice(symbol: "cloud", title: "Loading forecast")
                 }
             }
+            .focusSection()
         }
     }
 
@@ -49,18 +57,31 @@ struct WeatherView: View {
                             .font(.islandCaption)
                             .foregroundStyle(Theme.secondary)
                     }
+                    .frame(height: 24)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Choose weather place, \(model.displayName(for: model.place))")
                 .accessibilityValue(choosesPlace ? "Expanded" : "Collapsed")
+            } else if model.isGuess, let choose = model.openSettings {
+                Text(model.place.name).lineLimit(1)
+                Button(action: choose) {
+                    Text("Change").frame(height: 24).contentShape(Rectangle())
+                }
+                    .buttonStyle(.plain)
+                    .font(.islandCaption)
+                    .foregroundStyle(Theme.secondary)
+                    .help("Guessed from your time zone")
+                    .accessibilityLabel("Change the city, guessed from your time zone")
             } else {
                 Text(model.displayName(for: model.place)).lineLimit(1)
             }
 
             Spacer(minLength: 4)
             if showsDetails {
-                Button("Done") { showsDetails = false }
+                Button { showsDetails = false } label: {
+                    Text("Done").frame(height: 24).contentShape(Rectangle())
+                }
                     .buttonStyle(.plain)
                     .foregroundStyle(tint)
             } else if model.refreshFailed && model.forecast != nil {
@@ -68,7 +89,7 @@ struct WeatherView: View {
                     .font(.islandCaption)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize()
-                    .help("Couldn’t update the forecast. Showing the last available data.")
+                    .help("Could not update. This is the last forecast.")
             } else if model.forecast != nil && !choosesPlace {
                 Button {
                     model.setPeriod(model.options.period == .hourly ? .daily : .hourly)
@@ -76,6 +97,8 @@ struct WeatherView: View {
                     Label(model.options.period.title, systemImage: "arrow.left.arrow.right")
                         .font(.islandCaption)
                         .fixedSize()
+                        .frame(height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.secondary)
@@ -86,17 +109,18 @@ struct WeatherView: View {
                 Image(systemName: "arrow.clockwise")
                     .font(.islandTitle)
                     .foregroundStyle(Theme.secondary)
-                    .frame(width: 22, height: 22)
+                    .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(model.isRefreshing)
-            .opacity(model.isRefreshing ? 0.45 : 1)
+            .opacity(model.isRefreshing ? Theme.disabled : 1)
             .help("Refresh weather")
             .accessibilityLabel("Refresh weather")
         }
         .font(.islandTitle)
-        .frame(height: 20)
+        .frame(height: 24)
+        .padding(.top, -3)
     }
 
     private var placeMenu: some View {
@@ -164,16 +188,41 @@ struct WeatherView: View {
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }
-            if size == .full {
-                Spacer(minLength: 12)
-                VStack(alignment: .trailing, spacing: 2) {
-                    if let rain { Text(rain.sentence).foregroundStyle(tint) }
-                    if let apparent = current.apparentTemperature {
-                        Text("Feels like \(model.unit.format(apparent))")
-                            .foregroundStyle(Theme.secondary)
+        }
+    }
+
+    private func wholePageConditions(_ report: Forecast) -> some View {
+        let current = report.current
+        let condition = current.condition
+        let day = report.dayIndex(at: model.forecastTime) ?? 0
+        let rain = model.options.details.contains(.rain) ? report.rainChange(at: model.forecastTime) : nil
+        return VStack(alignment: .leading, spacing: 2) {
+            Label(condition.title, systemImage: condition.symbol)
+                .font(.islandBody)
+                .lineLimit(1)
+            if let rain {
+                Text(rain.sentence).font(.islandCaption).foregroundStyle(tint)
+            } else if let apparent = current.apparentTemperature {
+                Text("Feels like \(model.unit.format(apparent))")
+                    .font(.islandCaption).foregroundStyle(Theme.secondary)
+            }
+            HStack(alignment: .lastTextBaseline, spacing: 10) {
+                Text(model.unit.format(current.temperature, includeUnit: true))
+                    .font(.islandDisplay)
+                    .foregroundStyle(tint)
+                    .fixedSize()
+                    .contentTransition(.numericText())
+                VStack(alignment: .leading, spacing: 2) {
+                    if report.daily.high.indices.contains(day), let high = report.daily.high[day] {
+                        limit("arrow.up", "High", high)
+                    }
+                    if report.daily.low.indices.contains(day), let low = report.daily.low[day] {
+                        limit("arrow.down", "Low", low)
                     }
                 }
+                .alignmentGuide(.lastTextBaseline) { $0[.lastTextBaseline] }
                 .font(.islandCaption)
+                .foregroundStyle(Theme.secondary)
             }
         }
     }
@@ -188,11 +237,11 @@ struct WeatherView: View {
                 DailyWeatherRange(days: days, report: report, unit: model.unit, tint: tint)
             }
         } else {
-            let hours = report.nextHours(after: model.forecastTime, count: size == .half ? 5 : 8)
+            let hours = report.nextHours(after: model.forecastTime, count: size == .half ? 5 : 7)
             if hours.isEmpty {
                 Text("Hourly forecast unavailable").font(.islandCaption).foregroundStyle(Theme.secondary)
             } else {
-                WeatherRange(hours: hours, report: report, unit: model.unit, tint: tint)
+                WeatherRange(hours: hours, report: report, unit: model.unit, tint: tint, size: size)
             }
         }
     }

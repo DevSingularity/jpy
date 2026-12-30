@@ -26,18 +26,13 @@ struct ClipboardPreview: View {
         case .text: text(item.text)
         case .link: link
         case .color: if let color = ClipboardColor(item.text) { swatch(color) }
-        case .image:
-            ClipboardPicture(item: item, model: model, size: .preview)
-                .clipShape(.rect(cornerRadius: 6, style: .continuous))
-                .padding(Theme.margin)
-                .accessibilityElement()
-                .accessibilityLabel(item.found.flatMap { $0.isEmpty ? nil : "Image with the text \($0)" } ?? "Image")
+        case .image: picture
         case .file: files
         }
     }
 
     private func text(_ text: String) -> some View {
-        ScrollView(.vertical) {
+        FadingScroll {
             VStack(alignment: .leading, spacing: 10) {
                 Text(text.prefix(Self.textLimit)).font(.islandBody).lineSpacing(3)
                 if item.isTruncated || text.count > Self.textLimit {
@@ -47,9 +42,30 @@ struct ClipboardPreview: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.margin)
         }
-        .scrollBounceBehavior(.basedOnSize)
         // A new copy starts at the top.
         .id(item.id)
+    }
+
+    private var picture: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ClipboardPicture(item: item, model: model, size: .preview)
+                .clipShape(.rect(cornerRadius: 6, style: .continuous))
+                .accessibilityElement()
+                .accessibilityLabel(item.found.flatMap { $0.isEmpty ? nil : "Image with the text \($0)" } ?? "Image")
+            if let code = item.code, !code.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "qrcode").font(.islandBody).foregroundStyle(Theme.cyan).accessibilityLabel("QR code")
+                    VStack(alignment: .leading, spacing: 1) {
+                        // Where it leads, because the start of an address can pretend to be another site.
+                        if let address = item.address { Text(ShelfLink(url: address).host).font(.islandBody).lineLimit(1).truncationMode(.head) }
+                        Text(code).font(item.address == nil ? .islandBody : .islandCaption).lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(item.address == nil ? Theme.primary : Theme.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(Theme.margin)
     }
 
     private var link: some View {
@@ -76,7 +92,7 @@ struct ClipboardPreview: View {
     }
 
     private var files: some View {
-        ScrollView(.vertical) {
+        FadingScroll {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(item.files.prefix(50), id: \.self) { path in
                     HStack(spacing: 10) {
@@ -93,7 +109,6 @@ struct ClipboardPreview: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.margin)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .id(item.id)
     }
 

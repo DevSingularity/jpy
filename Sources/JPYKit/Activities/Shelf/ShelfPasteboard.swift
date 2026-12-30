@@ -8,6 +8,14 @@ enum ShelfPasteboard {
         (pasteboard.pasteboardItems ?? []).compactMap { content(of: $0).map { ShelfItem(content: $0) } }
     }
 
+    /// A picture that is not a file yet, such as a screenshot taken to the clipboard. Text next to one means a table or a document was copied.
+    static func picture(on pasteboard: NSPasteboard) -> Data? {
+        let types = pasteboard.types ?? []
+        guard !types.contains(.fileURL), !types.contains(.string) else { return nil }
+        if let png = pasteboard.data(forType: .png) { return png }
+        return pasteboard.data(forType: .tiff).flatMap(NSBitmapImageRep.init)?.representation(using: .png, properties: [:])
+    }
+
     private static func content(of item: NSPasteboardItem) -> ShelfItem.Content? {
         if let string = item.string(forType: .fileURL) {
             // Finder can hand over file reference URLs, which carry an id instead of a path.

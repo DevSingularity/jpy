@@ -2,7 +2,7 @@ import Foundation
 
 struct WeatherOptions: Codable, Equatable {
     var placeNames: [String: String] = [:]
-    var details: Set<WeatherDetail> = [.rain, .wind]
+    var details: [WeatherDetail] = [.rain, .wind]
     var windUnit: WeatherWindUnit = Locale.current.measurementSystem == .us ? .milesPerHour : .kilometersPerHour
     var rainUnit: WeatherRainUnit = Locale.current.measurementSystem == .us ? .inches : .millimeters
     var airQualityScale: WeatherAirQualityScale = .us

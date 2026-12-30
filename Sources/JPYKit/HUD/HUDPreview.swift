@@ -7,14 +7,15 @@ struct HUDPreview: View {
     @State private var hasPlayed = false
 
     private var examples: [(id: String, event: HUDEvent)] {
-        let enabled: Set<String> = Set([
-            options.showsHUD && options.hudOptions.volume ? "volume" : nil,
-            options.showsHUD && options.hudOptions.brightness ? "brightness" : nil,
+        let ids: [String?] = [
+            options.showsLevels && options.hudOptions.volume ? "volume" : nil,
+            options.showsLevels && options.hudOptions.brightness ? "brightness" : nil,
             options.showsHUD && options.hudOptions.keyboardLight ? "keyboard-light" : nil,
             options.showsHUD && options.hudOptions.headphones ? "headphones" : nil,
-            options.showsChargingHUD ? "power" : nil,
-            options.hudOptions.lowBattery ? "low-battery" : nil,
-        ].compactMap { $0 })
+            options.showsHUD && options.showsChargingHUD ? "power" : nil,
+            options.showsHUD && options.hudOptions.lowBattery ? "low-battery" : nil,
+        ]
+        let enabled = Set(ids.compactMap { $0 })
         return HardwareMonitor.demoEvents.filter { enabled.contains($0.0) }.map { (id: $0.0, event: $0.1) }
     }
 
@@ -37,16 +38,15 @@ struct HUDPreview: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
 
-                if examples.count > 1 {
-                    Picker("Preview alert", selection: Binding { selected.id } set: {
-                        selection = $0
-                        hasPlayed = false
-                    }) {
-                        ForEach(examples, id: \.id) {
-                            Text(title($0.id)).tag($0.id)
-                        }
+                Picker("Preview alert", selection: Binding { selected.id } set: {
+                    selection = $0
+                    hasPlayed = false
+                }) {
+                    ForEach(examples, id: \.id) {
+                        Text(title($0.id)).tag($0.id)
                     }
                 }
+                .disabled(examples.count == 1)
                 Button("Play preview") {
                     hasPlayed = true
                     playback.show(event, for: options.hudOptions.duration.seconds)

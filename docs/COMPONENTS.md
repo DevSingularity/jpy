@@ -1,0 +1,221 @@
+# Components
+
+Everything you can put in jpy, what you can change about it, and what it needs. The pictures are drawn by the app itself, with sample data.
+
+**Your day:** [Calendar](#calendar), [Weather](#weather), [Timer](#timer), [Tasks](#tasks), [Clocks](#clocks), [Notes](#notes), [Countdowns](#countdowns)<br>
+**Work:** [Agents](#agents), [Teleprompter](#teleprompter), [Pull requests](#pull-requests), [Script](#script)<br>
+**Your Mac:** [Shelf](#shelf), [Clipboard](#clipboard), [System](#system), [Mirror](#mirror), [Tools](#tools), [Windows](#windows), [Devices](#devices)<br>
+**Always there:** [Search](#search), [Alerts](#alerts)
+
+## Where a component can be
+
+- **On a page.** A page holds two components side by side, or one with more room. Agents always gets a page to itself. You can have up to eight pages.
+- **In the header.** Up to four shortcuts beside the page tabs.
+- **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Clocks, Countdowns, Agents, Tools and Devices have something to show there.
+- **In a window of its own.** Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Script has no link.
+
+Right-click a component to customize it, show it while closed, or remove it. One that is in none of these places does no work, except that a running timer and keep awake carry on when their window closes. Clipboard is the exception: it keeps collecting while one of its shortcuts is set.
+
+---
+
+## Calendar
+
+![Calendar](images/calendar.jpg)
+
+Your week, the next event, and a button to join its call. The button also shows beside the camera, from a minute before the start until you join, for up to ten minutes. Type "Lunch 1pm tomorrow" to add an event.
+
+Click the month to see all of it and jump to a day. Click an event for its place, people and notes, with links you can open. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
+
+**Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which calendars to show, and where new events go.
+
+**Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings. Settings, Connections walks you through it for Google and notices when it worked. An invitation you have not answered has a hollow mark. Answer opens it in Calendar, because macOS does not let jpy answer for you.
+
+## Weather
+
+![Weather](images/weather.jpg)
+
+The weather now and in the coming hours, for any city.
+
+**Options:** your places, Celsius or Fahrenheit.
+
+**Needs:** an internet connection. It starts with the city your time zone is named after. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/).
+
+## Timer
+
+![Timer](images/timer.jpg)
+
+A timer you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
+
+**Options:** length of focus and breaks, a long break after several rounds, whether breaks start by themselves, up to four presets, the end sound, and time left or end time while closed.
+
+**Needs:** nothing.
+
+## Tasks
+
+![Tasks](images/tasks.jpg)
+
+Today's tasks from Reminders, Todoist and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
+
+Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Repeating tasks keep their own dates. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
+
+**Options:** which lists to show, group by time or list, sort by due date or priority, overdue first, show what you finished today, where new tasks go and when they are due, and how many are left or what is next while closed.
+
+**Needs:** Reminders permission, or a personal token for Todoist or Linear. Tokens are kept in the Keychain. Real Todoist and Linear accounts have not been tried by hand yet.
+
+## Clocks
+
+![Clocks](images/clocks.jpg)
+
+A planner that lays working hours side by side, so you can find a time that suits both. Copy the result as text or as a picture. There is a plain list of clocks too.
+
+**Options:** cities with your own names and working hours, what sits left and right of the camera, 12 or 24 hours, AM and PM, and whether a whole page opens on the planner or the list.
+
+**Needs:** nothing.
+
+## Notes
+
+![Notes](images/notes.jpg)
+
+Notes and checklists. The checklist button turns lines into things to tick, and a list pasted into a checklist becomes items. End a line with `=`, such as "Tickets 3 * 48 + 12 =", to see the answer. Return or Tab keeps it. Each note is a plain text file.
+
+**Options:** text size, count words or characters, check spelling.
+
+**Needs:** nothing. The files stay on this Mac.
+
+## Countdowns
+
+![Countdowns](images/countdown.jpg)
+
+The days until dates you look forward to, or since something began. Type "Lisbon 14 March", "Launch in 3 weeks" or "No sugar since 1 May". The notch reminds you at 9 in the morning the day before, and on the day. It can also show how much of the day, week, month and year has passed.
+
+**Options:** a name, icon and colour for each date, repeat every year, say it the day before, count in days, weeks or weekdays, hours on the last day, the order, keep dates that are over, what the tile opens with, and what to show while closed.
+
+**Needs:** nothing.
+
+## Agents
+
+![Agents](images/agents.jpg)
+
+What is left of your Codex and Claude Code limits, when they reset (half a page mentions the week only when it runs low), and the tokens you used each day for two weeks. Recent lists the sessions of the last hour and says which are still working.
+
+**Options:** which tools and which first, lead with limits, tokens or recent sessions, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early, a note when a session is done (off to start with), and what to show while closed.
+
+**Needs:** Codex or Claude Code on this Mac. jpy reads their local logs and sends nothing. Claude Code gives its limits only to a status line, so for those you run one command in Terminal. It adds a small script to your Claude Code settings and keeps the status line you had. **Copy undo** gives you the command that takes it out.
+
+## Teleprompter
+
+![Teleprompter](images/prompter.jpg)
+
+Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
+
+**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
+
+**Needs:** nothing at a steady speed. Following your voice needs Microphone and Speech Recognition, and stays on this Mac. It has not been tried by hand yet. If you share or record your screen, assume the script can be seen.
+
+## Pull requests
+
+> **Still being built.** Reviews waiting for you, and whether your checks pass. The picture, options and needs go here when it is ready, with what it sends to GitHub.
+
+## Script
+
+> **Still being built.** The output of your own command. The picture, options and needs go here when it is ready.
+
+## Shelf
+
+![Shelf](images/shelf.jpg)
+
+Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them.
+
+Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. Zips, new pictures and pasted ones are saved in a folder named jpy in Pictures, and stay there until you delete them. A document with several pages gives one picture for each page, and animations are left alone. Undo goes back one removal at a time until the shelf closes.
+
+**Options:** clear after a day, a week, a month or never, keep things after you drag them out, open when you start dragging a file, and extra places to drop on: AirDrop, Copy path and Zip.
+
+**Needs:** nothing.
+
+## Clipboard
+
+![Clipboard history](images/clipboard.jpg)
+
+What you copied: text, links, images, files and colours. Press ⇧⌘V to search it from any app. It also finds the text inside images.
+
+Press ⌘K on a copy for everything you can do with it: paste it or only copy it, edit it first, give it a name, pin it, or save it as a snippet for Search. It also reads the text and QR codes in images. At the end of the same list you can delete the last 5 minutes, 15 minutes or hour, or all of today. Pinned copies stay.
+
+**Options:** keep a history or not, recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Under Search you can set a shortcut for "Paste one after another". It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera.
+
+**Limits:** a text can be up to 50 MB and a picture up to 250 MB. Text and pictures copied on your other devices are kept too, but not files, because looking at one would fetch all of it.
+
+**Needs:** Accessibility to paste for you. Without it, jpy copies and you paste. A newer macOS may also ask whether jpy can paste from other apps. The history is not encrypted. It stays on this Mac, in a folder only your account can open. What password managers mark as private is skipped.
+
+## System
+
+![System](images/system.jpg)
+
+What uses your CPU, memory, energy, disk and network, with the top apps for each.
+
+**Options:** none yet.
+
+**Needs:** nothing. Only apps macOS lets jpy read are counted.
+
+## Mirror
+
+![Mirror before the camera is started](images/mirror.jpg)
+
+A quick look at yourself before a call. Opening Mirror from the header or Search starts the camera, and leaving stops it. On a page it waits until you press Start. Take a photo if you like what you see.
+
+**Options:** which camera, the shape of the picture, flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
+
+**Needs:** Camera permission. It has not been tried by hand with a real camera yet, so the picture above shows it switched off.
+
+## Tools
+
+![Tools](images/tools.jpg)
+
+Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone, switch the sound output, eject disks, and remove the formatting from copied text. The first three are there to start with.
+
+**Options:** which tools and in what order, how long to stay awake, keep the display on, stop when the battery is low, and how colours are copied (HEX, RGB, HSL or SwiftUI).
+
+**Needs:** nothing.
+
+## Windows
+
+![Windows](images/windows.jpg)
+
+Snap the front window to a half, a quarter, a third, the centre or the whole screen, or send it to the next display. Restore puts it back.
+
+**Options:** which layouts to show and in what order, the gap around windows, a shortcut for each layout, and whether pressing it again changes the size.
+
+**Needs:** Accessibility.
+
+## Devices
+
+![Devices](images/devices.jpg)
+
+The battery of your Bluetooth headphones, mouse, keyboard and more, with the lowest one large. After a while it also says about how many hours of use are left. Not every device reports its battery.
+
+**Options:** which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect, and which device to show while closed.
+
+**Needs:** nothing. It reads what macOS already knows. If Bluetooth access for jpy is off in System Settings, the tile says so.
+
+---
+
+## Search
+
+![Search](images/search.jpg)
+
+Press ⌥Space in any app. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. Type : and a word for emoji and symbols, such as :heart. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard history asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+
+**Options:** the shortcuts, your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things appear before you type.
+
+**Needs:** nothing for most of it. A web link opens in your browser. What it learns about your habits stays on this Mac.
+
+**Coming from Raycast:** run Export Snippets or Export Quicklinks there, then choose the file in Settings, Search, Snippets. jpy shows how many it found before it adds any, skips the ones you already have, and opens nothing. Links to files, and links with more than one blank to fill in, are left out.
+
+## Alerts
+
+![The volume shown in the notch](images/alert.jpg)
+
+Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Replace system alerts**, because macOS shows its own. Agents, Devices and Countdowns show their warnings there too, each with its own option.
+
+**Options:** alerts on or off, volume and brightness, an alert when power is connected or disconnected, and whether they replace the ones macOS shows.
+
+**Needs:** nothing to show them. Replacing the macOS display needs Accessibility.

@@ -7,12 +7,15 @@ struct HUDView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Image(systemName: event.symbol)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(event.tint)
-                .contentTransition(.symbolEffect(.replace))
-                .padding(.leading, 12)
-                .frame(width: wing, alignment: .leading)
+            HStack(spacing: 6) {
+                Image(systemName: event.symbol)
+                    .font(.system(size: 13, weight: .bold))
+                    .contentTransition(.symbolEffect(.replace))
+                if let leading = event.leading { Text(leading).font(.islandTitle).lineLimit(1).fixedSize() }
+            }
+            .foregroundStyle(event.tint)
+            .padding(.leading, 12)
+            .frame(width: wing, alignment: .leading)
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 if let level = event.level, wing >= 64 {
@@ -39,11 +42,14 @@ struct HUDView: View {
     private var accessibilityText: String {
         switch event.kind {
         case .volume:
-            if event.symbol == "headphones" { "Headphones \(event.text.lowercased())" }
-            else if event.symbol == "speaker.slash.fill" { "Volume muted" }
+            if event.symbol == "speaker.slash.fill" { "Volume muted" }
             else { "Volume \(event.text) percent" }
         case .brightness:
-            event.symbol == "light.max" ? "Keyboard light \(event.text) percent" : "Brightness \(event.text) percent"
+            "Brightness \(event.text) percent"
+        case .limit, .paste:
+            if event.symbol == "headphones", event.leading == nil { "Headphones \(event.text.lowercased())" }
+            else if event.symbol == "light.max", event.leading == nil { "Keyboard light \(event.text) percent" }
+            else { [event.leading, event.text].compactMap { $0 }.joined(separator: ". ") }
         case .power:
             if event.tint == Theme.red { "Low battery, \(event.text)" }
             else if event.symbol == "bolt.fill" { "Power connected, battery \(event.text)" }

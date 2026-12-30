@@ -5,6 +5,7 @@ struct WeatherRange: View {
     let report: Forecast
     let unit: TemperatureUnit
     let tint: Color
+    let size: ActivitySize
 
     var body: some View {
         VStack(spacing: 1) {
@@ -38,7 +39,7 @@ struct WeatherRange: View {
                     context.fill(Path(ellipseIn: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4)), with: .color(tint))
                 }
             }
-            .frame(height: 9)
+            .frame(height: size == .full ? 40 : 9)
             .accessibilityHidden(true)
 
             row { hour in
