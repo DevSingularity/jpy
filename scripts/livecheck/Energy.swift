@@ -32,6 +32,10 @@ extension Check {
         "real-default": Budget(wakeups: 1.5, cpu: 0.1),
         "real-typing": Budget(wakeups: 8, cpu: 0.3),
         "real-away": Budget(wakeups: 0.3, cpu: 0.05),
+        // One text that changes every second takes three to seven wake-ups in any app, and an open notch looks five times a second where the pointer is.
+        "real-closed-timer": Budget(wakeups: 9, cpu: 0.6),
+        "real-open-timer": Budget(wakeups: 18, cpu: 1.2),
+        "real-window-timer": Budget(wakeups: 12, cpu: 1),
     ]
 
     func real(_ mode: String) async {
@@ -49,6 +53,7 @@ extension Check {
             return values
         }()
         if activity == .timer { services.timer.setDuration(3600); services.timer.startTimer() }
+        if arguments.contains("stopwatch") { services.timer.mode = .stopwatch; services.timer.startStopwatch() }
         services.start()
         controller.start()
         var windows: StandaloneWindows?

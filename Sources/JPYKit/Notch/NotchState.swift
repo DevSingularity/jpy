@@ -97,6 +97,8 @@ struct NotchLayout: Equatable {
     static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?, isOneSided: Bool = false, hasJoin: Bool = false, joinWidth: CGFloat = 60) -> NotchLayout {
         let radius = metrics.height * (metrics.isFloating ? 0.5 : 0.42)
         func textWidth(_ text: String) -> CGFloat { Self.textWidth(text, metrics.letters) }
+        // A percentage goes over and under ten all day, and the whole notch would move along.
+        func steadyWidth(_ text: String) -> CGFloat { textWidth(text.hasSuffix("%") && text.filter(\.isNumber).count == 1 ? "0" + text : text) }
         if let hud, let leading = hud.leading { return withWings(max(textWidth(leading) + 26, textWidth(hud.text) + 8), metrics, radius) }
         if let hud { return withWings(hud.level == nil ? 40 + CGFloat(hud.text.count) * 8 : 116, metrics, radius) }
         guard let first = items.first else {
@@ -106,9 +108,9 @@ struct NotchLayout: Equatable {
         }
         let join = hasJoin ? joinWidth : 0
         if isOneSided {
-            return withWings(textWidth(first.text) + (hasJoin ? joinWidth - 8 : metrics.height), metrics, radius, isOneSided: true, hasJoin: hasJoin, joinWidth: joinWidth)
+            return withWings(steadyWidth(first.text) + (hasJoin ? joinWidth - 8 : metrics.height), metrics, radius, isOneSided: true, hasJoin: hasJoin, joinWidth: joinWidth)
         }
-        let wing = max(metrics.height + 4, textWidth(first.text) + join, first.leading.map { textWidth($0) } ?? 0)
+        let wing = max(metrics.height + 4, steadyWidth(first.text) + join, first.leading.map { steadyWidth($0) } ?? 0)
         return withWings(wing, metrics, radius, hasBubble: items.count > 1, hasJoin: hasJoin, joinWidth: joinWidth)
     }
 
