@@ -6,6 +6,8 @@ struct PagesView: View {
     let navigation: SettingsNavigation
     @State var dragged: BoardItem?
     @State private var target: BoardSpot?
+    /// The same for every card. Tells the left half from the right one while dragging.
+    @State private var cardWidth: CGFloat = 200
 
     private var values: PreferenceValues { preferences.values }
 
@@ -14,18 +16,18 @@ struct PagesView: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        part("While closed", note: "Beside the camera, in the bubble, and next in line for when one of them has nothing to say. A running timer, a coming event or keep awake goes first while it lasts.") {
+                        part("While closed", note: "Beside the camera, in the bubble, and next in line. A running timer, a coming event or keep awake goes first.") {
                             closed
                         }
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Leave room for menu bar icons")
-                                Text("Shows only the first one, left of the camera.").font(.callout).foregroundStyle(.secondary)
+                                Text("Only the first one shows, left of the camera.").font(.callout).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Toggle("Leave room for menu bar icons", isOn: $preferences.values.keepsRightSideFree).labelsHidden().toggleStyle(.switch).controlSize(.small)
                         }
-                        part("While open", note: "Swipe sideways with two fingers to change pages. You can have up to \(PreferenceValues.pageLimit) pages and \(PreferenceValues.headerLimit) header shortcuts.") {
+                        part("While open", note: "Swipe sideways to change pages. Up to \(PreferenceValues.pageLimit) pages and \(PreferenceValues.headerLimit) header shortcuts.") {
                             open
                         }
                     }
@@ -158,16 +160,14 @@ struct PagesView: View {
                 .padding(.horizontal, 5)
                 .padding(.vertical, 3)
             }
-            GeometryReader { area in
-                HStack(alignment: .top, spacing: 6) {
-                    tile(page, .left, number)
-                    if page.right != nil { tile(page, .right, number) }
-                }
-                .overlay(alignment: isAimed(page, .right) ? .trailing : .leading) { cardLanding(page, width: area.size.width) }
-                .contentShape(.rect)
-                .onDrop(of: [BoardDrag.type], delegate: delegate { .half(page.id, $0.x < area.size.width / 2 ? .left : .right) })
+            HStack(alignment: .top, spacing: 6) {
+                tile(page, .left, number)
+                if page.right != nil { tile(page, .right, number) }
             }
-            .frame(height: 84)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
+            .overlay(alignment: isAimed(page, .right) ? .trailing : .leading) { cardLanding(page) }
+            .contentShape(.rect)
+            .onDrop(of: [BoardDrag.type], delegate: delegate { .half(page.id, $0.x < cardWidth / 2 ? .left : .right) })
         }
         .padding(6)
         .background(Theme.raised, in: .rect(cornerRadius: 14, style: .continuous))
@@ -181,7 +181,7 @@ struct PagesView: View {
         return BoardCell(label: "\(activity.title), \(isWhole ? "whole" : side == .left ? "left half of" : "right half of") page \(number)", item: .component(activity, from: spot), radius: 9,
                          choices: { choices(at: spot) }, pickUp: { dragged = $0 }, remove: { drop(.component(activity, from: spot), at: .tray) }) {
             VStack(spacing: 5) {
-                ComponentPicture(activity: activity, size: isWhole ? .full : .half).frame(maxWidth: .infinity, maxHeight: .infinity)
+                ComponentPicture(activity: activity, size: isWhole ? .full : .half).frame(maxWidth: .infinity).frame(height: 56)
                 HStack(spacing: 4) {
                     Image(systemName: activity.symbol).symbolRenderingMode(.monochrome).foregroundStyle(activity.tint)
                     Text(activity.title).lineLimit(1).minimumScaleFactor(0.9)
@@ -190,7 +190,7 @@ struct PagesView: View {
                 .foregroundStyle(Theme.primary)
             }
             .padding(5)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
             .background(Theme.ink, in: .rect(cornerRadius: 9, style: .continuous))
         }
     }
@@ -203,7 +203,7 @@ struct PagesView: View {
             }
             .foregroundStyle(Theme.secondary)
             .frame(maxWidth: .infinity)
-            .frame(height: 122)
+            .frame(minHeight: 122)
             .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.track, style: StrokeStyle(lineWidth: 1, dash: [5, 4])) }
         }
         .overlay { landing(.newPage, radius: 14) }
@@ -269,10 +269,10 @@ struct PagesView: View {
 
     /// Half the card for a component, all of it for a page that moves here.
     @ViewBuilder
-    private func cardLanding(_ page: Page, width: CGFloat) -> some View {
+    private func cardLanding(_ page: Page) -> some View {
         let isPage = if case .page = dragged { true } else { false }
         let side: PageSide = isAimed(page, .right) ? .right : .left
-        landing(.half(page.id, side), radius: 9).frame(width: isPage ? width : (width - 6) / 2)
+        landing(.half(page.id, side), radius: 9).frame(width: isPage ? cardWidth : (cardWidth - 6) / 2)
     }
 
     private func drop(_ item: BoardItem, at spot: BoardSpot) {

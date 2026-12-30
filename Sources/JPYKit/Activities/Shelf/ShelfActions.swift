@@ -14,7 +14,8 @@ final class ShelfActions: NSObject {
     private var shareAnchor: NSView? { inUse(shareAnchors) }
     private unowned let model: ShelfModel
     /// With whom each hold was taken, so the same one gets it back.
-    private var holds: [Hold: NotchState] = [:]
+    private var holds: [Hold: Holder] = [:]
+    private struct Holder { weak var state: NotchState? }
     private var picker: NSSharingServicePicker?
     private var draggedOut: Set<UUID> = []
 
@@ -22,15 +23,15 @@ final class ShelfActions: NSObject {
 
     // MARK: Holds
 
-    /// Safe to call twice, so the count can never drift.
+    /// Safe to call twice, so the count can never drift. A window that closed no longer counts as holding.
     func hold(_ reason: Hold) {
-        guard holds[reason] == nil, let state = (keyboard as? ShelfKeyboard.KeyView)?.state ?? state else { return }
-        holds[reason] = state
+        guard holds[reason]?.state == nil, let state = (keyboard as? ShelfKeyboard.KeyView)?.state ?? state else { return }
+        holds[reason] = Holder(state: state)
         state.holds += 1
     }
 
     func release(_ reason: Hold) {
-        holds.removeValue(forKey: reason)?.holds -= 1
+        holds.removeValue(forKey: reason)?.state?.holds -= 1
     }
 
     /// The one in the window that was just used.
@@ -133,13 +134,22 @@ final class ShelfActions: NSObject {
 
     func beginDrag(of id: UUID, from view: NSView, event: NSEvent) {
         if !model.selection.contains(id) { model.select(id) }
-        let items = model.usableSelection
+        carry(model.usableSelection, from: view, frame: view.bounds, event: event)
+    }
+
+    /// Everything at once, fanned out under the pointer.
+    func beginDragOfAll(from view: NSView, event: NSEvent) {
+        let point = view.convert(event.locationInWindow, from: nil)
+        carry(model.carried, from: view, frame: CGRect(x: point.x - 36, y: point.y - 36, width: 72, height: 72), event: event)
+    }
+
+    private func carry(_ items: [ShelfItem], from view: NSView, frame: CGRect, event: NSEvent) {
         guard !items.isEmpty else { return }
         let dragged = items.enumerated().map { index, item in
             let image = model.thumbnails[item.id]?.image ?? Self.placeholder(for: item)
             let offset = CGFloat(min(index, 4)) * 6
             let dragItem = NSDraggingItem(pasteboardWriter: item.payload)
-            dragItem.setDraggingFrame(Self.fit(image.size, in: view.bounds).offsetBy(dx: offset, dy: offset), contents: image)
+            dragItem.setDraggingFrame(Self.fit(image.size, in: frame).offsetBy(dx: offset, dy: offset), contents: image)
             return dragItem
         }
         draggedOut = Set(items.map(\.id))
@@ -183,6 +193,16 @@ final class ShelfActions: NSObject {
         if hasFiles {
             add("Copy path", isEnabled: true) { [self] in copyPaths(of: model.usableSelection) }
             add("Zip", isEnabled: true) { [self] in model.zip(model.usableSelection.compactMap { $0.file?.url }) }
+        }
+        let pictures = items.compactMap { $0.file?.url }.filter(ShelfPicture.canChange)
+        if !pictures.isEmpty {
+            let kinds = NSMenu()
+            for kind in ShelfPicture.Kind.allCases {
+                kinds.addItem(ActionMenuItem(title: kind.title) { [self] in model.makePictures(kind, from: pictures) })
+            }
+            let parent = NSMenuItem(title: pictures.count == 1 ? "New picture" : "New pictures", action: nil, keyEquivalent: "")
+            parent.submenu = kinds
+            menu.addItem(parent)
         }
         add("AirDrop", isEnabled: !items.isEmpty) { [self] in airDrop(model.usableSelection) }
         add("Share…", isEnabled: !items.isEmpty) { [self, weak view] in share(from: view) }

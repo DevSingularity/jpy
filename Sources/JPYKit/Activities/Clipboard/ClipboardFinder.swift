@@ -65,6 +65,7 @@ final class ClipboardFinder {
     @ObservationIgnored private var groups: [ClipboardGroup] = []
     @ObservationIgnored private var limit = pageSize
 
+    var isTyping: Bool { [.edit, .name, .snippet].contains(pane) }
     var selected: ClipboardItem? { results.indices.contains(index) ? results[index] : nil }
 
     func update(_ items: [ClipboardItem], groups: [ClipboardGroup] = []) {

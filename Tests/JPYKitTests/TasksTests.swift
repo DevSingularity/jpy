@@ -522,7 +522,7 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(model.problems[0].canRetry == false)
         model.retry(.todoist)
         #expect(model.loading.isEmpty)
-        clock.now += 125
+        clock.now = Date() + 125
         transport.respond(todoist())
         model.retry(.todoist)
         try await eventually("recovered") { model.problems.isEmpty }

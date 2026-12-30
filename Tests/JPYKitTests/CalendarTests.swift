@@ -162,6 +162,9 @@ import Testing
         #expect(model.agenda()?.count == 1)
         preferences.values.calendarOptions.daysAhead = 2
         #expect(model.agenda()?.count == 3)
+        preferences.values.calendarOptions.daysAhead = 1_000_000_000
+        #expect(ContinuousClock().measure { _ = model.agenda() } < .seconds(1), "a saved number from elsewhere")
+        preferences.values.calendarOptions.daysAhead = 2
         let titles = { model.agenda()?.first?.events.map(\.title) ?? [] }
         #expect(titles().contains("Leo's birthday") && !titles().contains("Vendor demo"))
         preferences.values.calendarOptions.showsAllDay = false

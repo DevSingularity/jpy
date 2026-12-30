@@ -10,7 +10,8 @@ struct SettingsUndo {
 
 @MainActor @Observable
 final class SettingsNavigation {
-    var section = SettingsSection.general
+    var section = SettingsSection.general { didSet { if section != oldValue { showsMore = false } } }
+    var showsMore = false
     /// The row a search led to, until it is found on the page.
     var row: SettingsHit?
     private(set) var undo: SettingsUndo?
@@ -18,6 +19,8 @@ final class SettingsNavigation {
     func open(_ hit: SettingsHit) {
         section = hit.section
         row = hit.row == nil ? nil : hit
+        // The row may be in there.
+        if row != nil { showsMore = true }
     }
 
     /// Runs a change, says what happened and offers to take it back. `paths` are the preferences it can touch.

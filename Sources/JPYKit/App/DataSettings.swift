@@ -13,7 +13,7 @@ struct DataSettings: View {
             LabeledContent {
                 Button("Show in Finder") { NSWorkspace.shared.open(folder) }
             } label: {
-                Text("Where it is")
+                Text("Your data")
                 Text(verbatim: "~/Library/Application Support/jpy")
             }
             LabeledContent {
@@ -22,15 +22,15 @@ struct DataSettings: View {
                 Text("Leaving jpy")
                 Text("Erase first, then drag jpy to the Trash.")
             }
-        } header: { Text("Your data") } footer: {
-            SectionNote("Notes, scripts, countdowns, the shelf and the clipboard history are in that folder. Settings and focus times are with macOS, and tokens are in your Keychain.")
+        } footer: {
+            SectionNote("The folder holds notes, scripts, countdowns, the shelf and copies. macOS keeps settings and focus times, your Keychain keeps tokens.")
         }
         .disabled(services.isDemo)
         .alert("Erase everything jpy stored?", isPresented: $isAsking) {
             Button("Erase and quit", role: .destructive) { AppEraser.eraseAndQuit(services) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This erases your settings, focus times, notes, scripts, countdowns, shelf, clipboard history and connected accounts, and stops jpy from opening at login. Files the shelf only points to stay where they are. You cannot undo this.")
+            Text("This erases your settings, focus times, notes, scripts, countdowns, shelf, clipboard history and connected accounts, and stops jpy from opening at login. Files the shelf only points to, and pictures in Pictures, jpy, stay where they are. You cannot undo this.")
         }
     }
 }

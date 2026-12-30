@@ -1,8 +1,10 @@
 import Foundation
 
 struct ClaudeUsageKey: Hashable, Sendable {
-    let message: String
-    let request: String?
+    let hash: UInt64
+
+    init(hash: UInt64) { self.hash = hash }
+    init(message: String, request: String?) { hash = StableHash.of(message, request) }
 }
 
 struct CodexUsageKey: Hashable, Sendable {
@@ -10,7 +12,7 @@ struct CodexUsageKey: Hashable, Sendable {
     let total: AgentTokens
 }
 
-struct CodexUsageSample: Sendable {
+struct CodexUsageSample: Sendable, Equatable {
     enum Origin: Int, Sendable { case baseline, repeated, measured }
 
     let tokens: UInt64
@@ -27,7 +29,7 @@ struct CodexUsageSample: Sendable {
 enum AgentLogEntry {
     case claude(AgentUsage?, ClaudeUsageKey?, project: String?, verb: AgentVerb?, turn: AgentTurnMark, at: Date?)
     case turn(AgentTurnMark, at: Date)
-    case thread(id: String, parent: String?, project: String?)
+    case thread(id: UInt64, parent: UInt64?, project: String?)
     case codexUsage(Date, total: AgentTokens?, last: AgentTokens?, limits: AgentLimits?)
     case project(String)
     case verb(AgentVerb)
@@ -56,6 +58,7 @@ final class AgentLogParser {
     }
 
     func parse(_ line: Data, tool: AgentTool) -> AgentLogEntry? {
+        if tool == .codex, !Self.mayMatter(line) { return nil }
         let markers = tool == .claude ? Self.claudeMarkers : Self.codexMarkers
         let start = line.prefix(Self.lineStart)
         guard markers.contains(where: { line.range(of: $0) != nil })
@@ -88,7 +91,7 @@ final class AgentLogParser {
             case .project(let cwd):
                 return .project(Self.project(cwd))
             case .thread(let id, let parent, let cwd):
-                return .thread(id: id, parent: parent, project: cwd.map(Self.project))
+                return .thread(id: StableHash.of(id), parent: parent.map { StableHash.of($0) }, project: cwd.map(Self.project))
             case .turn(let timestamp, let mark):
                 return date(timestamp).map { .turn(mark, at: $0) }
             case .verb(let verb):
@@ -97,6 +100,47 @@ final class AgentLogParser {
                 return nil
             }
         }
+    }
+
+    /// Codex starts a line with its time and type. When both types are plain to see, most lines need no further look.
+    private static func mayMatter(_ line: Data) -> Bool {
+        line.withUnsafeBytes { bytes in
+            let start = bytes.prefix(200)
+            // The first type is the line's own only while no other object has begun.
+            guard start.first == UInt8(ascii: "{"), let type = word(after: Self.typeKey, in: start, from: 1, before: UInt8(ascii: "{")) else { return true }
+            switch bytes[type] {
+            case let name where name.elementsEqual("event_msg".utf8):
+                guard let inner = payloadType(in: start, from: type.upperBound) else { return true }
+                return ["token_count", "task_started", "task_complete", "turn_aborted"].contains { bytes[inner].elementsEqual($0.utf8) }
+            case let name where name.elementsEqual("response_item".utf8):
+                guard let inner = payloadType(in: start, from: type.upperBound) else { return true }
+                return ["function_call", "custom_tool_call", "local_shell_call", "web_search_call", "mcp_tool_call"].contains { bytes[inner].elementsEqual($0.utf8) }
+            case let name:
+                return ["session_meta", "turn_context"].contains { name.elementsEqual($0.utf8) }
+            }
+        }
+    }
+
+    private static let typeKey = Array(#""type":""#.utf8)
+    private static let payloadKey = Array(#"","payload":{"type":""#.utf8)
+
+    private static func payloadType(in bytes: Slice<UnsafeRawBufferPointer>, from position: Int) -> Range<Int>? {
+        guard bytes[position...].starts(with: payloadKey) else { return nil }
+        return name(in: bytes, from: position + payloadKey.count)
+    }
+
+    private static func word(after key: [UInt8], in bytes: Slice<UnsafeRawBufferPointer>, from start: Int, before stop: UInt8) -> Range<Int>? {
+        var position = start
+        while position < bytes.endIndex, bytes[position] != stop {
+            if bytes[position] == key[0], bytes[position...].starts(with: key) { return name(in: bytes, from: position + key.count) }
+            position += 1
+        }
+        return nil
+    }
+
+    private static func name(in bytes: Slice<UnsafeRawBufferPointer>, from start: Int) -> Range<Int>? {
+        guard start < bytes.endIndex, let end = bytes[start...].firstIndex(of: UInt8(ascii: "\"")) else { return nil }
+        return start..<end
     }
 
     private static func project(_ folder: String) -> String {
@@ -115,8 +159,8 @@ final class AgentLogParser {
         try decoder.decode(ClaudeLimits.self, from: data).limits
     }
 
-    private func date(_ timestamp: String) -> Date? {
-        fractionalDate.date(from: timestamp) ?? wholeDate.date(from: timestamp)
+    func date(_ timestamp: String) -> Date? {
+        AgentTimestamp.date(timestamp) ?? fractionalDate.date(from: timestamp) ?? wholeDate.date(from: timestamp)
     }
 }
 
@@ -318,11 +362,10 @@ private struct CodexLimits: Decodable {
     let primary: Window?
     let secondary: Window?
 
-    var limits: AgentLimits {
-        AgentLimits(
-            fiveHour: primary?.limit(minutes: 300),
-            weekly: secondary?.limit(minutes: 10_080)
-        )
+    /// Codex also reports plans without any window. Those must not replace the limits that count.
+    var limits: AgentLimits? {
+        let limits = AgentLimits(fiveHour: primary?.limit(minutes: 300), weekly: secondary?.limit(minutes: 10_080))
+        return limits == AgentLimits() ? nil : limits
     }
 
     struct Window: Decodable {
