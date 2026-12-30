@@ -312,6 +312,7 @@ enum Renderer {
             services.quick.save(Snippet(name: "Long one", text: (1...40).map { "Line \($0) of a long text" }.joined(separator: "\n")))
             services.quick.query = "long one"
         }
+        renderDownloads(to: folder)
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
         for (index, step) in WelcomeStep.allCases.enumerated() {
             write(WelcomePreview(step: step), size: WelcomeView.size, to: folder.appending(path: "welcome-\(index + 1).png"))
@@ -373,6 +374,38 @@ enum Renderer {
             write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
         }
+    }
+
+    private static func renderDownloads(to folder: URL) {
+        func scene(_ name: String, isClosed: Bool = false, half: Bool = false, look: Look? = nil, _ show: (Services) -> Void) {
+            let services = demoServices(), size = CGSize(width: 760, height: isClosed ? 60 : 240)
+            services.preferences.values.pages = [Page(left: .shelf, right: half ? .timer : nil)]
+            if let look { services.preferences.values.appearanceOptions = look.options }
+            (services.state.phase, services.state.pageIndex) = (isClosed ? .closed : .open, 0)
+            show(services)
+            write(NotchRootView(services: services).frame(width: size.width, height: size.height).background(alignment: .top) { Desktop() }, size: size, to: folder.appending(path: "downloads-\(name).png"))
+        }
+        let all = ShelfDemo.downloads
+        for look in Look.allCases {
+            scene("closed-\(look.rawValue)", isClosed: true, look: look) { $0.shelf.downloads.loadDemo([all[0]]) }
+            scene("open-\(look.rawValue)", look: look) { $0.shelf.downloads.loadDemo(all) }
+        }
+        scene("closed-size", isClosed: true) { $0.shelf.downloads.loadDemo([all[2]]) }
+        scene("closed-full", isClosed: true) { $0.shelf.downloads.loadDemo([all[1]]) }
+        scene("closed-done", isClosed: true) { $0.shelf.downloads.loadDemo(justDone: all[0].name) }
+        scene("closed-left", isClosed: true) { $0.preferences.values.keepsRightSideFree = true; $0.shelf.downloads.loadDemo([all[0]]) }
+        for half in [true, false] {
+            let side = half ? "-half" : ""
+            if half { scene("open-half", half: true) { $0.shelf.downloads.loadDemo(all) } }
+            scene("first\(side)", half: half) { $0.shelf.loadEmptyDemo(); $0.shelf.downloads.loadDemo([all[0]]) }
+            scene("refused\(side)", half: half) { $0.shelf.downloads.loadDemo(isRefused: true) }
+            scene("refused-empty\(side)", half: half) { $0.shelf.loadEmptyDemo(); $0.shelf.downloads.loadDemo(isRefused: true) }
+        }
+        let services = demoServices()
+        services.preferences.values.shelfOptions.showsDownloads = true
+        services.shelf.downloads.loadDemo(isRefused: true)
+        write(Form { services.options(for: .shelf) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 900), to: folder.appending(path: "downloads-settings.png"))
     }
 
     /// The whole page, with everything fine and with every kind of thing to do.

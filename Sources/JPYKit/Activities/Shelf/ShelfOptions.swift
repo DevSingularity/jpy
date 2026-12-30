@@ -3,6 +3,10 @@ struct ShelfOptions: Codable, Equatable {
     /// Days until an item leaves by itself. 0 keeps it.
     var clearsAfterDays = 0
     var keepsAfterDragOut = true
+    /// Otherwise dragging out moves a file on the same disk, as Finder does.
+    var alwaysCopies = false
+    /// Off until switched on, because macOS asks for the folder.
+    var showsDownloads = false
     /// Always is a lot when tidying in Finder.
     var opensOnDrag = ShelfOpening.shaken
     /// Extra places to drop, shown along the bottom.
