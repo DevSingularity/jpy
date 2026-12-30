@@ -10,6 +10,17 @@ enum UntrustedText {
         return "\(line.prefix(limit - 1 - tail))…\(line.suffix(tail))"
     }
 
+    /// One readable line, with emoji as they are. nil when there is nothing to see in it.
+    static func line(_ raw: String, limit: Int) -> String? {
+        let plain = String(String.UnicodeScalarView(raw.unicodeScalars.filter { !$0.properties.isDefaultIgnorableCodePoint || $0 == "\u{200D}" || $0 == "\u{FE0F}" }
+            .map { $0.properties.generalCategory == .control || $0.properties.isWhitespace ? " " : $0 }))
+        // One character can hold any number of accents. The longest emoji have 14 parts.
+        let short = plain.split(separator: " ").joined(separator: " ").prefix(limit).map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(16))) }
+        let line = short.joined().trimmingCharacters(in: .whitespaces)
+        let isVisible = line.unicodeScalars.contains { !$0.properties.isDefaultIgnorableCodePoint && ![.nonspacingMark, .enclosingMark].contains($0.properties.generalCategory) }
+        return isVisible ? line : nil
+    }
+
     private static func visible(_ raw: String) -> String {
         var marks = 0
         return raw.unicodeScalars.reduce(into: "") { result, scalar in

@@ -233,7 +233,7 @@ extension Services {
         let closed = whileClosed(at: place), items = closed.items
         guard closed.hud == nil else { return nil }
         if onBubble { return items.dropFirst().first?.activity }
-        return items.first.flatMap { $0.needsAttention || $0.activity.isLive ? $0.activity : nil }
+        return items.first.flatMap { $0.needsAttention || $0.isLive ? $0.activity : nil }
     }
 
     /// Goes to the page with this component, or shows it alone when it is on none.

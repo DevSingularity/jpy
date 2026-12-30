@@ -45,6 +45,8 @@ struct ScriptOutput: Equatable, Sendable {
     let text: String
     let status: Status
     let truncated: Bool
+    /// nil for plain text, and for JSON that is no card.
+    let card: ScriptCard?
 
     init(text: String, status: Status, truncated: Bool = false) {
         var clean = text
@@ -56,6 +58,12 @@ struct ScriptOutput: Equatable, Sendable {
         self.text = clean
         self.status = status
         self.truncated = truncated
+        card = ScriptCard(clean)
+    }
+
+    /// Plain text becomes a card too: the first line is its big fact, the others are its rows.
+    var shown: ScriptCard {
+        card ?? ScriptCard(value: hero.isEmpty ? nil : hero, gauge: gauge, rows: details.map { .init(label: $0.label, value: $0.value) })
     }
 
     var hero: String { String(text.prefix { !$0.isNewline }) }
@@ -76,5 +84,10 @@ struct ScriptOutput: Equatable, Sendable {
             .first { ($0.scheme == "https" || $0.scheme == "http") && $0.host != nil }
     }
 
-    static let demo = ScriptOutput(text: "68% used\nAvailable | 152 GB\nVolume | Macintosh HD", status: .exited(0))
+    /// Links of a card are checked more strictly than those found in text.
+    var anyLink: URL? { card == nil ? firstLink : card?.rows.lazy.compactMap(\.link).first }
+
+    var hasContent: Bool { card?.hasContent ?? !text.isEmpty }
+
+    static let demo = ScriptOutput(text: #"{"card":1,"closed":"68%","value":"68% used","gauge":0.68,"rows":[{"label":"Available","value":"152 GB"},{"label":"Volume","value":"Macintosh HD"}]}"#, status: .exited(0))
 }

@@ -26,16 +26,8 @@ struct Setup: Codable, Identifiable, Equatable {
         return (try? JSONSerialization.data(withJSONObject: shared, options: .sortedKeys)) ?? Data()
     }
 
-    /// One readable line. A name can come from someone else's file.
-    static func cleaned(_ name: String) -> String {
-        let plain = String(String.UnicodeScalarView(name.unicodeScalars.filter { !$0.properties.isDefaultIgnorableCodePoint || $0 == "\u{200D}" || $0 == "\u{FE0F}" }
-            .map { $0.properties.generalCategory == .control || $0.properties.isWhitespace ? " " : $0 }))
-        // One character can hold any number of accents. The longest emoji have 14 parts.
-        let short = plain.split(separator: " ").joined(separator: " ").prefix(nameLimit).map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(16))) }
-        let line = short.joined().trimmingCharacters(in: .whitespaces)
-        let isVisible = line.unicodeScalars.contains { !$0.properties.isDefaultIgnorableCodePoint && ![.nonspacingMark, .enclosingMark].contains($0.properties.generalCategory) }
-        return isVisible ? line : "Setup"
-    }
+    /// A name can come from someone else's file.
+    static func cleaned(_ name: String) -> String { UntrustedText.line(name, limit: nameLimit) ?? "Setup" }
 }
 
 extension PreferenceValues {
