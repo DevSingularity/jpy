@@ -234,9 +234,17 @@ final class Services {
         timer.warn = { [alerts] in alerts.say($0, for: 6) }
         connectComponents()
         syncRunning()
+        resumeTimer()
         quick.start()
         // Slow to set up, so the island is drawn first.
         Task { hardware.start() }
+    }
+
+    /// A timer without a place in the notch goes on after a restart, or says when it ended.
+    func resumeTimer() {
+        guard timer.wasRunning else { return }
+        visit(.timer)
+        leave(.timer)
     }
 
     /// What one component does because of another.

@@ -128,6 +128,52 @@ import Testing
         try await eventually("the timer is released") { !services.isVisiting(.timer) }
     }
 
+    // MARK: A timer on no page, after a restart
+
+    /// The same Mac after jpy was started again, with what the timer had saved.
+    private func restarted(_ phase: Countdown.Phase?, _ session: FocusSession? = nil, at time: TestClock) throws -> (services: Services, heard: Heard) {
+        let defaults = MemoryDefaults(), preferences = Preferences(defaults: nil), heard = Heard()
+        preferences.values.pages = [Page(left: .weather, right: nil)]
+        (preferences.values.pinned, preferences.values.compactOrder, preferences.values.timerOptions.startsBreaks) = ([], [], false)
+        if let phase { defaults.set(try JSONEncoder().encode(Countdown(duration: 600, phase: phase, session: session)), forKey: TimerModel.storageKey) }
+        let services = Services(preferences: preferences, timer: TimerModel(preferences: preferences, defaults: defaults, clock: { time.now }, ring: { _ in heard.rings += 1 }))
+        services.timer.warn = { heard.said.append($0) }
+        services.resumeTimer()
+        return (services, heard)
+    }
+
+    private final class Heard {
+        var rings = 0
+        var said: [HUDEvent] = []
+    }
+
+    @Test(arguments: [nil, .focus(minutes: 25)] as [FocusSession?]) func aTimerOnNoPageGoesOnAfterARestart(session: FocusSession?) async throws {
+        let time = TestClock(), (services, heard) = try restarted(.running(end: time.now + 300), session, at: time)
+        #expect(services.isVisiting(.timer) && services.timer.countdown.isRunning && services.timer.countdown.session == session)
+        #expect(!services.timer.isTicking, "Nothing shows it, so nothing redraws")
+        time.now += 301
+        services.timer.clockChanged()
+        #expect(heard.rings == 1 && services.timer.announcesEnd)
+        try await eventually("the end is said") { services.hud.current?.text == (session == nil ? "Time is up" : "Focus over") }
+        services.timer.setVisible(true)
+        services.timer.setVisible(false)
+        try await eventually("the timer is released") { !services.isVisiting(.timer) }
+    }
+
+    @Test func aTimerThatEndedBeforeTheRestartIsSaidOnceAndReleased() throws {
+        let time = TestClock(), end = time.now - 600, (services, heard) = try restarted(.running(end: end), at: time)
+        #expect(heard.said.map(\.leading) == ["Timer"] && heard.said.map(\.text) == ["Ended \(services.timer.label(end))"])
+        #expect(heard.rings == 0 && !services.isVisiting(.timer))
+        services.resumeTimer()
+        #expect(heard.said.count == 1)
+    }
+
+    @Test(arguments: [nil, .idle, .paused(remaining: 60), .finished(at: Date(timeIntervalSinceReferenceDate: 0))] as [Countdown.Phase?])
+    func withoutARunningTimerNothingStarts(phase: Countdown.Phase?) throws {
+        let (services, heard) = try restarted(phase, at: TestClock())
+        #expect(!services.isVisiting(.timer) && services.timer.countdown == Countdown() && heard.said.isEmpty && heard.rings == 0)
+    }
+
     // MARK: Script
 
     @Test func theScriptOpensThenPlaysThenPauses() async throws {
