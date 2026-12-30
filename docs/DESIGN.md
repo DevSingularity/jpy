@@ -4,8 +4,8 @@ The notch is hardware. jpy should look like the hardware got bigger, not like a 
 
 ## Principles
 
-1. **Ink first.** The panel itself is pure black, with no border, gradient, glow or shadow. Light lives only on the tiles inside it. It has to vanish into the camera housing.
-2. **One signal per activity.** Each activity owns one flat colour from `Theme`. Use it for live state and data, never as decoration. Everything else is white at three strengths.
+1. **Ink first.** The panel itself is pure black, with no border, gradient, glow or shadow. Light lives only on the tiles inside it. It has to vanish into the camera housing. Only a display without a camera may have graphite or a floating shape.
+2. **One signal per activity.** Each activity owns one flat colour from `Theme`, which people can change. Use it for live state and data, never as decoration. Everything else is white at three strengths.
 3. **Concentric corners.** Panel radius 34, margin 14, tile radius 20. Anything nested deeper keeps subtracting.
 4. **One big fact.** Each half tile has a single hero value readable in under a second. Support it with at most two quieter groups.
 5. **Closed is still useful.** The closed notch shows a number, not a logo. A second running activity becomes a detached bubble.
@@ -78,10 +78,25 @@ Every component has a page in Settings with a live preview, where it shows, and 
 
 - Options live in `XOptions` in the component's folder, saved as `preferences.values.xOptions`. Each one needs a default that suits most people. Dictionaries start empty.
 - Offer a choice only when people really differ: which things to show, in what order, in what unit, and what the closed notch says. Around three to seven options. Never offer a choice to avoid making a decision.
-- Layout stays ours. Options change content, not margins, fonts or colours, so no combination can look broken.
+- Layout stays ours. A component's options change content, not margins, fonts or colours, so no combination can look broken. How things look is chosen once, in Appearance.
 - The change shows in the preview at once. Nothing needs a restart or a save button.
 - Common choices are also reachable on the tile itself.
 - While closed, a component shows only what it is told to. If it is not in `compactOrder`, it does no work for the closed notch.
+
+## Appearance
+
+One page for all of jpy, with three finished looks to start from: Original, Mono and Accent. A look only fills in the choices below it.
+
+- Choices: colours (each its own, one for all, none), white while closed, letters, and for displays without a camera the surface and the shape. Sizes, spacing and motion are not looks.
+- Next to a camera jpy is black and notch shaped, whatever people choose.
+- Components take part by using `Theme` and `ActivityID.tint`, never a raw colour. Nothing else is needed, and no component has a case of its own.
+- `Theme` colours are looked up where they are drawn. Inside a component its own hue is its identity and follows the choice. Red and orange from elsewhere are warnings and stay. If the identity is given a warning's colour, that warning takes the other one.
+- Data keeps its colours: calendars, picked colours, app icons, and the colour someone gave a date.
+- Any colour is allowed. One that is too dark is lightened until it has 4.5:1 on the lightest part of a tile. `AppearanceTests` computes this for both surfaces.
+- AppKit does not know the environment. Text views get theirs with `setSignal(_:in:)`.
+- There is no translucent surface, because text on it depends on what is behind it.
+- Clock format and first weekday come from macOS.
+- Letters are rounded or standard. Monospaced ones are an eighth wider and cut off names in half tiles. Digits have equal widths anyway.
 
 ## Signature pieces
 

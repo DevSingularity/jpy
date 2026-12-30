@@ -43,13 +43,8 @@ struct PlainTextEditor: NSViewRepresentable {
         textView.isVerticallyResizable = true
         textView.autoresizingMask = [.width]
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        textView.font = Self.roundedFont(size: fontSize)
+        textView.font = context.environment.letters.font(size: fontSize)
         textView.textColor = .white
-        textView.insertionPointColor = NSColor(Theme.yellow)
-        textView.selectedTextAttributes = [
-            .backgroundColor: NSColor(Theme.yellow).withAlphaComponent(0.28),
-            .foregroundColor: NSColor.white,
-        ]
         textView.setAccessibilityLabel("Note")
         scrollView.documentView = textView
         onUse(textView)
@@ -60,14 +55,16 @@ struct PlainTextEditor: NSViewRepresentable {
         context.coordinator.parent = self
         guard let textView = scrollView.documentView as? NoteTextView else { return }
         textView.placeholder = placeholder
+        textView.setSignal(Theme.yellow, in: context.environment)
         textView.onSizeStep = onSizeStep
         textView.onFocusChange = { [weak textView, onFocusChange, onUse] focused in
             if focused, let textView { onUse(textView) }
             onFocusChange(focused)
         }
         if textView.isContinuousSpellCheckingEnabled != checksSpelling { textView.isContinuousSpellCheckingEnabled = checksSpelling }
-        if textView.font?.pointSize != fontSize {
-            textView.font = Self.roundedFont(size: fontSize)
+        let font = context.environment.letters.font(size: fontSize)
+        if textView.font != font {
+            textView.font = font
             textView.styleChecklists()
         }
 
@@ -84,11 +81,6 @@ struct PlainTextEditor: NSViewRepresentable {
         textView.styleChecklists()
         context.coordinator.isUpdating = false
         if isNewDocument { Task { @MainActor in textView.scrollRangeToVisible(textView.selectedRange()) } }
-    }
-
-    private static func roundedFont(size: CGFloat) -> NSFont {
-        let base = NSFont.systemFont(ofSize: size, weight: .medium)
-        return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? base
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
