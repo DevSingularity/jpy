@@ -44,10 +44,10 @@ enum Theme {
     private static func white(_ opacity: Double, increased: Double) -> Color { Color(nsColor: nsWhite(opacity, increased: increased)) }
 
     fileprivate static func nsWhite(_ opacity: Double, increased: Double) -> NSColor {
-        NSColor(name: nil) { _ in
-            NSColor(white: 1, alpha: forcedContrast ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? increased : opacity)
-        }
+        NSColor(name: nil) { _ in NSColor(white: 1, alpha: hasMoreContrast ? increased : opacity) }
     }
+
+    fileprivate static var hasMoreContrast: Bool { forcedContrast ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
 
     private static func signal(_ hue: Hue) -> Color { Color(Signal(kind: .hue(hue))) }
 
@@ -91,7 +91,8 @@ struct Strength: ShapeStyle, Hashable {
     func resolve(in environment: EnvironmentValues) -> Color.Resolved {
         // Asked for, so a change of Increase Contrast draws again.
         _ = environment.colorSchemeContrast
-        return Color(nsColor: Theme.nsWhite(environment.surface == .black ? black : graphite, increased: increased)).resolve(in: environment)
+        // Resolved here for every text on screen, so without the way through a dynamic NSColor.
+        return .init(red: 1, green: 1, blue: 1, opacity: Float(Theme.hasMoreContrast ? increased : environment.surface == .black ? black : graphite))
     }
 }
 
