@@ -132,9 +132,7 @@ import Testing
         #expect(AccessMemory.remembered("a", build: "a", isTrusted: false) == nil)
         #expect(AccessMemory.remembered(nil, build: "b", isTrusted: false) == nil)
 
-        let name = "jpy-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = MemoryDefaults()
         let memory = AccessMemory()
         memory.refresh(defaults: defaults, build: "a", isTrusted: true)
         #expect(!memory.isForgotten)

@@ -2,13 +2,6 @@ import Foundation
 import Testing
 @testable import JPYKit
 
-/// Never touches disk.
-private final class MemoryDefaults: UserDefaults {
-    var stored: [String: Data] = [:]
-    override func data(forKey key: String) -> Data? { stored[key] }
-    override func set(_ value: Any?, forKey key: String) { stored[key] = value as? Data }
-}
-
 @Suite struct TimerTests {
     let t0 = Date(timeIntervalSinceReferenceDate: 1_000_000)
 
