@@ -448,6 +448,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
     @Test func typingAndReturnNeedNoPointer() async throws {
         let model = await started()
         copy("Harbour Street 14", "Meeting at noon", "Something else", on: model)
+        TestWindows.refusesOtherProcesses
         let view = NSHostingView(rootView: ClipboardBrowser(model: model, paster: paster).frame(width: 612, height: 372))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 612, height: 372), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

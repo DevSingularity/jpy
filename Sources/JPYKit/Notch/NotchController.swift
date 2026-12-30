@@ -214,9 +214,9 @@ final class NotchController {
     // MARK: Opening and closing
 
     /// Asked for from the menu or by a component. It takes the keyboard, so Escape closes it.
-    func open() {
+    func open(takingKeyboard: Bool = true) {
         show(on: island(for: nil))
-        openIsland.map(takeKeyboard)
+        if takingKeyboard { openIsland.map(takeKeyboard) }
     }
 
     /// Shows a keyboard-first screen, or closes it when it is already up.
@@ -372,7 +372,7 @@ final class NotchController {
             guard event.keyCode == 53, isOpen, (window.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
             if state.tall == .quick, services.quick.escape() { return true }
             if state.tall == .clipboard, services.clipboard.finder.escape() { return true }
-            if state.tall == nil, services.countdown.escape() || services.prompter.escape() { return true }
+            if state.tall == nil, services.escape() { return true }
             close()
             return true
         }

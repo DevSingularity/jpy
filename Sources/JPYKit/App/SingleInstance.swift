@@ -34,11 +34,38 @@ enum SingleInstance {
         return apps.first { $0.processIdentifier == first?.pid }
     }
 
-    /// Opening an app that already runs asks it to show itself.
-    @MainActor static func handOver(to app: NSRunningApplication) {
+    /// Opening an app that already runs asks it to show itself. Links go to it instead.
+    @MainActor static func handOver(to app: NSRunningApplication, links: [URL]) {
+        guard links.isEmpty else {
+            LinkRelay.pass(on: links)
+            return NSApp.terminate(nil)
+        }
         guard let url = app.bundleURL else { return NSApp.terminate(nil) }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, _ in
             Task { @MainActor in NSApp.terminate(nil) }
+        }
+    }
+}
+
+/// Carries links from a second copy to the first. Any app may send one, the same as any app may open one,
+/// so what arrives gets the same strict reading.
+@MainActor
+final class LinkRelay {
+    nonisolated static let name = Notification.Name("dev.devsingularity.jpy.link")
+    private let observer: NSObjectProtocol
+
+    init(name: Notification.Name = LinkRelay.name, receive: @escaping @MainActor (URL) -> Void) {
+        observer = DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { note in
+            let link = (note.object as? String).flatMap(URL.init(string:))
+            MainActor.assumeIsolated { if let link { receive(link) } }
+        }
+    }
+
+    deinit { DistributedNotificationCenter.default().removeObserver(observer) }
+
+    static func pass(on links: [URL], name: Notification.Name = LinkRelay.name) {
+        for link in links.compactMap({ ActivityID(link: $0)?.link }) {
+            DistributedNotificationCenter.default().postNotificationName(name, object: link.absoluteString, userInfo: nil, deliverImmediately: true)
         }
     }
 }

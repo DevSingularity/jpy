@@ -3,7 +3,7 @@ import NaturalLanguage
 
 /// Splits a paragraph into the words to say and the cues only to see.
 enum ScriptText {
-    enum Kind: Equatable { case word, cue, plain }
+    enum Kind: Equatable { case word, cue, plain, heading }
 
     struct Token: Equatable {
         var range: NSRange
@@ -12,6 +12,11 @@ enum ScriptText {
 
     /// "[pause]" or "[look at Ana]", on one line.
     private static let cue = try? NSRegularExpression(pattern: #"\[[^\[\]\n]{1,60}\]"#)
+
+    /// "# Pricing" names the part that follows. It is shown, never read out.
+    static func heading(_ paragraph: String) -> String? {
+        paragraph.wholeMatch(of: #/\s*#{1,6}\s+(\S.*?)\s*/#).map { String($0.1) }
+    }
 
     static func cues(in text: NSString) -> [NSRange] {
         cue?.matches(in: text as String, range: NSRange(location: 0, length: text.length)).map(\.range) ?? []
@@ -49,7 +54,7 @@ enum ScriptText {
 
     /// The words to say, in order. Works for languages without spaces too.
     static func words(in text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline).flatMap { paragraph in
+        text.split(whereSeparator: \.isNewline).filter { heading(String($0)) == nil }.flatMap { paragraph in
             // Trimmed as in ScriptLayout, because the spaces around it can change how Chinese is split.
             let paragraph = paragraph.trimmingCharacters(in: .whitespaces) as NSString
             return tokens(in: paragraph).filter { $0.kind == .word }.map { paragraph.substring(with: $0.range) }

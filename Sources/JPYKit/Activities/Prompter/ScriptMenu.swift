@@ -7,33 +7,18 @@ struct MenuButton: View {
     let label: String
     let state: NotchState
     let items: () -> [NSMenuItem]
-    @State private var anchor = Anchor()
+    @State private var anchor = MenuSpot()
 
     var body: some View {
         IconButton(symbol: symbol, label: label, action: open)
-            .background { AnchorView(anchor: anchor) }
+            .background { MenuSpotView(anchor: anchor) }
     }
 
     private func open() {
-        guard let view = anchor.view else { return }
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.items = items()
-        state.holds += 1
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -6), in: view)
-        state.holds -= 1
-    }
-
-    private final class Anchor { weak var view: NSView? }
-
-    private struct AnchorView: NSViewRepresentable {
-        let anchor: Anchor
-        func makeNSView(context: Context) -> NSView {
-            let view = NSView()
-            anchor.view = view
-            return view
-        }
-        func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+        anchor.open(menu, holding: state)
     }
 }
 
@@ -43,7 +28,7 @@ struct ScriptMenu: View {
     let state: NotchState
 
     var body: some View {
-        MenuButton(symbol: "list.bullet", label: "Scripts", state: state, items: items)
+        MenuButton(symbol: "list.bullet", label: model.hasParts ? "Parts and scripts" : "Scripts", state: state, items: items)
     }
 
     private func items() -> [NSMenuItem] {
@@ -54,7 +39,15 @@ struct ScriptMenu: View {
             item.toolTip = script.name
             return item
         }
-        var items: [NSMenuItem] = scripts + [
+        let word = model.currentWord(at: model.playback.position), current = model.layout.part(at: word)
+        let parts = model.layout.parts.enumerated().compactMap { index, part in
+            part.title.map { title in
+                let item = ActionMenuItem(title: Self.shortened(title)) { model.go(to: part.word) }
+                item.state = index == current ? .on : .off
+                return item
+            }
+        }
+        var items: [NSMenuItem] = (parts.count > 1 ? [.sectionHeader(title: "Go to")] + parts + [.sectionHeader(title: "Scripts")] : []) + scripts + [
             .separator(),
             ActionMenuItem(title: "New script") { model.add(PrompterScript()) },
             ActionMenuItem(title: "Paste as new script") { model.paste(Clipboard.general.string(forType: .string)) },
@@ -76,7 +69,7 @@ enum ScriptPicker {
         panel.allowedContentTypes = ScriptImport.types
         panel.allowsMultipleSelection = true
         panel.prompt = "Import"
-        panel.message = "Choose text, Markdown or RTF files"
+        panel.message = "Choose text, Markdown, RTF, Word or PowerPoint files"
         // The island floats above the menu bar and would cover the panel.
         if let window = NSApp.windows.first(where: { $0 is NotchPanel }) { panel.level = .init(rawValue: window.level.rawValue + 1) }
         state.holds += 1

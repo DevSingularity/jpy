@@ -15,12 +15,22 @@ struct ScriptLayout: Equatable {
         /// Words in the lines before this one.
         var firstWord = 0
         var pieces: [Piece] = []
+        var isHeading = false
+    }
+
+    /// Somewhere to jump to or to read again from.
+    struct Part: Equatable {
+        /// nil when the script has no headings and the part is only a paragraph.
+        var title: String?
+        var word: Int
     }
 
     var lines: [Line] = []
+    /// By heading, or by paragraph without any. The first one starts at the first word.
+    var parts: [Part] = []
 
     /// Extra space before a paragraph, enough to take a breath.
-    static let paragraphGap = 0.5
+    static let paragraphGap = 0.35
 
     var length: Double { lines.last.map { $0.top + 1 } ?? 0 }
     var words: Int { lines.reduce(0) { $0 + $1.words } }
@@ -52,6 +62,9 @@ struct ScriptLayout: Equatable {
         max(0, (lines.firstIndex { $0.top > position } ?? lines.count) - 1)
     }
 
+    /// The part with this word.
+    func part(at word: Int) -> Int? { parts.lastIndex { $0.word <= word } }
+
     static func font(size: Double) -> NSFont {
         let base = NSFont.systemFont(ofSize: size, weight: .semibold)
         return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? base
@@ -64,10 +77,18 @@ struct ScriptLayout: Equatable {
 
     static func make(_ text: String, width: Double, fontSize: Double) -> ScriptLayout {
         let attributes: [NSAttributedString.Key: Any] = [.font: font(size: fontSize)]
-        var lines: [Line] = []
+        var lines: [Line] = [], headings: [Part] = [], paragraphs: [Part] = []
         for paragraph in text.split(whereSeparator: \.isNewline) {
             let paragraph = paragraph.trimmingCharacters(in: .whitespaces) as NSString
             guard paragraph.length > 0 else { continue }
+            let word = lines.last.map { $0.firstWord + $0.words } ?? 0
+            if let title = ScriptText.heading(paragraph as String) {
+                headings.append(Part(title: title, word: word))
+                lines.append(Line(text: title, words: 0, top: lines.last.map { $0.top + 1 + paragraphGap } ?? 0, firstWord: word,
+                                  pieces: [Piece(text: title, kind: .heading)], isHeading: true))
+                continue
+            }
+            let followsHeading = lines.last?.isHeading == true
             let tokens = ScriptText.tokens(in: paragraph)
             let typesetter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: paragraph as String, attributes: attributes))
             var start = 0, token = 0
@@ -85,7 +106,7 @@ struct ScriptLayout: Equatable {
                     token += 1
                 }
                 let line = paragraph.substring(with: range).trimmingCharacters(in: .whitespaces)
-                let gap = start == 0 && !lines.isEmpty ? paragraphGap : 0
+                let gap = start == 0 && !lines.isEmpty && !followsHeading ? paragraphGap : 0
                 if let last = pieces.indices.last { pieces[last].text = pieces[last].text.replacing(#/\s+$/#, with: "") }
                 if !line.isEmpty {
                     lines.append(Line(text: line, words: words, top: (lines.last.map { $0.top + 1 } ?? 0) + gap,
@@ -93,7 +114,16 @@ struct ScriptLayout: Equatable {
                 }
                 start = NSMaxRange(range)
             }
+            paragraphs.append(Part(title: nil, word: word))
         }
-        return ScriptLayout(lines: lines)
+        let words = lines.last.map { $0.firstWord + $0.words } ?? 0
+        if let first = headings.first, first.word > 0 { headings.insert(Part(title: "Start", word: 0), at: 0) }
+        // A heading or a cue on its own has nothing to read, so the last one at a word wins.
+        let parts = (headings.isEmpty ? paragraphs : headings).filter { $0.word < words }
+            .reduce(into: [Part]()) { list, part in
+                if list.last?.word == part.word { list.removeLast() }
+                list.append(part)
+            }
+        return ScriptLayout(lines: lines, parts: parts)
     }
 }

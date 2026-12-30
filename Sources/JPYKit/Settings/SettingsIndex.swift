@@ -40,6 +40,7 @@ enum SettingsIndex {
         .pages: ["Arrange", "Order", "Header shortcuts", "While closed", "Beside the camera", "Bubble", "Halves", "Whole page"],
         .setups: ["Profiles", "Work", "Recording", "Travel", "Export", "Import", "Share", "Save arrangement"],
         .connections: ["Accounts", "Tokens", "GitHub", "Todoist", "Linear", "Reminders", "Google Calendar", "Subscribe to a calendar"],
+        .shortcuts: ["Hotkeys", "Keyboard", "Global keys"],
         .alerts: ["Volume", "Brightness", "Overlay"],
         .about: ["Version", "License", "Source code"],
     ]
@@ -57,10 +58,15 @@ enum SettingsIndex {
             ("Calm motion", "Animation, Bounce, Reduce motion"), ("Extra height", "Notch, Size"),
         ]),
         (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
+        (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
         (.search, [
-            ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Paste one after another", "Shortcut, Paste next, Clipboard"), ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Files", "Spotlight"),
+            ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("What you use", "Forget, Privacy, Habits"),
             ("Import from Raycast", "Choose file, Snippets, Quicklinks"),
+        ]),
+        (.shortcuts, [
+            ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Paste one after another", ""),
         ]),
         (.alerts, [("Show hardware alerts", "Volume, Brightness, Sound"), ("Show when power is plugged in or out", "Charging, Battery, Connected"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission")]),
         (.component(.calendar), [
@@ -90,7 +96,7 @@ enum SettingsIndex {
             ("Codex", "Show, Hide"), ("Claude Code", "Show, Hide"), ("Set up in Terminal", "Claude Code limits, Status line, Command"),
         ]),
         (.component(.prompter), [
-            ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Size", "Text size, Font"), ("Column", "Width"),
+            ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),
             ("Line spacing", ""), ("Highlight", "Word, Line"), ("Mirror the text", "Glass"), ("Hide from screen sharing", "Privacy, Recording"),
         ]),
         (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Open when a drag starts", "Drop"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),

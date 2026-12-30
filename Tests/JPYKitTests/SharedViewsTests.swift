@@ -7,11 +7,12 @@ import Testing
 @MainActor @Suite struct SharedViewsTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-shared-\(UUID())")
 
-    private func textView(in view: NSView?) -> NoteTextView? {
-        view.flatMap { $0 as? NoteTextView ?? $0.subviews.lazy.compactMap(textView).first }
+    private func textView<View: NSTextView>(in view: NSView?) -> View? {
+        view.flatMap { $0 as? View ?? $0.subviews.lazy.compactMap { textView(in: $0) }.first }
     }
 
     private func panel(_ view: some View) -> StandalonePanel {
+        TestWindows.refusesOtherProcesses
         let panel = StandalonePanel(title: "Test", content: view)
         panel.setFrame(CGRect(x: -5000, y: -5000, width: 640, height: 300), display: false)
         settle(panel)
@@ -29,7 +30,7 @@ import Testing
         let model = NotesModel(directory: folder, notificationCenter: NotificationCenter())
         model.start()
         let panels = (0..<2).map { _ in panel(NotesView(model: model, state: NotchState(), size: .full)) }
-        let first = try #require(textView(in: panels[0].contentView)), second = try #require(textView(in: panels[1].contentView))
+        let first = try #require(textView(in: panels[0].contentView) as NoteTextView?), second = try #require(textView(in: panels[1].contentView) as NoteTextView?)
         for (panel, view) in zip(panels, [first, second]) { panel.makeFirstResponder(view) }
         first.insertText("a longer line of text", replacementRange: first.selectedRange())
         panels.forEach(settle)
@@ -42,6 +43,25 @@ import Testing
         second.undoManager?.undo()
         panels.forEach(settle)
         #expect(model.text == "a longer line of text" && first.string == model.text, "Undo still works where it was typed")
+    }
+
+    /// The Edit menu has Undo, so Command Z reaches the script too.
+    @Test func undoSurvivesAnotherScript() throws {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        let model = services.prompter, panel = panel(ScriptEditor(model: model, state: NotchState(), isFull: true))
+        let view = try #require(textView(in: panel.contentView) as NSTextView?)
+        panel.makeFirstResponder(view)
+        view.insertText(String(repeating: "many words ", count: 200), replacementRange: NSRange(location: (view.string as NSString).length, length: 0))
+        settle(panel)
+        #expect(view.undoManager?.canUndo == true)
+        model.add(PrompterScript(text: ""))
+        settle(panel)
+        let text = model.text
+        let new = try #require(textView(in: panel.contentView) as NSTextView?)
+        while new.undoManager?.canUndo == true { new.undoManager?.undo() }
+        settle(panel)
+        #expect(model.text == text, "Undo leaves the other script alone")
     }
 
     @Test func aClosedWindowGivesUpItsHoldOnTheShelf() {

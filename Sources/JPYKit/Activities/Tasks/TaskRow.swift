@@ -1,5 +1,11 @@
 import SwiftUI
 
+struct TaskFocus: Hashable {
+    enum Part { case check, title }
+    var id: TaskItem.ID
+    var part: Part
+}
+
 struct TaskRow: View {
     let model: TasksModel
     let item: TaskItem
@@ -7,6 +13,7 @@ struct TaskRow: View {
     /// Off under a heading that already says it.
     let showsSource: Bool
     let isWide: Bool
+    let focus: FocusState<TaskFocus?>.Binding
     @State private var isHovering = false
     @FocusState private var isChoosingDay: Bool
 
@@ -35,6 +42,7 @@ struct TaskRow: View {
         HStack(spacing: 2) {
             CheckButton(isDone: isDone, isRaised: item.priority.isRaised, title: item.title) { model.toggle(item) }
                 .disabled(isLocked)
+                .focused(focus, equals: TaskFocus(id: item.id, part: .check))
             Button { TaskLinks.open(item) } label: {
                 Group { if isWide { wide } else { narrow } }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -42,6 +50,7 @@ struct TaskRow: View {
                     .opacity(isDone ? 0.5 : 1)
             }
             .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
+            .focused(focus, equals: TaskFocus(id: item.id, part: .title))
             .help([item.title, item.code].compactMap { $0 }.joined(separator: "  "))
             .accessibilityLabel(spoken)
             .accessibilityHint("Opens in \(item.source.title)")
@@ -51,7 +60,7 @@ struct TaskRow: View {
             if item.note != nil {
                 Button { model.toggleNote(of: item) } label: {
                     Image(systemName: "text.alignleft").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(isExpanded ? ActivityID.tasks.tint : Theme.secondary).frame(width: 20, height: 22).contentShape(.rect)
+                        .foregroundStyle(isExpanded ? ActivityID.tasks.tint : Theme.secondary).frame(width: 24, height: 24).contentShape(.rect)
                 }
                 .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
                 .help(isExpanded ? "Hide the note" : "Show the note")
@@ -72,7 +81,7 @@ struct TaskRow: View {
                 if showsSource { SourceMark(source: item.source).opacity(showsDays ? 0 : 1) }
                 if canMove {
                     Menu { days } label: {
-                        Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 20, height: 22).contentShape(.rect)
+                        Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 24, height: 24).contentShape(.rect)
                     }
                     .menuStyle(.button)
                     .buttonStyle(.plain)
@@ -83,7 +92,7 @@ struct TaskRow: View {
                     .opacity(showsDays ? 1 : 0)
                 }
             }
-            .frame(width: 20)
+            .frame(width: 24)
         }
     }
 

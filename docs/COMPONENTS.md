@@ -28,7 +28,7 @@ Click the month to see all of it and jump to a day. Click an event for its place
 
 **Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which calendars to show, and where new events go.
 
-**Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings.
+**Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings. Settings, Connections walks you through it for Google and notices when it worked. An invitation you have not answered has a hollow mark. Answer opens it in Calendar, because macOS does not let jpy answer for you.
 
 ## Weather
 
@@ -106,9 +106,9 @@ What is left of your Codex and Claude Code limits, when they reset, and the toke
 
 ![Teleprompter](images/prompter.jpg)
 
-Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown or RTF, put cues in [brackets], and fit the reading to a length of time. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
+Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
+**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
 
 **Needs:** nothing at a steady speed. Following your voice needs Microphone and Speech Recognition, and stays on this Mac. It has not been tried by hand yet. If you share or record your screen, assume the script can be seen.
 
@@ -126,7 +126,7 @@ Your script right under the camera. It scrolls at a steady speed, or follows you
 
 Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them.
 
-Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. Zips, new pictures and pasted ones are saved in a folder named jpy in Pictures, and stay there until you delete them.
+Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. Zips, new pictures and pasted ones are saved in a folder named jpy in Pictures, and stay there until you delete them. A document with several pages gives one picture for each page, and animations are left alone. Undo goes back one removal at a time until the shelf closes.
 
 **Options:** clear after a day, a week, a month or never, keep things after you drag them out, open when you start dragging a file, and extra places to drop on: AirDrop, Copy path and Zip.
 

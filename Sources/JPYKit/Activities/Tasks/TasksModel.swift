@@ -58,6 +58,8 @@ final class TasksModel: ActivityModel {
     private(set) var expanded: TaskItem.ID?
     /// Kept here so closing the panel does not lose what was typed.
     var entryText = ""
+    /// Half a page shows the field in place of the list.
+    var isAdding = false
     /// Opens the Connections page in Settings. The app sets it.
     var openConnections: (() -> Void)?
 
@@ -117,11 +119,18 @@ final class TasksModel: ActivityModel {
         let open = openItems
         guard !open.isEmpty else { return nil }
         var item = CompactItem(activity: .tasks, symbol: ActivityID.tasks.symbol, tint: ActivityID.tasks.tint, text: "\(open.count)")
+        item.spoken = open.count == 1 ? "1 task left today" : "\(open.count) tasks left today"
         if options.closed == .next, let next = TaskGlance.next(in: open, at: now, calendar: calendar), let due = next.due {
             item.leading = TaskGlance.short(next.title)
             item.text = due.label(at: now, calendar: calendar)
+            item.spoken = "\(next.title), \(item.text)"
         }
         return item
+    }
+
+    func escape() -> Bool {
+        if isAdding { isAdding = false } else if expanded != nil { expanded = nil } else { return false }
+        return true
     }
 
     // MARK: What the view shows
@@ -349,6 +358,17 @@ final class TasksModel: ActivityModel {
         if id == .reminders { return reminders }
         guard let token = connections.token(for: id) else { throw TaskFailure.missingToken }
         return id == .linear ? LinearSource(token: token, transport: transport) : TodoistSource(token: token, transport: transport)
+    }
+
+    /// Open tasks for Search. Reminders is read on this Mac when its list is old. The others are only shown when they are already loaded.
+    func knownItems() async -> [TaskItem] {
+        guard demoSources == nil else { return openItems }
+        now = clock()
+        readAccess()
+        if access == .granted, !isActive, isStale(.reminders), let list = try? await reminders.today(TaskQuery(now: now, calendar: calendar)) {
+            (lists[.reminders], loadedAt[.reminders]) = (list, nil)
+        }
+        return openItems
     }
 
     // MARK: Ticking off

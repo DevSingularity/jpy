@@ -222,6 +222,12 @@ final class ClocksModel: ActivityModel {
 
     func previewTime(for option: ClockZoneOption) -> String { format.time(targetDate, in: option.place.timeZone) }
 
+    func escape() -> Bool {
+        guard isAdding else { return false }
+        cancelAdding()
+        return true
+    }
+
     func beginAdding() {
         searchQuery = ""
         isAdding = true

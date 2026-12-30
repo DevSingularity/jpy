@@ -8,8 +8,8 @@ enum NextEvent {
 
     /// The event worth announcing: about to start, or just started.
     static func due(in events: [CalendarEvent], at now: Date, notice: Int) -> CalendarEvent? {
-        events.filter { isTimed($0) && $0.start > now - grace && $0.start <= now + TimeInterval(notice * 60) }
-            .min { $0.start < $1.start }
+        events.filter { counts($0) && $0.start > now - grace && $0.start <= now + TimeInterval(notice * 60) }
+            .min { ($0.start, doubt($0), isAlone($0)) < ($1.start, doubt($1), isAlone($1)) }
     }
 
     static func wait(_ seconds: TimeInterval) -> String {
@@ -19,9 +19,14 @@ enum NextEvent {
         return minutes % 60 == 0 ? "in \(minutes / 60)h" : "in \(minutes / 60)h \(minutes % 60)m"
     }
 
+    static func spokenWait(_ seconds: TimeInterval) -> String {
+        guard seconds > 0 else { return "now" }
+        return "in \(Duration.seconds((seconds / 60).rounded(.up) * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)))"
+    }
+
     /// The next timed event that has not started.
     static func upcoming(in events: [CalendarEvent], after now: Date) -> CalendarEvent? {
-        events.filter { isTimed($0) && $0.start > now }.min { $0.start < $1.start }
+        events.filter { counts($0) && $0.start > now }.min { $0.start < $1.start }
     }
 
     /// Whether a row offers its call: it is running, or nothing else starts before it.
@@ -34,9 +39,21 @@ enum NextEvent {
         isTimed(event) && event.end > now && event.start <= now + TimeInterval(notice * 60)
     }
 
+    /// Running, or about to within the hour.
+    static func canJoin(_ event: CalendarEvent, at now: Date) -> Bool {
+        event.meeting != nil && isTimed(event) && event.end > now && event.start <= now + 3600
+    }
+
+    /// What one shortcut joins: the call whose start is nearest. The next one wins a tie.
+    static func callToJoin(in events: [CalendarEvent], at now: Date) -> CalendarEvent? {
+        events.filter { canJoin($0, at: now) }.min { a, b in
+            (abs(a.start.timeIntervalSince(now)), b.start) < (abs(b.start.timeIntervalSince(now)), a.start)
+        }
+    }
+
     static func startingCall(in events: [CalendarEvent], at now: Date) -> CalendarEvent? {
         events.filter { isTimed($0) && $0.meeting != nil && $0.end > now && (-lateness...headsUp).contains($0.start.timeIntervalSince(now)) }
-            .min { abs($0.start.timeIntervalSince(now)) < abs($1.start.timeIntervalSince(now)) }
+            .min { (doubt($0), abs($0.start.timeIntervalSince(now))) < (doubt($1), abs($1.start.timeIntervalSince(now))) }
     }
 
     /// When the closed notch next has something new to say. nil when nothing is coming.
@@ -57,6 +74,21 @@ enum NextEvent {
         let kept = word.count * 2 >= limit ? word : cut
         return kept.trimmingCharacters(in: .whitespaces.union(.punctuationCharacters)) + "…"
     }
+
+    /// Worth saying that it starts. Being at the office is not, nor is anything else that leaves the time free, unless there is a call.
+    private static func counts(_ event: CalendarEvent) -> Bool { isTimed(event) && (!event.isFree || event.meeting != nil) }
+
+    /// When two overlap, the one the person said yes to comes first.
+    private static func doubt(_ event: CalendarEvent) -> Int {
+        switch event.answer {
+        case .yes, nil: 0
+        case .maybe: 1
+        case .some(.none), .no: 2
+        }
+    }
+
+    /// A block of focus time gives way to a meeting at the same time.
+    private static func isAlone(_ event: CalendarEvent) -> Int { event.meeting == nil && event.guests.isEmpty ? 1 : 0 }
 
     private static func isTimed(_ event: CalendarEvent) -> Bool { !event.isAllDay && !event.isDeclined }
 }

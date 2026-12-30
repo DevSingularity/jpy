@@ -9,7 +9,7 @@ struct CalendarSettings: View {
 
     var body: some View {
         if !hasAccess { access }
-        closed.onAppear(perform: model.refresh)
+        closed.task { await model.watchAccounts() }
         tile
         if hasAccess, let list = model.list {
             Section { destination(list) }

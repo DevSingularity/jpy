@@ -120,13 +120,13 @@ final class CountdownModel: ActivityModel {
     private func compactItem(_ item: CountdownItem) -> CompactItem {
         let isEmoji = CountdownIcon.isEmoji(item.icon)
         return CompactItem(activity: .countdown, symbol: isEmoji ? ActivityID.countdown.symbol : item.icon, tint: item.tint.color,
-                           text: count(item).short, leading: isEmoji ? item.icon : nil)
+                           text: count(item).short, leading: isEmoji ? item.icon : nil, spoken: "\(item.title), \(count(item).text)")
     }
 
     private func passedItem(_ unit: TimePassed.Unit) -> CompactItem {
         let passed = passed(unit)
         return CompactItem(activity: .countdown, symbol: ActivityID.countdown.symbol, tint: ActivityID.countdown.tint,
-                           text: passed.percent, progress: passed.fraction)
+                           text: passed.percent, progress: passed.fraction, spoken: "\(passed.percent) of the \(unit == .month ? "month" : "year") has passed")
     }
 
     // MARK: Changing

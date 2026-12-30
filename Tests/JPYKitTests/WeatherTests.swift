@@ -93,6 +93,15 @@ struct WeatherTests {
         #expect(Place.named(after: .gmt, in: table) == nil)
     }
 
+    @Test func retiredNamesLeadToTodaysCity() throws {
+        #expect(Place.renamed(zone("America/Montreal"), in: "# x\nL America/Toronto America/Montreal")?.identifier == "America/Toronto")
+        let lost = TimeZone.knownTimeZoneIdentifiers.filter { id in
+            id.contains("/") && Place.named(after: zone(id), in: Place.zoneTable) == nil
+                && Place.renamed(zone(id)).flatMap { Place.named(after: $0, in: Place.zoneTable) } == nil
+        }
+        #expect(lost == [])
+    }
+
     @Test func theTableOnThisMacCanBeRead() throws {
         let place = try #require(Place.named(after: zone("Europe/Copenhagen"), in: Place.zoneTable))
         #expect(place.region == "Denmark" && abs(place.latitude - 55.67) < 0.05)

@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 
 extension CGImageSource {
     /// No side is longer than `side` pixels. Turned the way the camera was held.
-    func picture(upTo side: Int) -> CGImage? {
-        CGImageSourceCreateThumbnailAtIndex(self, 0, [
+    func picture(upTo side: Int, at index: Int = 0) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(self, index, [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: side,
         ] as CFDictionary)

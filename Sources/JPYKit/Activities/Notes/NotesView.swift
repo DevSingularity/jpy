@@ -13,7 +13,7 @@ struct NotesView: View {
         Tile(padding: 0) {
             HStack(spacing: 0) {
                 if size == .full, hasSeveral {
-                    NoteList(model: model) {}.frame(width: 168)
+                    NoteList(model: model) {}.frame(width: 168).focusSection()
                     Rectangle().fill(Theme.raised).frame(width: 1)
                 }
                 VStack(spacing: 0) {
@@ -57,6 +57,7 @@ struct NotesView: View {
 private struct NoteList: View {
     let model: NotesModel
     let onPick: () -> Void
+    @FocusState private var focused: Int?
 
     var body: some View {
         FadingScroll {
@@ -66,8 +67,10 @@ private struct NoteList: View {
                         model.select(note.id)
                         onPick()
                     }
+                    .focused($focused, equals: note.id)
                 }
             }
+            .arrowKeys(through: model.notes.map(\.id), focus: $focused)
             .padding(.vertical, 8)
             .padding(.horizontal, 6)
         }

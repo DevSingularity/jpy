@@ -10,6 +10,8 @@ import Testing
             for text in activity.typed {
                 if let action = QuickAction.parse(text) {
                     #expect(action.activity == activity, "\(text)")
+                } else if let command = GlobalAction.allCases.first(where: { $0.aliases.contains { $0.lowercased() == text } }) {
+                    #expect(command.activity == activity, "\(text)")
                 } else {
                     #expect(time.answer(text) != nil, "\(text)")
                 }
