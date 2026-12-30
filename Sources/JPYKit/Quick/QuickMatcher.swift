@@ -115,7 +115,10 @@ struct QuickMatcher {
         let text = query.trimmingCharacters(in: .whitespaces)
         if let wanted = Emoji.query(in: text) { return emoji(wanted) + (snippetGroup(text).map { [$0] } ?? []) }
         let search = search(text)
-        var groups = options.order.filter(shows).compactMap { group($0, search) }
+        let shown = options.order.filter(shows), found = shown.map { group($0, search) }
+        // Files arrive late and match loosely, so they do not count.
+        let isFound = zip(shown, found).contains { $1 != nil && $0 != .files && $0 != .pictures }
+        var groups = isFound ? found.compactMap { $0 } : zip(shown, found).compactMap { $1 ?? group($0, search.tolerant) }
         // With a good answer above them, files are an aside.
         if groups.contains(where: { $0.best > 0.85 }), let files = groups.firstIndex(where: { $0.section.title == QuickKind.files.title }) {
             groups[files].section.items = Array(groups[files].section.items.prefix(3))
@@ -141,6 +144,16 @@ struct QuickMatcher {
         let wanted: SearchText
         /// Results whose keyword begins like this. Nearly always none.
         let named: [String: Double]
+        /// Looks for what was probably meant.
+        var allowsMistakes = false
+
+        var tolerant: Search {
+            var copy = self
+            copy.allowsMistakes = true
+            return copy
+        }
+
+        func score(_ text: SearchText) -> Double? { allowsMistakes ? text.mistakenScore(wanted) : text.score(wanted) }
     }
 
     private func search(_ text: String) -> Search {
@@ -152,7 +165,7 @@ struct QuickMatcher {
         switch kind {
         // An answer is exact, so it beats any match.
         case .answers: answer(to: search.text).map { (QuickSection(title: "Answer", items: [.init(content: .answer($0))]), .infinity) }
-        case .apps: ranked(kind, apps.map { (.init(content: .app($0.app)), $0.text.score(search.wanted)) }, search, limit: 8)
+        case .apps: ranked(kind, apps.map { (.init(content: .app($0.app)), search.score($0.text)) }, search, limit: 8)
         case .commands: ranked(kind, commandMatches(search), search, limit: 6)
         case .snippets: ranked(kind, snippets.map { (.init(content: .snippet($0)), Self.best($0.name, $0.keyword, search)) }, search, limit: 5)
         case .links: ranked(kind, links.map { link in
@@ -179,7 +192,7 @@ struct QuickMatcher {
 
     /// Typing a keyword exactly wins.
     private static func best(_ name: String, _ keyword: String, _ search: Search) -> Double? {
-        [SearchText(name).score(search.wanted), score(keyword: keyword, search.key)].compactMap { $0 }.max()
+        [search.score(SearchText(name)), score(keyword: keyword, search.key)].compactMap { $0 }.max()
     }
 
     private static func score(keyword: String, _ key: String) -> Double? {
@@ -197,19 +210,19 @@ struct QuickMatcher {
             // "Report" alone is far more often a file than a bug.
             if command.item.content == .command(.feedback), "report".hasPrefix(search.key) { return (command.item, nil) }
             // Loose matches on words the row does not show would look like mistakes.
-            let alias = command.aliases.compactMap { $0.score(search.wanted) }.filter { $0 >= 0.5 }.max().map { $0 * 0.92 }
-            return (command.item, [command.title.score(search.wanted), alias].compactMap { $0 }.max())
+            let alias = command.aliases.compactMap(search.score).filter { $0 >= 0.5 || search.allowsMistakes }.max().map { $0 * 0.92 }
+            return (command.item, [search.score(command.title), alias].compactMap { $0 }.max())
         }
     }
 
     private func agendaMatches(_ search: Search) -> [(QuickItem, Double?)] {
         agenda.events.map { entry in
             let event = QuickEvent(entry.event, at: now)
-            let score = [entry.title.score(search.wanted), event.joins ? entry.joining.score(search.wanted) : nil].compactMap { $0 }.max()
+            let score = [search.score(entry.title), event.joins ? search.score(entry.joining) : nil].compactMap { $0 }.max()
             // What is over is only there to look back at.
             return (.init(content: .event(event)), score.map { entry.event.end < now ? $0 - 0.2 : $0 })
         } + agenda.tasks.map { task in
-            (.init(content: .task(task.item, due: task.item.due?.label(at: now, calendar: .current))), task.title.score(search.wanted))
+            (.init(content: .task(task.item, due: task.item.due?.label(at: now, calendar: .current))), search.score(task.title))
         }
     }
 

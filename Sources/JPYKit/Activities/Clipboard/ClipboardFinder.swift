@@ -53,7 +53,11 @@ final class ClipboardFinder {
     var filter = ClipboardFilter.all { didSet { if filter != oldValue { showPreview(); search(keepsSelection: false) } } }
     var results: [ClipboardItem] { found.items }
     /// Not Equatable, or every change would compare ten thousand copies.
-    private struct Found { var items: [ClipboardItem] = [] }
+    private struct Found: Sendable {
+        var items: [ClipboardItem] = []
+        /// Nothing had the words as they were typed.
+        var isClose = false
+    }
     private var found = Found()
     /// The part of the results on screen. Grows as the list is scrolled.
     private(set) var rows: [Row] = []
@@ -79,7 +83,7 @@ final class ClipboardFinder {
     /// Each kind in the order it has before a search, made once per change of the history.
     @ObservationIgnored private var ordered: [ClipboardFilter: [ClipboardItem]] = [:]
     /// A search on its way. The last answer stays until it is there.
-    @ObservationIgnored private var search: (rank: @Sendable () -> [ClipboardItem], keepsSelection: Bool, task: Task<Void, Never>)?
+    @ObservationIgnored private var search: (rank: @Sendable () -> Found, keepsSelection: Bool, task: Task<Void, Never>)?
 
     /// In the order they were copied, which is how they are pasted.
     var chosen: [ClipboardItem] { chosenIDs.isEmpty ? [] : results.filter { chosenIDs.contains($0.id) }.sorted { $0.date < $1.date } }
@@ -167,7 +171,7 @@ final class ClipboardFinder {
     func showMore() {
         guard limit < results.count else { return }
         limit += Self.pageSize
-        rows = Self.rows(for: Array(results.prefix(limit)), groups: groups, isSearching: !query.isEmpty, now: .now)
+        rows = Self.rows(for: Array(results.prefix(limit)), groups: groups, isSearching: !query.isEmpty, isClose: found.isClose, now: .now)
         slots = rows
     }
 
@@ -175,9 +179,13 @@ final class ClipboardFinder {
         let keepsSelection = keepsSelection && search?.keepsSelection != false
         search?.task.cancel()
         search = nil
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return show(inOrder(), isSearching: false, keepsSelection) }
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return show(Found(items: inOrder()), isSearching: false, keepsSelection) }
         let rank = { @Sendable [query, filter, items, groups] in
-            ClipboardRanking.matches(query, in: filter.kind.map { kind in items.filter { $0.kind == kind } } ?? items, groups: groups)
+            let items = filter.kind.map { kind in items.filter { $0.kind == kind } } ?? items
+            let found = ClipboardRanking.matches(query, in: items, groups: groups)
+            guard found.isEmpty else { return Found(items: found) }
+            let close = ClipboardRanking.close(to: query, in: items)
+            return Found(items: close, isClose: !close.isEmpty)
         }
         search = (rank, keepsSelection, Task { [weak self] in
             let found = await Task.detached(priority: .userInitiated, operation: rank).value
@@ -205,19 +213,19 @@ final class ClipboardFinder {
         return result
     }
 
-    private func show(_ items: [ClipboardItem], isSearching: Bool, _ keepsSelection: Bool) {
-        let previous = keepsSelection ? selected?.id : nil
-        found.items = items
+    private func show(_ found: Found, isSearching: Bool, _ keepsSelection: Bool) {
+        let previous = keepsSelection ? selected?.id : nil, items = found.items
+        self.found = found
         if keepsSelection { chosenIDs.formIntersection(items.map(\.id)) } else { chooseNone() }
         if chosenIDs.count < 2 { chooseNone() }
         index = previous.flatMap { id in items.firstIndex { $0.id == id } } ?? (keepsSelection ? min(index, max(items.count - 1, 0)) : 0)
         limit = max(Self.pageSize, index + Self.pageSize / 2)
-        rows = Self.rows(for: Array(items.prefix(limit)), groups: groups, isSearching: isSearching, now: .now)
+        rows = Self.rows(for: Array(items.prefix(limit)), groups: groups, isSearching: isSearching, isClose: found.isClose, now: .now)
         slots = rows + slots.prefix(Self.screenful).dropFirst(rows.count)
     }
 
-    nonisolated static func rows(for items: [ClipboardItem], groups: [ClipboardGroup] = [], isSearching: Bool, now: Date, calendar: Calendar = .current) -> [Row] {
-        var rows: [Row] = [], last: String?
+    nonisolated static func rows(for items: [ClipboardItem], groups: [ClipboardGroup] = [], isSearching: Bool, isClose: Bool = false, now: Date, calendar: Calendar = .current) -> [Row] {
+        var rows: [Row] = isClose ? [.header("Close to what you typed", id: "close")] : [], last: String?
         let days = days(before: now, calendar)
         for (index, item) in items.enumerated() {
             if !isSearching {
