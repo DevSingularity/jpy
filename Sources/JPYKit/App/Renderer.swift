@@ -374,7 +374,7 @@ enum Renderer {
         }
     }
 
-    private static func demoServices() -> Services {
+    static func demoServices() -> Services {
         let services = emptyServices()
         services.loadDemo()
         return services
@@ -409,7 +409,7 @@ enum Renderer {
         return window.contentView.flatMap(snapshot)
     }
 
-    private static func offscreen(_ view: some View, size: CGSize) -> NSWindow {
+    static func offscreen(_ view: some View, size: CGSize) -> NSWindow {
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -420,7 +420,7 @@ enum Renderer {
         return window
     }
 
-    private static func snapshot(_ host: NSView) -> Data? {
+    static func snapshot(_ host: NSView) -> Data? {
         let size = host.bounds.size
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
