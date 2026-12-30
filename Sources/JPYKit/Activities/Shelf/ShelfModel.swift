@@ -286,12 +286,16 @@ final class ShelfModel: ActivityModel {
         for promise in promises {
             arriving += 1
             let isReady = withSlot { slot, finish in
-                promise.deliver(to: slot) { result in
+                var remaining = 0
+                remaining = promise.deliver(to: slot) { result in
                     Task { @MainActor in
                         delivered(result)
-                        finish()
+                        remaining -= 1
+                        if remaining == 0 { finish() }
                     }
                 }
+                arriving += remaining - 1
+                left += remaining - 1
             }
             if !isReady { delivered(.failure(CocoaError(.fileWriteUnknown))) }
         }

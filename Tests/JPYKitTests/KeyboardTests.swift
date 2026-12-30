@@ -3,7 +3,7 @@ import Testing
 @testable import JPYKit
 
 /// Without this setting of macOS, Tab only stops at text and at our own dials.
-@MainActor private let reachesButtons: Bool = { _ = NSApplication.shared; return NSApp.isFullKeyboardAccessEnabled }()
+@MainActor let reachesButtons: Bool = { _ = NSApplication.shared; return NSApp.isFullKeyboardAccessEnabled }()
 
 @MainActor @Suite struct KeyboardTests {
     @Test func arrowsMoveThroughAGrid() {

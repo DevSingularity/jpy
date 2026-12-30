@@ -89,6 +89,24 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
 @MainActor @Suite struct ToolsTests {
     // MARK: Keep awake
 
+    @Test func anotherSetupDoesNotLetTheMacSleep() {
+        let preferences = Preferences(defaults: nil), power = FakePower()
+        (preferences.values.pages, preferences.values.pinned, preferences.values.compactOrder) = ([], [.tools], [])
+        preferences.values.clipboardShortcut = nil
+        let awake = KeepAwake(power: power, battery: FakeBattery(nil), running: FakeApps(), defaults: nil)
+        let tools = ToolsModel(awake: awake, colors: ColorPicker(defaults: nil, sample: { _ in }, write: { _ in }),
+                               microphone: Microphone(inputs: FakeInputs(nil), defaults: nil), preferences: preferences)
+        let services = Services(preferences: preferences, tools: tools)
+        services.syncRunning()
+        awake.turnOn(.twoHours)
+        preferences.values.pinned = []
+        services.syncRunning()
+        #expect(power.live.count == 1 && awake.session != nil)
+        awake.turnOff()
+        services.leave(.tools)
+        #expect(!services.isVisiting(.tools))
+    }
+
     @Test func onlyOneAssertionLives() {
         let power = FakePower(), awake = KeepAwake(power: power, defaults: nil)
         awake.turnOn(.half)

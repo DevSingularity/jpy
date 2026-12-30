@@ -363,16 +363,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showSettings(_ section: SettingsSection) {
         notch?.close()
         settings.section = section
-        if settingsWindow == nil {
-            let room = NSScreen.main?.visibleFrame.height ?? 680
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: min(680, room)),
-                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                                  backing: .buffered, defer: false)
-            window.title = "jpy Settings"
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(services: services, navigation: settings))
-            window.contentMinSize = CGSize(width: 640, height: 420)
-            window.center()
+        if settingsWindow?.contentView == nil {
+            let window = SettingsWindow(services: services, navigation: settings)
+            if let frame = settingsWindow?.frame { window.setFrame(frame, display: false) }
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)

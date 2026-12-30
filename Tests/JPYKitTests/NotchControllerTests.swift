@@ -53,6 +53,15 @@ import Testing
         controller.close()
     }
 
+    @Test func changingDisplaysDuringADropKeepsTheDropTarget() throws {
+        let laptop = try island(1), monitor = try island(2)
+        controller.show(on: laptop)
+        defer { controller.close() }
+        controller.dragEntered(on: monitor)
+        #expect(controller.isOpen(on: monitor))
+        #expect(services.state.solo == .shelf && services.state.isDropTarget)
+    }
+
     @Test func onlyOneDisplayOpensAndTheOthersStayClosed() throws {
         let laptop = try island(1), monitor = try island(2)
         #expect(laptop.place.metrics == NotchMetrics(notchWidth: 180, height: 32, hasNotch: true) && !monitor.place.metrics.hasNotch)

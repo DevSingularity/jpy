@@ -40,6 +40,15 @@ import Testing
         #expect(values.display == .notch)
     }
 
+    @Test func anUnknownOptionKeepsOtherOptionsInTheSameComponent() {
+        let values = Preferences.decode(Data(#"{"notesOptions":{"textSize":"futureSize","counter":"characters","checksSpelling":true}}"#.utf8))
+        #expect(values.notesOptions.textSize == .standard)
+        #expect(values.notesOptions.counter == .characters)
+        #expect(values.notesOptions.checksSpelling)
+        let names = Preferences.decode(Data(#"{"clocksOptions":{"homeName":"Mum's","timeFormat":"decimal"}}"#.utf8))
+        #expect(names.clocksOptions.homeName == "Mum's", "What a person typed cannot be chosen again.")
+    }
+
     @Test func absurdNumbersOnlyLoseThemselves() {
         let values = Preferences.decode(Data(#"{"focusMinutes":9000000000000000000,"calendarOptions":{"notice":9000000000000000000},"places":[{"name":"x","region":"","latitude":1e300,"longitude":0}],"hoverDelay":0.5}"#.utf8))
         #expect(values.focusMinutes == 25 && values.calendarOptions.notice == 15 && values.places.count == 1 && values.places[0].name != "x")

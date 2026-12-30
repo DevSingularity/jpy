@@ -8,7 +8,7 @@ struct EventComposer: View {
     private var text: Binding<String> {
         Binding { model.draft?.text ?? "" } set: { text in
             // The field also writes when it takes focus, which must not hide a failure.
-            guard text != model.draft?.text else { return }
+            guard model.draft?.isSaving == false, text != model.draft?.text else { return }
             model.draft?.text = text
             model.draft?.failure = nil
         }
@@ -21,6 +21,7 @@ struct EventComposer: View {
                 .font(.islandTitle)
                 .focused($isFocused)
                 .onSubmit(model.saveDraft)
+                .disabled(model.draft?.isSaving == true)
                 .accessibilityLabel("New event")
                 // The system draws its own prompt too faint for this surface.
                 .background(alignment: .leading) {
@@ -33,7 +34,9 @@ struct EventComposer: View {
             preview.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
-                Button("Cancel") { model.draft = nil }.buttonStyle(IslandButtonStyle())
+                Button("Cancel", action: model.cancelDraft)
+                    .buttonStyle(IslandButtonStyle())
+                    .disabled(model.draft?.isSaving == true)
                 Button("Add", action: model.saveDraft)
                     .buttonStyle(IslandButtonStyle(kind: .filled, tint: Theme.red))
                     .disabled(model.parsedDraft == nil || model.draft?.isSaving == true)

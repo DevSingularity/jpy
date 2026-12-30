@@ -199,7 +199,7 @@ final class CalendarModel: ActivityModel {
     }
 
     func escape() -> Bool {
-        if draft != nil { draft = nil } else if openedID != nil { openedID = nil } else if month != nil { toggleMonth() } else { return false }
+        if draft != nil { cancelDraft() } else if openedID != nil { openedID = nil } else if month != nil { toggleMonth() } else { return false }
         return true
     }
 
@@ -277,6 +277,10 @@ final class CalendarModel: ActivityModel {
     }
 
     var destination: CalendarSource? { list?.destination(preferring: preferences.values.newEventCalendar) }
+
+    func cancelDraft() {
+        if draft?.isSaving != true { draft = nil }
+    }
 
     func saveDraft() {
         guard let event = parsedDraft, draft?.isSaving == false else { return }
