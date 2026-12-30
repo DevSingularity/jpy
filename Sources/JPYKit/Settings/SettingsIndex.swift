@@ -46,6 +46,12 @@ enum SettingsIndex {
         .about: ["Version", "License", "Source code"],
     ]
 
+    /// Not there before macOS 15.
+    private static var translations: [(String, String)] {
+        guard #available(macOS 15, *) else { return [] }
+        return [("Translate into", "Language, Translation, Translator"), ("Languages on this Mac", "Download, Translation, Offline")]
+    }
+
     private static let options: [(SettingsSection, [(String, String)])] = [
         (.general, [
             ("Open at login", "Start, Launch, Startup"), ("Open on hover", "Pointer, Mouse"), ("Hover delay", "Speed, Wait"),
@@ -63,14 +69,14 @@ enum SettingsIndex {
         ]),
         (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
         (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
-        (.search, [
-            ("Answers", "Calculator, Units, Dictionary, Define"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
+        (.search, translations + [
+            ("Answers", "Calculator, Units, Currencies, Exchange rates, Dictionary, Define, Password, QR code, Port"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Notes", "Words in notes, Obsidian"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Keywords and shortcuts", "Alias, Hotkey, Abbreviation"), ("Recent things before you type", "Privacy, History"), ("Offer what fits a copy", "Clipboard, Date, Address, Suggestion"), ("What you use", "Forget, Privacy, Habits"),
             ("Import from Raycast", "Choose file, Snippets, Quicklinks"), ("Add folder…", "Scripts"), ("Scripts", "Raycast, Script commands, Folder, Shell, Python"),
         ]),
         (.shortcuts, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
-            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Paste one after another", ""),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Open today's note", "Daily note, Journal"), ("Paste one after another", ""),
         ]),
         (.alerts, [
             ("Show volume and brightness in the notch", "Sound, Double, Twice, Hardware alerts, Media keys, Permission, Accessibility"), ("Volume", "Speaker, Mute"),
@@ -79,7 +85,7 @@ enum SettingsIndex {
             ("Preview alert", "Sample"), ("Play preview", "Example"), ("Replace system alerts", "Media keys, Overlay"),
         ]),
         (.component(.calendar), [
-            ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Offer Mirror before calls", "Camera, Meeting, Suggestion"), ("Only in working hours", "Quiet, Weekend"),
+            ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Alert on every display", "Full screen, Reminder, Meeting, Late, Snooze, Large"), ("Time left while an event runs", "Remaining, End, While closed"), ("Offer Mirror before calls", "Camera, Meeting, Suggestion"), ("Only in working hours", "Quiet, Weekend"),
             ("Day strip", "Week, Monday, Sunday"), ("List", "Days ahead"), ("All-day events", ""), ("Declined events", ""), ("Open calls in", "Browser, Join, Meeting, Google Meet, Safari, Chrome, Firefox"), ("Add new events to", "Default calendar"), ("Sync accounts", "Refresh"),
         ]),
         (.component(.weather), [
@@ -101,15 +107,18 @@ enum SettingsIndex {
             ("Beside the camera", "While closed, Reviews, Failing checks"),
         ]),
         (.component(.script), [
-            ("Show command", "Select, Shell"), ("Add command", "Example, Disk space, Git status, Battery health"), ("Edit command…", "Shell, zsh"), ("Delete command", "Remove"),
+            ("Show command", "Select, Shell, Edit, Delete, Order"), ("Add command", "Example, Disk space, Git status, Battery health, Card, Shell, zsh"),
             ("Run every", "Interval, Schedule, Refresh"), ("Colour by exit status", "Code, Success, Failure"),
             ("Beside the camera", "While closed, First line, Exit status"), ("When clicked", "Copy, Open link, Run again"),
+            ("Show progress of other programs", "Build, Terminal, jpylive, Live, Folder, zsh"),
         ]),
         (.component(.clocks), [
             ("Add a city", "Time zone, World clock"), ("City", "Home, Your name"), ("Short label", "Home, Abbreviation"), ("Has working hours", "Office hours"), ("Show AM and PM while closed", "12 hour"), ("Left of the camera", "While closed"), ("Right of the camera", "While closed"),
             ("Time format", "12 hour, 24 hour"), ("Whole page opens with", "Planner"),
         ]),
-        (.component(.notes), [("Text size", "Font"), ("Count", "Words, Characters"), ("Check spelling", ""), ("Show in Finder", "Files, Folder")]),
+        (.component(.notes), [("Text size", "Font"), ("Count", "Words, Characters"), ("Check spelling", ""), ("Show in Finder", "Files, Folder"),
+            ("Folder", "Obsidian, Vault, iCloud Drive, Location, Markdown"), ("Name of today's note", "Daily note, Obsidian, Journal, Date"),
+        ]),
         (.component(.countdown), [
             ("Add a date", "Birthday, Holiday"), ("Say it the day before", "Reminder, Notification, Alert"), ("Count in", "Weeks, Weekdays"), ("Hours on the last day", ""), ("Order", "Sort"), ("Keep dates that are over", "Past"), ("Tile opens with", "Time passed"), ("Beside the camera", "While closed, Month, Year"),
         ]),

@@ -21,13 +21,6 @@ struct NotesSettings: View {
         } footer: {
             SectionNote("Command plus and minus change the size too. Type - [ ] and a space for a checklist, or = after a sum for its answer.")
         }
-        Section {
-            LabeledContent {
-                Button("Show in Finder", action: model.showInFinder)
-            } label: {
-                Text("\(model.notes.count) \(model.notes.count == 1 ? "note" : "notes")")
-                Text("Plain text files, never uploaded.")
-            }
-        }
+        NoteFolderSettings(model: model, preferences: preferences)
     }
 }

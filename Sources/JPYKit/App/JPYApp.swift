@@ -259,6 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // Left open out of sight, it would keep Escape from every other app until the end.
         notch?.close()
+        services.meetingAlerts.dismiss()
         guard services.tasks.prepareToQuit() else { return .terminateNow }
         let panels: [NSWindow] = (notch?.islands.values.map(\.panel) ?? []) + services.standalone.open.values.map(\.panel)
         let shown = (panels + [settingsWindow, welcomeWindow, feedback?.window].compactMap { $0 }).filter(\.isVisible)
@@ -367,12 +368,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showWindowsAccess()
         case .act(let action):
             // The notch shows what happened once it is closed.
-            if action != .script { notch?.close() }
+            if action != .script, action != .today { notch?.close() }
             run(action)
         case .setup(let id, _):
             services.preferences.values.switchTo(id)
             notch?.close()
-        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart, .ejectDisks, .volume, .output:
+        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart, .end, .ejectDisks, .volume, .output:
             // Search does these itself.
             break
         }

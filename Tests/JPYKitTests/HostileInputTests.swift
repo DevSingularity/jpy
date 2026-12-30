@@ -17,7 +17,7 @@ private let us = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE
         "<a href=\"", "<br>", "<", ">", "</a>", "\"", "&amp;", "-::~", "::-", "https://", "http://", "zoom.us/j/1", "://", "@", "…", "\n", "\r\n", " ", " ", " ", "\t", "\u{0}",
         "\u{1B}[31m", "\u{1B}", "\u{202E}", "\u{FEFF}", "e\u{301}", "\u{301}", "👩‍👩‍👧", "京都", "٣", "９", "½", "0", "1", "12", "31", "2026", "2027-02-29", "99999999999999999999",
         "9223372036854775807", "-9223372036854775808", "1e999", "nan", "inf", "-", "/", ":", ".", ",", "'", "am", "pm", "at ", "in ", "to ", "of ", "every ", "since ", "next ", "%", "(", ")", "^", "*", "=",
-        "{date}", "{clipboard}", "{", "}", "[", "]", "`", "\\", "#", "|", "$(x)", "tomorrow", "May", "friday", "days until ", "time in ", "tokyo", "km", "h", "m", "timer ", "event ", "task ", "rgb(", "hsl(",
+        "{date}", "{clipboard}", "{", "}", "[", "]", "`", "\\", "#", "|", "$(x)", "tomorrow", "May", "friday", "days until ", "time in ", "tokyo", "km", "h", "m", "timer ", "translate ", " in german", "usd", "€", "qr ", "event ", "task ", "rgb(", "hsl(",
     ]
 
     private static func text(_ random: inout Seeded) -> String {
@@ -43,7 +43,7 @@ private let us = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE
             if let due = entry.parse(text).due { _ = due.label(at: now, calendar: calendar) }
             if let event = QuickAdd.parse(text, on: now, now: now, calendar: calendar) { #expect(event.end >= event.start && !event.title.isEmpty) }
             if let color = ClipboardColor(text) { _ = (color.hex, color.rgb, color.hsl) }
-            _ = (Pace.parse(text), PullScope(text).search, AppVersion(text), VolumeChange(typed: text), ScriptText.words(in: text), ScriptImport.markdown(text), ReleaseFeed.plain(text))
+            _ = (Pace.parse(text), PullScope(text).search, AppVersion(text), VolumeChange(typed: text), ScriptText.words(in: text), PortProgram.port(in: text), Password.length(in: text), RateTable(Data(text.utf8), loaded: now), CurrencyQuestion(text + " usd in eur"), ScriptImport.markdown(text), ReleaseFeed.plain(text))
         }
     }
 

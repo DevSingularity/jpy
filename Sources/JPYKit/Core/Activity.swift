@@ -158,8 +158,12 @@ struct CompactItem: Equatable {
     var leading: String?
     /// Set when this one needs the person now, such as an agent waiting for an answer.
     var needsAttention = false
+    /// Set when this is happening now, in a component that otherwise shows readings.
+    var isUnderWay = false
     /// For VoiceOver, in place of `leading` and `text`, where those are too short to follow.
     var spoken: String?
+
+    var isLive: Bool { isUnderWay || activity.isLive }
 
     var spokenText: String { spoken ?? [leading, text].compactMap { $0 }.joined(separator: ", ") }
 }

@@ -169,6 +169,7 @@ enum Renderer {
             desk("tools-six", .tools) { $0.preferences.values.toolsOptions.tools = [.awake, .darkMode, .desktopIcons, .microphone, .output, .color] }
             desk("windows-first", .windows) { _ in }
         }
+        renderScript(to: folder)
         for shape in [MirrorOptions.Shape.tile, .whole, .circle] {
             for size in [ActivitySize.half, .full] {
                 for hasLight in [false, true] {
@@ -202,6 +203,7 @@ enum Renderer {
             scene("clocks-unmarked", .clocks) { $0.clocks.clearTimes() }
             scene("clocks-suggested", .clocks) { $0.clocks.clearTimes(); $0.clocks.suggest(around: []) }
         }
+        renderNotes(to: folder)
         island("tasks-note") { services in
             services.state.phase = .open
             services.state.solo = .tasks
@@ -301,10 +303,31 @@ enum Renderer {
                 services.quick.query = query
             }
         }
-        for (name, query) in [("volume", "volume"), ("output", "sound output"), ("eject", "eject"), ("add-event", "event Lunch with Sam 1pm"), ("file", "budget"), ("picture", "signups")] {
+        for (name, query) in [("volume", "volume"), ("output", "sound output"), ("eject", "eject"), ("add-event", "event Lunch with Sam 1pm"), ("file", "budget"), ("picture", "signups"), ("note", "lemons"), ("today", "daily note")] {
             island("quick-\(name)", height: 440) { services in
                 (services.state.phase, services.state.tall) = (.open, .quick)
                 services.quick.query = query
+            }
+        }
+        for look in Look.allCases {
+            for (name, query) in [("translate", "translate Thanks for the quick reply, see you tomorrow! to german"), ("translate-long", "translate Thank you for getting back to us so quickly about the privacy rules. We will talk about the speed limit tomorrow afternoon. to german"), ("translate-missing", "translate good morning to japanese"), ("rates", "2,500 usd in rupees"),
+                                  ("port", "port 3000"), ("password", "password 20"), ("qr", "qr https://example.com/menu")] {
+                island("quick-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    services.quick.query = query
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+                }
+            }
+            island("clipboard-translated-\(look.rawValue)", height: 440) { services in
+                services.preferences.values.appearanceOptions = look.options
+                (services.state.phase, services.state.tall) = (.open, .clipboard)
+                let paster = Paster(preferences: services.preferences) {}
+                Task {
+                    services.clipboard.finder.filter = .text
+                    [.forms, .move(20)].forEach { services.clipboard.perform($0, with: paster) }
+                    await services.clipboard.translateShown()
+                }
             }
         }
         island("quick-quit", height: 440) { services in
@@ -365,6 +388,7 @@ enum Renderer {
                 }
             }
         }
+        renderMeetingAlert(to: folder)
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
         renderSetups(to: folder)
@@ -410,6 +434,74 @@ enum Renderer {
         }
     }
 
+    /// In a folder somebody chose: ready, and everything that can be wrong with it.
+    private static func renderNotes(to folder: URL) {
+        let long = ["Besprechung zur Barrierefreiheitsstärkungsgesetzgebung, Donnerstag, 31. Dezember 2026", "2026-12-31", "Groceries", "📚 Books"].enumerated().map { Note(id: $0 + 10, name: $1) }
+        let text = "---\ntags: [work]\n---\n- [x] Agenda verschicken\n- [ ] Raum für die Besprechung buchen"
+        func opened(_ state: Note.LoadState) -> [Note] { [Note(id: 1, name: "Design review", text: state == .loaded ? text : "", saved: text, state: state)] + long }
+        let scenes: [(String, @MainActor (NotesModel) -> Void)] = [
+            ("folder", { $0.showDemo((0..<130).reduce(into: opened(.loaded)) { $0.append(Note(id: 100 + $1, name: "Note \($1)")) }) }),
+            ("both", { $0.showDemo(opened(.loaded), keptBoth: true) }),
+            ("today", { $0.showDemo([Note(id: 9, name: "Daily/2026-12-31", state: .loaded)] + long.filter { $0.name != "2026-12-31" }) }),
+            ("cloud", { $0.showDemo(opened(.inCloud)) }),
+            ("refused", { $0.showDemo(opened(.refused("It is too large for a note. Another app can open it."))) }),
+            ("gone", { $0.showDemo([Note(id: 1)], failure: "The folder “Vault” does not exist.") }),
+        ]
+        for (name, show) in scenes {
+            for look in [Look.original, .mono] {
+                for size in [ActivitySize.half, .full] {
+                    let services = demoServices(), width = size == .half ? Theme.halfWidth : Theme.fullWidth
+                    services.preferences.values.appearanceOptions = look.options
+                    show(services.notes)
+                    write(services.view(for: .notes, size: size).frame(width: width, height: Theme.contentHeight).padding(Theme.margin).foregroundStyle(Theme.primary).background(Theme.ink).environment(\.colorScheme, .dark),
+                          size: CGSize(width: width + Theme.margin * 2, height: Theme.contentHeight + Theme.margin * 2), to: folder.appending(path: "notes-\(name)-\(size == .half ? "half" : "full")-\(look.rawValue).png"))
+                }
+            }
+        }
+        for isChosen in [false, true] {
+            let services = demoServices()
+            if isChosen { services.notes.showDemo(opened(.loaded)) }
+            write(Form { NotesSettings(model: services.notes, preferences: services.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 540, height: 720), to: folder.appending(path: "options-notes\(isChosen ? "-folder" : "").png"))
+        }
+    }
+
+    /// Cards of every kind, side by side and alone, and what other programs are doing.
+    private static func renderScript(to folder: URL) {
+        func scene(_ name: String, isClosed: Bool = false, half: Bool = false, _ show: (Services) -> Void) {
+            let services = demoServices(), size = CGSize(width: 760, height: isClosed ? 60 : 240)
+            services.preferences.values.compactOrder = [.script]
+            services.preferences.values.pages = [Page(left: .script, right: half ? .timer : nil)]
+            (services.state.phase, services.state.pageIndex) = (isClosed ? .closed : .open, 0)
+            show(services)
+            write(NotchRootView(services: services).frame(width: size.width, height: size.height).background(alignment: .top) { Desktop() }, size: size, to: folder.appending(path: "script-\(name).png"))
+        }
+        for count in 1...4 {
+            scene("\(count)") { $0.preferences.values.scriptOptions.commands = ScriptModel.samples.prefix(count).map(\.command) }
+        }
+        for (index, sample) in ScriptModel.samples.enumerated() { scene("half-\(index + 1)", half: true) { $0.preferences.values.scriptOptions.selectedID = sample.command.id } }
+        let entries = ProgramProgress.samples()
+        for half in [true, false] {
+            let side = half ? "-half" : ""
+            scene("progress\(side)", half: half) { $0.script.progress.loadDemo(entries) }
+            for (index, name) in ["running", "bare", "failed", "done"].enumerated() { scene("progress-\(name)\(side)", half: half) { $0.script.progress.loadDemo([entries[index]]) } }
+            scene("odd\(side)", half: half) { $0.script.showOddSamples() }
+        }
+        scene("closed-chosen", isClosed: true) { _ in }
+        scene("closed-symbol", isClosed: true) { $0.preferences.values.scriptOptions.selectedID = ScriptModel.samples[1].command.id }
+        scene("closed-needs-you", isClosed: true) { $0.script.showOddSamples() }
+        for (index, name) in ["running", "bare"].enumerated() { scene("closed-\(name)", isClosed: true) { $0.script.progress.loadDemo([entries[index]]) } }
+        scene("closed-failed", isClosed: true) { $0.script.progress.loadDemo([entries[2]], justOver: entries[2]) }
+        scene("closed-done", isClosed: true) { $0.script.progress.loadDemo([entries[3]], justOver: entries[3]) }
+        scene("closed-left", isClosed: true) { $0.preferences.values.keepsRightSideFree = true; $0.script.progress.loadDemo([entries[0]]) }
+        for shows in [false, true] {
+            let services = demoServices()
+            services.preferences.values.scriptOptions.showsProgress = shows
+            write(Form { ScriptSettings(model: services.script, preferences: services.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 540, height: 1080), to: folder.appending(path: "script-settings\(shows ? "-progress" : "").png"))
+        }
+    }
+
     /// The whole page, with two of jpy's own shortcuts the same.
     private static func renderShortcuts(to folder: URL) {
         let services = demoServices(), key = HotKey(keyCode: 46, modifiers: [.control, .option])
@@ -417,6 +509,47 @@ enum Renderer {
         services.preferences.values[shortcut: .act(.join)] = HotKey(keyCode: 38, modifiers: [.control, .option])
         write(Form { ShortcutsSettings(quick: services.quick, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 960)
             .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 960), to: folder.appending(path: "shortcuts-clash.png"))
+    }
+
+    /// The large alert, as one display sees it.
+    private static func renderMeetingAlert(to folder: URL) {
+        func scene(_ name: String, minutesLate: Int = -1, count: Int = 1, showsDetails: Bool = true, title: String? = nil, place: String? = nil, look: Look? = look,
+                   size: CGSize = CGSize(width: 1470, height: 956), locale: Locale = .current) {
+            let services = demoServices(), calendar = services.calendar
+            calendar.showDemoAlert(minutesLate: minutesLate, count: count, title: title, place: place)
+            guard let card = MeetingAlertCard(events: calendar.alert.events, now: calendar.now, showsDetails: showsDetails, locale: locale) else { return }
+            write(MeetingAlertView(card: card, canWaitForTheStart: calendar.alert.canWaitForTheStart(at: calendar.now), isStill: true)
+                .environment(\.component, .calendar).appearance((look ?? .original).options, hasCamera: false).frame(width: size.width, height: size.height).background { Wallpaper() },
+                size: size, to: folder.appending(path: "meeting-alert-\(name).png"))
+        }
+        scene("one")
+        scene("early", minutesLate: -5)
+        scene("now", minutesLate: 0)
+        scene("late", minutesLate: 2)
+        scene("several", count: 3)
+        scene("many", count: 6)
+        scene("unknown", showsDetails: false)
+        for look in Look.allCases { scene("look-\(look.rawValue)", minutesLate: -3, look: look) }
+        scene("german", minutesLate: -5, title: "Abstimmung der Donaudampfschifffahrtsgesellschaft über die Barrierefreiheit der neuen Anlegestellen im nächsten Frühjahr",
+              place: "Besprechungsraum Harburg, Straße der Städtepartnerschaften 114, 21073 Hamburg", locale: Locale(identifier: "de_DE"))
+        scene("small", minutesLate: -5, title: "Quarterly planning with everyone", size: CGSize(width: 720, height: 1024), locale: Locale(identifier: "en_US"))
+        for isOneSided in [false, true] {
+            let services = demoServices()
+            (services.preferences.values.compactOrder, services.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
+            services.preferences.values.calendarOptions.showsTimeLeft = true
+            services.calendar.showDemoCall(minutesLate: 12)
+            write(NotchRootView(services: services).frame(width: 760, height: 60).background { Desktop() }, size: CGSize(width: 760, height: 60),
+                  to: folder.appending(path: "meeting-left\(isOneSided ? "-left" : "").png"))
+        }
+        let waiting = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        for (name, size, width) in [("half", ActivitySize.half, Theme.halfWidth), ("full", .full, Theme.fullWidth)] {
+            write(waiting.view(for: .calendar, size: size).frame(width: width, height: Theme.contentHeight).padding(Theme.margin).foregroundStyle(Theme.primary).background(Theme.ink).environment(\.colorScheme, .dark),
+                  size: CGSize(width: width + Theme.margin * 2, height: Theme.contentHeight + Theme.margin * 2), to: folder.appending(path: "meeting-loading-\(name).png"))
+        }
+        let services = demoServices()
+        services.preferences.values.calendarOptions.alert = .one
+        write(Form { CalendarSettings(model: services.calendar, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 900), to: folder.appending(path: "meeting-settings.png"))
     }
 
     /// Setups that come by themselves.

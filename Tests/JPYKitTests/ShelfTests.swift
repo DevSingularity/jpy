@@ -470,6 +470,8 @@ import UniformTypeIdentifiers
         var arrived = 0
         let arrivals = ShelfArrivals(of: model.items, received: [], in: folder.path, since: ShelfArrivals.now) { _ in arrived += 1 }
         for number in 0..<2000 { try Data().write(to: build.appending(path: "part-\(number).o")) }
+        // macOS leaves out file events for a moment after so many, on any thread. This test is about what the others cost.
+        try await Task.sleep(for: .seconds(1.5))
         try Data("x".utf8).write(to: target.appending(path: "Report 2.pdf"))
         try await eventually("the copy is seen") { arrived == 1 }
         #expect(arrivals.looked <= 2, "\(arrivals.looked) names were looked at on the main thread")

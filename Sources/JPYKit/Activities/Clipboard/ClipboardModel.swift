@@ -50,6 +50,10 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored var lastTurn: Task<Void, Never>?
     /// Adds a snippet to Search under a name. False when it could not be saved. Until it is set, the action is left out.
     @ObservationIgnored var saveSnippet: ((_ name: String, _ text: String) -> Bool)?
+    /// The one of Search. Until it is set, translating is left out.
+    @ObservationIgnored var translator: Translator?
+    /// What the list of other ways shows for the copy it is about.
+    var translation: (id: ClipboardItem.ID, outcome: Translator.Outcome)?
     /// Replaceable in tests.
     @ObservationIgnored var isAllowed: (NSPasteboard) -> Bool = ClipboardReader.isAllowed
     /// macOS began to refuse copies, which nobody would notice until one is missing.
@@ -406,6 +410,7 @@ final class ClipboardModel: ActivityModel {
         pictures.forgetPreviews()
         deleted = []
         message = nil
+        translation = nil
         finder.reset()
     }
 

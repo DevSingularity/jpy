@@ -26,7 +26,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Windows | Snap windows, the reason people buy window managers | |
 | Devices | Headphones, mouse and keyboard battery before they run out | |
 | Countdowns | Days until a launch, a trip or a birthday | |
-| Script | Shows the output of your own command | |
+| Script | Shows the output of your own commands as text or cards, and the progress of other programs | |
 
 ## Make it yours
 
@@ -38,7 +38,7 @@ A setup keeps a whole arrangement under a name, so one Mac can look different fo
 
 Clipboard history is what many people keep a launcher for, so it is a first-class screen with its own shortcut (Shift Command V), not only a tile. It keeps 90 days on this Mac unless you choose otherwise, skips copies marked as private and ignored apps, finds text inside images, and pastes into the app in front.
 
-Search (Option Space) opens apps and files, does sums and conversions, pastes snippets and runs jpy's own commands. It also finds events for today and tomorrow and tasks due today, only from what this Mac may already read. It quits or restarts an app, puts the Mac to sleep and empties the clipboard, and asks once before it ends or deletes anything. When nothing matches, it offers to use what was typed. It covers what people pay clipboard, snippet, window and keep-awake apps for. Any result can have a keyword and a shortcut, and a folder of scripts takes the place of a store: no extension runs inside jpy, and none is offered to download. It is not a launcher platform.
+Search (Option Space) opens apps and files, does sums, conversions and translations, pastes snippets and runs jpy's own commands. It also finds events for today and tomorrow and tasks due today, only from what this Mac may already read. It quits or restarts an app, puts the Mac to sleep and empties the clipboard, and asks once before it ends or deletes anything. When nothing matches, it offers to use what was typed. It covers what people pay clipboard, snippet, window and keep-awake apps for. Any result can have a keyword and a shortcut, and a folder of scripts takes the place of a store: no extension runs inside jpy, and none is offered to download. It is not a launcher platform.
 
 What Search does not do, and why, is in [How Search compares](SEARCH_COMPARED.md).
 
@@ -76,7 +76,7 @@ In this order. Each one is here because people ask for it or leave over it, not 
 2. **A signed and notarized release.** macOS then opens jpy without refusing first, and an update keeps its permissions. Homebrew [asks for it too](https://brew.sh/2025/11/12/homebrew-5.0.0/). It needs a paid Apple developer account, which is not decided.
 3. **Seeing which coding session waits for you.** Built, and waiting for a trial with real sessions. See below.
 
-Not planned: hiding menu bar icons, which macOS 27 does itself, and answering coding sessions from the notch, because a click could land on another command than the one you read.
+Not planned: hiding menu bar icons, because macOS 27 puts the ones that do not fit behind an arrow and broke several apps that hide more, and answering coding sessions from the notch, because a click could land on another command than the one you read.
 
 ## Later
 
@@ -86,4 +86,4 @@ Some things are finished or close to it, but wait on a branch of their own until
 - **Capture**, for text, codes and pictures from anywhere on screen: `parked/capture`.
 - **Seeing which coding session waits for you**, with a click that goes to its terminal: `parked/agent-approvals`.
 
-Slack and Gmail need reviewed apps. Notifications have no public API. Music comes back as its own component.
+Slack and Gmail would need either an app that each of them reviews, or an access of your own that takes many steps to set up. Notifications have no public API. Music comes back as its own component.
