@@ -63,7 +63,7 @@ struct DayScrubber: View {
     }
 
     private func marks(in scale: DayScale) -> [HourMarks.Mark] {
-        let calendar = ClockMath.calendar(model.localTimeZone)
+        let calendar = Calendar.gregorian(in: model.localTimeZone)
         return [3, 6, 9, 12, 15, 18, 21].compactMap { hour in
             guard let date = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: scale.window.start) else { return nil }
             let title = model.uses24Hour ? "\(hour)" : "\(hour % 12 == 0 ? 12 : hour % 12) \(hour < 12 ? "AM" : "PM")"

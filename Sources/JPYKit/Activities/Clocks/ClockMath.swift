@@ -19,12 +19,6 @@ enum ClockMath {
     static let step = 15
     static let stepSeconds = TimeInterval(step * 60)
 
-    static func calendar(_ zone: TimeZone) -> Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        return calendar
-    }
-
     static func minuteOfDay(_ date: Date, in zone: TimeZone) -> Int {
         let seconds = Int(date.timeIntervalSince1970.rounded(.down)) + zone.secondsFromGMT(for: date)
         return ((seconds % 86_400) + 86_400) % 86_400 / 60
@@ -67,7 +61,7 @@ enum ClockMath {
     }
 
     static func day(of date: Date, in zone: TimeZone) -> DateInterval {
-        calendar(zone).dateInterval(of: .day, for: date) ?? DateInterval(start: date, duration: 86_400)
+        Calendar.gregorian(in: zone).dateInterval(of: .day, for: date) ?? DateInterval(start: date, duration: 86_400)
     }
 
     static func entry(for place: ClockPlace, at date: Date, localTimeZone: TimeZone, format: ClockFormat) -> ClockEntry {

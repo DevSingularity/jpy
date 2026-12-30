@@ -7,11 +7,7 @@ struct WallDay: Hashable, Comparable {
     var day: Int
 
     /// Counting in UTC keeps daylight saving out of the arithmetic.
-    private static let utc = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
-    }()
+    private static let utc = Calendar.gregorian(in: .gmt)
 
     /// nil for a day that does not exist, such as 30 February.
     init?(_ year: Int, _ month: Int, _ day: Int) {
