@@ -79,11 +79,20 @@ final class FullscreenAlerts {
 /// Whether others may be looking at a display, or somebody watches something on it. Asks for no permission.
 enum DisplayUse {
     static func isBusy(_ display: CGDirectDisplayID) -> Bool {
-        CGDisplayIsInMirrorSet(display) != 0 || isWatched() || isHeldAwake()
+        CGDisplayIsInMirrorSet(display) != 0 || isWatched() ?? true || isHeldAwake()
     }
 
-    /// Recorded or shared. Without an answer from macOS it counts as watched.
-    private static func isWatched() -> Bool { watcher?() ?? true }
+    enum Audience { case nobody, unknown, others }
+
+    /// Who may read what covers these displays. A call or slides on a second display cannot be told from a film, so with those it is not known.
+    static func audience(of displays: [CGDirectDisplayID]) -> Audience {
+        let isWatched = isWatched()
+        if isWatched == true || displays.contains(where: { CGDisplayIsInMirrorSet($0) != 0 }) { return .others }
+        return isWatched == nil || isHeldAwake() ? .unknown : .nobody
+    }
+
+    /// Recorded or shared. nil without an answer from macOS.
+    private static func isWatched() -> Bool? { watcher?() }
 
     private typealias Watcher = @convention(c) () -> Bool
     private static let watcher: Watcher? = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)

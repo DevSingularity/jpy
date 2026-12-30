@@ -42,6 +42,7 @@ final class Services {
     var reveal: (ActivityID) -> Void = { _ in }
     private(set) lazy var alerts = HeldAlerts(canBeSeen: { [devices] in devices.canBeSeen() }) { [hud] in hud.show($0, for: $1) }
     private var alertWatch: ChoiceWatch<[Bool]>?
+    private(set) lazy var meetingAlerts = MeetingAlertWindows(calendar: calendar, preferences: preferences)
     private var callWatch: ChoiceWatch<Bool>?
     private var setupSwitcher: SetupSwitcher?
     /// Opens the feedback panel, about a failure or empty. Set by the app.
@@ -230,9 +231,12 @@ final class Services {
         clipboard.say = { [hud] in hud.show($0, for: 3) }
         Paster.onlyCopied = { [hud] in hud.show(.onlyCopied, for: 3) }
         pulls.warn = { [alerts] in alerts.say($0, for: 6) }
+        // An end is news for a moment, so it is not kept for later.
+        calendar.warn = { [weak self, hud] in if self?.holdsAlerts == false { hud.show($0, for: 6) } }
         countdown.warn = { [alerts] in alerts.say($0, for: 6) }
         timer.warn = { [alerts] in alerts.say($0, for: 6) }
         connectComponents()
+        meetingAlerts.start()
         syncRunning()
         resumeTimer()
         quick.start()
