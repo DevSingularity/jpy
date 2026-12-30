@@ -144,6 +144,8 @@ final class CountdownModel: ActivityModel {
     /// Returns false when a name or a date is still missing.
     @discardableResult
     func commit(_ draft: CountdownDraft) -> Bool {
+        // Settings can be the first to touch the list. Saving without loading would lose what was there.
+        load()
         guard loadError == nil, let item = draft.item(today: today, locale: locale) else { return false }
         if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item } else { items.append(item) }
         save()
@@ -202,7 +204,7 @@ final class CountdownModel: ActivityModel {
         }
     }
 
-    private func load() {
+    func load() {
         guard !hasLoaded, !isDemo else { return }
         hasLoaded = true
         switch store.load() {

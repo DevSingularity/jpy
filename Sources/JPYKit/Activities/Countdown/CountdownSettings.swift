@@ -25,6 +25,7 @@ struct CountdownSettings: View {
         } header: { Text("Dates") } footer: {
             SectionNote("Also \"Launch in 3 weeks\" or \"No sugar since 1 May\". A first emoji becomes the icon.")
         }
+        .onAppear { model.load() }
         Section {
             Picker("Count in", selection: options.style) {
                 Text("Days").tag(CountdownOptions.Style.days)

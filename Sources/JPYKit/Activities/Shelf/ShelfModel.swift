@@ -47,6 +47,7 @@ final class ShelfModel: ActivityModel {
 
     @ObservationIgnored private(set) lazy var actions = ShelfActions(model: self)
     /// nil keeps everything in memory.
+    @ObservationIgnored var clock = ClockCheck()
     @ObservationIgnored private var store: ShelfStore?
     /// Where new pictures and zips go.
     @ObservationIgnored private let madeFolder: URL
@@ -116,6 +117,7 @@ final class ShelfModel: ActivityModel {
             selection = []
             undoable = nil
             dropZone = nil
+            if saveFailed { save() }
             sweep()
             actions.viewDisappeared()
         }
@@ -214,6 +216,7 @@ final class ShelfModel: ActivityModel {
     }
 
     func removeExpired() {
+        guard clock.isPlausible(.now) else { return }
         let expired = items.expired(afterDays: options.clearsAfterDays, now: .now)
         if !expired.isEmpty, !isDemo { remove(expired) }
     }
