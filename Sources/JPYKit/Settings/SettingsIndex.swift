@@ -60,7 +60,7 @@ enum SettingsIndex {
         (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
         (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
         (.search, [
-            ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"),
+            ("Answers", "Calculator, Units"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Recent things before you type", "Privacy, History"), ("What you use", "Forget, Privacy, Habits"),
             ("Import from Raycast", "Choose file, Snippets, Quicklinks"),
         ]),
