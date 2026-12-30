@@ -5,9 +5,10 @@ import SwiftUI
 /// Component windows and Search. Places and pins stay in memory.
 extension Check {
     /// The real presenting, on the displays of this check.
-    func makeWindows(fades: Bool = true) -> StandaloneWindows {
+    func makeWindows() -> StandaloneWindows {
         var screen = StandaloneWindows.Screen()
-        if !fades { screen.present = { $0.orderFrontRegardless(); $0.makeKey() } }
+        // Otherwise it looks under the real pointer.
+        screen.isClickInApp = { true }
         screen.areas = { [unowned self] in displays.map { $0.frame.insetBy(dx: 0, dy: 40) } }
         screen.main = { [unowned self] in displays.first.map { $0.frame.insetBy(dx: 0, dy: 40) } ?? .zero }
         screen.pointer = { [unowned self] in pointer }
