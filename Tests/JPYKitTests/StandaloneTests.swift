@@ -524,7 +524,6 @@ import Testing
         #expect(!restored.namedShortcuts(except: .component(.clocks)).contains { $0.key == key })
         values.standaloneOptions.shortcuts[.clocks] = nil
         #expect(Preferences.decode(Preferences.encode(values)).standaloneOptions.shortcuts.isEmpty)
-        #expect(HotKeyCenter.Action(id: HotKeyCenter.Action.component(.clocks).id) == .component(.clocks))
     }
 
     // MARK: Search

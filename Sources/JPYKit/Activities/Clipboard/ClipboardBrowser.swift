@@ -34,7 +34,7 @@ struct ClipboardBrowser: View {
             if let item = finder.selected { AccessibilityNotification.Announcement(item.spokenLabel).post() }
         }
         .onChange(of: finder.chosenIDs.count) { _, count in
-            if count > 1 { AccessibilityNotification.Announcement("\(count) copies chosen").post() }
+            if count > 0 { AccessibilityNotification.Announcement(count == 1 ? "1 copy chosen" : "\(count) copies chosen").post() }
         }
         .onChange(of: model.message) { _, message in
             if let message { AccessibilityNotification.Announcement(message).post() }
@@ -44,7 +44,7 @@ struct ClipboardBrowser: View {
     private var top: some View {
         HStack(spacing: 10) {
             switch finder.pane {
-            case .preview, .actions: search
+            case .preview, .actions, .forms: search
             case .edit:
                 symbol("pencil")
                 Text("Edit, then \(model.verbs.use.lowercased())").font(.islandTitle)
@@ -96,7 +96,9 @@ struct ClipboardBrowser: View {
                 Group {
                     if finder.pane == .actions, let item = finder.subject {
                         ClipboardActionList(item: item, model: model, paster: paster)
-                    } else if finder.chosen.count > 1 {
+                    } else if finder.pane == .forms {
+                        ClipboardFormList(model: model, paster: paster)
+                    } else if !finder.chosenIDs.isEmpty {
                         ClipboardChosen(items: finder.chosen, model: model)
                     } else {
                         ClipboardPreview(item: finder.subject ?? selected, model: model)

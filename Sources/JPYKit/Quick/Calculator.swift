@@ -71,6 +71,11 @@ enum Calculator {
             case "(": result.append(.open)
             case ")": result.append(.close)
             case "=" where index == 0 || index == characters.count - 1: break
+            // "20% off 80" is 80% of 80.
+            case "o" where characters[index...].starts(with: "off"):
+                guard result.popLast() == .percent, case .number(let less)? = result.popLast() else { return nil }
+                result += [.number(100 - less), .percent, .of]
+                index += 2
             case "o" where index + 1 < characters.count && characters[index + 1] == "f":
                 result.append(.of)
                 index += 1

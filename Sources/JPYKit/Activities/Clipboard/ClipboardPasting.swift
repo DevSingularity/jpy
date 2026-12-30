@@ -94,6 +94,33 @@ extension ClipboardModel {
         }
     }
 
+    /// The chosen form of one copy, or of several as one text.
+    func useForm(presses: Bool, with paster: Paster) {
+        let chosen = finder.chosen, place = finder.actionIndex
+        guard let subject = finder.subject, forms.indices.contains(place) else { return }
+        guard !isDemo, !isPasting else { return }
+        let items = chosen.count > 1 ? chosen : [subject]
+        let form = chosen.count > 1 ? nil : ClipboardForm.all(for: subject)[place].form
+        isPasting = true
+        let pressing = paster.pressingPaste
+        Task {
+            var texts: [String] = []
+            for item in items {
+                let isCut = item.isTruncated && item.kind == .text
+                texts.append(isCut ? await payload(for: item).text : ClipboardForm.source(item))
+            }
+            isPasting = false
+            catchUp()
+            finder.showPreview()
+            finder.chooseNone()
+            let text = if let form { form.applied(to: texts[0], of: subject) ?? texts[0] } else { ClipboardJoin.allCases[place].joined(texts.filter { !$0.isEmpty }) }
+            if presses { return _ = pressing.paste { $0.setString(text, forType: .string) } }
+            put { $0.setString(text, forType: .string) }
+            onlyCopied()
+            paster.dismiss()
+        }
+    }
+
     /// Returns once the picture is in the folder, or could not be put there.
     func savePicture(_ item: ClipboardItem) async {
         guard !isDemo, item.kind == .image else { return }

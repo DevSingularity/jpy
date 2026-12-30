@@ -47,6 +47,17 @@ struct SearchText: Sendable, Equatable {
         return scattered(words.flatMap { $0 })
     }
 
+    /// The same for a query with typing mistakes. Below every real match.
+    func mistakenScore(_ query: SearchText) -> Double? {
+        let mine = starts.map { start in Array(characters[start...].prefix { $0 != " " }) }
+        var mistakes = 0
+        for word in query.characters.split(separator: " ").map(Array.init) {
+            guard let least = mine.compactMap({ $0.starts(with: word) ? 0 : TypingMistake.count(word, in: $0) }).min() else { return nil }
+            mistakes += least
+        }
+        return mistakes == 0 ? nil : 0.4 / Double(mistakes) + 0.05 * Double(query.characters.count) / Double(max(characters.count, query.characters.count))
+    }
+
     private func has(_ word: [Character], at offset: Int) -> Bool {
         offset + word.count <= characters.count && characters[offset..<offset + word.count].elementsEqual(word)
     }

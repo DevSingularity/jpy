@@ -100,6 +100,14 @@ enum QuickCommand: Hashable {
         }
     }
 
+    /// False for what only opens something.
+    var acts: Bool {
+        switch self {
+        case .open, .clipboard, .settings, .library, .feedback: false
+        default: true
+        }
+    }
+
     var verb: String {
         switch self {
         case .open(_, let place): "Open \(place.phrase)"
@@ -192,6 +200,8 @@ struct QuickAnswer: Equatable {
     /// Plain form for the pasteboard, without grouping.
     var copy: String
     var note: String?
+    /// The preview then shows all of `copy` as text to read.
+    var isLong = false
 }
 
 struct QuickItem: Identifiable, Equatable {
@@ -201,21 +211,26 @@ struct QuickItem: Identifiable, Equatable {
         case event(QuickEvent), task(TaskItem, due: String?)
         /// A copied image, by the line in it that was looked for.
         case picture(ClipboardItem, line: String)
+        case script(SearchScript)
     }
 
     /// What VoiceOver says for a result.
     var spoken: String { [title, detail].compactMap { $0 }.joined(separator: ", ") }
 
+    static let appPrefix = "app:"
     static let filePrefix = "file:"
+    static let scriptPrefix = "script:"
     static let emojiPrefix = "emoji:"
 
     var content: Content
     /// Offered for whatever was typed, below the results or in place of them.
     var isFallback = false
+    /// Only close to what was typed.
+    var isGuess = false
 
     var id: String {
         switch content {
-        case .app(let app): "app:\(app.path)"
+        case .app(let app): Self.appPrefix + app.path
         case .command(let command): "command:\(command.id)"
         case .snippet(let snippet): "snippet:\(snippet.id.uuidString)"
         case .answer: "answer"
@@ -226,6 +241,7 @@ struct QuickItem: Identifiable, Equatable {
         case .picture(let item, _): "picture:\(item.id)"
         case .link(let link, _): isFallback ? "web" : "link:\(link.id.uuidString)"
         case .emoji(let emoji): Self.emojiPrefix + emoji.text
+        case .script(let script): Self.scriptPrefix + script.path
         }
     }
 
@@ -238,8 +254,9 @@ struct QuickItem: Identifiable, Equatable {
         case .action(let action): action.title
         case .file(let file): file.name
         case .picture(_, let line): line
-        case .link(let link, let query): query.isEmpty ? link.name : "Search \(link.name) for “\(query)”"
+        case .link(let link, let query): query.isEmpty ? link.name : link.isSearch ? "Search \(link.name) for “\(query)”" : "\(link.name) with “\(query)”"
         case .emoji(let emoji): emoji.name
+        case .script(let script): script.title
         case .event(let event): event.title
         case .task(let task, _): task.title
         }
@@ -256,6 +273,7 @@ struct QuickItem: Identifiable, Equatable {
         case .picture(let item, _): "\(item.source.name), \(item.shortTime)"
         case .link(let link, let query): query.isEmpty && !link.keyword.isEmpty ? link.keyword : nil
         case .emoji: nil
+        case .script(let script): script.package ?? URL(fileURLWithPath: script.path).deletingLastPathComponent().lastPathComponent
         case .event(let event): event.when
         case .task(let task, let due): due ?? task.source.title
         }
@@ -268,6 +286,7 @@ struct QuickItem: Identifiable, Equatable {
         case .app: "Open"
         case .snippet, .emoji, .picture: pastes ? "Paste" : "Copy"
         case .answer: "Copy"
+        case .script: "Run"
         case .action(let action): action.verb
         case .file, .link: "Open"
         case .event(let event): event.joins ? "Join" : "Show in Calendar"
@@ -277,9 +296,9 @@ struct QuickItem: Identifiable, Equatable {
 
     func secondaryTitle(pastes: Bool) -> String? {
         switch content {
-        case .app, .file: "Show in Finder"
+        case .app, .file, .script: "Show in Finder"
         // What was copied is on the clipboard already.
-        case .link(let link, _): link == .maps ? nil : "Copy address"
+        case .link(let link, _): link == .maps ? nil : link.isFile ? "Show in Finder" : "Copy address"
         case .command(.open(_, let place)): "Open \(place.other.phrase)"
         case .command, .action, .task: nil
         case .event(let event): event.joins ? "Show in Calendar" : event.event.meeting == nil ? nil : "Join"
@@ -291,6 +310,15 @@ struct QuickItem: Identifiable, Equatable {
     var component: ActivityID? { if case .command(.open(let activity, _)) = content { activity } else { nil } }
 
     var file: FileEntry? { if case .file(let file) = content { file } else { nil } }
+
+    /// What to confirm before it runs. nil for the rest.
+    var question: String? {
+        switch content {
+        case .command(let command): command.question ?? (isGuess && command.acts ? "\(command.title)?" : nil)
+        case .script(let script): script.needsConfirmation || isGuess ? "Run \(script.title)?" : nil
+        default: nil
+        }
+    }
 
     var isLink: Bool { if case .link = content { true } else { false } }
 

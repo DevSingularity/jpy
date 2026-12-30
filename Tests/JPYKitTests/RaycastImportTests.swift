@@ -12,14 +12,14 @@ import Testing
         [{"name": "Email", "text": "sam@example.com", "keyword": "@@"},
          {"name": "Plain", "text": "No keyword"},
          {"name": "Stamp", "text": "{datetime} {cursor}{clipboard}"},
-         {"name": "Later", "text": "{date offset=\"+2d\"} and {code}"},
+         {"name": "Later", "text": "{date offset=\"+2d\"} and {code}"}, {"name": "Tab", "text": "{browser-tab}"},
          {"name": "", "text": "nameless"}, {"name": "Odd", "text": 5}]
         """#)
-        #expect(found.snippets.map(\.name) == ["Email", "Plain", "Stamp", "Later"])
-        #expect(found.snippets.map(\.keyword) == ["@@", "", "", ""])
-        #expect(found.snippets[2].text == "{date} {time} {clipboard}")
+        #expect(found.snippets.map(\.name) == ["Email", "Plain", "Stamp", "Later", "Tab"])
+        #expect(found.snippets.map(\.keyword) == ["@@", "", "", "", ""])
+        #expect(found.snippets[2].text == "{datetime} {cursor}{clipboard}")
         #expect(found.unfilled == 1)
-        #expect((found.foundSnippets, found.empty) == (6, 2))
+        #expect((found.foundSnippets, found.empty) == (7, 2))
     }
 
     @Test func skipsWhatIsThereAndLeavesKeywordsAlone() throws {
@@ -47,8 +47,10 @@ import Testing
          {"name": "Copied", "link": "https://example.com/{clipboard}"},
          {"name": "Tab", "link": "https://example.com/{browser-tab}"}]
         """#, links: [QuickLink(name: "Site", address: "https://example.com")])
-        #expect(found.links.map(\.address) == ["https://duckduckgo.com/?q={query}", "https://google.com/search?q={query}", "https://example.com/{query}"])
-        #expect(found.unusable == ["Repo", "Folder", "File", "Script", "Copied", "Tab"])
+        #expect(found.links.map(\.address) == ["https://duckduckgo.com/?q={argument}", "https://google.com/search?q={argument name=\"query\"}", "https://example.com/{argument name=\"Query\"}",
+                                              "https://github.com/{argument name=\"org\"}/{argument name=\"repo\"}", "~/Projects/my-app", "/etc/hosts", "https://example.com/{clipboard}"])
+        #expect(found.links.map(\.app) == [nil, nil, nil, nil, "Code", nil, nil])
+        #expect(found.unusable == ["Script", "Tab"])
         #expect((found.foundLinks, found.known) == (10, 1))
     }
 
@@ -75,5 +77,7 @@ import Testing
         #expect(model.links.dropLast() == before[...])
         let again = try load(json, snippets: model.snippets, links: model.links)
         #expect(again.snippets.isEmpty && again.links.isEmpty && again.known == 2)
+        let old = try load(json, links: [QuickLink(name: "Duck", address: "https://duckduckgo.com/?q={query}")])
+        #expect(old.links.isEmpty, "Brought along before blanks had names")
     }
 }

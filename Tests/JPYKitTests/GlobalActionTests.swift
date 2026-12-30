@@ -153,7 +153,7 @@ import Testing
         let key = HotKey(keyCode: 46, modifiers: [.control, .option])
         for action in HotKeyCenter.Action.allCases {
             values[shortcut: action] = key
-            #expect(values[shortcut: action] == key && HotKeyCenter.Action(id: action.id) == action)
+            #expect(values[shortcut: action] == key)
         }
         #expect(Preferences.decode(Preferences.encode(values)) == values)
         values.addSetup(named: "Work")

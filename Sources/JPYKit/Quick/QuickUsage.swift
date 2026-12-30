@@ -33,6 +33,11 @@ struct QuickUsage: Codable, Equatable {
         0.2 * (1 - exp(-weight(of: id, at: date) / 3)) + (picks[query] == id ? 0.3 : 0)
     }
 
+    mutating func forget(_ id: String) {
+        entries[id] = nil
+        picks = picks.filter { $0.value != id }
+    }
+
     func recent(_ count: Int) -> [String] {
         entries.sorted { ($0.value.date, $0.key) > ($1.value.date, $1.key) }.prefix(count).map(\.key)
     }

@@ -19,11 +19,17 @@ struct LinkEditor: View {
                     if hasClash { Caution("Another link uses that keyword.") }
                     TextField("Address", text: $link.address, prompt: Text(verbatim: "https://wiki.example.com/search?q={query}"))
                     if !link.address.isEmpty, link.url(for: "a") == nil {
-                        Caution("Start with https:// or the address of another app.")
+                        Caution("Start with https://, a folder such as ~/Projects, or the address of another app.")
                     }
                     if link.opensApp { Text("This opens another app, not a website.").font(.callout).foregroundStyle(.secondary) }
+                    Picker("Open with", selection: $link.app) {
+                        Text(link.isFile ? "Finder, or the usual app" : "The usual app").tag(String?.none)
+                        // One that is not on this Mac stays chosen.
+                        ForEach(link.app.map { app in model.appNames.contains(app) ? [] : [app] } ?? [], id: \.self) { Text($0).tag(Optional($0)) }
+                        ForEach(model.appNames, id: \.self) { Text($0).tag(Optional($0)) }
+                    }
                 } footer: {
-                    SectionNote("Put {query} where the words you type belong. Leave it out to open the same page every time.")
+                    SectionNote("Put {query} where the words you type belong. For more than one blank give each a name: https://github.com/{argument name=\"owner\"}/{argument name=\"repository\"}. Search then asks for one after the other.")
                 }
             }
             .formStyle(.grouped)

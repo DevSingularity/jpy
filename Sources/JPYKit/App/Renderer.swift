@@ -44,6 +44,25 @@ enum Renderer {
             // The browser starts afresh when it appears.
             Task { services.clipboard.finder.choose(to: services.clipboard.finder.index + 2) }
         }
+        for look in Look.allCases {
+            let scenes: [(String, @MainActor (ClipboardModel, Paster) -> Void)] = [
+                ("marked", { model, paster in [.mark, .move(2), .mark, .move(1)].forEach { model.perform($0, with: paster) } }),
+                ("forms", { model, paster in
+                    model.finder.filter = .colors
+                    model.perform(.forms, with: paster)
+                }),
+                ("joined", { model, paster in [.extend(2), .forms, .move(3)].forEach { model.perform($0, with: paster) } }),
+                ("close", { model, _ in model.finder.query = "turnaruond" }),
+            ]
+            for (name, change) in scenes {
+                island("clipboard-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .clipboard)
+                    let paster = Paster(preferences: services.preferences) {}
+                    Task { change(services.clipboard, paster) }
+                }
+            }
+        }
         island("clipboard-offer", height: 440) { services in
             (services.state.phase, services.state.tall) = (.open, .clipboard)
             services.clipboard.isTrusted = { false }
@@ -221,6 +240,49 @@ enum Renderer {
                 }
             }
         }
+        for look in Look.allCases {
+            for (name, step) in [("blanks", 0), ("choices", 1)] {
+                island("quick-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    services.quick.save(Snippet(name: "Reply to a customer", text: #"Hi {argument name="Name"},\n\nthanks for writing about {argument name="Topic" default="your order"}. I will be back to you by {date offset="+2d"}.\n\n{argument name="Ending" options="Best, Thanks, Speak soon"},\nSam"#.replacing("\\n", with: "\n")))
+                    services.quick.query = "reply"
+                    let paster = Paster(preferences: services.preferences) {}
+                    services.quick.selected.map { services.quick.run($0, paster: paster) }
+                    services.quick.typed = "Maya"
+                    if step == 1 { (1...2).forEach { _ in services.quick.fill(paster: paster) } }
+                }
+            }
+        }
+        for look in Look.allCases {
+            for (name, printed) in [("script", nil), ("output", "Branch   Ahead  Behind\nmain     0      0\nsearch   7      2\nnotes    1      0\n\n3 branches, 1 to merge")] as [(String, String?)] {
+                island("quick-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    let header = "# @raycast.schemaVersion 1\n# @raycast.title Branch report\n# @raycast.mode fullOutput\n# @raycast.icon 🌿\n# @raycast.packageName Git\n# @raycast.description Which branches are ahead of the server."
+                    SearchScript(path: "/Scripts/branches.sh", text: header).map { services.quick.showDemo($0, printing: printed) }
+                }
+            }
+            island("quick-define-\(look.rawValue)", height: 440) { services in
+                services.preferences.values.appearanceOptions = look.options
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = "define serendipity"
+                RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            }
+            for name in ["actions", "keyword", "record", "close"] {
+                island("quick-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    let quick = services.quick
+                    services.preferences.values.searchHandles = [QuickHandle(id: "app:/System/Applications/Mail.app", name: "Mail", keyword: "m", shortcut: HotKey(keyCode: 46, modifiers: [.control, .option]))]
+                    quick.query = name == "close" ? "calendra" : "mail"
+                    guard name != "close", let mail = quick.selected else { return }
+                    quick.toggleActions()
+                    if name == "keyword" { quick.askForKeyword(mail) }
+                    if name == "record", let action = mail.shortcutAction { quick.pane = .recording(mail, action) }
+                }
+            }
+        }
         island("quick-component", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "clock" }
         for (name, query) in [("event", "design"), ("fallback", "xqzt call the printer"), ("setup", "use w"), ("focus", "focus")] {
             island("quick-\(name)", height: 440) { services in
@@ -297,6 +359,11 @@ enum Renderer {
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
         renderSetups(to: folder)
+        let search = demoServices()
+        search.preferences.values.searchHandles = [QuickHandle(id: "app:/System/Applications/Mail.app", name: "Mail", keyword: "m", shortcut: HotKey(keyCode: 46, modifiers: [.control, .option]))]
+        search.quick.options.scriptFolders = ["/Users/sam/Scripts"]
+        write(Form { QuickSettings(model: search.quick) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 2100), to: folder.appending(path: "settings-search-whole.png"))
         renderFeedback(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()

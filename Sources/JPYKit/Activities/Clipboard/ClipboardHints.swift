@@ -8,9 +8,14 @@ struct ClipboardHints: View {
     var body: some View {
         HStack(spacing: 2) {
             switch model.finder.pane {
-            case .preview: if model.finder.chosen.count > 1 { together } else { browsing }
+            case .preview: if !model.finder.chosenIDs.isEmpty { together } else { browsing }
             case .actions:
                 hint("↩", "Choose", .use)
+                hint("esc", "Back", .escape)
+                Spacer(minLength: 0)
+            case .forms:
+                hint("↩", model.verbs.use, .use)
+                if let other = model.verbs.other { hint("⌘↩", other, .useOther) }
                 hint("esc", "Back", .escape)
                 Spacer(minLength: 0)
             case .edit:
@@ -32,7 +37,9 @@ struct ClipboardHints: View {
         let count = model.finder.chosen.count, verbs = model.verbs
         hint("↩", "\(verbs.use) \(count)", .use)
         if let other = verbs.other { hint("⌘↩", "\(other) \(count)", .useOther) }
-        hint("esc", "Choose one", .escape)
+        hint("⌘J", "\(verbs.use) as", .forms)
+        hint("⌘D", model.finder.selected.map { model.finder.chosenIDs.contains($0.id) } == true ? "Leave out" : "Add", .mark)
+        hint("esc", "Choose none", .escape)
         Spacer(minLength: 0)
         hint("⌘⌫", "Delete \(count)", .delete)
     }
@@ -43,7 +50,7 @@ struct ClipboardHints: View {
         if let item {
             hint("↩", verbs.use, .use)
             if let other = verbs.other { hint("⌘↩", other, .useOther) }
-            if let other = item.other(pastesPlain: model.options.pastesPlain) { hint("⇧↩", "\(verbs.use) \(other)", .usePlain) } else { hint("⇧↓", "Choose more", .extend(1)) }
+            if let other = item.other(pastesPlain: model.options.pastesPlain) { hint("⇧↩", "\(verbs.use) \(other)", .usePlain) } else { hint("⌘D", "Choose several", .mark) }
             hint("⌘P", item.isPinned ? "Unpin" : "Pin", .pin)
             hint("⌘K", "Actions", .actions)
         }

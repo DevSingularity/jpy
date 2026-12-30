@@ -362,6 +362,76 @@ import UniformTypeIdentifiers
         model.finish()
     }
 
+    /// What is in the folder the moment jpy quits: the draft, what was ready, and halves of what was not.
+    private func quit(_ model: FeedbackModel) throws -> FeedbackStore {
+        model.save()
+        let next = FeedbackStore(folder: folder.appending(path: "next"))
+        try FileManager.default.createDirectory(at: next.folder, withIntermediateDirectories: true)
+        for name in ["draft.json"] + model.attachments.filter({ $0.state == .ready }).compactMap(\.name) {
+            try FileManager.default.copyItem(at: folder.appending(path: name), to: next.url(name))
+        }
+        for half in ["video-1", "video-1.mp4"] { try Data("half".utf8).write(to: next.url(half)) }
+        return next
+    }
+
+    private func said(_ model: FeedbackModel) -> [String] { AccessibilityTree.read(FeedbackView(model: model) {}, size: FeedbackView.size).map { $0.label + $0.value } }
+
+    @Test func aVideoStillBeingMadeGoesOnTheNextTime() async throws {
+        let source = URL.temporaryDirectory.appending(path: "Holiday \(UUID().uuidString).m4v"), first = model()
+        defer { try? FileManager.default.removeItem(at: source); try? FileManager.default.removeItem(at: folder) }
+        try await film(to: source, seconds: 2)
+        first.text = "See the video"
+        first.add([source])
+        first.add(picture: try #require(FeedbackMedia.encode(picture(), as: .png)))
+        try await eventually("the picture is ready") { first.attachments[1].state == .ready }
+        #expect(first.attachments[0].state == .working)
+        let store = try quit(first)
+
+        let second = FeedbackModel(store: store)
+        #expect(second.text == "See the video" && second.attachments.map(\.state) == [.working, .ready], "\(second.attachments.map(\.state))")
+        #expect(said(second).contains("Video, being prepared"))
+        try await eventually("it is made") { !second.isWorking }
+        #expect(second.files.map(\.lastPathComponent) == ["video-1.mp4", "picture-1.png"] || second.files.map(\.lastPathComponent) == ["video-1.m4v", "picture-1.png"], "\(second.files)")
+        #expect(second.attachments.map(\.state) == [.ready, .ready])
+        let kept = try String(contentsOf: store.url("draft.json"), encoding: .utf8)
+        #expect(!kept.contains("Holiday"), "Its name is not kept longer than needed")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: store.folder.path).count == 3)
+    }
+
+    @Test func anOriginalThatIsGoneIsNamed() async throws {
+        let source = URL.temporaryDirectory.appending(path: "Holiday \(UUID().uuidString).m4v"), first = model()
+        defer { try? FileManager.default.removeItem(at: source); try? FileManager.default.removeItem(at: folder) }
+        try await film(to: source, seconds: 2)
+        first.add([source])
+        let store = try quit(first)
+        try FileManager.default.removeItem(at: source)
+        // Says so again until somebody takes it out.
+        for _ in 0..<2 {
+            let next = FeedbackModel(store: store)
+            #expect(!next.isWorking && said(next).contains { $0.contains(source.lastPathComponent) }, "\(said(next))")
+            next.save()
+        }
+        var opened: [URL] = []
+        var world = FeedbackModel.World()
+        (world.open, world.pasteboard) = ({ opened.append($0); return true }, { [board] in board })
+        let last = FeedbackModel(store: store, world: world)
+        last.text = "Without it"
+        last.openGitHub()
+        #expect(opened.count == 1 && last.files.isEmpty && !opened[0].absoluteString.contains("Holiday"))
+        last.keepEditing()
+        for item in last.attachments { last.remove(item.id) }
+        last.save()
+        #expect(FeedbackModel(store: store).attachments.isEmpty)
+    }
+
+    @Test func aDraftFromBeforeStillOpens() throws {
+        let store = FeedbackStore(folder: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(#"{"addsDetails":false,"files":[],"kind":"idea","text":"Mine"}"#.utf8).write(to: store.url("draft.json"))
+        #expect(store.load() == FeedbackDraft(kind: .idea, text: "Mine", addsDetails: false))
+    }
+
     /// More than the Mac has cores. All at once they took every thread and waited for each other forever.
     @Test func manyVideosAllGetMade() async throws {
         let source = URL.temporaryDirectory.appending(path: "jpy-source-\(UUID().uuidString).m4v"), model = model()

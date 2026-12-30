@@ -20,6 +20,10 @@ struct ShortcutsSettings: View {
         }
         ShortcutGroup(title: "Move the front window", actions: WindowAction.allCases.map(HotKeyCenter.Action.window), quick: quick, preferences: preferences,
                       note: preferences.values.inUse.contains(.windows) ? nil : "They work once Windows is on a page or in the header.")
+        let results = preferences.values.shortcutActions.filter { if case .result = $0 { true } else { false } }
+        if !results.isEmpty {
+            ShortcutGroup(title: "Results of Search", actions: results, quick: quick, preferences: preferences, note: "Press Command K on a result in Search to add one.")
+        }
         ShortcutGroup(title: "Open in a window", actions: ActivityID.library.map(HotKeyCenter.Action.component), quick: quick, preferences: preferences,
                       note: "Press again to close the window. The component does not need a place in the notch.")
         Section {
