@@ -217,7 +217,7 @@ private struct MakeYourOwn: View {
                 SettingsIcon(.component(.script), size: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Make your own").font(.headline)
-                    Text("Script shows what any command prints: a number, a gauge or rows with links. Start from \(ScriptCommand.examples.map(\.title).formatted(.list(type: .or))).")
+                    Text("Script shows what any command prints: a number, a gauge or rows with links. Start from \(ScriptCommand.examples.map(\.title).spokenList(.or)).")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Link("How to write a card", destination: URL(string: "https://github.com/DevSingularity/jpy/blob/main/docs/COMPONENTS.md#cards")!).font(.callout)
                 }

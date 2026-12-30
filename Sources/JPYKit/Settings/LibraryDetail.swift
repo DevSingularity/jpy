@@ -24,7 +24,7 @@ struct LibraryDetail: View {
                 if !options.isEmpty { fact("You can change", options) }
                 if !activity.connectors.isEmpty {
                     HStack(alignment: .firstTextBaseline) {
-                        fact("Works with", activity.connectors.map(\.title).formatted(.list(type: .and)))
+                        fact("Works with", activity.connectors.map(\.title).spokenList(.and))
                         Button("Connect") { navigation.section = .connections }
                     }
                 }
@@ -54,7 +54,7 @@ struct LibraryDetail: View {
     /// The first few, by their names in Settings.
     private var options: String {
         let rows = SettingsIndex.rows.filter { $0.section == .component(activity) }.map(\.title), rest = rows.count - 6
-        return (rest > 1 ? rows.prefix(6) + ["\(rest) more"] : rows).formatted(.list(type: .and))
+        return (rest > 1 ? rows.prefix(6) + ["\(rest) more"] : rows).spokenList(.and)
     }
 
     private func fact(_ title: String, _ text: String) -> some View {
@@ -64,4 +64,9 @@ struct LibraryDetail: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+extension [String] {
+    /// jpy speaks English, whatever language the Mac is in.
+    func spokenList(_ type: ListFormatStyle<StringStyle, [String]>.ListType) -> String { formatted(.list(type: type).locale(Locale(identifier: "en_GB"))) }
 }
