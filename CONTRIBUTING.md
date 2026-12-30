@@ -37,8 +37,9 @@ swift run jpy --demo
 | `Activities` | One folder for each component |
 | `Core` | The component contract, preferences, connections |
 | `Design` | Colours, type and shared controls |
+| `Appearance` | The Appearance page and its looks |
 | `Notch` | The panel itself: opening, closing, pages |
-| `Quick` | Search |
+| `Quick` | Search and shortcuts |
 | `Standalone` | A component in a window of its own |
 | `HUD` | Volume, brightness and charging alerts |
 | `Settings` | The Settings window, and setups |

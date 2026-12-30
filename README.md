@@ -16,7 +16,7 @@ This is an early version. See [what is not there yet](#not-there-yet) before you
 
 ## Install
 
-You need macOS 14 or later.
+You need macOS 14 or later, on a Mac with Apple silicon or Intel.
 
 1. Download the disk image from [Releases](https://github.com/DevSingularity/jpy/releases). If the page is empty, the first release is not out yet, and you can [build jpy yourself](#build-it-yourself).
 2. Open it, drag jpy to Applications, and open jpy from there. macOS refuses the first time.
@@ -30,7 +30,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | Your day | |
 |---|---|
 | **Calendar** | Your week, the next event, and a button to join the call |
-| **Weather** | Now and the coming hours, for any city |
+| **Weather** | Now and the coming hours or days, for any city |
 | **Timer** | Timer, stopwatch and focus rounds |
 | **Tasks** | Today's list from Reminders, Todoist and Linear |
 | **Clocks** | Other time zones, and a time that suits both sides |
@@ -54,15 +54,15 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 
 ## Search and Clipboard
 
-These two are why I need fewer apps.
+These two can take the place of a few other apps.
 
 ![Search](docs/images/search.jpg)
 
-**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, times and dates, pastes your snippets and opens your web links. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk". It can take over your snippets and quicklinks from Raycast.
+**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, times and dates, pastes your snippets and opens your web links. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "join call". It can take over your snippets and quicklinks from Raycast.
 
 ![Clipboard history](docs/images/clipboard.jpg)
 
-**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front. Some apps use the same keys to paste without formatting. Choose others in Settings, **Search**.
+**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front. Some apps use the same keys to paste without formatting. Choose others in Settings, **Shortcuts**.
 
 With Tools and Windows, that covers the everyday part of a launcher, a clipboard manager, a snippet app, a window manager and a keep awake app.
 
@@ -76,13 +76,14 @@ You can export one as a file to share. Names, places, commands, shortcuts, token
 
 ![Clocks in a window of its own](docs/images/window.jpg)
 
-A component does not need a place in the notch. Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Escape or a click elsewhere closes the window, and the pin keeps it open.
+A component does not need a place in the notch. Open it from Search, with its own shortcut, with the window button in the notch, or, for all but Script, with a link such as `jpy://open/clocks`. Escape or a click elsewhere closes the window, and the pin keeps it open.
 
 ## Open it
 
 - Point at the notch, click it, or swipe down on it with two fingers.
 - Swipe sideways to change pages.
 - Right-click a component to customize or remove it.
+- Change the colours and letters in Settings, **Appearance**.
 
 jpy has no Dock icon. Settings and Quit are in its menu bar icon. If the menu bar has no room for the icon, open jpy again from Applications and Settings opens.
 
@@ -92,21 +93,22 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 
 | Address | When | What is sent |
 |---|---|---|
-| `api.open-meteo.com` | You use Weather | The coordinates of the chosen city. Until you choose, that is the city your time zone is named after |
+| `api.open-meteo.com` | Weather is on screen, or you show it while closed | The coordinates of the chosen city. Until you choose, that is the city your time zone is named after |
+| `air-quality-api.open-meteo.com` | You turned on air quality, and Weather is on screen | The same coordinates |
 | `geocoding-api.open-meteo.com` | You search for a city | The text you typed |
 | `api.todoist.com` | You connected Todoist | Your token, filters, and the tasks you add, complete or move |
 | `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add, complete or move |
-| `api.github.com` | You connected GitHub for Pull requests | Your token, and searches for your pull requests, with the owners and repositories you named |
+| `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token, and searches for your pull requests, with the owners and repositories you named |
 | `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
 
-Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A web search, a link or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
+Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A command you save in Script may contact whatever you tell it to. A web search, a link or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
 
 These are all the places it keeps something:
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, token counts and Claude Code limits |
-| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings and setups, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
+| `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, token counts and Claude Code limits. If you go back to an older jpy, also a copy of what the newer one wrote |
+| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, a copy of your old status line, and one entry in `settings.json` |
@@ -131,7 +133,8 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 - Not notarized, and no Homebrew.
 - No music controls and no notifications from other apps.
 - No screen capture.
-- Not tried by hand yet: following your voice, the camera, and real Todoist, Linear and GitHub accounts. If you try them, [tell me what happened](https://github.com/DevSingularity/jpy/issues).
+- **Not tried with a real account yet:** Todoist, Linear and GitHub. They are tested with made-up answers only.
+- **Not tried by hand yet:** the teleprompter following your voice, and the camera in Mirror. If you try any of these, [tell me what happened](https://github.com/DevSingularity/jpy/issues).
 
 [docs/ROADMAP.md](docs/ROADMAP.md) says what comes next and why.
 
@@ -165,4 +168,4 @@ Want to change something? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-[MIT](LICENSE). Weather data by [Open-Meteo.com](https://open-meteo.com/), under CC BY 4.0.
+[MIT](LICENSE). Weather data by [Open-Meteo.com](https://open-meteo.com/), under CC BY 4.0. Air quality data by [CAMS](https://atmosphere.copernicus.eu/).

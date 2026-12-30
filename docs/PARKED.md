@@ -13,7 +13,7 @@ Try them in that order. The first two are the closest to ready.
 
 ## Before you try any of them
 
-A trial build uses the same settings, notes and permissions as your normal jpy. Two of the branches are also older than what you have, and an old jpy drops settings it does not know. So keep a copy first. In Terminal:
+A trial build uses the same settings, notes and permissions as your normal jpy. The branches are also older than what you have, and an old jpy drops settings it does not know. So keep a copy first. In Terminal:
 
 1. Quit jpy from its menu bar icon.
 2. Copy what it keeps:
@@ -83,7 +83,14 @@ git merge origin/parked/capture
 scripts/test.sh
 ```
 
-One conflict today, in `QuickItem.swift`: both sides add lines to the same list, so keep both. Then give `verb` in the same file a case for Capture, `case .capture: "Capture"`, and drop the old one in `primaryTitle`. It brings its own section for `COMPONENTS.md` and its lines for the README. Run `scripts/screenshots.sh` for the pictures in the docs. The welcome does not mention Capture yet, on purpose: asking for Screen Recording in the first minute puts people off. Add it to a need in `Welcome.swift` if you disagree.
+Six files conflict today:
+
+- `QuickItem.swift`: both sides add to the same lists, so keep both. In `primaryTitle`, keep the shorter side from `build/v1`, and give `verb` a case for Capture: `case .capture: "Capture"`.
+- `NotchController.swift`: keep the lines from `build/v1` that hide the notch from recordings, without `trackPrivacy()` and `sharingType`. Add `pictureWatch` and the check for `.selecting` from the branch.
+- `PreferenceFields.swift`: keep the line from `build/v1` and add `captureOptions.shortcuts`.
+- `README.md`, `ROADMAP.md` and `screenshots.sh`: keep `build/v1`, and add what the branch says about Capture. Script is finished now.
+
+It brings its own section for `COMPONENTS.md` and its lines for the README. Run `scripts/screenshots.sh` for the pictures in the docs. The welcome does not mention Capture yet, on purpose: asking for Screen Recording in the first minute puts people off. Add it to a need in `Welcome.swift` if you disagree.
 
 ---
 
@@ -123,7 +130,7 @@ Branch `parked/agent-approvals`.
 
 If anything looks wrong, put your copies back. That undoes everything jpy did to those files.
 
-**How to merge it.** An ordinary merge, but `build/v1` has moved on, and seven files conflict today: the README, `COMPONENTS.md`, `AgentsSettings.swift`, `AgentsView.swift`, `AppEraser.swift`, `DataSettings.swift` and `InstallTests.swift`. Take care in `AppEraser.swift`: "Erase everything" has to take the lines out of the tools' settings before it deletes jpy's folder. Then run `scripts/test.sh`, which also names any option that is missing from the Settings index or the setup rules.
+**How to merge it.** An ordinary merge, but `build/v1` has moved on, and eight files conflict today: the README, `COMPONENTS.md`, `AgentsSettings.swift`, `AgentsView.swift`, `AppEraser.swift`, `DataSettings.swift`, `SetupFile.swift` and `InstallTests.swift`. Take care in `AppEraser.swift`: "Erase everything" has to take the lines out of the tools' settings before it deletes jpy's folder. Then run `scripts/test.sh`, which also names any option that is missing from the Settings index or the setup rules.
 
 ---
 

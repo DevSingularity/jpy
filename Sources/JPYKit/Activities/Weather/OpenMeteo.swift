@@ -1,6 +1,32 @@
 import Foundation
 
 enum OpenMeteo {
+    private struct ClosedForecastResponse: Decodable {
+        var timezone: String
+        var utcOffsetSeconds: Int
+        var current: Forecast.Current
+        var hourly: Hours
+
+        struct Hours: Decodable {
+            var time: [TimeInterval]
+            var precipitationProbability: [Int?]
+
+            enum CodingKeys: String, CodingKey {
+                case time
+                case precipitationProbability = "precipitation_probability"
+            }
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case timezone, current, hourly
+            case utcOffsetSeconds = "utc_offset_seconds"
+        }
+    }
+
+    private struct AirQualityResponse: Decodable {
+        var current: AirQuality
+    }
+
     private struct SearchResults: Decodable {
         struct City: Decodable {
             var name: String
@@ -31,12 +57,34 @@ enum OpenMeteo {
     static func forecast(for place: Place) async throws -> Forecast {
         try await request("api.open-meteo.com", "/v1/forecast", [
             "latitude": String(place.latitude), "longitude": String(place.longitude),
-            "current": "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m",
-            "hourly": "temperature_2m,weather_code,is_day",
-            "daily": "temperature_2m_min,temperature_2m_max",
+            "current": "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,rain,relative_humidity_2m,uv_index",
+            "hourly": "temperature_2m,weather_code,is_day,precipitation_probability",
+            "daily": "temperature_2m_min,temperature_2m_max,weather_code,sunrise,sunset",
+            "minutely_15": "rain", "forecast_minutely_15": "10",
             "temperature_unit": "celsius", "wind_speed_unit": "kmh",
-            "forecast_days": "2", "timezone": "auto", "timeformat": "unixtime",
+            "forecast_days": "7", "forecast_hours": "10", "timezone": "auto", "timeformat": "unixtime",
         ])
+    }
+
+    static func airQuality(for place: Place) async throws -> AirQuality {
+        let response: AirQualityResponse = try await request("air-quality-api.open-meteo.com", "/v1/air-quality", [
+            "latitude": String(place.latitude), "longitude": String(place.longitude),
+            "current": "us_aqi,european_aqi",
+        ])
+        return response.current
+    }
+
+    static func closedForecast(for place: Place) async throws -> Forecast {
+        let response: ClosedForecastResponse = try await request("api.open-meteo.com", "/v1/forecast", [
+            "latitude": String(place.latitude), "longitude": String(place.longitude),
+            "current": "temperature_2m,weather_code,is_day",
+            "hourly": "precipitation_probability", "forecast_hours": "2",
+            "timezone": "auto", "timeformat": "unixtime",
+        ])
+        return Forecast(timezone: response.timezone, utcOffsetSeconds: response.utcOffsetSeconds, current: response.current,
+                        hourly: .init(time: response.hourly.time, temperature: [], weatherCode: [],
+                                      isDay: [], precipitationProbability: response.hourly.precipitationProbability),
+                        daily: .init(low: [], high: []))
     }
 
     static func search(_ query: String) async throws -> [Place] {

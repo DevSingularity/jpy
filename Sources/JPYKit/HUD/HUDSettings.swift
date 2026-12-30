@@ -1,87 +1,75 @@
-import AppKit
 import SwiftUI
 
 struct HUDSettings: View {
     let monitor: HardwareMonitor
     @Bindable var preferences: Preferences
-    @State private var windowVisible = false
+    @State private var preview = "volume"
 
     var body: some View {
-        Section {
+        HUDPreview(options: preferences.values, selection: $preview)
+
+        Section("Alerts") {
             Toggle("Show hardware alerts", isOn: $preferences.values.showsHUD)
-            Toggle(isOn: $preferences.values.hudOptions.showsLevels) {
-                Text("Show volume and brightness")
-                if !preferences.values.replacesSystemAlerts { Text("macOS shows its own too, until you turn on Replace system alerts.") }
+            Group {
+                Toggle(isOn: $preferences.values.hudOptions.showsLevels) {
+                    Text("Show volume and brightness")
+                    if preferences.values.hudOptions.showsLevels && !preferences.values.replacesSystemAlerts {
+                        Text("macOS also shows alerts until Replace system alerts is on.")
+                    }
+                }
+                Group {
+                    Toggle("Volume", isOn: $preferences.values.hudOptions.volume)
+                    Toggle("Display brightness", isOn: $preferences.values.hudOptions.brightness)
+                }
+                .disabled(!preferences.values.hudOptions.showsLevels)
+                Toggle("Keyboard light", isOn: $preferences.values.hudOptions.keyboardLight)
+                Toggle("Headphones", isOn: $preferences.values.hudOptions.headphones)
             }
             .disabled(!preferences.values.showsHUD)
+        }
+
+        Section("Battery") {
             Toggle("Show when power is plugged in or out", isOn: $preferences.values.showsChargingHUD)
                 .disabled(!preferences.values.showsHUD)
+            Toggle("Low battery alert", isOn: $preferences.values.hudOptions.lowBattery)
+                .disabled(!preferences.values.showsHUD)
+            LabeledContent("Battery alert level") {
+                Stepper(value: threshold, in: 5...50) {
+                    Text("\(threshold.wrappedValue)%")
+                }
+                .accessibilityLabel("Battery alert level")
+            }
+            .disabled(!preferences.values.showsHUD || !preferences.values.hudOptions.lowBattery)
+        }
+
+        Section("Appearance") {
+            Picker("Alert style", selection: $preferences.values.hudOptions.style) {
+                ForEach(HUDStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker("Alert duration", selection: $preferences.values.hudOptions.duration) {
+                ForEach(HUDDuration.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
         }
 
         Section {
             Toggle("Replace system alerts", isOn: $preferences.values.replacesSystemAlerts)
 
-            LabeledContent("Accessibility") {
-                if monitor.accessibilityGranted { Text("Allowed") } else { Button("Allow", action: monitor.requestAccessibility) }
-            }
-            if !monitor.accessibilityGranted, AccessMemory.shared.isForgotten { Caution(AccessMemory.explanation) }
-            if monitor.accessibilityGranted, preferences.values.replacesSystemAlerts, !monitor.mediaKeyTapAvailable {
-                Caution("The media keys are not available, so macOS handles volume and brightness.")
+            LabeledContent("Accessibility", value: monitor.accessibilityGranted ? "Granted" : "Not granted")
+            if !monitor.accessibilityGranted {
+                Button("Allow", action: monitor.requestAccessibility)
+                if AccessMemory.shared.isForgotten { Caution(AccessMemory.explanation) }
+            } else if preferences.values.replacesSystemAlerts && !monitor.mediaKeyTapAvailable {
+                Caution("Could not use the media keys. macOS handles volume and brightness.")
             }
         } footer: {
-            SectionNote("jpy needs Accessibility to handle the volume and brightness keys.")
+            SectionNote("Accessibility access lets jpy handle volume and brightness keys.")
         }
-        .background {
-            if monitor.isRunning {
-                SettingsWindowVisibility { windowVisible = $0 }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .task(id: windowVisible) {
-            guard windowVisible else { return }
-            while !Task.isCancelled {
-                monitor.checkAccessibility()
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
-    }
-}
-
-private struct SettingsWindowVisibility: NSViewRepresentable {
-    let changed: (Bool) -> Void
-
-    func makeNSView(context: Context) -> VisibilityView { VisibilityView() }
-
-    func updateNSView(_ view: VisibilityView, context: Context) {
-        view.changed = changed
+        .onAppear { monitor.checkAccessibility() }
     }
 
-    final class VisibilityView: NSView {
-        var changed: ((Bool) -> Void)?
-        private var observer: NSObjectProtocol?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = window.map { window in
-                NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
-                                                       object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.reportVisibility() }
-                }
-            }
-            reportVisibility()
-        }
-
-        deinit {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-        }
-
-        private func reportVisibility() {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                changed?(window?.occlusionState.contains(.visible) == true)
-            }
+    private var threshold: Binding<Int> {
+        Binding { Int((preferences.values.hudOptions.threshold * 100).rounded()) } set: {
+            preferences.values.hudOptions.batteryThreshold = $0
         }
     }
 }
