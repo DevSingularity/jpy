@@ -141,6 +141,15 @@ struct ClipboardSettings: View {
                 }
                 Button("Clear everything", role: .destructive) { model.clear(keepsPinned: false) }
             } message: { Text("You cannot undo this.") }
+            if model.keptPictures > 0 {
+                LabeledContent {
+                    Button("Show in Finder", action: model.showKeptPictures)
+                    Button("OK", action: model.noteKeptPictures)
+                } label: {
+                    Text(model.keptPictures == 1 ? "1 picture kept" : "\(model.keptPictures.formatted()) pictures kept")
+                    Text("The file with your history was missing. Its pictures are in a folder beside it.")
+                }
+            }
         } footer: {
             SectionNote("Pinned copies always stay and never count.")
         }

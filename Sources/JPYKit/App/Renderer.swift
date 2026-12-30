@@ -377,6 +377,10 @@ enum Renderer {
         agents.agents.showDemoAccounts(["Private", "Work"])
         write(Form { AgentsSettings(model: agents.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 1300), to: folder.appending(path: "settings-agents-whole.png"))
+        let clipboard = demoServices()
+        clipboard.clipboard.keptPictures = 12
+        write(Form { ClipboardSettings(model: clipboard.clipboard, preferences: clipboard.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 1100), to: folder.appending(path: "settings-clipboard-whole.png"))
         renderFeedback(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
