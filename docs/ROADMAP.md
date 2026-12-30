@@ -54,9 +54,7 @@ In this order. Each one is here because people ask for it or leave over it, not 
 
 1. **The new permission of macOS 27.3.** Pasting, Windows and replacing the volume display need what used to be called Accessibility. It has a new name, and people can now [allow it for chosen apps only](https://developer.apple.com/news/?id=oqng0zjk). jpy has to use the right name, notice when the app in front is not allowed, and say so instead of doing nothing.
 2. **A signed and notarized release.** macOS then opens jpy without refusing first, and an update keeps its permissions. Homebrew [asks for it too](https://brew.sh/2025/11/12/homebrew-5.0.0/). It needs a paid Apple developer account, which is not decided.
-3. **Calls in full screen.** jpy hides there, and the Join button with it. A call that starts and a timer that ends should come through, with the time and without the title, because the screen may be shared.
-4. **Seeing which coding session waits for you.** Built, and waiting for a trial with real sessions. See below.
-5. **Shaking a file to open the shelf** beside the pointer, instead of dragging it all the way to the notch.
+3. **Seeing which coding session waits for you.** Built, and waiting for a trial with real sessions. See below.
 
 Not planned: hiding menu bar icons, which macOS 27 does itself, and answering coding sessions from the notch, because a click could land on another command than the one you read.
 
