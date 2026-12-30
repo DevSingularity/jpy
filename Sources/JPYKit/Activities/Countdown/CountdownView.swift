@@ -47,7 +47,6 @@ struct CountdownView: View {
                     HeroTitle(model: model, item: hero).tileHeader()
                     Spacer(minLength: 0)
                     HeroCount(model: model, item: hero, isWide: true)
-                    Spacer(minLength: 0)
                 }
                 .contextMenu { ItemActions(model: model, item: hero) }
                 .frame(width: 268, alignment: .leading)
@@ -131,13 +130,20 @@ private struct HeroCount: View {
         let count = model.count(item)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                CountText(count: count)
+                if isWide {
+                    ViewThatFits(in: .horizontal) {
+                        CountText(count: count, font: .islandDisplay)
+                        CountText(count: count)
+                    }
+                } else {
+                    CountText(count: count)
+                }
                 if !isWide {
                     Spacer(minLength: 4)
                     detail
                 }
             }
-            .frame(height: 40)
+            .frame(height: isWide ? 60 : 40, alignment: .bottom)
             if let progress = model.progress(item) {
                 LevelBar(level: progress, tint: item.tint.color, height: 4).help("Since the day you added it")
             }
@@ -155,13 +161,14 @@ extension HeroCount {
 
 private struct CountText: View {
     let count: CountdownCount
+    var font = Font.islandHero
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             if let lead = count.lead { unit(lead) }
-            if let word = count.word { Text(word).font(.islandHero) }
+            if let word = count.word { Text(word).font(font) }
             ForEach(Array(count.parts.enumerated()), id: \.offset) { _, part in
-                Text(part.value).font(.islandHero).contentTransition(.numericText())
+                Text(part.value).font(font).contentTransition(.numericText())
                 if !part.unit.isEmpty { unit(part.unit) }
             }
         }

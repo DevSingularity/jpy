@@ -157,7 +157,7 @@ struct TodoistSource: TaskSource {
 /// Dates as the services write them.
 enum Stamp {
     static func day(_ date: Date, _ calendar: Calendar) -> String {
-        let parts = gregorian(calendar.timeZone).dateComponents([.year, .month, .day], from: date)
+        let parts = Calendar.gregorian(in: calendar.timeZone).dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
@@ -174,13 +174,7 @@ enum Stamp {
         let hasTime = numbers.count >= 5
         let parts = DateComponents(year: numbers[0], month: numbers[1], day: numbers[2], hour: hasTime ? numbers[3] : 0,
                                    minute: hasTime ? numbers[4] : 0)
-        guard let date = gregorian(isUTC ? .gmt : calendar.timeZone).date(from: parts) else { return nil }
+        guard let date = Calendar.gregorian(in: isUTC ? .gmt : calendar.timeZone).date(from: parts) else { return nil }
         return hasTime ? .time(date) : .day(calendar.startOfDay(for: date))
-    }
-
-    private static func gregorian(_ zone: TimeZone) -> Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        return calendar
     }
 }

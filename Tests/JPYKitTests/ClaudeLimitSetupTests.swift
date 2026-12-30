@@ -156,6 +156,57 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: home.support.path))
     }
 
+    /// macOS lets people choose what /bin/sh is.
+    @Test(arguments: ["/bin/dash", "/bin/zsh --emulate sh", "/bin/bash --posix"]) func everyShellWillDo(shell: String) async throws {
+        let home = try FakeHome(name: "it's a \"home\" $x")
+        defer { home.remove() }
+        let text = "{\n  \"statusLine\": {\n    \"type\": \"command\",\n    \"command\": \"printf '%s' 'a\\\\tb'; cat\"\n  }\n}\n"
+        try home.write(text, to: home.settings)
+        let expected = try home.sh(#require(home.statusLine()["command"] as? String), input: Self.input)
+        for _ in 0..<2 { #expect(try home.setUp(shell: shell) == Run(status: 0, output: "Done. The limits appear in jpy after the next answer from Claude Code.\n", problem: "")) }
+        let command = try #require(home.statusLine()["command"] as? String).replacingOccurrences(of: "/bin/sh ", with: shell + " ")
+        #expect(try home.sh(command, input: Self.input) == expected)
+        try await home.waitForLimits(Self.limits)
+        #expect(try home.setUp("undo", shell: shell).status == 0)
+        #expect(try home.text(home.settings) == text)
+        #expect(try home.files() == ["settings.json"])
+    }
+
+    @Test func settingsThatCannotBeWrittenStayAndNothingIsLeftBehind() throws {
+        let home = try FakeHome()
+        defer { home.remove() }
+        let text = #"{"statusLine":{"type":"command","command":"date"}}"#
+        try home.write(text, to: home.settings, mode: 0o444)
+        let run = try home.setUp()
+        #expect(run.status == 1 && run.problem.hasSuffix("Nothing was changed.\n") && run.problem.contains("settings.json"))
+        #expect(try home.text(home.settings) == text)
+        #expect(try home.files() == ["settings.json"])
+    }
+
+    /// A new Mac or a new account name: everything came along, but the line still points to the old folder.
+    @Test func aMovedHomeIsRepaired() throws {
+        let home = try FakeHome()
+        defer { home.remove() }
+        try home.write(#"{"statusLine":{"type":"command","command":"echo mine"}}"#, to: home.settings)
+        #expect(try home.setUp().status == 0)
+        let moved = try home.text(home.settings).replacingOccurrences(of: home.url.path, with: "/Users/somebody else's".replacingOccurrences(of: "'", with: #"'\\''"#))
+        for mode in [nil, "undo"] {
+            try home.write(moved, to: home.settings)
+            #expect(try home.setUp(mode).status == 0)
+            #expect(try home.sh(#require(home.statusLine()["command"] as? String), input: Self.input).output == "mine\n")
+        }
+        #expect(try home.files() == ["settings.json"])
+    }
+
+    @Test func knowsWhetherItIsStillInUse() throws {
+        let home = try FakeHome()
+        defer { home.remove() }
+        let folder = home.url.appending(path: ".claude")
+        #expect(!ClaudeLimitSetup.isInUse(in: folder))
+        #expect(try home.setUp().status == 0)
+        #expect(ClaudeLimitSetup.isInUse(in: folder))
+    }
+
     @Test func theCopiedCommandIsShort() {
         let command = ClaudeLimitSetup.command(for: URL(fileURLWithPath: "/Users/sample/Library/Application Support/jpy/claude-limits-setup.sh"), home: "/Users/sample")
         #expect(command == #"/bin/sh "$HOME/Library/Application Support/jpy/claude-limits-setup.sh""#)
@@ -185,8 +236,8 @@ private struct FakeHome {
     }
 
     /// As copied: written by jpy into its own folder and run by a shell.
-    func setUp(_ mode: String? = nil) throws -> Run {
-        let command = ClaudeLimitSetup.command(for: try ClaudeLimitSetup.write(to: support), home: url.path)
+    func setUp(_ mode: String? = nil, shell: String = "/bin/sh") throws -> Run {
+        let command = ClaudeLimitSetup.command(for: try ClaudeLimitSetup.write(to: support), home: url.path).replacingOccurrences(of: "/bin/sh ", with: shell + " ")
         return try sh(command + (mode.map { " \($0)" } ?? ""), input: "")
     }
 

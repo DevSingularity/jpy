@@ -46,7 +46,8 @@ enum AccessibilityTree {
         window.isReleasedWhenClosed = false
         window.contentView = host
         host.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        // One turn is enough. A longer wait reads the same tree.
+        RunLoop.main.run(until: .now)
         defer { window.contentView = nil }
         return items(in: host)
     }

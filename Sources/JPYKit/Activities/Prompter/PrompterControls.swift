@@ -15,7 +15,7 @@ struct PrompterControls: View {
             HStack(spacing: isFull ? 4 : 0) {
                 ScriptMenu(model: model, state: state)
                 IconButton(symbol: "pencil", label: "Edit script") { model.isEditing = true }
-                IconButton(symbol: "arrow.counterclockwise", label: "Back to the start", action: model.restart)
+                IconButton(symbol: "arrow.counterclockwise", label: model.layout.parts.count > 1 ? "Read this part again" : "Back to the start", action: model.retake)
                 if isFull {
                     IconButton(symbol: "textformat.size", label: "Text size", action: model.cycleTextSize)
                         .accessibilityValue(model.options.textSize.rawValue)

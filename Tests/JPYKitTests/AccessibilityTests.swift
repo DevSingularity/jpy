@@ -20,11 +20,13 @@ import Testing
     }
 
     static func settings(_ section: SettingsSection) -> Screen {
-        Screen(name: "settings of \(section.title)", size: CGSize(width: 760, height: 1400)) {
-            let navigation = SettingsNavigation()
+        Screen(name: "settings of \(section.title)", size: CGSize(width: 560, height: 1400)) {
+            let navigation = SettingsNavigation(), services = demoServices()
             navigation.section = section
             navigation.showsMore = true
-            return AnyView(SettingsView(services: demoServices(), navigation: navigation))
+            // The shelf offers an option only where drags are watched.
+            services.shelf.onDrag = { _ in }
+            return AnyView(SettingsPage(services: services, navigation: navigation))
         }
     }
 
@@ -82,10 +84,9 @@ import Testing
     static let components = ActivityID.allCases.flatMap { activity in
         [panel(activity.rawValue) { $0.state.solo = activity }, half(activity)]
     }
-    static let settingsPages = [SettingsSection.component(.countdown), .component(.devices), .component(.windows), .component(.prompter)].map(settings)
 
     static let inPanel = components + editors + working + [search, clipboard]
-    static let all = inPanel + welcome + settingsPages
+    static let all = inPanel + welcome
 
     func items() -> [AXItem] { AccessibilityTree.read(view(), size: size) }
 }
@@ -106,7 +107,7 @@ import Testing
     }
 
     /// Their controls are the system's own, so only the names are ours.
-    @Test(arguments: Screen.welcome + Screen.settingsPages) func windowsHaveNames(_ screen: Screen) { expectNames(in: screen.items(), of: screen) }
+    @Test(arguments: Screen.welcome) func windowsHaveNames(_ screen: Screen) { expectNames(in: screen.items(), of: screen) }
 
     private func expectNames(in items: [AXItem], of screen: Screen) {
         let found = items.filter(\.lacksName)

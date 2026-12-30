@@ -34,7 +34,7 @@ import Testing
     private func event(_ title: String, in minutes: Double, call: String? = nil, lasting: Double = 30) -> CalendarEvent {
         let start = Date() + minutes * 60
         return CalendarEvent(item: title, title: title, start: start, end: start + lasting * 60, calendarID: "a", color: .red,
-                             meeting: call.map { MeetingLink(url: URL(string: "https://meet.google.com/\($0)")!, service: "Google Meet") })
+                             meeting: call.flatMap { MeetingLink(URL(string: "https://zoom.us/j/\($0)")!) })
     }
 
     // MARK: Microphone

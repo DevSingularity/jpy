@@ -48,10 +48,6 @@ final class ClipboardPictures {
     private static func key(_ item: ClipboardItem, _ size: Size) -> NSString { "\(size.rawValue) \(item.id)" as NSString }
 
     private nonisolated static func shrink(_ url: URL, to pixels: Int) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: pixels,
-        ] as CFDictionary)
+        CGImageSourceCreateWithURL(url as CFURL, nil)?.picture(upTo: pixels)
     }
 }

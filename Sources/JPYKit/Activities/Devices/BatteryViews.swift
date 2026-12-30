@@ -42,6 +42,9 @@ struct DeviceHero: View {
     let name: String
     let warnBelow: Int
     var timeLeft: String?
+    var isWide = false
+
+    private var hasParts: Bool { !device.battery.parts.isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -50,25 +53,23 @@ struct DeviceHero: View {
                 Text(name).font(.islandTitle).lineLimit(1)
             }
             .frame(height: 18)
+            if isWide, !hasParts { Spacer(minLength: 0) }
             HStack(spacing: 6) {
                 Text("\(level)%")
-                    .font(.islandHero)
+                    .font(isWide && !hasParts ? .islandDisplay : .islandHero)
                     .contentTransition(.numericText())
                     .animation(Theme.content, value: level)
                 if level < warnBelow { LowMark() }
             }
-            .frame(height: 44)
+            .frame(height: isWide && !hasParts ? 60 : 44)
             .padding(.top, 2)
+            if !hasParts { BatteryBar(level: level, warnBelow: warnBelow).padding(.vertical, 4) }
             if let timeLeft {
                 Text(timeLeft).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
                     .help("From how fast it ran down while connected to this Mac")
             }
-            Spacer(minLength: 0)
-            if device.battery.parts.isEmpty {
-                BatteryBar(level: level, warnBelow: warnBelow).padding(.bottom, 4)
-            } else {
-                parts
-            }
+            if !isWide || hasParts { Spacer(minLength: 0) }
+            if hasParts { parts }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(name)

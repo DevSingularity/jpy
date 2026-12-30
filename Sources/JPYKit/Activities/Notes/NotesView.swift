@@ -7,12 +7,6 @@ struct NotesView: View {
     /// Half tiles have no room for a list beside the text, so it takes its place.
     @State private var showsList = false
 
-    init(model: NotesModel, state: NotchState, size: ActivitySize) {
-        self.model = model
-        self.state = state
-        self.size = size
-    }
-
     private var hasSeveral: Bool { model.notes.count > 1 }
 
     var body: some View {
@@ -30,7 +24,7 @@ struct NotesView: View {
                     }
                     Rectangle().fill(Theme.raised).frame(height: 1).padding(.horizontal, Theme.margin)
                     NoteFooter(model: model, state: state, size: size, showsList: $showsList)
-                        .padding(.leading, Theme.margin).padding(.trailing, size == .full ? Theme.margin : 10)
+                        .padding(.leading, Theme.margin).padding(.trailing, 8)
                         .frame(height: 36)
                 }
             }

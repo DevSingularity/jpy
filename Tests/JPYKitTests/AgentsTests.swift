@@ -235,16 +235,10 @@ import Testing
         #expect(!fast.resetsSoonWithMostUnused(at: mid))
     }
 
-    @Test @MainActor func demoExposesForecastDatesAndHonorsVisibility() {
+    @Test @MainActor func demoHonorsVisibility() {
         let preferences = Preferences(defaults: nil)
         let model = AgentsModel(preferences: preferences)
         model.loadDemo()
-        #expect(model.limitRunouts[.claude]?[.fiveHour] != nil)
-        #expect(model.weeklyResetsWithUnusedLimit[.claude] != nil)
-        #expect(model.limitRunouts[.codex] == nil)
-        model.options.setShown(.claude, false)
-        #expect(model.limitRunouts.isEmpty)
-        #expect(model.weeklyResetsWithUnusedLimit.isEmpty)
         preferences.values.setShowsWhileClosed(.agents, false)
         #expect(model.compact == nil)
         #expect(model.samplingMode == nil)

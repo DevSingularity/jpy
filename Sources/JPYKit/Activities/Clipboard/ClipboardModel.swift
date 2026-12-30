@@ -3,7 +3,7 @@ import Observation
 
 @MainActor @Observable
 final class ClipboardModel: ActivityModel {
-    enum Status { case loading, ready, failed }
+    enum Status { case loading, ready, failed, tooNew }
 
     /// Newest first.
     private(set) var items: [ClipboardItem] = [] { didSet { finder.update(items, groups: options.groups) } }
@@ -22,6 +22,7 @@ final class ClipboardModel: ActivityModel {
     let finder = ClipboardFinder()
 
     @ObservationIgnored let preferences: Preferences
+    @ObservationIgnored var clock = ClockCheck()
     @ObservationIgnored let pictures = ClipboardPictures()
     @ObservationIgnored private var store: ClipboardStore?
     @ObservationIgnored private let given: NSPasteboard?
@@ -98,7 +99,7 @@ final class ClipboardModel: ActivityModel {
                 watcher = nil
                 Clipboard.beforeWrite[pasteboard.name] = nil
                 isStarted = false
-                status = .failed
+                status = error is ClipboardStore.TooNew ? .tooNew : .failed
             }
         }
     }
@@ -234,6 +235,7 @@ final class ClipboardModel: ActivityModel {
 
     /// Drops copies past their time. Also called when the setting changes.
     func prune() {
+        guard clock.isPlausible(.now) else { return }
         let expired = expired(days: preferences.values.clipboardDays, limit: options.limit)
         guard !expired.isEmpty else { return }
         store?.delete(items.filter { expired.contains($0.id) })

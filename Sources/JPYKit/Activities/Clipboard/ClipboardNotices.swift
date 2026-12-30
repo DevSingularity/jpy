@@ -25,6 +25,9 @@ struct ClipboardEmptyNotice: View {
             case .failed:
                 Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read your copies",
                        message: "Check that this Mac has free space.", actionTitle: "Try again") { model.start() }
+            case .tooNew:
+                Notice(symbol: "exclamationmark.triangle.fill", title: "These copies need a newer jpy",
+                       message: "They are safe, and show again once jpy is updated.")
             case .ready where model.wasTooLarge:
                 Notice(symbol: "exclamationmark.triangle.fill", title: "That copy is too large to keep",
                        message: "It is still on the clipboard until you copy something else.")

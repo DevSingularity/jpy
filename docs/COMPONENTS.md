@@ -44,7 +44,7 @@ The weather now and in the coming hours, for any city.
 
 ![Timer](images/timer.jpg)
 
-A timer you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
+A timer you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
 
 **Options:** length of focus and breaks, a long break after several rounds, whether breaks start by themselves, up to four presets, the end sound, and time left or end time while closed.
 
@@ -56,7 +56,7 @@ A timer you set by dragging a tape, a stopwatch, and focus rounds with breaks. T
 
 Today's tasks from Reminders, Todoist and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
 
-Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Repeating tasks keep their own dates. A task with a note has a small button that shows it.
+Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Repeating tasks keep their own dates. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
 
 **Options:** which lists to show, group by time or list, sort by due date or priority, overdue first, show what you finished today, where new tasks go and when they are due, and how many are left or what is next while closed.
 
@@ -96,7 +96,7 @@ The days until dates you look forward to, or since something began. Type "Lisbon
 
 ![Agents](images/agents.jpg)
 
-What is left of your Codex and Claude Code limits, when they reset, and the tokens you used each day for two weeks. Recent lists the sessions of the last hour and says which are still working.
+What is left of your Codex and Claude Code limits, when they reset (half a page mentions the week only when it runs low), and the tokens you used each day for two weeks. Recent lists the sessions of the last hour and says which are still working.
 
 **Options:** which tools and which first, lead with limits, tokens or recent sessions, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early, a note when a session is done (off to start with), and what to show while closed.
 
@@ -106,9 +106,9 @@ What is left of your Codex and Claude Code limits, when they reset, and the toke
 
 ![Teleprompter](images/prompter.jpg)
 
-Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown or RTF, put cues in [brackets], and fit the reading to a length of time. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
+Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
+**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
 
 **Needs:** nothing at a steady speed. Following your voice needs Microphone and Speech Recognition, and stays on this Mac. It has not been tried by hand yet. If you share or record your screen, assume the script can be seen.
 

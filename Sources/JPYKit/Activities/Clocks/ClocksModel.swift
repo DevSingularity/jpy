@@ -134,7 +134,7 @@ final class ClocksModel: ActivityModel {
 
     func stepDay(_ days: Int) {
         guard days > 0 || canGoBack,
-              let moved = ClockMath.calendar(localTimeZone).date(byAdding: .day, value: days, to: targetDate) else { return }
+              let moved = Calendar.gregorian(in: localTimeZone).date(byAdding: .day, value: days, to: targetDate) else { return }
         pickedDate = ClockMath.snap(moved, in: ClockMath.day(of: moved, in: localTimeZone))
     }
 

@@ -47,7 +47,7 @@ struct AppearancePreview: View {
 /// Something to stand on, so the shape of the island shows.
 struct Wallpaper: View {
     var body: some View {
-        LinearGradient(colors: [Color(hex: 0x8FA9C4), Color(hex: 0xA9A3C6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [Color(hex: 0xA3B8CC), Color(hex: 0x6D88A5)], startPoint: .top, endPoint: .bottom)
     }
 }
 
