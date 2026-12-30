@@ -44,6 +44,8 @@ final class CalendarModel: ActivityModel {
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var isVisible = false
+    /// Settings pages that show the calendars.
+    @ObservationIgnored private var watchers = 0
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var isStale = false
@@ -139,9 +141,16 @@ final class CalendarModel: ActivityModel {
         return NextEvent.upcoming(in: shown(nearby.events), after: max(day, now))
     }
 
+    /// Today and tomorrow, read once for Search and the join shortcut. nil without access, which is not asked for here.
+    func soonEvents() async -> [CalendarEvent]? {
+        guard !isDemo else { return shown(soon) }
+        guard reader.access == .granted, let days = span(from: calendar.startOfDay(for: Date()), before: 0, after: 2) else { return nil }
+        return shown(await reader.events(in: days))
+    }
+
     private func shown(_ events: [CalendarEvent]) -> [CalendarEvent] {
         let hidden = preferences.values.hiddenCalendars
-        return events.filter { !hidden.contains($0.calendarID) && options.shows($0) }
+        return events.filter { !hidden.contains($0.calendarID) }.withoutCopies().filter(options.shows)
     }
 
     func start() {
@@ -288,6 +297,24 @@ final class CalendarModel: ActivityModel {
 
     // MARK: Refreshing
 
+    /// Keeps the list of calendars right until the task ends, also while Calendar is not in use. A new account shows up by itself.
+    func watchAccounts() async {
+        guard !isDemo else { return }
+        watchers += 1
+        refresh()
+        let center = NotificationCenter.default
+        let tokens = [
+            center.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } },
+            // Back from System Settings, where the account was added or access given.
+            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.syncAccounts() }
+            },
+        ]
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(86_400)) }
+        tokens.forEach(center.removeObserver)
+        watchers -= 1
+    }
+
     func syncAccounts() {
         guard !isDemo else { return }
         Task {
@@ -317,7 +344,7 @@ final class CalendarModel: ActivityModel {
     /// A read in progress always finishes, then runs again if anything changed meanwhile.
     /// Cancelling it instead would never show events while changes keep arriving.
     private func load() {
-        guard access == .granted, isVisible || showsClosed else { return }
+        guard access == .granted, isVisible || showsClosed || watchers > 0 else { return }
         isStale = true
         guard loading == nil else { return }
         loading = Task { [weak self] in

@@ -12,9 +12,6 @@ extension Services {
         case .stopTimer:
             timer.cancelTimer()
             return true
-        case .focus:
-            timer.startFocus()
-            return true
         case .task(let text):
             // The tile shows whether the service took it.
             tasks.add(text)

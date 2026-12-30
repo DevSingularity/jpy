@@ -360,6 +360,17 @@ final class TasksModel: ActivityModel {
         return id == .linear ? LinearSource(token: token, transport: transport) : TodoistSource(token: token, transport: transport)
     }
 
+    /// Open tasks for Search. Reminders is read on this Mac when its list is old. The others are only shown when they are already loaded.
+    func knownItems() async -> [TaskItem] {
+        guard demoSources == nil else { return openItems }
+        now = clock()
+        readAccess()
+        if access == .granted, !isActive, isStale(.reminders), let list = try? await reminders.today(TaskQuery(now: now, calendar: calendar)) {
+            (lists[.reminders], loadedAt[.reminders]) = (list, nil)
+        }
+        return openItems
+    }
+
     // MARK: Ticking off
 
     func toggle(_ item: TaskItem) {

@@ -113,6 +113,20 @@ private struct NowLine: View {
     }
 }
 
+/// The calendar's color, hollow while an invitation is open.
+struct EventMark: View {
+    let event: CalendarEvent
+    let width: CGFloat
+
+    var body: some View {
+        if event.openAnswer == nil {
+            Capsule().fill(event.color).frame(width: width)
+        } else {
+            Capsule().strokeBorder(event.color, lineWidth: 1.5).frame(width: width)
+        }
+    }
+}
+
 private struct EventRow: View {
     let event: CalendarEvent
     let time: String
@@ -128,7 +142,7 @@ private struct EventRow: View {
         HStack(spacing: 6) {
             Button(action: open) {
                 HStack(spacing: 8) {
-                    Capsule().fill(event.color).opacity(isFaint ? 0.4 : 1).frame(width: 3)
+                    EventMark(event: event, width: isOpen ? 5 : 3).opacity(isFaint ? 0.4 : 1)
                     if isWide {
                         title
                         Spacer(minLength: 8)
@@ -147,7 +161,7 @@ private struct EventRow: View {
             .focused(focus, equals: event.id)
             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
             .help(event.title)
-            .accessibilityLabel("\(event.title), \(time)\(event.isDeclined ? ", declined" : "")")
+            .accessibilityLabel([event.title, time, event.isDeclined ? "declined" : openAnswer].compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint("Shows place, people and notes")
             if offersCall, let meeting = event.meeting {
                 Button(action: join) {
@@ -161,9 +175,19 @@ private struct EventRow: View {
         }
     }
 
+    /// Only while there is still something to decide.
+    private var openAnswer: String? { isPast ? nil : event.openAnswer }
+    private var isOpen: Bool { openAnswer != nil }
     private var isFaint: Bool { isPast || event.isDeclined }
     private var title: some View {
         Text(event.title).font(.islandTitle).strikethrough(event.isDeclined).foregroundStyle(isFaint ? Theme.tertiary : Theme.primary).lineLimit(1)
     }
-    private var timeLabel: some View { Text(time).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1) }
+    /// Beside Join there may be no room for the answer. The hollow mark still says it.
+    private var timeLabel: some View {
+        ViewThatFits(in: .horizontal) {
+            Text([openAnswer, time].compactMap { $0 }.joined(separator: " · "))
+            Text(time)
+        }
+        .font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+    }
 }

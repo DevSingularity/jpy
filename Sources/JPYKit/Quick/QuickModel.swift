@@ -71,6 +71,8 @@ final class QuickModel {
     @ObservationIgnored var perform: ((QuickCommand) -> Void)? { didSet { refresh() } }
     /// Runs what was typed for a component, and closes the panel or shows its tile. Until it is set, Search leaves these out.
     @ObservationIgnored var act: ((QuickAction) -> Void)? { didSet { refresh() } }
+    /// Events and tasks. Until it is set, Search leaves them out.
+    @ObservationIgnored var agendaSource: QuickAgendaSource?
     /// Pauses the global shortcuts while a new one is recorded, or they would fire instead.
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
 
@@ -86,6 +88,8 @@ final class QuickModel {
     @ObservationIgnored private var apps: [AppCandidate] = []
     @ObservationIgnored private var scan: Task<Void, Never>?
     @ObservationIgnored private var files: [FileEntry] = []
+    @ObservationIgnored private var agenda = QuickAgenda()
+    @ObservationIgnored private var agendaLoad: Task<Void, Never>?
     @ObservationIgnored private var fileSearch: Task<Void, Never>?
     /// True once someone picks a row, so late results never move the highlight.
     @ObservationIgnored private var hasChosen = false
@@ -120,6 +124,7 @@ final class QuickModel {
         linkFile = nil
         perform = { _ in }
         act = { _ in }
+        agenda = QuickAgenda(events: QuickAgenda.demoEvents(at: now), tasks: QuickAgenda.demoTasks)
         files = ["Documents/Budget 2026.xlsx", "Documents/Clients/Budget review.pdf", "Desktop/Notes from Lisbon.md", "Pictures/Calendar cover.png"].map {
             FileEntry(path: NSHomeDirectory() + "/" + $0, lastUsed: now.addingTimeInterval(-86_400))
         }
@@ -145,6 +150,7 @@ final class QuickModel {
         query = ""
         refresh()
         rescan()
+        loadAgenda()
         // Ready before anyone types a colon.
         Task.detached(priority: .utility) { _ = EmojiIndex.shared }
     }
@@ -154,6 +160,8 @@ final class QuickModel {
         guard !isDemo else { return }
         fileSearch?.cancel()
         files = []
+        agendaLoad?.cancel()
+        agenda = QuickAgenda()
     }
 
     /// Returns false when there was nothing to clear, so the panel should close.
@@ -177,6 +185,17 @@ final class QuickModel {
                 setApps(found)
                 refresh(keepingSelection: true)
             }
+        }
+    }
+
+    private func loadAgenda() {
+        guard let agendaSource, matcher.shows(.agenda) else { return }
+        agendaLoad?.cancel()
+        agendaLoad = Task { [weak self] in
+            let found = await agendaSource.load()
+            guard let self, !Task.isCancelled else { return }
+            agenda = found
+            if !key.isEmpty { refresh(keepingSelection: hasChosen) }
         }
     }
 
@@ -231,7 +250,8 @@ final class QuickModel {
     private var key: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
     private var matcher: QuickMatcher {
-        QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, usage: usage, options: options, hasCommands: perform != nil,
+        QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, agenda: agenda,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse,
                      place: preferences.values.place, now: now)
     }
@@ -293,6 +313,12 @@ final class QuickModel {
         case .command(.open(let activity, let place)): perform?(.open(activity, secondary ? place.other : place))
         case .command(let command): perform?(command)
         case .action(let action): act?(action)
+        case .event(let event):
+            paster.dismiss()
+            event.joins != secondary ? agendaSource?.join(event.event) : agendaSource?.show(event.event)
+        case .task(let task, _):
+            paster.dismiss()
+            agendaSource?.open(task)
         case .file(let file):
             paster.dismiss()
             secondary || effects.isRisky(file.path) ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))

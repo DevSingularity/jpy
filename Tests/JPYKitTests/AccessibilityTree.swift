@@ -26,6 +26,16 @@ struct AXItem {
     }
 }
 
+enum TestWindows {
+    /// AppKit offers passwords for a focused field in a view from another process. That view expects a running app and aborts the test run.
+    static let refusesOtherProcesses: Void = {
+        let request = NSSelectorFromString("requestViewController:connectionHandler:")
+        guard let type = NSClassFromString("NSRemoteViewController"), let method = class_getClassMethod(type, request) else { return }
+        let refuse: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> AnyObject? = { _, _, _ in nil }
+        method_setImplementation(method, imp_implementationWithBlock(refuse))
+    }()
+}
+
 /// Reads what SwiftUI tells VoiceOver, through the public NSAccessibility calls.
 @MainActor
 enum AccessibilityTree {
@@ -45,6 +55,7 @@ enum AccessibilityTree {
 
     /// SwiftUI builds the tree only for an assistive app. VoiceOver says it is there in this way.
     static func wake() {
+        TestWindows.refusesOtherProcesses
         _ = NSApplication.shared
         NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
     }

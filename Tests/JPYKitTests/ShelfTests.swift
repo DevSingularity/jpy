@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Testing
+import UniformTypeIdentifiers
 @testable import JPYKit
 
 @MainActor @Suite final class ShelfTests {
@@ -140,7 +141,21 @@ import Testing
 
         model.clear()
         _ = drop(["three" as NSString], on: model)
-        #expect(model.undoable == nil)
+        model.undoRemove()
+        #expect(model.items.count == 3, "What came in later stays")
+    }
+
+    @Test func undoGoesBackStepByStep() {
+        let model = ShelfModel(store: store, inbox: inbox)
+        _ = drop(["one" as NSString, "two" as NSString, "three" as NSString], on: model)
+        let before = model.items
+        for item in before.prefix(2) { model.remove([item.id]) }
+        model.undoRemove()
+        #expect(model.items == Array(before.dropFirst()))
+        model.undoRemove()
+        #expect(model.items == before && model.undoable == nil)
+        model.undoRemove()
+        #expect(model.items == before)
     }
 
     @Test func demoNeverWrites() {
@@ -282,7 +297,7 @@ import Testing
 
     @Test func newPicturesLeaveTheOriginalAlone() throws {
         let original = try makePicture("Plan.png", 2000, 1000), before = try Data(contentsOf: original)
-        let jpeg = try ShelfPicture.make(.jpeg, from: original, in: self.made), small = try ShelfPicture.make(.smaller, from: original, in: self.made)
+        let jpeg = try ShelfPicture.make(.jpeg, from: original, in: self.made)[0], small = try ShelfPicture.make(.smaller, from: original, in: self.made)[0]
         #expect(jpeg.lastPathComponent == "Plan.jpg" && small.lastPathComponent == "Plan small.png")
         let flat = try #require(NSBitmapImageRep(data: Data(contentsOf: jpeg))), little = try #require(NSBitmapImageRep(data: Data(contentsOf: small)))
         #expect(flat.pixelsWide == 2000 && little.pixelsWide == 1600 && little.pixelsHigh == 800 && little.hasAlpha)
@@ -290,8 +305,8 @@ import Testing
         #expect(corner.redComponent > 0.95 && corner.blueComponent > 0.95, "See-through turns white, not black")
         #expect(try Data(contentsOf: original) == before)
         // A second one never replaces the first, and a small picture is never blown up.
-        #expect(try ShelfPicture.make(.jpeg, from: original, in: self.made).lastPathComponent == "Plan 2.jpg")
-        let icon = try ShelfPicture.make(.smaller, from: makePicture("Icon.png", 40, 20), in: self.made)
+        #expect(try ShelfPicture.make(.jpeg, from: original, in: self.made)[0].lastPathComponent == "Plan 2.jpg")
+        let icon = try ShelfPicture.make(.smaller, from: makePicture("Icon.png", 40, 20), in: self.made)[0]
         #expect(NSBitmapImageRep(data: try Data(contentsOf: icon))?.pixelsWide == 40)
         #expect(throws: (any Error).self) { try ShelfPicture.make(.png, from: self.makeFile("Broken.jpg"), in: self.made) }
     }
@@ -340,6 +355,28 @@ import Testing
         model.makePictures(.jpeg, from: files)
         try await eventually("ends") { model.arriving == 0 }
         #expect(model.items.compactMap(\.file?.name) == ["A.jpg", "B.jpg"] && model.notice == .pictureFailed)
+    }
+
+    /// Three pictures in one file.
+    private func makeSeveral(_ name: String, as type: UTType) throws -> URL {
+        let url = folder.appending(path: name), page = try #require(NSBitmapImageRep(data: Data(contentsOf: makePicture("Page.png", 30, 20)))?.cgImage)
+        let file = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 3, nil))
+        for _ in 0..<3 { CGImageDestinationAddImage(file, page, nil) }
+        try #require(CGImageDestinationFinalize(file))
+        return url
+    }
+
+    @Test func everyPageBecomesAPicture() throws {
+        let scan = try makeSeveral("Scan.tiff", as: .tiff)
+        #expect(try ShelfPicture.make(.jpeg, from: scan, in: self.made).map(\.lastPathComponent) == ["Scan page 1.jpg", "Scan page 2.jpg", "Scan page 3.jpg"])
+        #expect(try ShelfPicture.make(.smaller, from: scan, in: self.made).last?.lastPathComponent == "Scan page 3 small.jpg")
+    }
+
+    @Test func animationsAreLeftAlone() async throws {
+        let moving = try makeSeveral("Moving.png", as: .png), model = ShelfModel(store: store, inbox: inbox, made: self.made)
+        model.makePictures(.jpeg, from: [moving, try makePicture("Still.png", 20, 20)])
+        try await eventually("ends") { model.arriving == 0 }
+        #expect(model.items.compactMap(\.file?.name) == ["Still.jpg"] && model.notice == .animated)
     }
 
     @Test func namesOfAnyLengthFit() throws {

@@ -6,7 +6,7 @@ import SwiftUI
 final class ShelfModel: ActivityModel {
     /// Short feedback in the header.
     enum Notice: Equatable {
-        case copiedPath, zipFailed, nothingToPaste, saved, pictureFailed
+        case copiedPath, zipFailed, nothingToPaste, saved, pictureFailed, animated, tooLarge
         case missed(Int)
 
         var text: String {
@@ -16,14 +16,16 @@ final class ShelfModel: ActivityModel {
             case .nothingToPaste: "Nothing to paste"
             case .saved: "Saved in Pictures, jpy"
             case .pictureFailed: "Could not make the picture"
+            case .animated: "Animations stay as they are"
+            case .tooLarge: "Too large to change"
             case .missed(let count): count == 1 ? "1 file did not arrive" : "\(count) files did not arrive"
             }
         }
 
         var isProblem: Bool {
             switch self {
-            case .copiedPath, .nothingToPaste, .saved: false
-            case .zipFailed, .pictureFailed, .missed: true
+            case .copiedPath, .nothingToPaste, .saved, .animated: false
+            case .zipFailed, .pictureFailed, .tooLarge, .missed: true
             }
         }
     }
@@ -34,8 +36,9 @@ final class ShelfModel: ActivityModel {
     private(set) var selection: Set<UUID> = []
     private(set) var thumbnails: [UUID: ShelfThumbnail] = [:]
     private(set) var saveFailed = false
-    /// The shelf as it was before the last removal, until somebody adds something or the view goes away.
-    private(set) var undoable: [ShelfItem]?
+    /// The shelf as it was before each removal, oldest first, until the view goes away.
+    private var removals: [[ShelfItem]] = []
+    var undoable: [ShelfItem]? { removals.last }
     /// Files on their way: promised by another app, or being zipped.
     private(set) var arriving = 0
     private(set) var notice: Notice?
@@ -115,7 +118,7 @@ final class ShelfModel: ActivityModel {
         } else if visibleViews == 0 {
             lookup?.cancel()
             selection = []
-            undoable = nil
+            removals = []
             dropZone = nil
             sweep()
             actions.viewDisappeared()
@@ -172,17 +175,13 @@ final class ShelfModel: ActivityModel {
         }
     }
 
-    func add(files: [URL]) { add(files: files, keepsUndo: false) }
-
-    private func add(files: [URL], keepsUndo: Bool) {
+    func add(files: [URL]) {
         loadIfNeeded()
-        add(files.compactMap { ShelfFile(url: $0).map { ShelfItem(content: .file($0)) } }, keepsUndo: keepsUndo)
+        add(files.compactMap { ShelfFile(url: $0).map { ShelfItem(content: .file($0)) } })
     }
 
-    /// What arrives by itself, such as a finished zip, must not take away an undo that is on screen.
-    private func add(_ new: [ShelfItem], keepsUndo: Bool = false) {
+    private func add(_ new: [ShelfItem]) {
         guard !new.isEmpty else { return }
-        if !keepsUndo { undoable = nil }
         let now = Date.now
         items = items.adding(new.map { ShelfItem(id: $0.id, content: $0.content, added: now) })
         let added = Set(new.map(\.key))
@@ -193,7 +192,7 @@ final class ShelfModel: ActivityModel {
     /// Takes items off the shelf. Files people own are never touched.
     func remove(_ ids: Set<UUID>) {
         guard items.contains(where: { ids.contains($0.id) }) else { return }
-        undoable = items
+        removals.append(items)
         items.removeAll { ids.contains($0.id) }
         forgetRemoved()
         save()
@@ -208,10 +207,10 @@ final class ShelfModel: ActivityModel {
     func clear() { remove(Set(items.map(\.id))) }
 
     func undoRemove() {
-        guard let undoable else { return }
+        guard let undoable = removals.popLast() else { return }
+        // What came in since then stays.
         let known = Set(undoable.map(\.id))
         items = (items.filter { !known.contains($0.id) } + undoable).withoutDuplicates()
-        self.undoable = nil
         save()
         lookup = Task { await locateFiles() }
     }
@@ -262,7 +261,7 @@ final class ShelfModel: ActivityModel {
     private func sweep() {
         // A failed save leaves the old list on disk, and it still names these files.
         guard let store, isLoaded, !saveFailed, !store.mayReferToMore else { return }
-        store.received.sweep(keeping: Set((items + (undoable ?? [])).compactMap(slot)).union(busySlots))
+        store.received.sweep(keeping: Set((items + removals.joined()).compactMap(slot)).union(busySlots))
     }
 
     /// Runs `work` with a fresh folder that stays safe from clearing up until `finish` is called.
@@ -305,7 +304,7 @@ final class ShelfModel: ActivityModel {
             return nil
         }
         let item = ShelfItem(content: .file(file))
-        add([item], keepsUndo: true)
+        add([item])
         return item
     }
 
@@ -315,7 +314,7 @@ final class ShelfModel: ActivityModel {
         loadIfNeeded()
         let isReady = withSlot { slot, finish in
             let file = slot.appending(path: name)
-            if (try? data.write(to: file)) != nil { add(files: [file], keepsUndo: true) } else { show(.missed(1)) }
+            if (try? data.write(to: file)) != nil { add(files: [file]) } else { show(.missed(1)) }
             finish()
         }
         if !isReady { show(.missed(1)) }
@@ -325,7 +324,7 @@ final class ShelfModel: ActivityModel {
 
     func zip(_ files: [URL]) {
         guard !files.isEmpty else { return }
-        make(orElse: .zipFailed) { [try ShelfZip.archive(files, in: $0)] }
+        make { folder in (try? ShelfZip.archive(files, in: folder)).map { ([$0], .saved) } ?? ([], .zipFailed) }
     }
 
     func paste(from pasteboard: NSPasteboard) {
@@ -335,24 +334,30 @@ final class ShelfModel: ActivityModel {
             return
         }
         let name = "Pasted picture \(Date.now.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) at \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)", timeZone: .current, calendar: .init(identifier: .gregorian))))"
-        make(orElse: .pictureFailed) { [try ShelfMade.save(picture, named: name, type: "png", in: $0)] }
+        make { folder in (try? ShelfMade.save(picture, named: name, type: "png", in: folder)).map { ([$0], .saved) } ?? ([], .pictureFailed) }
     }
 
     func makePictures(_ kind: ShelfPicture.Kind, from files: [URL]) {
         // One that cannot be read must not lose the ones that can.
-        make(files.count, orElse: .pictureFailed) { folder in files.compactMap { try? ShelfPicture.make(kind, from: $0, in: folder) } }
+        make { folder in
+            files.reduce(into: ([], .saved)) { result, file in
+                do { result.0 += try ShelfPicture.make(kind, from: file, in: folder) } catch ShelfPicture.Failure.animated {
+                    result.1 = .animated
+                } catch ShelfPicture.Failure.tooLarge { result.1 = .tooLarge } catch { result.1 = .pictureFailed }
+            }
+        }
     }
 
-    private func make(_ count: Int = 1, orElse failure: Notice, _ make: @escaping @Sendable (URL) throws -> [URL]) {
+    private func make(_ make: @escaping @Sendable (URL) -> ([URL], Notice)) {
         guard !isDemo else { return }
         loadIfNeeded()
         arriving += 1
         let folder = madeFolder
         Task {
-            let made = await Task.detached(priority: .userInitiated) { (try? make(folder)) ?? [] }.value
+            let (made, notice) = await Task.detached(priority: .userInitiated) { make(folder) }.value
             arriving = max(0, arriving - 1)
-            add(files: made, keepsUndo: true)
-            show(made.count < count ? failure : .saved)
+            add(files: made)
+            show(notice)
         }
     }
 

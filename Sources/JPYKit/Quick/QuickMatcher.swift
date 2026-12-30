@@ -17,6 +17,9 @@ struct QuickMatcher {
     var links: [QuickLink]
     /// What Spotlight has found so far.
     var files: [FileEntry]
+    var agenda = QuickAgenda()
+    /// The ones to switch to, so without the one in use.
+    var setups: [Setup] = []
     var usage: QuickUsage
     var options: QuickOptions
     var hasCommands: Bool
@@ -34,11 +37,13 @@ struct QuickMatcher {
         return Self.commands.map { command in
             guard let activity = command.item.component else { return command }
             return (QuickItem(content: .command(.open(activity, place(activity)))), command.title, command.aliases)
-        }
+        } + setups.map { Self.entry(.setup($0.id, name: $0.name)) }
     }
 
-    private static let commands = QuickCommand.all.map { command in
-        (item: QuickItem(content: .command(command)), title: SearchText(command.title), aliases: command.aliases.map(SearchText.init))
+    private static let commands = QuickCommand.all.map(entry)
+
+    private static func entry(_ command: QuickCommand) -> (item: QuickItem, title: SearchText, aliases: [SearchText]) {
+        (QuickItem(content: .command(command)), SearchText(command.title), command.aliases.map(SearchText.init))
     }
 
     func shows(_ kind: QuickKind) -> Bool { !options.hidden.contains(kind) }
@@ -89,7 +94,7 @@ struct QuickMatcher {
         let search = Search(text: text, key: text.lowercased(), wanted: SearchText(text))
         let groups = options.order.filter(shows).compactMap { group($0, search) }
         let sections = (options.keepsOrder ? groups : groups.sorted { $0.best > $1.best }).map(\.section)
-        return sections + webSearch(text, unless: sections)
+        return sections + (sections.isEmpty ? fallback(text) : webSearch(text, unless: sections))
     }
 
     /// Snippet keywords can start with ":" too.
@@ -121,6 +126,7 @@ struct QuickMatcher {
             if link.takesQuery, let query = link.query(in: search.text) { return (.init(content: .link(link, query: query)), 1.6) }
             return (.init(content: .link(link, query: "")), Self.best(link.name, link.keyword, search))
         }, search, limit: 4)
+        case .agenda: ranked(kind, agendaMatches(search), search, limit: 5)
         case .files: fileGroup(search)
         }
     }
@@ -149,6 +155,17 @@ struct QuickMatcher {
         }
     }
 
+    private func agendaMatches(_ search: Search) -> [(QuickItem, Double?)] {
+        agenda.events.map { entry in
+            let event = QuickEvent(entry.event, at: now)
+            let score = [entry.title.score(search.wanted), event.joins ? entry.joining.score(search.wanted) : nil].compactMap { $0 }.max()
+            // What is over is only there to look back at.
+            return (.init(content: .event(event)), score.map { entry.event.end < now ? $0 - 0.2 : $0 })
+        } + agenda.tasks.map { task in
+            (.init(content: .task(task.item, due: task.item.due?.label(at: now, calendar: .current))), task.title.score(search.wanted))
+        }
+    }
+
     /// Files arrive last, so they stay below any good match instead of pushing it away.
     private func fileGroup(_ search: Search) -> Group? {
         guard Self.fileWords(search.text) != nil else { return nil }
@@ -166,6 +183,14 @@ struct QuickMatcher {
         // The index keeps words apart where names have dots and dashes.
         let words = text.split { !($0.isLetter || $0.isNumber) }.map(String.init)
         return words.isEmpty ? nil : words
+    }
+
+    /// When nothing matches, what was typed can still go somewhere.
+    private func fallback(_ text: String) -> [QuickSection] {
+        guard text.count > 1, !Calculator.isSum(text) else { return [] }
+        let adding = shows(.commands) ? [QuickAction.task(text), .note(text)].filter { acting.contains($0.activity) } : []
+        let items = webSearch(text, unless: []).flatMap(\.items) + adding.map { QuickItem(content: .action($0), isFallback: true) }
+        return items.isEmpty ? [] : [QuickSection(title: "Use what you typed", items: items)]
     }
 
     /// The last row, so a search never ends in nothing.

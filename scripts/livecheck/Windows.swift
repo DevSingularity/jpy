@@ -104,7 +104,7 @@ extension Check {
         expect("and then closes", windows.open.isEmpty)
 
         for (link, activity) in [("jpy://open/clocks", ActivityID.clocks), ("jpy://open/script", nil), ("jpy://open/clocks?x=1", nil), ("jpy://OPEN/clocks", nil)] {
-            URL(string: link).flatMap(ActivityID.init(link:)).map(windows.show)
+            URL(string: link).flatMap(ActivityID.init(link:)).map { windows.show($0) }
             await wait(0.2)
             expect("\(link) \(activity == nil ? "does nothing" : "opens it") while the notch is closed", Array(windows.open.keys) == [activity].compactMap { $0 } && !isOpen)
             windows.open.keys.forEach(windows.close)
