@@ -67,6 +67,16 @@ import UniformTypeIdentifiers
 
     // MARK: The draft
 
+    @Test func anAttachedPictureHasRoomToRemoveIt() async throws {
+        let model = model()
+        defer { model.finish() }
+        model.add(picture: try #require(FeedbackMedia.encode(picture(), as: .png)))
+        try await eventually("the picture is ready") { !model.isWorking }
+        let items = AccessibilityTree.read(FeedbackView(model: model, close: {}), size: FeedbackView.size)
+        let remove = try #require(items.first { $0.role == "AXButton" && $0.label == "Remove picture" })
+        #expect(min(remove.frame.width, remove.frame.height) >= 24)
+    }
+
     @Test func whatIsWrittenSurvivesUntilItIsSent() async throws {
         var opened: [URL] = []
         let first = model()
