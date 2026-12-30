@@ -2,8 +2,8 @@ import AppKit
 
 /// A file another app writes only once it is dropped. Photos and Mail drag these.
 protocol ShelfPromise {
-    /// `done` can run on any thread, once for each file.
-    func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void)
+    /// Returns how many times `done` will run, once per file, on any thread.
+    func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void) -> Int
 }
 
 struct PasteboardPromise: ShelfPromise {
@@ -22,9 +22,10 @@ struct PasteboardPromise: ShelfPromise {
         return (found ?? []).map(PasteboardPromise.init)
     }
 
-    func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void) {
+    func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void) -> Int {
         receiver.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: Self.queue) { url, error in
             done(error.map { .failure($0) } ?? .success(url))
         }
+        return max(1, receiver.fileNames.count)
     }
 }

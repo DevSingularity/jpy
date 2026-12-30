@@ -429,13 +429,18 @@ final class TasksModel: ActivityModel {
     }
 
     private func sendUndo(_ item: TaskItem, after tick: Task<Bool, Never>?) {
-        writes[item.id] = Task {
+        let write = Task {
             // Nothing to take back when the tick itself failed.
             if let tick, await tick.value == false { return false }
             let failure = await perform(item.source) { try await $0.undoComplete(item) }
             if let failure { show(Note(text: "Could not undo. \(failure.text(for: item.source, calendar: calendar))", isFailure: true)) }
             reload(item.source)
             return failure == nil
+        }
+        writes[item.id] = write
+        Task {
+            _ = await write.value
+            if writes[item.id] == write { writes[item.id] = nil }
         }
     }
 

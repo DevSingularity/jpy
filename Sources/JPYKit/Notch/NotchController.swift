@@ -364,10 +364,10 @@ final class NotchController {
     }
 
     func dragEntered(on island: Island? = nil) {
-        state.isDropTarget = true
-        show(on: island ?? self.island(for: nil), solo: .shelf)
         // Search and the clipboard cover the shelf.
         state.tall = nil
+        show(on: island ?? self.island(for: nil), solo: .shelf)
+        state.isDropTarget = true
     }
 
     func dragExited() { state.isDropTarget = false }

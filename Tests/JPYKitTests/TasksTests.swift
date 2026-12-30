@@ -668,6 +668,8 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(model.openItems.map(\.key) == ["a"])
         #expect(!model.canUndo)
         try await eventually("reopened") { reminders.writes == ["complete a", "undo a"] }
+        await model.settle(within: .seconds(1))
+        try await eventually("the undo is no longer pending") { !model.prepareToQuit() }
         model.setVisible(false)
     }
 

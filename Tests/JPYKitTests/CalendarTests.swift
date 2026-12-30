@@ -621,6 +621,21 @@ import Testing
         #expect(model.draft?.text == "Lunch 1pm")
         #expect(model.draft?.failure != nil && model.draft?.isSaving == false)
     }
+
+    @MainActor @Test func escapeKeepsTheDraftWhileCalendarIsSaving() async throws {
+        let model = CalendarModel(preferences: Preferences(defaults: MemoryDefaults()), reader: SlowReader())
+        model.draft = .init(text: "Lunch 1pm")
+        model.saveDraft()
+        #expect(model.draft?.isSaving == true)
+        #expect(model.escape())
+        try #require(model.draft?.text == "Lunch 1pm")
+        model.cancelDraft()
+        #expect(model.draft?.text == "Lunch 1pm")
+        try await eventually("reports the failure") { model.draft?.failure != nil }
+        #expect(model.draft?.text == "Lunch 1pm")
+        #expect(model.escape())
+        #expect(model.draft == nil)
+    }
 }
 
 private struct SlowReader: EventReading {

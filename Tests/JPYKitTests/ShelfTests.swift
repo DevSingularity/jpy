@@ -211,13 +211,14 @@ import UniformTypeIdentifiers
 
     private struct FakePromise: ShelfPromise {
         var name: String?
-        func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void) {
+        func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void) -> Int {
             DispatchQueue.global().async {
                 guard let name else { return done(.failure(CocoaError(.fileWriteUnknown))) }
                 let url = folder.appending(path: name)
                 try? Data(name.utf8).write(to: url)
                 done(.success(url))
             }
+            return 1
         }
     }
 
@@ -415,6 +416,41 @@ import UniformTypeIdentifiers
         #expect(Set(model.items.map(\.name)) == ["a.jpg", "b.jpg", "Archive.zip"])
     }
 
+    @Test func onePromiseCanDeliverSeveralFiles() async throws {
+        let model = ShelfModel(store: store, preferences: Preferences(defaults: MemoryDefaults()), inbox: inbox, made: self.made)
+        model.receive([BatchPromise()], then: .action(.zip))
+        try await eventually("files arrive") { model.items.filter { $0.name.hasSuffix(".jpg") }.count == 2 }
+        try await eventually("the zip arrives") { model.items.contains { $0.name.hasSuffix(".zip") } }
+        #expect(model.arriving == 0)
+        let archive = try #require(model.items.first { $0.name.hasSuffix(".zip") }?.file?.url)
+        let listing = Process()
+        let output = Pipe()
+        listing.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        listing.arguments = ["-Z", "-1", archive.path]
+        listing.standardOutput = output
+        try listing.run()
+        let names = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        listing.waitUntilExit()
+        #expect(listing.terminationStatus == 0)
+        #expect(Set(names.split(separator: "\n").map { String($0) }) == ["a.jpg", "b.jpg"])
+    }
+
+    private struct BatchPromise: ShelfPromise {
+        func deliver(to folder: URL, done: @escaping @Sendable (Result<URL, any Error>) -> Void) -> Int {
+            let names = ["a.jpg", "b.jpg"]
+            for name in names {
+                let url = folder.appending(path: name)
+                do {
+                    try Data(name.utf8).write(to: url)
+                    done(.success(url))
+                } catch {
+                    done(.failure(error))
+                }
+            }
+            return names.count
+        }
+    }
+
     @Test func theTitleCarriesEverythingOrTheSelection() throws {
         let model = ShelfModel(store: store, inbox: inbox)
         model.add(files: try ["a.txt", "b.txt", "c.txt"].map(makeFile))
@@ -473,6 +509,8 @@ import UniformTypeIdentifiers
         #expect(ShelfDropZone.at(CGPoint(x: 150, y: 130), in: size, actions: all) == .action(.copyPath))
         #expect(ShelfDropZone.at(CGPoint(x: 280, y: 130), in: size, actions: all) == .action(.zip))
         #expect(ShelfDropZone.at(CGPoint(x: 280, y: 130), in: size, actions: []) == .keep)
+        #expect(ShelfDropZone.at(CGPoint(x: 104, y: 130), in: size, actions: all) == .keep)
+        #expect(ShelfDropZone.at(CGPoint(x: 280, y: 152), in: size, actions: all) == .keep)
     }
 
     @Test func onlyFilesAndLinksOpenTheNotch() {
