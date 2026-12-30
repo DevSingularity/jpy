@@ -65,6 +65,18 @@ import Testing
         #expect(TapeScale(unit: .minute).stepped(30, by: -1) == 30)
     }
 
+    @MainActor @Test func aSavedTimerWithAnAbsurdNumberIsLeftOut() throws {
+        for phase in [#"{"paused":{"remaining":1e300}}"#, #"{"running":{"end":1e300}}"#] {
+            let defaults = MemoryDefaults()
+            defaults.set(Data(#"{"duration":300,"phase":\#(phase)}"#.utf8), forKey: TimerModel.storageKey)
+            #expect((try? JSONDecoder().decode(Countdown.self, from: defaults.data(forKey: TimerModel.storageKey)!)) != nil, "It is a timer as jpy writes it")
+            let model = TimerModel(preferences: Preferences(defaults: nil), defaults: defaults)
+            model.start()
+            #expect(model.countdown.phase == .idle)
+            model.stop()
+        }
+    }
+
     @Test func tapeLabelsRollOver() {
         #expect(TapeScale(unit: .minute).label(at: 60) == "1h")
         #expect(TapeScale(unit: .minute).label(at: 65) == "5")

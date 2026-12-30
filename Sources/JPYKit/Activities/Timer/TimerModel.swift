@@ -123,7 +123,10 @@ final class TimerModel: ActivityModel {
     }
 
     private func saved<Value: Decodable>(_ key: String) -> Value? {
-        defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+        // A number near the largest one would stop the app wherever it becomes whole seconds.
+        defaults?.data(forKey: key).flatMap { data in
+            (try? JSONSerialization.jsonObject(with: data)).map(Preferences.isReasonable) == true ? try? JSONDecoder().decode(Value.self, from: data) : nil
+        }
     }
 
     /// What was saved last, also while the model does not run.
