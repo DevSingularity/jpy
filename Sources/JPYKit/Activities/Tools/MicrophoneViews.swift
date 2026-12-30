@@ -54,7 +54,7 @@ private struct MuteButton: View {
 
     var body: some View {
         let isMuted = microphone.status.isMuted
-        ToolButton(title: isMuted ? "Unmute" : "Mute", isWide: isWide, isOn: isMuted, action: microphone.toggle)
+        ToolButton(title: isMuted ? "Unmute" : "Mute", isWide: isWide, isOn: isMuted) { microphone.toggle() }
             .disabled(!microphone.status.canToggle)
             .help(microphone.status.detail)
             .accessibilityLabel(isMuted ? "Unmute the microphone" : "Mute the microphone")

@@ -39,6 +39,18 @@ enum NextEvent {
         isTimed(event) && event.end > now && event.start <= now + TimeInterval(notice * 60)
     }
 
+    /// Running, or about to within the hour.
+    static func canJoin(_ event: CalendarEvent, at now: Date) -> Bool {
+        event.meeting != nil && isTimed(event) && event.end > now && event.start <= now + 3600
+    }
+
+    /// What one shortcut joins: the call whose start is nearest. The next one wins a tie.
+    static func callToJoin(in events: [CalendarEvent], at now: Date) -> CalendarEvent? {
+        events.filter { canJoin($0, at: now) }.min { a, b in
+            (abs(a.start.timeIntervalSince(now)), b.start) < (abs(b.start.timeIntervalSince(now)), a.start)
+        }
+    }
+
     static func startingCall(in events: [CalendarEvent], at now: Date) -> CalendarEvent? {
         events.filter { isTimed($0) && $0.meeting != nil && $0.end > now && (-lateness...headsUp).contains($0.start.timeIntervalSince(now)) }
             .min { (doubt($0), abs($0.start.timeIntervalSince(now))) < (doubt($1), abs($1.start.timeIntervalSince(now))) }

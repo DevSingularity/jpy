@@ -36,9 +36,11 @@ The notch is for what stays in sight. A window is for what you need now. Every c
 
 - A component that is not in the notch runs only while its window is open. A timer that is running and a Mac that is kept awake carry on after the window closes, because closing the window does not mean stop.
 - A window is one component on the notch's black, with a header to pin and close it. It takes the keyboard without bringing jpy to the front.
-- Escape first leaves an open form. Then Escape and a click elsewhere close it, unless it is pinned. Shelf, Teleprompter and Windows start pinned, because using them means clicking elsewhere.
+- Escape first leaves an open form. Then Escape, a click in another app, and another part of jpy taking the keyboard close it, unless it is pinned. Permission prompts, the menu bar and the Dock do not count as another app. Shelf, Teleprompter and Windows start pinned, because using them means clicking elsewhere.
+- Nothing runs in a pinned window while the Mac is locked, the display is off or somebody else is signed in.
 - Teleprompter opens at the top of the display, close to the camera. The rest open in the upper middle, and all of them stay where you put them.
 - Search, shortcuts, links and the button in the notch all open the same window. A link can only show a component. Script has no link, because showing it runs a command.
+- A shortcut that does something (join, mute, script, focus) says what it did beside the camera and leaves the keyboard where it is. It starts a component only for that job and lets go of it afterwards.
 - The window fades in and closes at once. Reduce Motion leaves out the fade.
 
 ## Light and gradients

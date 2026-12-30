@@ -214,9 +214,9 @@ final class NotchController {
     // MARK: Opening and closing
 
     /// Asked for from the menu or by a component. It takes the keyboard, so Escape closes it.
-    func open() {
+    func open(takingKeyboard: Bool = true) {
         show(on: island(for: nil))
-        openIsland.map(takeKeyboard)
+        if takingKeyboard { openIsland.map(takeKeyboard) }
     }
 
     /// Shows a keyboard-first screen, or closes it when it is already up.

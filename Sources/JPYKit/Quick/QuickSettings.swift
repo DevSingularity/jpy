@@ -3,7 +3,6 @@ import SwiftUI
 /// Sections for the settings window. Lives inside a grouped Form.
 struct QuickSettings: View {
     let model: QuickModel
-    @Bindable var preferences: Preferences
     @State private var draft: Draft?
 
     @State private var linkDraft: LinkDraft?
@@ -21,23 +20,6 @@ struct QuickSettings: View {
     }
 
     var body: some View {
-        Section {
-            recorder("Search", key: $preferences.values.quickShortcut, action: .quick, owner: .quick)
-            recorder("Clipboard history", key: $preferences.values.clipboardShortcut, action: .clipboard, owner: .clipboard)
-            recorder("Paste one after another", key: $preferences.values.clipboardOptions.pasteNextShortcut, action: .pasteNext, owner: .pasteNext)
-        } header: { Text("Shortcuts") } footer: {
-            SectionNote("They work in every app. Click one, then press the new keys. Paste one after another starts with your newest copy, and each press pastes the one before it.")
-        }
-        Section {
-            LabeledContent("Next or previous control", value: "Tab, Shift Tab")
-            LabeledContent("Move in a list, change a value", value: "Arrow keys")
-            LabeledContent("Press the control", value: "Space")
-            LabeledContent("One step back, then close", value: "Escape")
-        } header: { Text("In the open notch") } footer: {
-            if !NSApp.isFullKeyboardAccessEnabled {
-                SectionNote("Tab reaches buttons once Keyboard navigation is on in System Settings, under Keyboard.")
-            }
-        }
         results
         linkSection
         Section {
@@ -74,7 +56,7 @@ struct QuickSettings: View {
             HStack {
                 Button("Add link") { linkDraft = LinkDraft(link: QuickLink(), isNew: true) }
                 Spacer()
-                if model.links != QuickLink.standard { Button("Use the standard set") { model.links = QuickLink.standard } }
+                if model.links != QuickLink.standard { Button("Reset to defaults") { model.links = QuickLink.standard } }
             }
         } header: { Text("Links") } footer: {
             SectionNote("Type a keyword and what to look for, such as g notch. The first link that takes a query also ends every search.")
@@ -121,11 +103,6 @@ struct QuickSettings: View {
                 Text("Search learns from what you pick. It stays on this Mac.")
             }
         } header: { Text("Habits") }
-    }
-
-    private func recorder(_ title: String, key: Binding<HotKey?>, action: HotKeyCenter.Action, owner: ShortcutOwner) -> some View {
-        ShortcutRecorder(title: title, key: key, others: preferences.values.namedShortcuts(except: owner),
-                         isUnavailable: model.unavailableShortcuts.contains(action), pause: model.pauseShortcuts)
     }
 }
 
