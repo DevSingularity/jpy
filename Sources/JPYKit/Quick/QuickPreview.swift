@@ -16,12 +16,20 @@ struct QuickPreview: View {
                 WindowDiagram(action: action, size: CGSize(width: 134, height: 84), fill: AnyShapeStyle(Theme.lit(ActivityID.windows.tint))).accessibilityHidden(true)
             }
         case .command(let command):
-            centred(title: model.question ?? command.title, note: model.question == nil ? command.summary : "Press Return again to \(command.verb.lowercased()). \(command.summary)") { QuickIcon(item: item, size: 72) }
+            centred(title: model.question ?? command.title, note: model.question == nil ? model.result ?? command.summary : "Press Return again to \(command.verb.lowercased()). \(command.summary)") { QuickIcon(item: item, size: 72) }
         case .action(let action):
             centred(title: action.title, note: action.summary) { QuickIcon(item: item, size: 72) }
         case .file(let file):
             centred(title: file.name, note: [file.folder, file.lastUsed.map { "Opened \($0.formatted(date: .abbreviated, time: .omitted))" }, model.onlyReveals(item) ? "Can run something, so Search does not open it." : nil].compactMap { $0 }.joined(separator: "\n")) {
                 QuickIcon(item: item, size: 88)
+            }
+        case .picture(let picture, _):
+            if let clipboard = model.clipboard {
+                VStack(alignment: .leading, spacing: 8) {
+                    ClipboardPicture(item: picture, model: clipboard, size: .preview).clipShape(.rect(cornerRadius: 6, style: .continuous))
+                    Text(picture.found ?? "").font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(3)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         case .link(let link, let query):
             centred(title: item.title, note: note(link, query)) { QuickIcon(item: item, size: 72) }

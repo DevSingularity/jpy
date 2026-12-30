@@ -5,7 +5,7 @@ extension ActivityID {
     var typed: [String] {
         switch self {
         case .timer: ["timer 10", "focus"]
-        case .calendar: ["join call"]
+        case .calendar: ["join call", "event lunch 1pm tomorrow"]
         case .prompter: ["play script"]
         case .tasks: ["task call Sam tomorrow"]
         case .notes: ["note buy milk"]

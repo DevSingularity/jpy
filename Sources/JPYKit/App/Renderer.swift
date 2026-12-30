@@ -147,6 +147,12 @@ enum Renderer {
                 services.quick.query = query
             }
         }
+        for (name, query) in [("volume", "volume"), ("output", "sound output"), ("eject", "eject"), ("add-event", "event Lunch with Sam 1pm"), ("file", "budget"), ("picture", "signups")] {
+            island("quick-\(name)", height: 440) { services in
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = query
+            }
+        }
         island("quick-quit", height: 440) { services in
             (services.state.phase, services.state.tall) = (.open, .quick)
             services.quick.query = "quit"
