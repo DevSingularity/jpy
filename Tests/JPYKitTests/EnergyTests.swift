@@ -78,6 +78,7 @@ import Testing
     }
 
     @Test func theNotchKnowsWhenNobodyIsThere() async throws {
+        TestWindows.refusesOtherProcesses
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         let display = NotchDisplay(id: 1, frame: CGRect(x: -20000, y: 0, width: 1470, height: 956))
         let notch = NotchController(services: services, connected: { [display] }) { _ in }

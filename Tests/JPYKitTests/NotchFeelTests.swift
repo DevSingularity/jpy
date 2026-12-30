@@ -18,6 +18,7 @@ import Testing
     private let controller: NotchController
 
     init() {
+        TestWindows.refusesOtherProcesses
         services.preferences.values.display = .every
         services.preferences.values.hoverDelay = 0
         controller = NotchController(services: services, connected: { [Self.laptop, Self.monitor] },
