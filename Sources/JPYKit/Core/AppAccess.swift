@@ -27,10 +27,14 @@ struct AppAccess: Sendable {
     // Replaced in tests.
     var version = ProcessInfo.processInfo.operatingSystemVersion
     var keys = Keys.system
-    var isTrusted: @Sendable ([String: any Sendable]) -> Bool = { AXIsProcessTrustedWithOptions($0 as CFDictionary) }
+    var isTrusted: @Sendable ([String: any Sendable]) -> Bool = {
+        // macOS 26 crashes on options that do not say whether to prompt.
+        $0.isEmpty ? AXIsProcessTrusted() : AXIsProcessTrustedWithOptions([prompt: false].merging($0) { $1 } as CFDictionary)
+    }
     var focus: @Sendable (pid_t) -> AXError = { AXUIElement.focusError(of: $0) }
     var open: @Sendable (URL) -> Void = { NSWorkspace.shared.open($0) }
 
+    private static let prompt = "AXTrustedCheckOptionPrompt"
     private var choosesApps: Bool { (version.majorVersion, version.minorVersion) >= (27, 3) }
 
     /// What System Settings calls it.
@@ -84,9 +88,8 @@ struct AppAccess: Sendable {
 
     /// Only from a button. Without an app, for all of them.
     func request(for app: String? = nil) {
-        let prompt = "AXTrustedCheckOptionPrompt"
-        guard choosesApps else { return _ = isTrusted([prompt: true]) }
-        if let keys { _ = isTrusted([prompt: true, keys.app: app ?? keys.everyApp]) }
+        guard choosesApps else { return _ = isTrusted([Self.prompt: true]) }
+        if let keys { _ = isTrusted([Self.prompt: true, keys.app: app ?? keys.everyApp]) }
         // The question may not appear there, and jpy is not on the list by itself.
         if app == nil { open(settingsPage) }
     }

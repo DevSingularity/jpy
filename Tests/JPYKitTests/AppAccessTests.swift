@@ -71,6 +71,14 @@ import Testing
         #expect(ask(3, for: "notes") == ["AXTrustedCheckOptionPrompt app notes"])
     }
 
+    /// Without replacing anything, because macOS 26 crashes on options it does not expect. Asks for nothing.
+    @Test func theRealQuestionIsSafe() {
+        let access = AppAccess()
+        #expect((access.reach == .nothing) == !access.isTrusted([:]))
+        let answer = access.isTrusted(["unknown": "notes"])
+        #expect(answer || access.reach != .everyApp)
+    }
+
     /// A direct question answers for one app and is taken for all of them.
     @Test func nothingElseAsksMacOS() throws {
         let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources").standardizedFileURL

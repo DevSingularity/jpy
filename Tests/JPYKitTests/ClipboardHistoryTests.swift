@@ -531,6 +531,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
     @Test func aRefusingAppGetsNoKeysAndNoLie() async throws {
         let before = Paster.onlyCopied, pasteboard = pasteboard
         defer { Paster.onlyCopied = before }
+        preferences.values.pastesDirectly = true
         var pressed = 0, told = 0
         let front = Paster.Front(canPaste: { true }, pasteboard: { pasteboard }, isAccepted: {
             // Set here, because other tests share it.
