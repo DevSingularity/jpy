@@ -13,23 +13,20 @@ final class NotchController {
     /// Until then no window reaches the screen.
     private var isStarted = false
 
-    private var hover = HoverIntent()
-    private var hoverTask: Task<Void, Never>?
-    private var hoverDeadline: TimeInterval?
-    private var watcher: Timer?
+    private let hover = HoverDelay()
+    private let outside = OutsideWatch()
     private var pointerHasEntered = false
     private var holds = HoldCount()
     private var isMenuOpen = false
     private var swipe = SwipeTracker()
     private var eventMonitor: Any?
-    /// Clicks elsewhere matter only while open.
-    private var clickMonitor: Any?
     private var choiceWatch: ChoiceWatch<Choices>?
     private var fullscreen: FullscreenWatch?
     private var filled: Set<CGDirectDisplayID> = []
     private var hideTasks: [CGDirectDisplayID: Task<Void, Never>] = [:]
     /// Outlives the script by the time it takes to fade.
     private var hidesFromCapture = false
+    private var privacy: ChoiceWatch<Bool>?
     private var revealTask: Task<Void, Never>?
     private var closedAt: TimeInterval = -.infinity
     private var recovery: Task<Void, Never>?
@@ -61,7 +58,7 @@ final class NotchController {
     func start() {
         isStarted = true
         choiceWatch = ChoiceWatch { [services] in Choices(services.preferences.values) } onChange: { [weak self] in self?.apply($0) }
-        trackPrivacy()
+        privacy = ChoiceWatch { [services] in services.hidesFromCapture } onChange: { [weak self] in self?.scriptIsShown($0) }
         followTheMac()
         rehearse()
         services.shelf.onDrag = { [weak self] started in
@@ -242,7 +239,7 @@ final class NotchController {
             close()
             state.tall = tall
         }
-        endHover()
+        hover.end()
         if let solo { state.solo = solo }
         guard state.phase == .closed else { return }
         // A view still fading out gives its hold back in a moment, so that one is not forgotten.
@@ -254,30 +251,19 @@ final class NotchController {
         state.phase = .open
         hideTasks[island.display.id]?.cancel()
         arrange(island)
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closeIfPointerOutside() }
-        }
-        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.watchPointer() }
-        }
-        timer.tolerance = 0.05
-        RunLoop.main.add(timer, forMode: .common)
-        watcher = timer
+        outside.start(onClick: { [weak self] in self?.closeIfPointerOutside() }, onTick: { [weak self] in self?.watchPointer() })
     }
 
     func close() {
         guard state.phase == .open else { return }
         let island = openIsland
-        watcher?.invalidate()
-        watcher = nil
-        clickMonitor.map(NSEvent.removeMonitor)
-        clickMonitor = nil
+        outside.stop()
         closedAt = ProcessInfo.processInfo.systemUptime
         state.phase = .closed
         state.solo = nil
         state.tall = nil
         state.isDropTarget = false
-        endHover()
+        hover.end()
         guard let island else { return }
         // Closing with Escape while the pointer rests on the island must not open it again.
         if isReaching(for: island) { hover.block() }
@@ -295,36 +281,23 @@ final class NotchController {
     }
 
     /// True while the pointer or clicks outside are being followed.
-    var isWatching: Bool { watcher != nil || clickMonitor != nil }
+    var isWatching: Bool { outside.isRunning }
 
     // MARK: Hover
 
     /// Follows the pointer only while it moves on the closed island. A resting pointer costs nothing.
     func pointerMoved(on island: Island) {
         guard state.phase == .closed, services.preferences.values.opensOnHover else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        let deadline = hover.move(to: pointer.location(), at: now, isInside: isReaching(for: island),
-                                  isDragging: pointer.isPressed() || pointer.hasJustDropped(), delay: services.preferences.values.hoverDelay)
-        guard deadline != hoverDeadline else { return }
-        hoverTask?.cancel()
-        hoverDeadline = deadline
-        guard let deadline else { return }
-        hoverTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, deadline - now)))
-            guard !Task.isCancelled, let self, state.phase == .closed, !pointer.isPressed(), isReaching(for: island) else { return }
+        hover.move(to: pointer.location(), isInside: isReaching(for: island), isDragging: pointer.isPressed() || pointer.hasJustDropped(),
+                   delay: services.preferences.values.hoverDelay) { [weak self] in
+            guard let self, state.phase == .closed, !pointer.isPressed(), isReaching(for: island) else { return }
             openShown(on: island, at: pointer.location())
         }
     }
 
     /// Taking the window away and back for the keyboard can look like leaving.
     func pointerLeft(_ island: Island) {
-        if !isReaching(for: island) { endHover() }
-    }
-
-    private func endHover() {
-        hoverTask?.cancel()
-        (hoverTask, hoverDeadline) = (nil, nil)
-        hover = HoverIntent()
+        if !isReaching(for: island) { hover.end() }
     }
 
     private func isReaching(for island: Island) -> Bool {
@@ -402,10 +375,7 @@ final class NotchController {
     }
 
     /// Recordings skip the panel while a script is on it, where the capture tool honours this.
-    private func trackPrivacy() {
-        let hides = withObservationTracking { services.hidesFromCapture } onChange: { [weak self] in
-            Task { @MainActor in self?.trackPrivacy() }
-        }
+    private func scriptIsShown(_ hides: Bool) {
         revealTask?.cancel()
         guard !hides, hidesFromCapture else { return setHidesFromCapture(hides) }
         revealTask = Task { [weak self] in
