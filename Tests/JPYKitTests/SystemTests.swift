@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SwiftUI
 import Testing
 @testable import JPYKit
 
@@ -302,6 +303,43 @@ extension SystemTests {
         #expect(compact.text.hasPrefix("Net "))
         #expect(compact.text.hasSuffix("Mb/s"))
         #expect(compact.tint == Theme.orange)
+        #expect(compact.spokenText.hasPrefix("CPU 32%, Network "))
+        #expect(compact.spokenText.hasSuffix("above warning level"))
+    }
+
+    @Test func systemOptionsTravelWithASetup() throws {
+        var preferences = PreferenceValues()
+        preferences.systemOptions.hidden = [.energy, .disk]
+        preferences.systemOptions.networkUnit = .bits
+        preferences.systemOptions.closedRight = .network
+        preferences.systemOptions.warnings["network"] = 1e6
+        preferences.systemOptions.appCount = 2
+        let setup = Setup(name: "System readings", fields: preferences.fields)
+        let imported = try SetupFile(SetupFile(setup).data)
+        var other = PreferenceValues()
+        other.systemOptions.closedLeft = .memory
+        #expect(other.setting(imported.fields).systemOptions == preferences.systemOptions)
+    }
+
+    @Test @MainActor func firstReadingUsesOneNoticeInEitherSize() {
+        let sizes: [ActivitySize] = [.half, .full]
+        for size in sizes {
+            let width = size == .half ? Theme.halfWidth : Theme.fullWidth
+            let screen = Screen(name: "System before the first reading", size: CGSize(width: width, height: Theme.contentHeight)) {
+                AnyView(SystemView(model: SystemModel(), size: size))
+            }
+            let items = screen.items()
+            let reading = items.filter { $0.label.hasPrefix("Reading") || $0.value.hasPrefix("Reading") }
+            #expect(reading.count == 1)
+            #expect(!items.contains { $0.label == "Top apps" || $0.value == "Top apps" })
+        }
+    }
+
+    @Test @MainActor func heroAndTrendHaveSpokenValues() {
+        let items = Screen.panel("System readings") { $0.state.solo = .system }.items()
+        #expect(items.contains { $0.label == "CPU" && $0.value == "32%" })
+        #expect(items.contains { $0.label == "Last 24 seconds" && $0.value == "8% to 58%" })
+        #expect(!items.contains { $0.label.hasPrefix("Idle") || $0.value.hasPrefix("Idle") })
     }
 
     @Test func batteryHealthRejectsMissingValuesAndExposesCycles() {

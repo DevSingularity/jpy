@@ -44,7 +44,6 @@ struct SystemAreaGraph: View {
             }
         }
         .clipped()
-        .accessibilityElement(children: .ignore)
     }
 }
 

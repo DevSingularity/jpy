@@ -11,6 +11,13 @@ struct SystemSeries {
     var history: [Double?] = []
     var incompleteApps = false
 
+    var isWaitingForFirstReading: Bool {
+        switch reading {
+        case .loading, .waitingForBaseline: history.allSatisfy { $0 == nil }
+        default: false
+        }
+    }
+
     mutating func append(_ reading: SystemReading, capacity: Int = Self.capacity) {
         self.reading = reading
         history.append(reading.graphValue)
@@ -38,8 +45,8 @@ final class SystemModel: ActivityModel {
         var current = series[resource, default: SystemSeries()]
         if isDemo {
             let step = options.refresh.seconds / SystemRefresh.responsive.seconds
-            current.history = current.history.reversed().enumerated().filter { $0.offset.isMultiple(of: step) }
-                .map(\.element).reversed()
+            let samples = current.history.reversed().enumerated().filter { $0.offset.isMultiple(of: step) }
+            current.history = Array(samples.map(\.element).reversed())
         }
         return current
     }
@@ -55,10 +62,13 @@ final class SystemModel: ActivityModel {
                 compactReading(resource).flatMap { compactItem(resource, reading: $0) }
             }
         }
-        let leading = left.flatMap { resource in
-            compactReading(resource)?.displayValue.map { compactText(resource, value: $0, named: true) }
+        var leading: String?
+        var leadingSpoken: String?
+        if let left, let secondary = compactReading(left), let value = secondary.displayValue {
+            leading = compactText(left, value: value, named: true)
+            leadingSpoken = compactSpoken(left, reading: secondary, value: value)
         }
-        return compactItem(right, reading: primary, leading: leading)
+        return compactItem(right, reading: primary, leading: leading, leadingSpoken: leadingSpoken)
     }
 
     private func compactReading(_ resource: SystemResource) -> SystemReading? {
@@ -66,11 +76,19 @@ final class SystemModel: ActivityModel {
         return compactReadings[resource]
     }
 
-    private func compactItem(_ resource: SystemResource, reading: SystemReading, leading: String? = nil) -> CompactItem? {
+    private func compactItem(_ resource: SystemResource, reading: SystemReading, leading: String? = nil,
+                             leadingSpoken: String? = nil) -> CompactItem? {
         guard let value = reading.displayValue else { return nil }
+        let spoken = [leadingSpoken, compactSpoken(resource, reading: reading, value: value)]
+            .compactMap { $0 }.joined(separator: ", ")
         return CompactItem(activity: .system, symbol: resource.symbol,
                            tint: options.warns(for: resource, reading: reading) ? Theme.orange : ActivityID.system.tint,
-                           text: compactText(resource, value: value, named: leading != nil), leading: leading)
+                           text: compactText(resource, value: value, named: leading != nil), leading: leading, spoken: spoken)
+    }
+
+    private func compactSpoken(_ resource: SystemResource, reading: SystemReading, value: Double) -> String {
+        let warning = options.warns(for: resource, reading: reading) ? ", above warning level" : ""
+        return "\(resource.title) \(options.value(for: resource, amount: value).label)\(warning)"
     }
 
     private func compactText(_ resource: SystemResource, value: Double, named: Bool) -> String {

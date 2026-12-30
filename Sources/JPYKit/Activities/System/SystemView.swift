@@ -15,27 +15,39 @@ struct SystemView: View {
     var body: some View {
         let current = model.current
         Tile {
-            VStack(alignment: .leading, spacing: 8) {
-                selector
-                HStack(alignment: .top, spacing: full ? 18 : 12) {
-                    if full && current.history.contains(where: { $0 != nil }) {
-                        reading(current.reading)
-                            .frame(width: 143, alignment: .leading)
-                        fullTrend(current)
-                    } else {
-                        VStack(alignment: .leading, spacing: 4) {
-                            reading(current.reading)
-                            if current.reading.graphValue != nil {
-                                graph(current)
-                            }
-                        }
-                    }
-                    if model.options.topApps > 0 {
-                        SystemAppList(resource: resource, options: model.options, ranking: current.ranking,
-                                      incomplete: current.incompleteApps)
-                            .frame(width: full ? 196 : 140, alignment: .leading)
+            if current.isWaitingForFirstReading {
+                readingNotice
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    selector
+                    readingsAndApps(current)
+                }
+            }
+        }
+    }
+
+    private var readingNotice: some View {
+        Notice(symbol: "waveform", title: "Reading", message: "Updates every \(model.options.refresh.seconds) seconds.")
+    }
+
+    private func readingsAndApps(_ current: SystemSeries) -> some View {
+        HStack(alignment: .top, spacing: full ? 18 : 12) {
+            if full && current.history.contains(where: { $0 != nil }) {
+                reading(current.reading)
+                    .frame(width: 143, alignment: .leading)
+                fullTrend(current)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    reading(current.reading)
+                    if current.reading.graphValue != nil {
+                        graph(current)
                     }
                 }
+            }
+            if model.options.topApps > 0 {
+                SystemAppList(resource: resource, options: model.options, ranking: current.ranking,
+                              incomplete: current.incompleteApps)
+                    .frame(width: full ? 196 : 140, alignment: .leading)
             }
         }
     }
@@ -69,7 +81,7 @@ struct SystemView: View {
     private func reading(_ reading: SystemReading) -> some View {
         switch reading {
         case .loading, .waitingForBaseline:
-            Notice(symbol: "waveform", title: "Collecting data", message: "Updates every \(model.options.refresh.seconds) seconds.")
+            readingNotice
         case .unavailable:
             Notice(symbol: "waveform.slash", title: "Could not read this", message: "jpy tries again in a moment.")
         case .cpu(let load):
@@ -79,7 +91,6 @@ struct SystemView: View {
                         detailLine("User", .percent(load.user))
                         detailLine("System", .percent(load.system))
                     }
-                    detailLine("Idle", .percent(load.idle))
                 }
             }
         case .memory(let memory):
@@ -134,9 +145,8 @@ struct SystemView: View {
             }
             .foregroundStyle(Theme.primary)
             .lineLimit(1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(model.options.warns(for: resource, reading: model.current.reading)
-                                ? "\(value.label), above warning level" : value.label)
+            .spoken(resource.title, value: model.options.warns(for: resource, reading: model.current.reading)
+                    ? "\(value.label), above warning level" : value.label)
             Text(detail)
                 .foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 0, content: details)
@@ -179,8 +189,7 @@ struct SystemView: View {
         let readings = series.history.compactMap { $0 }
         return SystemAreaGraph(history: series.history, peak: peak(series), tint: tint,
                                sampleCapacity: SystemSeries.window / model.options.refresh.seconds)
-            .accessibilityLabel("Last 24 seconds")
-            .accessibilityValue(historyRange(readings))
+            .spoken("Last 24 seconds", value: historyRange(readings))
     }
 
     private func historyRange(_ readings: [Double]) -> String {
@@ -224,9 +233,9 @@ private struct SystemResourceButton: View {
                 .frame(height: 26)
                 .foregroundStyle(selected ? Theme.ink : Theme.secondary)
                 .background(selected ? tint : (hovering ? Theme.raisedHover : .clear), in: .capsule)
-                .contentShape(.capsule)
+                .contentShape([.interaction, .focusEffect], .capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle())
         .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

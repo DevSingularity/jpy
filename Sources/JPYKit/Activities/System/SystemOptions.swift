@@ -19,7 +19,7 @@ enum SystemNetworkUnit: String, CaseIterable, Codable {
 
 struct SystemOptions: Codable, Equatable {
     var order = SystemResource.allCases
-    var hidden: Set<SystemResource> = []
+    var hidden: [SystemResource] = []
     var opensTo = SystemResource.cpu
     var closedRight = SystemResource.cpu
     var closedLeft: SystemResource?
@@ -47,9 +47,9 @@ struct SystemOptions: Codable, Equatable {
 
     mutating func setShown(_ resource: SystemResource, _ isShown: Bool) {
         if isShown {
-            hidden.remove(resource)
-        } else if readings.count > 1 {
-            hidden.insert(resource)
+            hidden.removeAll { $0 == resource }
+        } else if readings.count > 1 && !hidden.contains(resource) {
+            hidden.append(resource)
         }
         opensTo = first
         closedRight = right

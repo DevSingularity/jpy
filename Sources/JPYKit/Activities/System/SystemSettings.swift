@@ -11,6 +11,13 @@ struct SystemSettings: View {
     }
 
     var body: some View {
+        readingsSection
+        displaySection
+        closedSection
+        warningsSection
+    }
+
+    private var readingsSection: some View {
         Section("Readings") {
             ForEach(Array(options.ordered.enumerated()), id: \.element) { index, resource in
                 HStack {
@@ -27,7 +34,9 @@ struct SystemSettings: View {
                 ForEach(options.readings) { Text($0.title).tag($0) }
             }
         }
+    }
 
+    private var displaySection: some View {
         Section("Display") {
             Picker("Refresh every", selection: $preferences.values.systemOptions.refresh) {
                 ForEach(SystemRefresh.allCases, id: \.self) { pace in
@@ -42,12 +51,14 @@ struct SystemSettings: View {
                 ForEach(1...3, id: \.self) { Text("\($0)").tag($0) }
             }
         }
+    }
 
+    private var closedSection: some View {
         Section {
-            Picker("Right reading", selection: rightReading) {
+            Picker("Right of the camera", selection: rightReading) {
                 ForEach(options.readings) { Text($0.title).tag($0) }
             }
-            Picker("Left reading", selection: Binding(get: { options.left }, set: { preferences.values.systemOptions.closedLeft = $0 })) {
+            Picker("Left of the camera", selection: Binding(get: { options.left }, set: { preferences.values.systemOptions.closedLeft = $0 })) {
                 Text("None").tag(SystemResource?.none)
                 ForEach(options.readings.filter { $0 != options.right }) { Text($0.title).tag(Optional($0)) }
             }
@@ -60,22 +71,24 @@ struct SystemSettings: View {
                 SectionNote("Both readings appear when System leads the closed notch. Change its priority under Pages.")
             }
         }
+    }
 
+    private var warningsSection: some View {
         Section("Warnings") {
-            Picker("Reading", selection: warningSelection) {
+            Picker("Reading to highlight", selection: warningSelection) {
                 ForEach(options.readings) { Text($0.title).tag($0) }
             }
             Toggle("Highlight high readings", isOn: warningEnabled)
-            if options.warnings[editingWarning.rawValue] != nil {
-                let unit = options.thresholdScale(for: editingWarning).unit
-                LabeledContent("Above") {
-                    TextField("Above", value: warningThreshold, format: .number)
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 72)
-                    Text(unit).foregroundStyle(.secondary)
-                }
+            LabeledContent("Warning level") {
+                TextField("Warning level", value: warningThreshold, format: .number)
+                    .labelsHidden()
+                    .accessibilityLabel("Warning level")
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 72)
+                Text(options.thresholdScale(for: editingWarning).unit)
+                    .foregroundStyle(.secondary)
             }
+            .disabled(options.warnings[editingWarning.rawValue] == nil)
         }
     }
 
