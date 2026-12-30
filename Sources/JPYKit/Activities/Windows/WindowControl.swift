@@ -73,7 +73,7 @@ actor AccessibilityWindows: WindowControl {
             }
         }.first
         guard let other, let otherFrame = other.frame else {
-            let isRefused = behind.prefix(5).contains { AXUIElement.focusError(of: $0.pid) == .apiDisabled }
+            let isRefused = behind.prefix(5).contains { AppAccess.system.isRefusal(AXUIElement.focusError(of: $0.pid)) }
             throw isRefused ? WindowFailure.otherRefused : .noOther
         }
         let sides = WindowGeometry.sides(front: frame, other: otherFrame, on: area.displays[display], gap: area.gap)
@@ -121,7 +121,7 @@ actor AccessibilityWindows: WindowControl {
     private func window(of pid: pid_t) throws -> AXUIElement {
         guard AppAccess.system.reach != .nothing else { throw WindowFailure.noAccess }
         guard let window = AXUIElement.frontWindow(of: pid) else {
-            throw AXUIElement.focusError(of: pid) == .apiDisabled ? WindowFailure.noAccess : .noWindow
+            throw AppAccess.system.isRefusal(AXUIElement.focusError(of: pid)) ? WindowFailure.noAccess : .noWindow
         }
         return window
     }

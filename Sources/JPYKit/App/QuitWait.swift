@@ -3,24 +3,30 @@
 @MainActor
 final class QuitWait {
     private var answer: ((Bool) -> Void)?
+    private var wait: Task<Void, Never>?
+    private var isFinal = false
 
-    func begin(until settled: @escaping () async -> Void, answer: @escaping (Bool) -> Void) {
+    /// `isFinal` when the Mac shuts down, which nothing calls off.
+    func begin(isFinal: Bool = false, until settled: @escaping () async -> Void, answer: @escaping (Bool) -> Void) {
         guard self.answer == nil else { return }
         self.answer = answer
-        Task {
+        self.isFinal = isFinal
+        wait = Task {
             await settled()
-            end(quits: true)
+            // Called off meanwhile, this must not end a later wait.
+            if !Task.isCancelled { end(quits: true) }
         }
     }
 
     /// False when nothing was waiting.
     @discardableResult
-    func callOff() -> Bool { end(quits: false) }
+    func callOff() -> Bool { isFinal ? false : end(quits: false) }
 
     @discardableResult
     private func end(quits: Bool) -> Bool {
         guard let answer else { return false }
         self.answer = nil
+        wait?.cancel()
         answer(quits)
         return true
     }
