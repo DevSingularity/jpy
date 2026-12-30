@@ -50,11 +50,6 @@ struct MeetingLink: Equatable, Sendable {
         self.service = service.name
     }
 
-    init(url: URL, service: String) {
-        self.url = url
-        self.service = service
-    }
-
     /// The first call in the given texts, in order.
     static func find(in texts: [String?]) -> MeetingLink? {
         for case let raw? in texts {

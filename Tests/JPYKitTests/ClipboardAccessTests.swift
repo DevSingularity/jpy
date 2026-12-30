@@ -58,7 +58,10 @@ private final class SlowProvider: NSObject, NSPasteboardItemDataProvider {
         }.filter { $0.pathExtension == "swift" && !["Clipboard.swift", "ClipboardAccessTests.swift"].contains($0.lastPathComponent) }
         #expect(files.count > 100)
         let direct = #/NSPasteboard\.general\b|NSPasteboard\??\s*=\s*\.general\b/#
-        let found = try files.filter { try String(contentsOf: $0, encoding: .utf8).contains(direct) }
+        let found = try files.filter { file in
+            let text = try String(contentsOf: file, encoding: .utf8)
+            return text.contains("NSPasteboard") && text.contains(direct)
+        }
         #expect(found.map(\.lastPathComponent) == [])
     }
 

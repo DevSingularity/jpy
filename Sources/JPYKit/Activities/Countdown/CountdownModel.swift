@@ -75,7 +75,6 @@ final class CountdownModel: ActivityModel {
     var today: WallDay { WallDay(now, in: zone) }
     var locale: Locale { isDemo ? Locale(identifier: "en_US") : .current }
     var shown: [CountdownItem] { CountdownItem.arranged(items, today: today, options: options) }
-    var fileURL: URL { store.url }
 
     private var calendar: Calendar {
         var calendar = isDemo ? Calendar(identifier: .gregorian) : .current

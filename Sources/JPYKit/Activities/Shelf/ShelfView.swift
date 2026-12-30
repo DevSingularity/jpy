@@ -7,12 +7,6 @@ struct ShelfView: View {
     let state: NotchState
     let size: ActivitySize
 
-    init(model: ShelfModel, state: NotchState, size: ActivitySize) {
-        self.model = model
-        self.state = state
-        self.size = size
-    }
-
     var body: some View {
         Tile(padding: 0) {
             if isDropping {

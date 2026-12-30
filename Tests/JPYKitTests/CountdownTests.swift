@@ -450,6 +450,6 @@ private let today = day(2026, 10, 14)
         model.start()
         model.setVisible(true)
         model.delete(model.items[0].id)
-        #expect(!model.isTicking && !model.isFollowingDays && !FileManager.default.fileExists(atPath: model.fileURL.path))
+        #expect(!model.isTicking && !model.isFollowingDays && !FileManager.default.fileExists(atPath: CountdownStore(directory: world.folder).url.path))
     }
 }

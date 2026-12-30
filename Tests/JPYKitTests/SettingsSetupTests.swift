@@ -2,13 +2,6 @@ import Foundation
 import Testing
 @testable import JPYKit
 
-/// Never touches disk.
-private final class MemoryDefaults: UserDefaults {
-    var stored: [String: Data] = [:]
-    override func data(forKey key: String) -> Data? { stored[key] }
-    override func set(_ value: Any?, forKey key: String) { stored[key] = value as? Data }
-}
-
 struct SettingsSetupTests {
     private func file(_ options: [String: Any], version: Int = 1, name: String = "Work") throws -> SetupFile {
         try SetupFile(JSONSerialization.data(withJSONObject: ["format": "jpy-setup", "version": version, "name": name, "options": options]))

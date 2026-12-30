@@ -3,8 +3,7 @@ import Foundation
 enum AgentDemo {
     static func snapshots() -> [AgentTool: AgentSnapshot] {
         let now = Date(timeIntervalSince1970: 1_788_279_600)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
+        let calendar = Calendar.gregorian(in: .gmt)
         let codex: [UInt64] = [82, 131, 107, 214, 172, 0, 66, 199, 252, 161, 84, 291, 225, 143]
         let claude: [UInt64] = [65, 76, 135, 86, 141, 24, 0, 114, 174, 202, 108, 158, 239, 103]
 
