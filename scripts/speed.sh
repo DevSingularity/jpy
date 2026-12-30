@@ -61,6 +61,6 @@ while read -r name limit what; do
     }
     END { if (!found) printf "  FAIL  %-58s was not measured\n", what; exit !found || late }' "$out/budgets.txt" || status=1
 done <<<"$limits"
-grep -h "FAIL\|fatal\|error" "$out/budgets.txt" "$out/letters.txt" || true
+grep -h "FAIL\|STOP\|fatal\|error" "$out/budgets.txt" "$out/letters.txt" || true
 grep "  ok" "$out/letters.txt" || true
 exit $status
