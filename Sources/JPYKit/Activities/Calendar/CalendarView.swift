@@ -7,7 +7,7 @@ struct CalendarView: View {
     var body: some View {
         Tile {
             switch model.access {
-            case nil: Color.clear
+            case nil: Notice(symbol: ActivityID.calendar.symbol, title: "Loading events")
             case .granted where model.list?.sources.isEmpty == true:
                 Notice(symbol: "calendar", title: "No calendars", message: "Add an account or a calendar in Calendar.",
                        actionTitle: "Open Calendar", action: CalendarLinks.openCalendar)

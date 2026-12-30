@@ -30,15 +30,23 @@ struct NoteFooter: View {
                 NoteActionButton(symbol: "square.and.arrow.down", title: "Export", label: "Save as a text file") { model.export(state: state) }
                     .disabled(!model.canCopy)
             }
-            NoteActionButton(symbol: "trash", title: "Delete", label: model.notes.count > 1 ? "Delete this note" : "Clear the note", action: model.clear)
+            NoteActionButton(symbol: "trash", title: "Delete", label: model.folder != nil ? "Move this note to the Trash" : model.notes.count > 1 ? "Delete this note" : "Clear the note", action: model.clear)
                 .disabled(!model.canClear || model.isUnreadable)
+            NoteActionButton(symbol: GlobalAction.today.symbol, title: "Today", label: "Today's note") {
+                model.openToday()
+                showsList = false
+            }
+            .disabled(hasNoPlace)
             NoteActionButton(symbol: "plus", title: "New", label: "New note") {
                 model.add()
                 showsList = false
             }
-            .disabled(model.notes.count == 1 && model.text.isEmpty)
+            .disabled(hasNoPlace || model.notes.count == 1 && model.text.isEmpty && !model.isUnreadable)
         }
     }
+
+    /// The folder is still being looked up, or it cannot be opened.
+    private var hasNoPlace: Bool { model.isWaiting || model.folderFailure != nil }
 
     private var position: String {
         "\((model.notes.firstIndex { $0.id == model.selectedID } ?? 0) + 1)/\(model.notes.count)"
@@ -49,7 +57,11 @@ struct NoteFooter: View {
         if let error = model.saveError {
             NoteActionButton(symbol: "exclamationmark.triangle.fill", title: "Not saved", label: "Not saved. \(error) Try again", tint: Theme.red,
                              showsTitle: true, action: model.flush)
-        } else if size == .full || model.notes.count == 1 || !model.canUndoClear, let count = model.counterText {
+        } else if model.keptBoth {
+            Text("Both kept").font(.islandCaption).foregroundStyle(Theme.yellow).lineLimit(1).fixedSize().padding(.leading, size == .half && model.notes.count > 1 ? 6 : 0)
+                .help("Another app changed this note too. Its text is a note of its own.")
+                .accessibilityLabel("Both kept. Another app changed this note too. Its text is a note of its own.")
+        } else if !model.isUnreadable, size == .full || model.notes.count == 1 || !model.canUndoClear, let count = model.counterText {
             ViewThatFits(in: .horizontal) {
                 Text(count).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
                     .padding(.leading, size == .half && model.notes.count > 1 ? 6 : 0)

@@ -322,7 +322,7 @@ private actor SlowFiles: FileFinder {
                                    ejectDisks: { [unowned self] in ejected }, comeForward: { [unowned self] in forward += 1 },
                                    changeVolume: { [unowned self] in volumes.append($0); return level }, outputs: { [OutputDevice(id: 7, name: "Studio Display")] },
                                    useOutput: { [unowned self] in used.append($0.name); return installed }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
-        let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: finder)
+        let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: finder, translator: Translator(engine: nil))
         model.links = links
         model.setApps(apps.map { AppEntry(name: $0, path: "/Apps/\($0).app", version: nil) })
         model.perform = { [unowned self] in commands.append($0) }
@@ -593,7 +593,7 @@ private actor SlowFiles: FileFinder {
         let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
         #expect(file.load() == model.options)
         let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
-        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .pictures, .links, .scripts] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .notes, .files, .pictures, .links, .scripts] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
         #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
     }
 
@@ -718,6 +718,24 @@ private actor SlowFiles: FileFinder {
         #expect(visited == ["file:///Files/Divorce%20lawyer.pdf"])
     }
 
+    @Test func whatStandsInANoteDoesNotGoToTheWebBeforeTheNotesAreRead() async throws {
+        let model = makeModel(links: QuickLink.standard), (gate, open) = AsyncStream<Void>.makeStream()
+        model.fileWait = .seconds(600)
+        model.notes.load = {
+            for await _ in gate { break }
+            return [.init(url: URL(fileURLWithPath: "/Notes/Private.md"), title: "Private", text: "divorce lawyer 555 0100")]
+        }
+        model.query = "divorce lawyer"
+        #expect(model.selected?.id == "web")
+        model.run(model.selected!, paster: paster)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(visited.isEmpty)
+        open.yield()
+        try await eventually("the note") { model.selected?.title == "Private" }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(visited.isEmpty)
+    }
+
     @Test func theWebIsSearchedOnceNoFileFits() async throws {
         let finder = SlowFiles(), model = makeModel(links: QuickLink.standard, finder: finder)
         model.fileWait = .seconds(600)
@@ -737,7 +755,7 @@ private actor SlowFiles: FileFinder {
         model.run(model.selected!, paster: paster)
         try await eventually("asks") { model.question != nil || !visited.isEmpty }
         #expect(visited.isEmpty && dismissals == 0)
-        #expect(model.question == "Still looking for files. Search the web?" && model.spoken(pastes: true).hasSuffix("Press Return again."))
+        #expect(model.question == "Still looking on this Mac. Search the web?" && model.spoken(pastes: true).hasSuffix("Press Return again."))
         #expect(model.rowTitle(model.selected!) == "Press Return again to search the web")
         model.confirmDelay = .seconds(600)
         model.run(model.selected!, paster: paster)
@@ -913,7 +931,7 @@ private actor SlowFiles: FileFinder {
         let model = makeModel(links: QuickLink.standard)
         model.loadDemo()
         model.save(Snippet(name: "x", text: "y"))
-        for query in ["", "budget", "timer 10", "g cats"] {
+        for query in ["", "budget", "timer 10", "g cats", "20 usd in eur", "password 20"] {
             model.query = query
             model.items.forEach { model.run($0, paster: paster) }
         }

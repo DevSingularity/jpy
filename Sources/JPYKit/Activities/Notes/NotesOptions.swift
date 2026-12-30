@@ -25,4 +25,8 @@ struct NotesOptions: Codable, Equatable {
     var textSize = TextSize.standard
     var counter = Counter.words
     var checksSpelling = false
+    /// Where the files are. nil for jpy's own folder.
+    var folder: String?
+    /// How the note of the day is named, written as in Obsidian.
+    var dailyName = NoteName.daily
 }

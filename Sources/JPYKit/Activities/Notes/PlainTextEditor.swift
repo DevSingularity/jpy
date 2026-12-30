@@ -72,15 +72,23 @@ struct PlainTextEditor: NSViewRepresentable {
         guard isNewDocument || textView.string != text else { return }
         context.coordinator.document = document
         context.coordinator.isUpdating = true
-        let old = textView.selectedRange().location
+        let old = textView.selectedRange().location, before = textView.string
         textView.string = text
         // Undo steps name places in the old text. After a change from elsewhere, such as the same note in a window, they can lie past the end.
         textView.undoManager?.removeAllActions(withTarget: textView.textStorage as Any)
         textView.breakUndoCoalescing()
-        textView.setSelectedRange(NSRange(location: min(isNewDocument ? cursor : old, (text as NSString).length), length: 0))
+        textView.setSelectedRange(NSRange(location: isNewDocument ? min(cursor, (text as NSString).length) : Self.place(of: old, in: before, after: text), length: 0))
         textView.styleChecklists()
         context.coordinator.isUpdating = false
         if isNewDocument { Task { @MainActor in textView.scrollRangeToVisible(textView.selectedRange()) } }
+    }
+
+    /// Where the cursor belongs after the text changed elsewhere. Lines added above it must not move it into another word.
+    static func place(of cursor: Int, in old: String, after new: String) -> Int {
+        let old = old as NSString, new = new as NSString, cursor = min(cursor, old.length), rest = old.length - cursor
+        let isUntouchedBefore = cursor <= new.length && old.substring(to: cursor) == new.substring(to: cursor)
+        guard !isUntouchedBefore, rest <= new.length, old.substring(from: cursor) == new.substring(from: new.length - rest) else { return min(cursor, new.length) }
+        return new.length - rest
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

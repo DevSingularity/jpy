@@ -5,6 +5,11 @@ struct ClipboardFormList: View {
     let model: ClipboardModel
     let paster: Paster
 
+    private struct Shown: Equatable {
+        let id: ClipboardItem.ID?
+        let place: Int
+    }
+
     var body: some View {
         let forms = model.forms, place = model.finder.actionIndex
         VStack(spacing: 8) {
@@ -40,5 +45,7 @@ struct ClipboardFormList: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Other ways to paste")
+        .translates()
+        .task(id: Shown(id: model.finder.subject?.id, place: place)) { await model.translateShown() }
     }
 }
