@@ -93,7 +93,7 @@ extension ActivityID {
         switch self {
         case .calendar: "Your week, the next event and a button to join the call."
         case .weather: "Now and the coming hours, for any city."
-        case .timer: "Timer, stopwatch and focus sessions that stay in sight."
+        case .timer: "Timer, stopwatch and focus rounds that stay in sight."
         case .shelf: "Park files, links and text, then drag them out."
         case .agents: "Codex and Claude Code limits and daily tokens."
         case .system: "What uses your CPU, memory, energy, disk and network."

@@ -58,7 +58,7 @@ struct AgentsSettings: View {
                     }
                 }
             } footer: {
-                SectionNote("jpy only reads local logs. Claude's script saves just limit percentages and reset times. Tokens leave out cache reads. A log can't tell a question from a long command, so jpy shows how long a session is quiet.")
+                SectionNote("jpy only reads logs on this Mac. Tokens leave out cache reads. A quiet session may be done, wait for you or run a long command.")
             }
         }
     }

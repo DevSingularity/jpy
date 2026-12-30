@@ -583,7 +583,7 @@ final class TasksModel: ActivityModel {
         if !send(text) {
             waiting.append(UnsentTask(text: text))
             fillField()
-            if inField?.text != text { show(Note(text: "Kept for after the task you are typing", isFailure: false)) }
+            if inField?.text != text { show(Note(text: "Saved. It comes after the task you are typing", isFailure: false)) }
         }
         keepUnsent()
     }

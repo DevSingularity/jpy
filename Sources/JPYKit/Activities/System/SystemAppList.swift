@@ -8,15 +8,15 @@ struct SystemAppList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(resource == .energy ? "Estimated app power" : (full ? "Top readable apps" : "Readable apps"))
+            Text(resource == .energy ? "Estimated app power" : "Top apps")
                 .font(.islandCaption)
                 .foregroundStyle(Theme.secondary)
-                .help("Only apps with readable process data are included.")
+                .help("Only apps macOS lets jpy read are counted.")
             switch ranking {
             case .loading:
-                status("Collecting app data")
+                status("Reading apps")
             case .unavailable:
-                status("App data unavailable")
+                status("Could not read apps")
             case .readings(let apps):
                 if apps.isEmpty {
                     status("No app activity")
@@ -28,7 +28,7 @@ struct SystemAppList: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(resource == .energy ? "Estimated power for readable apps" : "Top readable apps")
+        .accessibilityLabel(resource == .energy ? "Estimated app power" : "Top apps")
     }
 
     private func status(_ text: String) -> some View {

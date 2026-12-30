@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let alert = NSAlert()
         alert.messageText = "jpy lost Accessibility"
         alert.informativeText = AccessMemory.explanation
-        alert.addButton(withTitle: "Open settings")
+        alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Not now")
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(AccessMemory.settingsPage) }

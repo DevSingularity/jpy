@@ -62,9 +62,9 @@ struct SystemView: View {
     private func reading(_ reading: SystemReading) -> some View {
         switch reading {
         case .loading, .waitingForBaseline:
-            Notice(symbol: "waveform", title: "Collecting data", message: "Updates every 2 seconds.")
+            Notice(symbol: "waveform", title: "Reading", message: "Updates every 2 seconds.")
         case .unavailable:
-            Notice(symbol: "waveform.slash", title: "Reading unavailable", message: "Will retry shortly.")
+            Notice(symbol: "waveform.slash", title: "Could not read this", message: "jpy tries again in a moment.")
         case .cpu(let load):
             hero(.percent(load.total), detail: "In use") {
                 if full {
@@ -88,7 +88,7 @@ struct SystemView: View {
             case .noBattery:
                 Notice(symbol: "bolt.slash", title: "No battery", message: energy.thermalLabel)
             case .unavailable:
-                Notice(symbol: "bolt.slash", title: "Battery unavailable", message: energy.thermalLabel)
+                Notice(symbol: "bolt.slash", title: "Could not read the battery", message: energy.thermalLabel)
             }
         case .disk(let rate):
             throughput(rate, detail: "Read + write", input: "Read", output: "Write")
@@ -163,7 +163,7 @@ struct SystemView: View {
     }
 
     private func historyRange(_ readings: [Double]) -> String {
-        guard let low = readings.min(), let high = readings.max() else { return "Collecting data" }
+        guard let low = readings.min(), let high = readings.max() else { return "Reading" }
         func label(_ value: Double) -> String {
             resource == .memory ? SystemValueText.percent(value).label : resource.appValue(value).label
         }

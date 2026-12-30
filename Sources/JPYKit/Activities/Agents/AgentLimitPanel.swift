@@ -13,12 +13,12 @@ struct AgentLimitPanel: View {
     }
 
     private var limitState: String {
-        if snapshot.limitsUnreadable { return "Can’t read limits" }
+        if snapshot.limitsUnreadable { return "Could not read limits" }
         if snapshot.limits.fiveHour != nil {
             return snapshot.limits.weekly?.isExpired(at: snapshot.now) == false ? "5h limit expired" : "Limits expired"
         }
         if snapshot.limits.weekly?.isExpired(at: snapshot.now) == true { return "Limits expired" }
-        return "No limit data yet"
+        return "No limits yet"
     }
 
     var body: some View {
@@ -43,7 +43,7 @@ struct AgentLimitPanel: View {
                         Text(limitState)
                             .font(.islandCaption)
                             .foregroundStyle(Theme.secondary)
-                            .help("See Agents in Settings for limit setup.")
+                            .help("See Agents in Settings.")
                     }
                 }
             } else if let fiveHour {
@@ -52,9 +52,8 @@ struct AgentLimitPanel: View {
                 let expired = limitState.contains("expired")
                 let needsSetup = snapshot.limits == AgentLimits() && !snapshot.limitsUnreadable
                 Notice(symbol: snapshot.limitsUnreadable ? "exclamationmark.circle" : "clock", title: limitState,
-                       message: expired ? "Awaiting update." : needsSetup && setUp != nil ? nil : "See Agents settings.",
+                       message: expired ? "New ones come with the next answer." : needsSetup && setUp != nil ? nil : "See Agents in Settings.",
                        actionTitle: needsSetup && setUp != nil ? "Set up" : nil, action: setUp)
-                    .help(expired ? "Waiting for a new limit reading." : "See Agents in Settings.")
             }
             if let week = snapshot.limits.weekly {
                 weekly(week)
@@ -135,7 +134,7 @@ struct AgentLimitPanel: View {
         let runout = limit.projectedRunout(at: snapshot.now, in: .weekly)
         let reset = limit.resetsAt.formatted(.dateTime.weekday(.abbreviated).hour().minute())
         let status = if expired { "Weekly limit expired" }
-            else if limit.remaining == 0 { "Week limit reached" }
+            else if limit.remaining == 0 { "Weekly limit reached" }
             else if soon { "Week \(percent(limit)) unused" }
             else if runout != nil { "Week \(percent(limit)) · At risk" }
             else { "Week \(percent(limit)) left" }
