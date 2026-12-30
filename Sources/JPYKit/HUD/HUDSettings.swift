@@ -54,15 +54,16 @@ struct HUDSettings: View {
         Section {
             Toggle("Replace system alerts", isOn: $preferences.values.replacesSystemAlerts)
 
-            LabeledContent("Accessibility", value: monitor.accessibilityGranted ? "Granted" : "Not granted")
+            LabeledContent(AppAccess.system.name, value: monitor.accessibilityGranted ? "Granted" : monitor.access == .chosenApps ? "Chosen apps only" : "Not granted")
             if !monitor.accessibilityGranted {
                 Button("Allow", action: monitor.requestAccessibility)
+                if monitor.access == .chosenApps { Caution("The keys belong to no app, so jpy needs Override System Protections for them.") }
                 if AccessMemory.shared.isForgotten { Caution(AccessMemory.explanation) }
             } else if preferences.values.replacesSystemAlerts && !monitor.mediaKeyTapAvailable {
                 Caution("Could not use the media keys. macOS handles volume and brightness.")
             }
         } footer: {
-            SectionNote("Accessibility access lets jpy handle volume and brightness keys.")
+            SectionNote("\(AppAccess.system.name) access lets jpy handle volume and brightness keys.")
         }
         .onAppear { monitor.checkAccessibility() }
     }

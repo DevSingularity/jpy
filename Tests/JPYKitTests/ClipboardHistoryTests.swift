@@ -513,7 +513,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         model.isTrusted = { true }
         copy("one ", "two ", "three ", on: model)
         let text = NSTextView(frame: CGRect(x: 0, y: 0, width: 200, height: 100)), pasteboard = pasteboard
-        let front = Paster.Front(canPaste: { true }, pasteboard: { pasteboard }, pressKeys: {
+        let front = Paster.Front(canPaste: { true }, pasteboard: { pasteboard }, isAccepted: { true }, pressKeys: {
             Task {
                 try? await Task.sleep(for: .milliseconds(50))
                 text.readSelection(from: pasteboard, type: .string)
@@ -525,6 +525,22 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         #expect(text.string == "three two one " && notices == ["Next: two", "Next: one", "Last one", "No older copies"], "\(text.string), \(notices)")
         #expect(model.items.count == 3, "Its own pastes are no new copies")
         model.stop()
+    }
+
+    /// macOS 27.3: allowed in general, and refused by this app at the last moment.
+    @Test func aRefusingAppGetsNoKeysAndNoLie() async throws {
+        let before = Paster.onlyCopied, pasteboard = pasteboard
+        defer { Paster.onlyCopied = before }
+        preferences.values.pastesDirectly = true
+        var pressed = 0, told = 0
+        let front = Paster.Front(canPaste: { true }, pasteboard: { pasteboard }, isAccepted: {
+            // Set here, because other tests share it.
+            Paster.onlyCopied = { told += 1 }
+            return false
+        }, pressKeys: { pressed += 1 })
+        Paster(preferences: preferences, front: front) {}.paste { $0.setString("mine", forType: .string) }
+        try await eventually("told") { told == 1 }
+        #expect(pressed == 0 && pasteboard.string(forType: .string) == "mine")
     }
 
     @Test func aNewCopyStartsTheSequenceOver() async {

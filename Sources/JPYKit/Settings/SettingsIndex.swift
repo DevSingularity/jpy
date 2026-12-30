@@ -72,7 +72,7 @@ enum SettingsIndex {
             ("Show hardware alerts", "Charging, Volume, Brightness"), ("Show volume and brightness", "Sound, Double, Twice"), ("Volume", "Speaker, Mute"),
             ("Display brightness", "Screen"), ("Keyboard light", "Backlight"), ("Headphones", "Audio, Connected"), ("Show when power is plugged in or out", "Charging, Battery, Connected"),
             ("Low battery alert", "Warning"), ("Battery alert level", "Threshold, Percentage"), ("Alert style", "Number, Bar"), ("Alert duration", "Time, Short, Long"),
-            ("Preview alert", "Sample"), ("Play preview", "Example"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission"),
+            ("Preview alert", "Sample"), ("Play preview", "Example"), ("Replace system alerts", "Media keys, Overlay"), (AppAccess.system.name, "Permission, Accessibility"),
         ]),
         (.component(.calendar), [
             ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Only in working hours", "Quiet, Weekend"),
@@ -129,7 +129,7 @@ enum SettingsIndex {
         (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Open while dragging", "Drop, Shake"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),
         (.component(.mirror), [("Camera", "Webcam"), ("Shape", "Circle"), ("Flip the picture", "Mirrored"), ("Zoom", ""), ("Light around the picture", "Ring light"), ("Put photos", "Shelf, Clipboard")]),
         (.component(.clipboard), [
-            ("Keep a history", "Turn off, Privacy"), ("Play a sound when something is copied", ""), ("On the tile", "Pinned"), ("Rows", "Compact"), ("Add group", "Pinned groups"), ("Return", "Paste into the app in front, Copy, Accessibility"), ("Move used copies to the top", "Order, Sort"),
+            ("Keep a history", "Turn off, Privacy"), ("Play a sound when something is copied", ""), ("On the tile", "Pinned"), ("Rows", "Compact"), ("Add group", "Pinned groups"), ("Return", "Paste into the app in front, Copy, Accessibility, \(AppAccess.system.name)"), ("Move used copies to the top", "Order, Sort"),
             ("Paste without formatting", "Plain text, Formatting"), ("Keep copies for", "Days, Delete"), ("Keep at most", "Limit"), ("Clear history…", "Delete, Erase"), ("Add app", "Ignored apps, Passwords"),
         ]),
         (.component(.tools), [
