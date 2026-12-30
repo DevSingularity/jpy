@@ -41,6 +41,8 @@ struct TaskItem: Identifiable, Equatable, Sendable {
     var key: String
     var title: String
     var due: TaskDue?
+    /// Set when the time belongs to one time zone and does not follow the person.
+    var zone: String?
     var priority = TaskPriority.none
     /// Completing one of these moves it to its next date, which the service cannot take back.
     var isRepeating = false
@@ -63,8 +65,8 @@ struct TaskItem: Identifiable, Equatable, Sendable {
 
     /// Trimmed, and nil when nothing is left.
     static func note(_ text: String?) -> String? {
-        let text = String((text ?? "").prefix(4000)).trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+        let text = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : EventNotes.cut(text)
     }
 }
 
@@ -158,7 +160,8 @@ extension [TaskItem] {
 extension TaskDue {
     /// The same time on another day, or any time that day once the time is over.
     func moved(to day: Date, now: Date, calendar: Calendar) -> TaskDue {
-        let day = calendar.startOfDay(for: day)
+        // "Today" can be picked a moment before midnight.
+        let day = calendar.startOfDay(for: max(day, calendar.startOfDay(for: now)))
         guard case .time(let time) = self else { return .day(day) }
         let parts = calendar.dateComponents([.hour, .minute], from: time)
         guard let date = calendar.date(bySettingHour: parts.hour ?? 0, minute: parts.minute ?? 0, second: 0, of: day), date > now else { return .day(day) }

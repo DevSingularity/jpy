@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 
 struct HUDEvent: Equatable {
-    enum Kind: Equatable { case volume, brightness, power, limit }
+    enum Kind: Equatable { case volume, brightness, power, limit, paste }
     var kind: Kind
     var symbol: String
     var tint: Color
