@@ -14,7 +14,7 @@ enum ClipboardRanking {
         let words = phrase.split(separator: 32).map(Array.init)
         let matchingGroups = Set(groups.filter { quality(of: phrase, in: fold($0.name)) > 1 }.map(\.id))
         var sources: [String: Bool] = [:]
-        // Places, because copying ten thousand clips takes longer than finding them.
+        // Places, because copying ten thousand items takes longer than finding them.
         var tiers: [Int: [Int]] = [:]
         for place in items.indices {
             var score = score(phrase, words, in: items[place].searchText)
