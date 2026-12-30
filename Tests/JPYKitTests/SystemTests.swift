@@ -1,5 +1,5 @@
+import AppKit
 import Darwin
-import Foundation
 import SwiftUI
 import Testing
 @testable import JPYKit
@@ -337,6 +337,21 @@ extension SystemTests {
         try await eventually("Visible CPU readings should arrive") { model.current.reading.graphValue != nil }
         #expect(model.plan?.expanded == true)
         model.setVisible(false)
+        #expect(model.plan == nil)
+    }
+
+    @Test @MainActor func theClosedNotchReadsNothingWhileTheDisplayIsOff() {
+        let preferences = Preferences(defaults: nil), displays = NotificationCenter()
+        preferences.values.compactOrder = [.system]
+        let model = SystemModel(preferences: preferences, displays: displays)
+        model.start()
+        #expect(model.plan != nil)
+        displays.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        #expect(model.plan == nil)
+        displays.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        #expect(model.plan != nil)
+        model.stop()
+        displays.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
         #expect(model.plan == nil)
     }
 

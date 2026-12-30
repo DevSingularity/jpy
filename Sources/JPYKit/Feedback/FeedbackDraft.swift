@@ -47,7 +47,12 @@ struct FeedbackStore {
     private var file: JSONFile<FeedbackDraft> { JSONFile(url: folder.appending(path: "draft.json")) }
 
     func load() -> FeedbackDraft {
-        var draft = file.load() ?? FeedbackDraft()
+        let hasDraft = FileManager.default.fileExists(atPath: file.url.path)
+        guard var draft = file.load() else {
+            // Sending the next one clears this folder, so one that cannot be read leaves with its pictures.
+            if hasDraft { try? FileManager.default.moveItem(at: folder, to: folder.deletingLastPathComponent().appending(path: "feedback-unreadable-\(UUID().uuidString)")) }
+            return FeedbackDraft()
+        }
         draft.files.removeAll { !FileManager.default.fileExists(atPath: url($0).path) }
         return draft
     }

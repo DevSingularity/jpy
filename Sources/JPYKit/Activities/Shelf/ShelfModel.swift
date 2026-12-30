@@ -67,6 +67,8 @@ final class ShelfModel: ActivityModel {
     @ObservationIgnored private var watch: ChoiceWatch<ShelfOptions>?
     /// Folders still being written, or read by the app something was dragged to.
     @ObservationIgnored private var busySlots: Set<String> = []
+    /// Of our own files, those the person took off and those that never became whole. Nothing else is ever deleted.
+    @ObservationIgnored private var discarded: Set<ShelfFolder.Place> = []
     /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
 
@@ -77,6 +79,10 @@ final class ShelfModel: ActivityModel {
         inbox.addObserver(forName: ShelfInbox.name, object: nil, queue: .main) { [weak self] note in
             guard let file = ShelfInbox.read(note) else { return }
             MainActor.assumeIsolated { self?.receive(file.data, named: file.name) }
+        }
+        // A disk that was full may have room by now.
+        inbox.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.saveFailed == true { self?.save() } }
         }
         watch = ChoiceWatch { [preferences = self.preferences] in preferences.values.shelfOptions } onChange: { [weak self] _ in
             self?.removeExpired()
@@ -110,6 +116,11 @@ final class ShelfModel: ActivityModel {
         let now = Date.now
         // Older shelves have no dates. Their time starts now, so nothing vanishes the day the option is turned on.
         items = (store?.load() ?? []).map { ShelfItem(id: $0.id, content: $0.content, added: $0.added ?? now) }
+        guard let received = store?.received else { return }
+        let found = received.unlisted(besides: places(items))
+        discarded = found.leftover
+        // The list was lost, or could not be saved. Such a file may be the only copy.
+        add(files: found.lost.map(received.url(of:)).sorted { $0.path < $1.path })
     }
 
     func setVisible(_ visible: Bool) {
@@ -199,15 +210,17 @@ final class ShelfModel: ActivityModel {
     func remove(_ ids: Set<UUID>) {
         guard items.contains(where: { ids.contains($0.id) }) else { return }
         removals.append(items)
+        let removed = items.filter { ids.contains($0.id) }
         items.removeAll { ids.contains($0.id) }
         forgetRemoved()
+        discard(places(removed).subtracting(places(items)))
         save()
     }
 
     /// Whether what just left includes files that exist nowhere else.
     var undoSavesFiles: Bool {
         let kept = Set(items.map(\.id))
-        return (undoable ?? []).contains { !kept.contains($0.id) && slot(of: $0) != nil }
+        return (undoable ?? []).contains { !kept.contains($0.id) && place(of: $0) != nil }
     }
 
     func clear() { remove(Set(items.map(\.id))) }
@@ -239,7 +252,7 @@ final class ShelfModel: ActivityModel {
 
     /// Another app may still be reading what was dropped on it, so jpy's own copies wait before they go.
     private func taken(_ ids: Set<UUID>) {
-        let lent = Set(items.filter { ids.contains($0.id) }.compactMap(slot))
+        let lent = Set(items.filter { ids.contains($0.id) }.compactMap { place(of: $0)?.slot })
         busySlots.formUnion(lent)
         remove(ids)
         guard !lent.isEmpty else { return }
@@ -259,6 +272,11 @@ final class ShelfModel: ActivityModel {
 
     private func save() {
         guard let store else { return }
+        let back = discarded.intersection(places(items))
+        if !back.isEmpty {
+            discarded.subtract(back)
+            noteDiscarded(in: back)
+        }
         do {
             try store.save(items)
             saveFailed = false
@@ -269,23 +287,43 @@ final class ShelfModel: ActivityModel {
 
     // MARK: Files of our own
 
-    private func slot(of item: ShelfItem) -> String? {
-        item.file.flatMap { store?.received.slot(of: $0.path) }
+    private func place(of item: ShelfItem) -> ShelfFolder.Place? { item.file.flatMap { store?.received.place(of: $0.path) } }
+    private func places(_ items: [ShelfItem]) -> Set<ShelfFolder.Place> { Set(items.compactMap(place)) }
+
+    private func discard(_ places: Set<ShelfFolder.Place>) {
+        discarded.formUnion(places)
+        noteDiscarded(in: places)
+    }
+
+    /// On disk too, because jpy can quit before Undo is over.
+    private func noteDiscarded(in places: Set<ShelfFolder.Place>) {
+        for slot in Set(places.map(\.slot)) { store?.received.noteRemoved(discarded.filter { $0.slot == slot }.compactMap(\.name), in: slot) }
     }
 
     /// Deletes received files that left the shelf for good.
     private func sweep() {
         // A failed save leaves the old list on disk, and it still names these files.
-        guard let store, isLoaded, !saveFailed, !store.mayReferToMore else { return }
-        store.received.sweep(keeping: Set((items + removals.joined()).compactMap(slot)).union(busySlots))
+        guard let received = store?.received, isLoaded, !saveFailed else { return }
+        let kept = places(items + removals.joined()), slots = Set(kept.map(\.slot))
+        let gone = discarded.filter { place in
+            guard !busySlots.contains(place.slot) else { return false }
+            return place.name == nil ? !slots.contains(place.slot) : !kept.contains(place) && !kept.contains(.init(slot: place.slot))
+        }
+        guard !gone.isEmpty else { return }
+        gone.forEach(received.delete)
+        discarded.subtract(gone)
+        noteDiscarded(in: gone)
     }
 
-    /// Runs `work` with a fresh folder that stays safe from clearing up until `finish` is called.
-    private func withSlot(_ work: (_ slot: URL, _ finish: @escaping @MainActor () -> Void) -> Void) -> Bool {
+    /// Runs `work` with a fresh folder that stays safe from clearing up until `finish` is called, which says whether any file arrived.
+    private func withSlot(_ work: (_ slot: URL, _ finish: @escaping @MainActor (Bool) -> Void) -> Void) -> Bool {
         guard let store, let slot = try? store.received.makeSlot() else { return false }
         let name = slot.lastPathComponent
         busySlots.insert(name)
-        work(slot) { [weak self] in self?.busySlots.remove(name) }
+        work(slot) { [weak self] hasFile in
+            self?.busySlots.remove(name)
+            if !hasFile { self?.discarded.insert(.init(slot: name)) }
+        }
         return true
     }
 
@@ -300,13 +338,17 @@ final class ShelfModel: ActivityModel {
         }
         for promise in promises {
             arriving += 1
-            let isReady = withSlot { slot, finish in
-                var remaining = 0
+            let isReady = withSlot { [received = store?.received] slot, finish in
+                var remaining = 0, hasFile = false
                 remaining = promise.deliver(to: slot) { result in
+                    let isWhole = (try? result.get()) != nil
+                    // At once, because jpy can quit before the main thread hears of it.
+                    if isWhole { received?.arrived(in: slot.lastPathComponent) }
                     Task { @MainActor in
+                        hasFile = hasFile || isWhole
                         delivered(result)
                         remaining -= 1
-                        if remaining == 0 { finish() }
+                        if remaining == 0 { finish(hasFile) }
                     }
                 }
                 arriving += remaining - 1
@@ -334,8 +376,12 @@ final class ShelfModel: ActivityModel {
         loadIfNeeded()
         let isReady = withSlot { slot, finish in
             let file = slot.appending(path: name)
-            if (try? data.write(to: file)) != nil { add(files: [file]) } else { show(.missed(1)) }
-            finish()
+            let isWhole = (try? data.write(to: file)) != nil
+            if isWhole {
+                store?.received.arrived(in: slot.lastPathComponent)
+                add(files: [file])
+            } else { show(.missed(1)) }
+            finish(isWhole)
         }
         if !isReady { show(.missed(1)) }
     }

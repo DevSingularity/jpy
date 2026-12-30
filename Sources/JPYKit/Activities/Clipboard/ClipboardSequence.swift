@@ -60,21 +60,23 @@ extension ClipboardModel {
     /// Presses wait for each other, so fast ones never paste the wrong copy.
     func pasteNext(with paster: Paster, notify: @escaping (HUDEvent) -> Void) {
         guard !isDemo else { return }
+        let paster = paster.pressingPaste
         lastTurn = Task { [before = lastTurn] in
             await before?.value
             await caughtUp()
             guard let step = sequence.step(through: items, now: .now) else { return notify(.clipboard("No older copies")) }
             let plain = options.isPlain(step.item.kind), payload = await payload(for: step.item)
-            let write = { ClipboardWriter.write(step.item, payload, plain: plain, to: $0) }, pastes = canPaste
-            if pastes { paster.pressingPaste.paste(write) } else {
+            let write = { ClipboardWriter.write(step.item, payload, plain: plain, to: $0) }
+            var pastes = canPaste
+            if pastes { pastes = await paster.paste(write).value } else {
                 put(write)
                 dueOffer()
                 paster.dismiss()
             }
             notify(pastes ? step.notice : step.copied)
             AccessibilityNotification.Announcement(step.spoken(pastes: pastes)).post()
-            // `Paster` presses the keys after 80 ms, and the app then reads the pasteboard in its own time.
-            try? await Task.sleep(for: .milliseconds(250))
+            // The app reads the pasteboard in its own time.
+            try? await Task.sleep(for: .milliseconds(170))
         }
     }
 }

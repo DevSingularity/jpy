@@ -56,7 +56,7 @@ public enum JPYApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let services: Services
-    private var notch: NotchController?
+    var notch: NotchController?
     private var hotKeys: HotKeyCenter?
     private var clicker: ClickerKeys?
     private var statusItem: NSStatusItem?
@@ -78,6 +78,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.report = report
         self.services = services ?? Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
         report?.mark("models made")
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(quitAsked), forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEQuitApplication))
+    }
+
+    @objc private func quitAsked(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        QuitReason.clearTheWay(for: event, windows: NSApp.windows)
+        NSApp.terminate(nil)
+        // Only a quit that was called off gets here. Whoever asked has to know.
+        reply.setParam(NSAppleEventDescriptor(int32: Int32(userCanceledErr)), forKeyword: AEKeyword(keyErrorNumber))
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -236,11 +247,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// A task on its way gets a moment to arrive. Out of sight, because for the person jpy has quit.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Left open out of sight, it would keep Escape from every other app until the end.
+        notch?.close()
         guard services.tasks.prepareToQuit() else { return .terminateNow }
         let panels: [NSWindow] = (notch?.islands.values.map(\.panel) ?? []) + services.standalone.open.values.map(\.panel)
         let shown = (panels + [settingsWindow, welcomeWindow, feedback?.window].compactMap { $0 }).filter(\.isVisible)
         shown.forEach { $0.orderOut(nil) }
-        quitWait.begin { [services] in await services.tasks.settle(within: .seconds(4)) } answer: { quits in
+        quitWait.begin(isFinal: QuitReason.endsSession(NSAppleEventManager.shared().currentAppleEvent)) { [services] in await services.tasks.settle(within: .seconds(4)) } answer: { quits in
             if !quits { shown.forEach { $0.orderFrontRegardless() } }
             sender.reply(toApplicationShouldTerminate: quits)
         }

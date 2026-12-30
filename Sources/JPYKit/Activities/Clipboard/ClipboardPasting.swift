@@ -74,6 +74,7 @@ extension ClipboardModel {
         let items = finder.chosen
         guard !isDemo, !isPasting, !items.isEmpty else { return }
         isPasting = true
+        let pressing = paster.pressingPaste
         Task {
             var entries: [ClipboardEntry] = []
             for item in items {
@@ -86,7 +87,7 @@ extension ClipboardModel {
             catchUp()
             finder.chooseNone()
             let objects = ClipboardWriter.objects(together: entries, pictures: imageURL)
-            if presses { return paster.pressingPaste.paste { $0.writeObjects(objects) } }
+            if presses { return _ = pressing.paste { $0.writeObjects(objects) } }
             put { $0.writeObjects(objects) }
             onlyCopied()
             paster.dismiss()

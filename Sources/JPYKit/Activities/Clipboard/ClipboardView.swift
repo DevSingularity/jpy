@@ -97,9 +97,7 @@ private struct ClipboardTileRow: View {
         .background(hovering ? Theme.raisedHover : Color.clear, in: .rect(cornerRadius: Theme.rowRadius, style: .continuous))
         .overlay {
             ClipboardPointer(item: item, model: model, state: state) { (clicks: Int, window: NSWindow?) in
-                guard clicks == 1 else { return }
-                model.paste(item, with: paster(window))
-                onUse()
+                if clicks == 1, model.paste(item, with: paster(window)) { onUse() }
             } menu: { model.menu(for: item, paster: paster($0)) }
         }
         .onHover { hovering = $0 }
@@ -107,7 +105,7 @@ private struct ClipboardTileRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.spokenLabel)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { model.paste(item, with: paster(NSApp.keyWindow)); onUse() }
+        .accessibilityAction { if model.paste(item, with: paster(NSApp.keyWindow)) { onUse() } }
     }
 
     /// The tile stays open for the next click. Only the keyboard goes back to the app in front.
