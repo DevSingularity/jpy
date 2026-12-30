@@ -8,6 +8,8 @@ enum Attention: Equatable, Identifiable {
     case forgotten
     case copiesBlocked
     case shortcutsTaken(Int)
+    /// The service no longer takes the token.
+    case refused(ConnectorID)
 
     var id: String {
         switch self {
@@ -15,6 +17,7 @@ enum Attention: Equatable, Identifiable {
         case .forgotten: "forgotten"
         case .copiesBlocked: "copies"
         case .shortcutsTaken: "shortcuts"
+        case .refused(let service): service.rawValue
         }
     }
 }
@@ -38,8 +41,23 @@ final class JPYStatus {
     func refresh() {
         services.clipboard.refreshAccess()
         let new = Self.items(for: services.preferences.values, status: status, isForgotten: !services.isDemo && AccessMemory.shared.isForgotten,
-                             isClipboardBlocked: services.clipboard.isBlocked, takenShortcuts: services.quick.unavailableShortcuts.count)
+                             isClipboardBlocked: services.clipboard.isBlocked, takenShortcuts: services.quick.unavailableShortcuts.count,
+                             hasOtherTasks: services.connections.connected.contains { [.todoist, .linear].contains($0) }, refused: refused)
         if new != items { items = new }
+    }
+
+    /// macOS does not say when a switch in System Settings changes, also not when one is turned off. Only while the page is on screen.
+    func follow(every pause: Duration = .seconds(1)) async {
+        while !Task.isCancelled {
+            refresh()
+            try? await Task.sleep(for: pause)
+        }
+    }
+
+    private var refused: [ConnectorID] {
+        let isInUse = services.preferences.values.inUse.contains
+        let hub = if case .failed(let failure) = services.pulls.status { [.badToken, .missingRights].contains(failure) } else { false }
+        return (isInUse(.tasks) ? services.tasks.problems.filter { $0.needsToken && $0.id != .reminders }.map(\.id) : []) + (isInUse(.pulls) && hub ? [.github] : [])
     }
 
     func ask(for permission: WelcomePermission) async {
@@ -57,14 +75,17 @@ final class JPYStatus {
     }
 
     static func items(for values: PreferenceValues, status: (WelcomePermission) -> WelcomePermission.Status, isForgotten: Bool = false,
-                      isClipboardBlocked: Bool = false, takenShortcuts: Int = 0) -> [Attention] {
+                      isClipboardBlocked: Bool = false, takenShortcuts: Int = 0, hasOtherTasks: Bool = false, refused: [ConnectorID] = []) -> [Attention] {
         let missing = WelcomePermission.needed(by: values).compactMap { permission -> Attention? in
+            // Tasks works without Reminders then.
+            if permission == .reminders, hasOtherTasks { return nil }
             let status = status(permission)
             if status == .granted { return nil }
             return permission == .accessibility && isForgotten ? .forgotten : .permission(permission, status)
         }
         return missing
-            + (isClipboardBlocked && values.inUse.contains(.clipboard) && values.clipboardOptions.keepsHistory ? [.copiesBlocked] : [])
+            + refused.map(Attention.refused)
+            + (isClipboardBlocked && values.running.contains(.clipboard) && values.clipboardOptions.keepsHistory ? [.copiesBlocked] : [])
             + (takenShortcuts > 0 ? [.shortcutsTaken(takenShortcuts)] : [])
     }
 }

@@ -297,6 +297,7 @@ enum Renderer {
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
         renderSetups(to: folder)
+        renderFeedback(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()
@@ -342,6 +343,23 @@ enum Renderer {
         }
         write(SetupsView(preferences: services.preferences, navigation: SettingsNavigation()).frame(width: 540, height: 560)
             .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 560), to: folder.appending(path: "setups-moments.png"))
+    }
+
+    /// The panel as somebody meets it, half written, and after "Continue on GitHub".
+    private static func renderFeedback(to folder: URL) {
+        let bug = FeedbackDraft(kind: .bug, text: "The timer stops when I close the lid.\nI started 25 minutes, closed my MacBook, and ten minutes later it still said 24:58.")
+        var sent = bug, picture: CGImage?
+        sent.handedTo = .gitHub
+        let services = demoServices()
+        services.state.phase = .open
+        let panel = offscreen(NotchRootView(services: services).frame(width: 760, height: 240).background { Desktop() }, size: CGSize(width: 760, height: 240))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        picture = panel.contentView.flatMap(snapshot).flatMap { NSBitmapImageRep(data: $0)?.cgImage }
+        for (name, draft) in [("bug", bug), ("idea", FeedbackDraft(kind: .idea)), ("sent", sent)] {
+            let model = FeedbackModel(store: FeedbackStore(folder: .temporaryDirectory.appending(path: "jpy-feedback-scene")))
+            model.loadDemo(draft, files: draft.kind == .bug ? [(.picture, picture), (.video, picture)] : [])
+            write(FeedbackView(model: model) {}.environment(\.colorScheme, .dark), size: FeedbackView.size, to: folder.appending(path: "feedback-\(name).png"))
+        }
     }
 
     /// Fills its frame as the camera picture does, with a border that shows what gets cut off.

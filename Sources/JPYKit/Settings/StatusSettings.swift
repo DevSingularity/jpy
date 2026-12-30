@@ -5,7 +5,7 @@ import SwiftUI
 struct StatusSettings: View {
     let status: JPYStatus
     let services: Services
-    let openShortcuts: () -> Void
+    let open: (SettingsSection) -> Void
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -24,17 +24,10 @@ struct StatusSettings: View {
                 }
             }
         }
-        .onAppear(perform: status.refresh)
         .onChange(of: services.preferences.values) { status.refresh() }
         .onChange(of: services.quick.unavailableShortcuts) { status.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in status.refresh() }
-        .task(id: status.items.isEmpty) {
-            // macOS does not say when a switch in System Settings changes. With nothing missing, nobody is waiting for one.
-            while !services.isDemo, !status.items.isEmpty, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                status.refresh()
-            }
-        }
+        .task { await status.follow() }
     }
 
     private var summary: some View {
@@ -59,6 +52,7 @@ struct StatusSettings: View {
         case .forgotten: WelcomePermission.accessibility.symbol
         case .copiesBlocked: "doc.on.clipboard.fill"
         case .shortcutsTaken: "keyboard.fill"
+        case .refused: SettingsSection.connections.symbol
         }
     }
 
@@ -68,6 +62,7 @@ struct StatusSettings: View {
         case .forgotten: WelcomePermission.accessibility.title
         case .copiesBlocked: "Paste from Other Apps"
         case .shortcutsTaken(let count): count == 1 ? "1 shortcut is taken" : "\(count) shortcuts are taken"
+        case .refused(let service): service.title
         }
     }
 
@@ -77,6 +72,7 @@ struct StatusSettings: View {
         case .forgotten: AccessMemory.explanation
         case .copiesBlocked: "Keeps what you copy. Without it, the clipboard history stays empty."
         case .shortcutsTaken: "Another app has the same keys, so jpy does not get them."
+        case .refused(let service): "\(service.title) does not accept your token any more. Replace it, and your things come back."
         }
     }
 
@@ -88,7 +84,8 @@ struct StatusSettings: View {
         case .permission(let permission, _): systemSettings(permission.settingsPage, for: permission.title)
         case .forgotten: systemSettings(AccessMemory.settingsPage, for: WelcomePermission.accessibility.title)
         case .copiesBlocked: systemSettings(ClipboardAccess.settings, for: "Paste from Other Apps")
-        case .shortcutsTaken: Button("Change", action: openShortcuts).accessibilityLabel("Change shortcuts")
+        case .shortcutsTaken: Button("Change") { open(.shortcuts) }.accessibilityLabel("Change shortcuts")
+        case .refused(let service): Button("Open Connections") { open(.connections) }.accessibilityLabel("Open Connections for \(service.title)")
         }
     }
 
