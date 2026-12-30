@@ -3,6 +3,7 @@ import SwiftUI
 /// A whole month to jump to a day.
 struct MonthGrid: View {
     let model: CalendarModel
+    @FocusState private var focused: Date?
 
     var body: some View {
         let weeks = model.weeks
@@ -28,11 +29,13 @@ struct MonthGrid: View {
             .frame(maxHeight: .infinity)
             arrow("chevron.right", "Next month", 1)
         }
+        .arrowKeys(through: Array(weeks.joined()), columns: 7, focus: $focused)
+        .onAppear { if TileFocus.keyboardOpenedIt { focused = model.selectedDay } }
     }
 
     private func arrow(_ symbol: String, _ label: String, _ count: Int) -> some View {
         Button { model.moveMonth(by: count) } label: {
-            Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary).frame(width: 18, height: 40)
+            Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary).frame(width: 24, height: 40)
         }
         .buttonStyle(ChipStyle(fill: .clear, radius: 8))
         .help(label)
@@ -52,6 +55,7 @@ struct MonthGrid: View {
                         .opacity(isInMonth ? 1 : 0.4)
                 }
         }
+        .focused($focused, equals: day)
         .buttonStyle(ChipStyle(fill: isSelected ? Theme.raisedHover : .clear, radius: 6))
         .accessibilityLabel(Text(day, format: .dateTime.weekday(.wide).month(.wide).day()))
         .accessibilityValue(dots.isEmpty ? "" : "Has events")

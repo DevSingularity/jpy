@@ -37,9 +37,6 @@ enum ClipboardImageReader {
               let size = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = size[kCGImagePropertyPixelWidth] as? Double, let height = size[kCGImagePropertyPixelHeight] as? Double,
               width * height > maxPixels else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: Int(max(width, height) * (maxPixels / (width * height)).squareRoot()),
-        ] as CFDictionary)
+        return source.picture(upTo: Int(max(width, height) * (maxPixels / (width * height)).squareRoot()))
     }
 }

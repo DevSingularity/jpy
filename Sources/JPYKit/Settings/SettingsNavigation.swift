@@ -1,11 +1,32 @@
 import SwiftUI
 
-/// A change someone may want back. It touches only what that change touched.
+/// A change someone may want back. What changed again since then stays as it is now.
 struct SettingsUndo {
     let message: String
-    fileprivate let before: PreferenceFields
+    /// Only what the change touched, as it was and as it became.
+    private let before, after: PreferenceFields
+    private let removed: [(index: Int, setup: Setup)]
     /// Taking it back in another setup would change that one instead.
-    let setup: Setup.ID?
+    private let setup: Setup.ID?
+
+    init(_ message: String, from old: PreferenceValues, to new: PreferenceValues, touching paths: (String) -> Bool) {
+        self.message = message
+        let fields = new.fields
+        before = old.fields.filter { paths($0.key) && !($0.value as AnyObject).isEqual(fields[$0.key]) }
+        after = fields
+        let kept = Set(new.setups.map(\.id))
+        removed = old.setups.enumerated().filter { !kept.contains($0.element.id) }.map { ($0.offset, $0.element) }
+        setup = new.activeSetup
+    }
+
+    /// nil when nothing is left to take back.
+    func takenBack(from values: PreferenceValues) -> PreferenceValues? {
+        guard setup == values.activeSetup, values.setups.count + removed.count <= Setup.limit else { return nil }
+        let now = values.fields
+        var result = values.setting(before.filter { $0.key != "setups" && (now[$0.key] as AnyObject).isEqual(after[$0.key]) })
+        removed.forEach { result.putBack($0.setup, at: $0.index) }
+        return result == values ? nil : result
+    }
 }
 
 @MainActor @Observable
@@ -30,14 +51,15 @@ final class SettingsNavigation {
         change(&new)
         guard new != old else { return }
         preferences.values = new
-        undo = SettingsUndo(message: message, before: old.fields.filter { paths($0.key) }, setup: new.activeSetup)
+        undo = SettingsUndo(message, from: old, to: new, touching: paths)
         AccessibilityNotification.Announcement(message).post()
     }
 
+    func canTakeBack(on preferences: Preferences) -> Bool { undo?.takenBack(from: preferences.values) != nil }
+
     func takeBack(on preferences: Preferences) {
-        guard let undo else { return }
-        preferences.values = preferences.values.setting(undo.before)
-        self.undo = nil
+        if let values = undo?.takenBack(from: preferences.values) { preferences.values = values }
+        undo = nil
     }
 
     func dismissUndo() { undo = nil }
@@ -49,7 +71,7 @@ struct UndoBar: View {
     let preferences: Preferences
 
     var body: some View {
-        if let undo = navigation.undo, undo.setup == preferences.values.activeSetup {
+        if let undo = navigation.undo, navigation.canTakeBack(on: preferences) {
             HStack(spacing: 12) {
                 Text(undo.message).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

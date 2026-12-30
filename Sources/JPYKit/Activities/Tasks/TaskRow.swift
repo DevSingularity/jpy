@@ -1,5 +1,11 @@
 import SwiftUI
 
+struct TaskFocus: Hashable {
+    enum Part { case check, title }
+    var id: TaskItem.ID
+    var part: Part
+}
+
 struct TaskRow: View {
     let model: TasksModel
     let item: TaskItem
@@ -7,11 +13,15 @@ struct TaskRow: View {
     /// Off under a heading that already says it.
     let showsSource: Bool
     let isWide: Bool
+    let focus: FocusState<TaskFocus?>.Binding
     @State private var isHovering = false
     @FocusState private var isChoosingDay: Bool
+    @FocusState private var isOnNote: Bool
 
     private var canMove: Bool { !isDone && model.canMove(item) }
     private var isExpanded: Bool { model.expanded == item.id && item.note != nil }
+    /// Half a page keeps the width for the title until somebody is on the row.
+    private var showsNoteButton: Bool { item.note != nil && (isWide || isHovering || isExpanded || isOnNote || focus.wrappedValue?.id == item.id) }
     private var isLocked: Bool { isDone && !model.isTicked(item) && !item.canReopen }
     private var isOverdue: Bool { !isDone && model.isOverdue(item) }
     private var due: String? { item.due?.label(at: model.now, calendar: model.calendar) }
@@ -35,6 +45,7 @@ struct TaskRow: View {
         HStack(spacing: 2) {
             CheckButton(isDone: isDone, isRaised: item.priority.isRaised, title: item.title) { model.toggle(item) }
                 .disabled(isLocked)
+                .focused(focus, equals: TaskFocus(id: item.id, part: .check))
             Button { TaskLinks.open(item) } label: {
                 Group { if isWide { wide } else { narrow } }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -42,26 +53,33 @@ struct TaskRow: View {
                     .opacity(isDone ? 0.5 : 1)
             }
             .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
+            .focused(focus, equals: TaskFocus(id: item.id, part: .title))
             .help([item.title, item.code].compactMap { $0 }.joined(separator: "  "))
             .accessibilityLabel(spoken)
             .accessibilityHint("Opens in \(item.source.title)")
             .accessibilityActions {
+                if item.note != nil, !isWide { Button(noteLabel) { model.toggleNote(of: item) } }
                 if canMove { ForEach(model.days(for: item), id: \.date) { day in Button("Move to \(day.name)") { model.move(item, to: day.date) } } }
             }
-            if item.note != nil {
-                Button { model.toggleNote(of: item) } label: {
-                    Image(systemName: "text.alignleft").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(isExpanded ? ActivityID.tasks.tint : Theme.secondary).frame(width: 20, height: 22).contentShape(.rect)
-                }
-                .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
-                .help(isExpanded ? "Hide the note" : "Show the note")
-                .accessibilityLabel("\(isExpanded ? "Hide" : "Show") the note of \(item.title)")
-            }
+            if showsNoteButton { noteButton }
             trailing
         }
         .padding(.trailing, 6)
         .frame(height: isWide ? 26 : 34)
     }
+
+    private var noteButton: some View {
+        Button { model.toggleNote(of: item) } label: {
+            Image(systemName: "text.alignleft").font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isExpanded ? ActivityID.tasks.tint : Theme.secondary).frame(width: 24, height: 24).contentShape(.rect)
+        }
+        .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
+        .focused($isOnNote)
+        .help(isExpanded ? "Hide the note" : "Show the note")
+        .accessibilityLabel(noteLabel)
+    }
+
+    private var noteLabel: String { "\(isExpanded ? "Hide" : "Show") the note of \(item.title)" }
 
     /// The service it comes from, until the pointer is on the row.
     @ViewBuilder
@@ -72,7 +90,7 @@ struct TaskRow: View {
                 if showsSource { SourceMark(source: item.source).opacity(showsDays ? 0 : 1) }
                 if canMove {
                     Menu { days } label: {
-                        Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 20, height: 22).contentShape(.rect)
+                        Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 24, height: 24).contentShape(.rect)
                     }
                     .menuStyle(.button)
                     .buttonStyle(.plain)
@@ -83,7 +101,7 @@ struct TaskRow: View {
                     .opacity(showsDays ? 1 : 0)
                 }
             }
-            .frame(width: 20)
+            .frame(width: 24)
         }
     }
 
@@ -110,8 +128,11 @@ struct TaskRow: View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 title
-                Text([due, item.code].compactMap { $0 }.joined(separator: "  "))
-                    .font(.islandCaption).foregroundStyle(isOverdue ? Theme.red : Theme.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text([due, item.code].compactMap { $0 }.joined(separator: "  ")).foregroundStyle(isOverdue ? Theme.red : Theme.secondary).lineLimit(1)
+                    if item.note != nil, !showsNoteButton { Image(systemName: "text.alignleft").foregroundStyle(Theme.tertiary) }
+                }
+                .font(.islandCaption)
             }
             Spacer(minLength: 0)
         }

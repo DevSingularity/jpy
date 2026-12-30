@@ -33,7 +33,6 @@ private final class BluetoothAudioWatch: @unchecked Sendable {
     private var block: AudioObjectPropertyListenerBlock?
     /// Used on the queue only.
     private var known: Set<AudioObjectID> = []
-    private static let system = AudioObjectID(kAudioObjectSystemObject)
 
     init(_ onChange: @escaping @Sendable () -> Void) {
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
@@ -45,29 +44,20 @@ private final class BluetoothAudioWatch: @unchecked Sendable {
         }
         self.block = block
         queue.async { [weak self] in self?.known = Self.bluetoothDevices() }
-        var address = Self.address(kAudioHardwarePropertyDevices)
-        AudioObjectAddPropertyListenerBlock(Self.system, &address, queue, block)
+        var address = AudioObject.address(kAudioHardwarePropertyDevices)
+        AudioObjectAddPropertyListenerBlock(AudioObject.system, &address, queue, block)
     }
 
     deinit {
         guard let block else { return }
-        var address = Self.address(kAudioHardwarePropertyDevices)
-        AudioObjectRemovePropertyListenerBlock(Self.system, &address, queue, block)
-    }
-
-    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var address = AudioObject.address(kAudioHardwarePropertyDevices)
+        AudioObjectRemovePropertyListenerBlock(AudioObject.system, &address, queue, block)
     }
 
     private static func bluetoothDevices() -> Set<AudioObjectID> {
-        var address = address(kAudioHardwarePropertyDevices), size = UInt32(0)
-        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var devices = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return [] }
-        return Set(devices.filter { device in
-            var address = Self.address(kAudioDevicePropertyTransportType), transport = UInt32(0), size = UInt32(MemoryLayout<UInt32>.size)
-            return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &transport) == noErr
-                && [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(transport)
+        Set(AudioObject.devices().filter { device in
+            let transport = AudioObject.read(device, AudioObject.address(kAudioDevicePropertyTransportType), UInt32(0))
+            return [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(transport)
         })
     }
 }

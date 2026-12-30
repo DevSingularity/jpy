@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let services: Services
     private var notch: NotchController?
     private var hotKeys: HotKeyCenter?
+    private var clicker: ClickerKeys?
     private var statusItem: NSStatusItem?
     private let updateItem = NSMenuItem(title: "", action: #selector(openRelease), keyEquivalent: "")
     private let accessItem = NSMenuItem(title: "Accessibility Is Off…", action: #selector(openAccess), keyEquivalent: "")
@@ -60,6 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let report: LaunchReport?
     /// A link can start jpy, and arrives before anything is ready.
     private var waitingLinks: [URL]? = []
+    /// Another copy was here first, so it gets the links.
+    private var isLeaving = false
+    private var relay: LinkRelay?
 
     init(isDemo: Bool, report: LaunchReport? = nil) {
         self.report = report
@@ -71,11 +75,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         report?.beginTurn()
         report?.mark("app ready")
         if !services.isDemo, report == nil {
-            if let first = SingleInstance.alreadyRunning() { return SingleInstance.handOver(to: first) }
+            if let first = SingleInstance.alreadyRunning() {
+                isLeaving = true
+                return SingleInstance.handOver(to: first, links: waitingLinks ?? [])
+            }
             if InstallOffer.makeIfDue() { return }
         }
         if !services.isDemo {
             AppFolder.makePrivate()
+            AppFolder.keepBeforeOlder(than: .current, preferences: UserDefaults.standard.data(forKey: Preferences.key))
             services.updates.followChoice(in: services.preferences)
         }
         // Asked first, because starting a component can save preferences.
@@ -97,6 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hotKeys = HotKeyCenter { [weak self] in self?.perform($0) }
         self.hotKeys = hotKeys
         syncShortcuts()
+        clicker = ClickerKeys(wants: { [services] in services.prompter.wantsClicker }) { [services] key in
+            let state = services.standalone.open[.prompter]?.state ?? services.state
+            key == .next ? services.prompter.next(holding: state) : services.prompter.back()
+        }
         services.quick.perform = { [weak self] in self?.perform($0) }
         services.quick.act = { [weak self] action in
             guard let self else { return }
@@ -118,11 +130,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let links = waitingLinks ?? []
         waitingLinks = nil
         application(NSApp, open: links)
+        if !services.isDemo { relay = LinkRelay { [weak self] link in self?.application(NSApp, open: [link]) } }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        if isLeaving { return LinkRelay.pass(on: urls) }
         guard waitingLinks == nil else { return waitingLinks! += urls }
-        urls.compactMap(ActivityID.init(link:)).forEach(services.standalone.show)
+        urls.compactMap(ActivityID.init(link:)).forEach { services.standalone.show($0) }
     }
 
     /// One thing at a time, with a pause in between, so a click or a frame never waits for all of it.
@@ -206,14 +220,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func applyShortcuts() {
         guard let hotKeys else { return }
-        hotKeys.set(services.preferences.values.quickShortcut, for: .quick)
-        hotKeys.set(services.preferences.values.clipboardShortcut, for: .clipboard)
         let values = services.preferences.values
-        hotKeys.set(values.running.contains(.clipboard) ? values.clipboardOptions.pasteNextShortcut : nil, for: .pasteNext)
-        for action in WindowAction.allCases {
-            hotKeys.set(values.inUse.contains(.windows) ? values.windowsOptions.shortcuts[action] : nil, for: .window(action))
-        }
-        for activity in ActivityID.allCases { hotKeys.set(values.standaloneOptions.shortcuts[activity], for: .component(activity)) }
+        for action in HotKeyCenter.Action.allCases { hotKeys.set(values.activeShortcut(action), for: action) }
         services.quick.unavailableShortcuts = hotKeys.unavailable
         services.windows.unavailableShortcuts = Set(WindowAction.allCases.filter { hotKeys.unavailable.contains(.window($0)) })
     }
@@ -223,11 +231,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .quick: notch?.toggle(.quick)
         case .clipboard: notch?.toggle(.clipboard)
         case .pasteNext:
-            let paster = Paster(preferences: services.preferences) { [weak self] in self?.notch?.close() }
+            let paster = Paster(preferences: services.preferences) { [weak self] in
+                self?.notch?.close()
+                self?.services.standalone.releaseKeyboard()
+            }
             services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
         case .component(let activity): services.standalone.toggle(activity)
+        case .act(let action): run(action)
         }
+    }
+
+    private func run(_ action: GlobalAction) {
+        Task { await services.run(action) { [weak self] in self?.reveal($0) } }
+    }
+
+    /// The keyboard stays with the app in front, which may be the slides or the recorder.
+    private func reveal(_ activity: ActivityID) {
+        if services.standalone.open[activity] != nil || services.preferences.values.place(of: activity) == .window {
+            return services.standalone.show(activity, takingKeyboard: false)
+        }
+        services.state.tall = nil
+        // Coming from another display closes the panel there, which forgets what it showed.
+        notch?.open(takingKeyboard: false)
+        services.state.solo = activity
     }
 
     /// Without Accessibility access nothing can move, so show the tile that asks for it.
@@ -255,6 +282,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .window(let action):
             if services.windows.perform(action) { return notch?.close() ?? () }
             showWindowsAccess()
+        case .act(let action):
+            // The notch shows what happened once it is closed.
+            if action != .script { notch?.close() }
+            run(action)
+        case .setup(let id, _):
+            services.preferences.values.switchTo(id)
+            notch?.close()
         case .lockScreen:
             break
         }
@@ -290,6 +324,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// An accessory app has no menu bar, but text fields still need these shortcuts.
     private func installMainMenu() {
         let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")

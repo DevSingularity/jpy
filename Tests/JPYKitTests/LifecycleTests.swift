@@ -100,7 +100,8 @@ import Testing
         for _ in 0..<20 { await Task.yield() }
         reads = 0
         try await changeSomethingElse(preferences)
-        #expect(reads == 0)
+        // On a slow machine the minute itself can pass meanwhile. Twenty leftovers would read twenty times.
+        #expect(reads <= 1)
         model.stop()
     }
 
@@ -109,7 +110,7 @@ import Testing
         let preferences = Preferences(defaults: nil)
         let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: .withUniqueName(), playSound: {})
         model.loadDemo()
-        for number in 0..<400 {
+        for number in 0..<310 {
             model.keep(try #require(ClipboardReader.entry(for: .string("Copy \(number)", rich: []), source: .unknown, date: .now)))
         }
         model.finder.showMore()

@@ -38,7 +38,7 @@ struct CountdownEditor: View {
 
     private func field(_ result: CountdownItem?) -> some View {
         HStack(spacing: 6) {
-            CountdownGlyph(icon: result?.icon ?? draft.pickedIcon ?? CountdownIcon.standard, tint: draft.tint.color)
+            CountdownGlyph(icon: result?.icon ?? draft.pickedIcon ?? CountdownIcon.standard, tint: draft.tint.color).accessibilityHidden(true)
             TextField(draft.original == nil ? "Lisbon 14 March" : "Name", text: binding(\.text))
                 .textFieldStyle(.plain)
                 .font(.islandTitle)

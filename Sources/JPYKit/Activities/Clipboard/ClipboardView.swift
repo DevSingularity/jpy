@@ -5,13 +5,7 @@ struct ClipboardView: View {
     let state: NotchState
     let size: ActivitySize
     /// The copy that was just clicked, for a moment.
-    @State private var used: String?
-
-    init(model: ClipboardModel, state: NotchState, size: ActivitySize) {
-        self.model = model
-        self.state = state
-        self.size = size
-    }
+    @State private var used: String? = nil
 
     var body: some View {
         if model.items.isEmpty {

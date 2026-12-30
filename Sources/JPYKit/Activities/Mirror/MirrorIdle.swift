@@ -25,7 +25,7 @@ struct MirrorIdle: View {
                         .overlay { if options.hasLight { Circle().strokeBorder(Theme.primary, lineWidth: 10) } }
                         .frame(width: 116, height: 116)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Mirror").font(.islandTitle)
+                        Text("See yourself before a call").font(.islandTitle)
                         Text("The camera stays off until you start it.").font(.islandCaption).foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Start", action: start).buttonStyle(IslandButtonStyle(kind: .filled)).padding(.top, 2)
@@ -40,6 +40,6 @@ struct MirrorIdle: View {
     private var inner: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
 
     private var notice: some View {
-        Notice(symbol: "web.camera.fill", title: "Mirror", message: "The camera stays off until you start it.", actionTitle: "Start", action: start)
+        Notice(symbol: "web.camera.fill", title: "See yourself before a call", message: "The camera stays off until you start it.", actionTitle: "Start", action: start)
     }
 }

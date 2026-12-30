@@ -6,7 +6,7 @@ import Testing
 @MainActor @Suite(.serialized) struct SettingsCompletenessTests {
     /// On every component's page, or the button beside a row that is indexed.
     private static let shared: Set<String> = [
-        "Search settings", "Half", "Whole page", "On a page", "While closed", "In its own window", "More", "Allow", "Show in Finder", "Erase everything", "Forget", "Refresh now", "Open System Settings", "Connect", "Add",
+        "Half", "Whole page", "On a page", "While closed", "In its own window", "More", "Allow", "Show in Finder", "Erase everything", "Forget", "Refresh now", "Open System Settings", "Connect", "Add",
         "Copy undo", "Copy command", "What it does", "Choose file…", "Add link", "Add snippet", "Name", "Start", "End", "Weather data by Open-Meteo.com",
         "The usual one", "Same as this Mac", "Another colour", "Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Violet",
     ]
@@ -21,21 +21,27 @@ import Testing
         .component(.countdown): ["Lisbon", "Version 2 launch", "Maya's birthday", "Morning runs"],
         .component(.clipboard): ["Passwords", "Keychain Access", "1Password", "Bitwarden"],
         .component(.windows): Set(WindowAction.allCases.map(\.title)),
+        .shortcuts: Set((1...40).map { "\($0) without a shortcut" }),
         .component(.devices): ["Desk mouse", "Maya's earbuds", "Keyboard", "Kitchen speaker"],
     ]
     /// Not lists of options: a gallery, a board, a manager and a page to read.
     private static let withoutRows: Set<SettingsSection> = [.library, .pages, .setups, .about]
 
     @Test(arguments: SettingsSection.main + ActivityID.library.map(SettingsSection.component))
-    func everyControlCanBeFound(section: SettingsSection) {
-        guard !Self.withoutRows.contains(section) else { return }
-        let rows = SettingsIndex.rows.filter { $0.section == section }.compactMap(\.row)
-        let known = Set((rows + Self.samples[section, default: []] + Self.shared + ["Reset \(section.title) to its defaults"]).map { $0.lowercased() })
+    func everythingHasANameAndCanBeFound(section: SettingsSection) {
         let items = Screen.settings(section).items()
-        // The sidebar is on the same picture.
-        let sidebar = Set(SettingsSection.main.map(\.title) + ActivityID.library.map(\.title))
-        let controls = items.filter { AXItem.controls.contains($0.role) && $0.role != "AXImage" && !sidebar.contains($0.label) }.map(\.label)
-        #expect(controls.count > 2, "The page is empty, so this checked nothing.")
+        #expect(items.count > 3, "The page is empty, so this checked nothing.")
+        let nameless = items.filter(\.lacksName)
+        #expect(nameless.isEmpty, "\(nameless.map { "\($0.role) \($0.value) at \($0.frame)" })")
+
+        // A renamed option cannot leave a result that leads nowhere.
+        let rows = SettingsIndex.rows.filter { $0.section == section }.compactMap(\.row)
+        let missing = Set(rows).subtracting(items.flatMap { [$0.label, $0.value] })
+        #expect(missing.isEmpty, "Not on their page: \(missing.sorted())")
+
+        guard !Self.withoutRows.contains(section) else { return }
+        let known = Set((rows + Self.samples[section, default: []] + Self.shared + ["Reset \(section.title) to its defaults"]).map { $0.lowercased() })
+        let controls = items.filter { AXItem.controls.contains($0.role) && $0.role != "AXImage" }.map(\.label)
         let unknown = controls.filter { label in !Self.names(label).contains { known.contains($0.lowercased()) } }
         #expect(unknown.isEmpty, "In neither SettingsIndex nor the exceptions: \(unknown)")
     }

@@ -1,4 +1,5 @@
 import AppKit
+import EventKit
 import Foundation
 import Testing
 @testable import JPYKit
@@ -253,12 +254,18 @@ import Testing
         ("https://teams.live.com/meet/9312345?p=abc", "Teams"),
         ("https://acme.webex.com/acme/j.php?MTID=m1", "Webex"),
         ("https://acme.webex.com/meet/ana", "Webex"),
+        ("meet.google.com/abc-defg-hij", "Google Meet"),
+        ("Room 4, zoom.us/j/123456", "Zoom"),
+        ("<a href=\"https://www.google.com/url?q=https://us02web.zoom.us/j/1%3Fpwd%3Dx&amp;sa=D\">Join</a>", "Zoom"),
+        ("https://app.slack.com/huddle/T1/C1", "Slack"),
+        ("https://facetime.apple.com/join#v=1&p=x", "FaceTime"),
         ("https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fzoom.us%2Fj%2F1&data=x", "Zoom"),
     ])
     func findsCalls(text: String, service: String) { #expect(call(text)?.service == service) }
 
     @Test(arguments: [
-        "http://zoom.us/j/123", "https://zoom.us.evil.com/j/123", "https://notzoom.us/j/123", "https://zoom.us@evil.com/j/123",
+        "http://zoom.us/j/123", "https://www.google.com/url?q=https://evil.com/j/1", "https://www.google.com/url?q=https://zoom.us.evil.com/j/1", "zoom.us.evil.com/j/1",
+        "https://zoom.us.evil.com/j/123", "https://notzoom.us/j/123", "https://zoom.us@evil.com/j/123",
         "https://zoom.us/u/abc", "https://support.zoom.us/hc/en-us", "https://teams.microsoft.com/meetingOptions/?id=1",
         "https://acme.webex.com/acme/globalcallin.php?MTID=1", "https://meet.google.com/", "https://tel.meet/abc-defg-hij?pin=1",
         "https://a.safelinks.protection.outlook.com/?url=https%3A%2F%2Fevil.com%2Fj%2F1", "zoommtg://zoom.us/join?confno=1",
@@ -273,7 +280,7 @@ import Testing
     @Test func callIsOfferedForCurrentAndNext() {
         func call(_ title: String, _ start: Date, _ end: Date) -> CalendarEvent {
             var event = event(title, start, end)
-            event.meeting = MeetingLink(url: URL(string: "https://zoom.us/j/1")!, service: "Zoom")
+            event.meeting = MeetingLink(URL(string: "https://zoom.us/j/1")!)
             return event
         }
         let events = [call("Over", at(10, 8), at(10, 9)), call("Running", at(10, 9), at(10, 11)), call("Next", at(10, 12), at(10, 13)), call("Later", at(10, 14), at(10, 15))]
@@ -462,6 +469,131 @@ import Testing
         #expect(EventNotes.cut("Short") == "Short" && TaskItem.note(String(repeating: "word ", count: 797) + link)?.hasSuffix("…") == true)
         #expect(EventNotes.cut(String(repeating: "x", count: 5000)).count == 4001)
         #expect(EventNotes.plain("<p>Hello</p><a href=\"https://exam …") == "Hello\n…")
+    }
+
+    // MARK: A Google week
+
+    private func invitation(_ title: String, _ answer: EventGuest.Answer?, _ start: Date, call: Bool = true) -> CalendarEvent {
+        var event = event(title, start, start + 1800)
+        event.answer = answer
+        event.isDeclined = answer == .no
+        event.meeting = call ? MeetingLink.find(in: ["https://meet.google.com/abc-defg-hij"]) : nil
+        return event
+    }
+
+    @Test func theCallSomebodySaidYesToComesFirst() {
+        let maybe = invitation("Maybe", .maybe, at(10, 10)), open = invitation("Open", EventGuest.Answer.none, at(10, 10)), yes = invitation("Yes", .yes, at(10, 9, 58))
+        func offered(_ events: [CalendarEvent]) -> String? { NextEvent.startingCall(in: events, at: at(10, 10))?.title }
+        #expect(offered([open, maybe, yes]) == "Yes" && offered([open, maybe]) == "Maybe" && offered([open]) == "Open")
+        #expect(offered([invitation("No", .no, at(10, 10))]) == nil)
+        // At the same time, focus time gives way to a meeting.
+        let focus = invitation("Focus time", nil, at(10, 10), call: false)
+        #expect(NextEvent.due(in: [focus, open, invitation("Sync", .yes, at(10, 10))], at: at(10, 9, 50), notice: 15)?.title == "Sync")
+        #expect(NextEvent.due(in: [focus], at: at(10, 9, 50), notice: 15)?.title == "Focus time")
+    }
+
+    @Test func aWorkingLocationIsNotAnnounced() {
+        var office = event("Office", at(10, 9), at(10, 17)), webinar = invitation("Webinar", nil, at(10, 10))
+        (office.isFree, webinar.isFree) = (true, true)
+        #expect(NextEvent.due(in: [office], at: at(10, 8, 55), notice: 15) == nil && NextEvent.upcoming(in: [office], after: at(10, 8)) == nil)
+        #expect(NextEvent.startingCall(in: [office, webinar], at: at(10, 10))?.title == "Webinar")
+        #expect(schedule(10, [office]).events == [office])
+    }
+
+    @Test func oneEventInTwoCalendarsShowsOnce() {
+        var shared = event("Review", at(10, 9), at(10, 10)), mine = shared, other = shared
+        (shared.item, shared.uid, shared.calendarID) = ("1", "x@google.com", "team")
+        (mine.item, mine.uid, mine.answer) = ("2", "x@google.com", .yes)
+        (other.item, other.uid) = ("3", nil)
+        #expect([shared, mine, other].withoutCopies() == [mine, other])
+        // The next one of the same series is another event.
+        var next = mine
+        (next.start, next.end) = (at(11, 9), at(11, 10))
+        #expect([shared, next].withoutCopies().count == 2)
+    }
+
+    @Test func aMovedOneOfASeriesStaysItself() {
+        var tuesday = event("Standup", at(10, 9), at(10, 10), repeating: true), wednesday = tuesday
+        tuesday.occurrence = at(10, 9)
+        (wednesday.start, wednesday.occurrence) = (at(11, 9), at(11, 9))
+        // Tuesday's is moved to where Wednesday's already is.
+        tuesday.start = at(11, 9)
+        #expect(tuesday.id != wednesday.id)
+    }
+
+    @Test func aTimeFromAnotherZoneIsExplained() {
+        var call = event("Call", at(10, 9), at(10, 10))
+        func planned() -> String? { call.plannedTime(here: calendar, locale: Locale(identifier: "en_GB"))?.replacing("\u{2009}", with: "") }
+        call.zone = TimeZone(identifier: "Asia/Tokyo")
+        #expect(planned() == "22:00–23:00 in Tokyo")
+        call.zone = TimeZone(identifier: "America/Toronto")
+        #expect(planned() == nil, "The same time needs no second one")
+        call.zone = .gmt
+        #expect(planned() == nil)
+    }
+
+    @Test func answersAreReadAsMeant() {
+        #expect(EventReader.answer(.pending, isOrganizer: false) == EventGuest.Answer.none && EventReader.answer(.unknown, isOrganizer: true) == nil)
+        #expect(EventReader.answer(nil, isOrganizer: false) == nil && EventReader.answer(.tentative, isOrganizer: false) == .maybe)
+        let open = invitation("Open", EventGuest.Answer.none, at(10, 10))
+        #expect(open.openAnswer == "Not answered" && !open.canBeLate(at: at(10, 10)) && invitation("Yes", .yes, at(10, 10)).openAnswer == nil)
+    }
+
+    @Test func googlesOwnBlockStaysOutOfTheNotes() {
+        let line = "-::~:~::~:~:~:~:~:~:~::~:~::-"
+        let block = "\(line)\nJoin with Google Meet: https://meet.google.com/abc-defg-hij\n\nPlease do not edit this section.\n\(line)"
+        #expect(EventNotes.plain("Agenda: budget\n\n\(block)") == "Agenda: budget" && EventNotes.plain("\(block)\nBring tea") == "Bring tea")
+        #expect(EventNotes.plain(block) == "" && MeetingLink.find(in: [block])?.service == "Google Meet")
+        #expect(EventNotes.plain("a \(line) b") == "a \(line) b")
+    }
+
+    @Test func eventKitEventsAreReadWhole() throws {
+        // Nothing is saved, so this needs no access.
+        let store = EKEventStore(), source = EKEvent(eventStore: store)
+        source.calendar = EKCalendar(for: .event, eventStore: store)
+        (source.title, source.startDate, source.endDate) = ("", at(10, 9), at(10, 10))
+        source.timeZone = TimeZone(identifier: "Asia/Tokyo")
+        source.location = "zoom.us/j/123"
+        source.notes = "Join with Google Meet: https://meet.google.com/abc-defg-hij"
+        let event = try #require(EventReader.event(source))
+        #expect(event.title == "Untitled event" && event.meeting?.service == "Zoom" && event.zone?.identifier == "Asia/Tokyo")
+        #expect(event.answer == nil && !event.isRepeating && event.occurrence == nil)
+        source.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil))
+        #expect(EventReader.event(source)?.isRepeating == true)
+    }
+
+    // MARK: Connecting Google
+
+    private func accounts(_ all: (String, CalendarAccount.Kind)...) -> CalendarList {
+        CalendarList(sources: all.map { CalendarSource(id: $0.0, title: $0.0, account: CalendarAccount(id: $0.0, kind: $0.1, title: $0.0), color: .red) })
+    }
+
+    @Test func theGuideFollowsWhatIsDone() {
+        func step(_ access: CalendarAccess, failed: Bool = false, _ list: CalendarList? = nil, before: Set<String>? = nil) -> GoogleStep {
+            .now(access: access, requestFailed: failed, list: list, before: before)
+        }
+        #expect(step(.notAsked) == .allow && step(.writeOnly) == .allow && step(.notAsked, failed: true) == .blocked && step(.denied) == .blocked)
+        #expect(step(.granted) == .addAccount && step(.granted, accounts(("home", .iCloud))) == .addAccount)
+        let google = accounts(("home", .iCloud), ("ana@gmail.com", .google))
+        #expect(step(.granted, google) == .connected(google.accounts.filter { $0.kind == .google }))
+        // A work address counts once it appears after the person left to add it.
+        let work = accounts(("ana@work.com", .other))
+        #expect(step(.granted, work) == .addAccount && step(.granted, work, before: ["ana@work.com"]) == .addAccount)
+        #expect(step(.granted, work, before: []) == .connected(work.accounts))
+    }
+
+    @MainActor @Test func accountsAreWatchedWithoutCalendarInUse() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.compactOrder = []
+        let model = CalendarModel(preferences: preferences, reader: SlowReader())
+        model.refresh()
+        #expect(!model.isWorking)
+        let watching = Task { await model.watchAccounts() }
+        try await eventually("reads the accounts") { model.list != nil }
+        watching.cancel()
+        await watching.value
+        model.refresh()
+        #expect(!model.isWorking, "Nothing is read once the page is closed")
     }
 
     @MainActor @Test func failedSaveKeepsTheText() async throws {

@@ -106,8 +106,7 @@ actor RemindersSource: RemindersProvider {
     }
 
     static func due(_ parts: DateComponents, calendar: Calendar) -> TaskDue? {
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = (parts.hour == nil ? nil : parts.timeZone) ?? calendar.timeZone
+        let gregorian = Calendar.gregorian(in: (parts.hour == nil ? nil : parts.timeZone) ?? calendar.timeZone)
         guard let date = gregorian.date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day, hour: parts.hour, minute: parts.minute))
         else { return nil }
         return parts.hour == nil ? .day(calendar.startOfDay(for: date)) : .time(date)
@@ -115,8 +114,7 @@ actor RemindersSource: RemindersProvider {
 
     /// EventKit raises an exception unless the calendar is Gregorian.
     static func components(_ due: TaskDue, timeZone: TimeZone) -> DateComponents {
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = timeZone
+        let gregorian = Calendar.gregorian(in: timeZone)
         let units: Set<Calendar.Component> = if case .time = due { [.year, .month, .day, .hour, .minute] } else { [.year, .month, .day] }
         var parts = gregorian.dateComponents(units, from: due.date)
         parts.calendar = gregorian

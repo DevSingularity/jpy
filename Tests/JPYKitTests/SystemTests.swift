@@ -145,7 +145,8 @@ import Testing
         let processBefore = try #require(SystemSampler.process(pid: pid, app: app))
         let processClockStarted = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let first = SystemSampler.capture()
-        try await Task.sleep(for: .seconds(2))
+        // Holds the thread, because waking a task can take seconds on a busy machine and a reading that old is refused.
+        usleep(2_000_000)
         let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         // Make the process time measurable independently of background work.
         while clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpuStart < 80_000_000 {}

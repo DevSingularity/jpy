@@ -33,7 +33,7 @@ struct DevicesView: View {
 
     @ViewBuilder
     private func devices(_ hero: Device, _ level: Int, _ others: [Device]) -> some View {
-        let heroView = DeviceHero(device: hero, level: level, name: model.options.name(of: hero), warnBelow: warnBelow, timeLeft: model.timeLeft(hero))
+        let heroView = DeviceHero(device: hero, level: level, name: model.options.name(of: hero), warnBelow: warnBelow, timeLeft: model.timeLeft(hero), isWide: size == .full)
         if others.isEmpty {
             heroView
         } else if size == .half {
@@ -59,7 +59,7 @@ struct DevicesView: View {
                 Text("\(more) more on a whole page").font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: size == .full ? .leading : .topLeading)
     }
 
     @ViewBuilder

@@ -45,7 +45,7 @@ private struct ClosedButton: ViewModifier {
 
 private extension CompactItem {
     func spoken(isCall: Bool) -> String {
-        [activity.title, isCall ? "call" : nil, leading, text].compactMap { $0 }.joined(separator: ", ")
+        [activity.title, isCall ? "call" : nil, spokenText].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

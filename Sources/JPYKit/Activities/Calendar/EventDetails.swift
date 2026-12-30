@@ -33,7 +33,7 @@ extension CalendarEvent {
     func lateText(minutes: Int) -> String { "I am running about \(minutes) minutes late for \(title). Sorry!" }
 
     /// Worth offering from an hour before the start until the end.
-    func canBeLate(at now: Date) -> Bool { !isAllDay && !isDeclined && start - 3600 <= now && now < end }
+    func canBeLate(at now: Date) -> Bool { !isAllDay && !isDeclined && !isUnanswered && start - 3600 <= now && now < end }
 
     /// Where it is, on one line. A link to the call is not a place.
     var shownPlace: String? {
@@ -62,6 +62,26 @@ extension CalendarEvent {
     }
 }
 
+extension CalendarEvent {
+    /// "16:00–17:00 in New York", for one that was planned on another clock.
+    func plannedTime(here: Calendar, locale: Locale = .current) -> String? {
+        guard !isAllDay, let zone, zone.identifier.contains("/"), !zone.identifier.hasPrefix("Etc/"),
+              zone.secondsFromGMT(for: start) != here.timeZone.secondsFromGMT(for: start) else { return nil }
+        var there = here
+        there.timeZone = zone
+        return "\(when(seenFrom: start, calendar: there, locale: locale)) in \(ClockZones.displayCity(for: zone.identifier))"
+    }
+
+    /// What is still open about an invitation, for a row.
+    var openAnswer: String? {
+        switch answer {
+        case .maybe: "Maybe"
+        case .some(.none): "Not answered"
+        default: nil
+        }
+    }
+}
+
 /// Notes as people meant them. Some calendars store HTML.
 enum EventNotes {
     /// The start of a very long note, up to a whole word, as half a link would open another page.
@@ -87,6 +107,8 @@ enum EventNotes {
                 text = text.replacing(code, with: character)
             }
         }
+        // Google adds a block about the call, between two lines of signs. Join is a button here.
+        text = text.replacing(#/-::~[:~]+::-.*?(?:-::~[:~]+::-|…$)/#.dotMatchesNewlines(), with: "")
         return text.replacing(#/\s*\n\s*\n\s*/#, with: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

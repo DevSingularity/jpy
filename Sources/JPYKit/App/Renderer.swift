@@ -12,7 +12,7 @@ enum Renderer {
             configure(services)
             let view = NotchRootView(services: services)
                 .frame(width: 760, height: height)
-                .background(Color(hex: 0x7A8791))
+                .background(alignment: .top) { Desktop() }
             write(view, size: CGSize(width: 760, height: height), to: folder.appending(path: "\(name).png"))
         }
 
@@ -39,6 +39,14 @@ enum Renderer {
         for activity in ActivityID.allCases {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
+        // Before there is anything to show.
+        for activity in ActivityID.allCases {
+            for size in [ActivitySize.half, .full] {
+                let services = Services(preferences: Preferences(defaults: nil), isDemo: true), width = size == .half ? Theme.halfWidth : Theme.fullWidth
+                write(services.view(for: activity, size: size).frame(width: width, height: Theme.contentHeight).padding(Theme.margin).foregroundStyle(Theme.primary).background(Theme.ink).environment(\.colorScheme, .dark),
+                      size: CGSize(width: width + Theme.margin * 2, height: Theme.contentHeight + Theme.margin * 2), to: folder.appending(path: "empty-\(size == .half ? "half" : "full")-\(activity.rawValue).png"))
+            }
+        }
         for isHalf in [true, false] {
             func calendar(_ name: String, _ show: (CalendarModel) -> Void) {
                 island("calendar-\(name)\(isHalf ? "-half" : "")") { services in
@@ -49,6 +57,21 @@ enum Renderer {
             }
             calendar("month") { $0.toggleMonth() }
             calendar("event") { $0.showDemoEvent() }
+        }
+        for isHalf in [true, false] {
+            func script(_ name: String, _ show: (PrompterModel) -> Void) {
+                island("prompter-\(name)\(isHalf ? "-half" : "")") { services in
+                    services.state.phase = .open
+                    if isHalf {
+                        services.preferences.values.pages = [Page(left: .prompter, right: .timer)]
+                        services.state.pageIndex = 0
+                    } else { services.state.solo = .prompter }
+                    show(services.prompter)
+                }
+            }
+            script("reading") { $0.showDemoReading() }
+            script("end") { $0.showDemoTake() }
+            script("skipped") { $0.showDemoTake(); $0.showSkipped() }
         }
         island("tasks-note") { services in
             services.state.phase = .open
@@ -62,15 +85,35 @@ enum Renderer {
             (services.state.phase, services.state.openDisplay) = (.open, 2)
             write(LookSheet(services: services), size: LookSheet.size, to: folder.appending(path: "look-\(look.rawValue).png"))
         }
-        func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false) {
+        func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false, look: Look = .original) {
             let window = StandaloneWindow(activity: activity, isPinned: isPinned), size = StandaloneView.size(isTall: isTall)
             window.state.tall = isTall ? .clipboard : nil
-            write(StandaloneView(window: window, services: demoServices()).frame(width: size.width, height: size.height).padding(30).background(Color(hex: 0x7A8791)),
+            let services = demoServices()
+            services.preferences.values.appearanceOptions = look.options
+            write(StandaloneView(window: window, services: services).frame(width: size.width, height: size.height).padding(30).background { Wallpaper() },
                   size: CGSize(width: size.width + 60, height: size.height + 60), to: folder.appending(path: "window-\(name).png"))
         }
         for activity in ActivityID.allCases { window(activity.rawValue, activity, isPinned: activity.startsPinned) }
         window("clipboard-history", .clipboard, isTall: true)
+        for look in Look.allCases {
+            for activity in [ActivityID.clocks, .timer] { window("\(activity.rawValue)-\(look.rawValue)", activity, look: look) }
+            window("clipboard-\(look.rawValue)", .clipboard, isTall: true, look: look)
+            island("quick-look-\(look.rawValue)", height: 440) { services in
+                services.preferences.values.appearanceOptions = look.options
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = "clock"
+            }
+        }
         island("quick-component", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "clock" }
+        for (name, query) in [("event", "design"), ("fallback", "xqzt call the printer"), ("setup", "use w"), ("focus", "focus")] {
+            island("quick-\(name)", height: 440) { services in
+                services.preferences.values.addSetup(named: "Work")
+                services.preferences.values.addSetup(named: "Travel")
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = query
+            }
+        }
+        island("hud-mic", height: 60) { $0.hud.show(HUDEvent(kind: .limit, symbol: "mic.slash.fill", tint: Theme.red, level: nil, text: "Mic muted"), for: 60) }
         island("quick-private", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.options.showsRecent = false }
         island("quick-snippet", height: 440) { services in
             services.state.phase = .open
@@ -98,12 +141,29 @@ enum Renderer {
                 }
             }
         }
+        renderShortcuts(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()
             navigation.section = section
             write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
+        }
+    }
+
+    /// The whole page, with two of jpy's own shortcuts the same.
+    private static func renderShortcuts(to folder: URL) {
+        let services = demoServices(), key = HotKey(keyCode: 46, modifiers: [.control, .option])
+        for action in [HotKeyCenter.Action.act(.microphone), .component(.clocks), .window(.leftHalf)] { services.preferences.values[shortcut: action] = key }
+        services.preferences.values[shortcut: .act(.join)] = HotKey(keyCode: 38, modifiers: [.control, .option])
+        write(Form { ShortcutsSettings(quick: services.quick, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 960)
+            .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 960), to: folder.appending(path: "shortcuts-clash.png"))
+    }
+
+    /// The top of a screen, so a picture shows where jpy lives.
+    private struct Desktop: View {
+        var body: some View {
+            Wallpaper().overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.22)).frame(height: NotchMetrics.sample.height) }
         }
     }
 
@@ -154,7 +214,30 @@ enum Renderer {
                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
         bitmap.size = size
+        host.layer.map(applyTints)
         host.cacheDisplay(in: host.bounds, to: bitmap)
         try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// SwiftUI draws a symbol it shows more than once in white, and leaves the colour to a filter on the layer. Only the screen applies those.
+    private static func applyTints(in layer: CALayer) {
+        for case let filter as NSObject in layer.filters ?? [] where filter.value(forKey: "name") as? String == "multiplyColor" {
+            guard let color = filter.value(forKey: "inputColor") else { continue }
+            layer.sublayers?.forEach { tint($0, CFGetTypeID(color as CFTypeRef) == CGColor.typeID ? color as! CGColor : .white) }
+        }
+        layer.sublayers?.forEach(applyTints)
+    }
+
+    private static func tint(_ layer: CALayer, _ color: CGColor) {
+        let scale: CGFloat = 4, bounds = CGRect(origin: .zero, size: layer.bounds.size)
+        guard let context = CGContext(data: nil, width: Int(bounds.width * scale), height: Int(bounds.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        context.translateBy(x: 0, y: bounds.height * scale)
+        context.scaleBy(x: scale, y: -scale)
+        layer.render(in: context)
+        context.setBlendMode(.sourceIn)
+        context.setFillColor(color)
+        context.fill(bounds)
+        (layer.contents, layer.contentsScale, layer.contentsGravity) = (context.makeImage(), scale, .resize)
     }
 }

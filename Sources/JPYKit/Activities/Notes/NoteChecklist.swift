@@ -23,10 +23,6 @@ enum NoteChecklist {
         return items
     }
 
-    static func item(at index: Int, in text: String) -> Item? {
-        items(in: text).first { NSLocationInRange(index, $0.mark) }
-    }
-
     /// What Return does at the end of a list line: the start of the next line, or nil to leave the list.
     enum Continuation: Equatable { case insert(String), end(NSRange) }
 
