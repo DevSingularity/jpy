@@ -21,7 +21,11 @@ sed "s/__VERSION__/$version/g" Support/Info.plist > "$app/Contents/Info.plist"
 "$bin/jpy" --icon dist/jpy.iconset
 iconutil -c icns dist/jpy.iconset -o "$app/Contents/Resources/jpy.icns"
 rm -rf dist/jpy.iconset
-codesign --force --options runtime --entitlements Support/jpy.entitlements --sign "${SIGN_IDENTITY:--}" "$app"
+# With a certificate, also one made at home, macOS keeps Accessibility from build to build. Without one, each build is a new app to it.
+# The first time macOS asks whether codesign may use the key: Always Allow.
+certificate="jpy Code Signing"
+security find-certificate -c "$certificate" >/dev/null 2>&1 || certificate=-
+codesign --force --options runtime --entitlements Support/jpy.entitlements --sign "${SIGN_IDENTITY:-$certificate}" "$app"
 codesign --verify --strict "$app"
 
 if [[ "${DMG:-}" == 1 ]]; then

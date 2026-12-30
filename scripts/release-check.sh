@@ -70,7 +70,7 @@ if [[ $built == 0 ]]; then
   check "a sentence for each permission and no other" same "$(plutil -convert json -o - "$plist" | grep -oE 'NS[A-Za-z]+UsageDescription' | sort | xargs)" "$(xargs <<<"$needed")"
   check "an icon" test -s "$app/Contents/Resources/jpy.icns"
   check "signature" codesign --verify --strict --deep "$app"
-  if [[ -z "${SIGN_IDENTITY:-}" ]]; then check "signed ad hoc with the hardened runtime" bash -c 'codesign -dv "$1" 2>&1 | grep -q "flags=.*(adhoc,runtime)"' _ "$app"; fi
+  check "signed with the hardened runtime" bash -c 'codesign -dv "$1" 2>&1 | grep -q "flags=.*runtime"' _ "$app"
   for arch in arm64 x86_64; do
     check "entitlements for $arch" same "$(codesign -d --arch "$arch" --entitlements - --xml "$app" 2>/dev/null | plutil -convert json -o - -)" "$(plutil -convert json -o - Support/jpy.entitlements)"
   done
