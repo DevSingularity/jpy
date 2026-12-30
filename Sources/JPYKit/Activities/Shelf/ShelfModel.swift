@@ -240,14 +240,16 @@ final class ShelfModel: ActivityModel {
         if !expired.isEmpty, !isDemo { remove(expired) }
     }
 
-    /// Finder can still ask about a file with the same name, and Stop keeps the item here. The rest was taken.
+    /// Finder can still ask about a file with the same name, and Stop keeps the item here. A received file may be the only one,
+    /// and Terminal takes just its path, so it always waits for its copy. The rest was taken.
     func draggedOut(_ ids: Set<UUID>, asksFirst: Bool, since start: FSEventStreamEventId = ShelfArrivals.now, in folder: String = "/") {
         guard !options.keepsAfterDragOut else { return }
-        let files = asksFirst ? items.filter { ids.contains($0.id) && $0.file != nil } : []
+        let received = Set(items.filter { place(of: $0) != nil }.map(\.id))
+        let files = items.filter { ids.contains($0.id) && $0.file != nil && (asksFirst || received.contains($0.id)) }
         taken(ids.subtracting(files.map(\.id)))
         guard !files.isEmpty else { return }
         arrivals?.stop()
-        arrivals = ShelfArrivals(of: files, in: folder, since: start) { [weak self] in self?.taken([$0]) }
+        arrivals = ShelfArrivals(of: files, received: received, in: folder, since: start) { [weak self] in self?.taken([$0]) }
     }
 
     /// Another app may still be reading what was dropped on it, so jpy's own copies wait before they go.

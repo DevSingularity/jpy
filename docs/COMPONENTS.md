@@ -148,7 +148,7 @@ It runs only the commands you saved in Settings, and only while you can see it o
 
 ![Shelf](images/shelf.jpg)
 
-Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them.
+Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them. When you drag such a copy out, it stays on the shelf until it has arrived in a folder, even if other things leave.
 
 Far from the notch? Shake the file while you drag it and the shelf opens beside the pointer. It leaves again if you drop nothing.
 
