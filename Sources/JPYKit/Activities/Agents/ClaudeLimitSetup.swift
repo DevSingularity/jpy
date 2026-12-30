@@ -19,6 +19,12 @@ enum ClaudeLimitSetup {
         return url
     }
 
+    /// The status line goes on without jpy, but the way to undo it is in jpy's folder.
+    static func isInUse(in folder: URL? = nil) -> Bool {
+        let folder = folder ?? AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment).claude.deletingLastPathComponent()
+        return FileManager.default.fileExists(atPath: folder.appending(path: "jpy-statusline.sh").path)
+    }
+
     static let script = #"""
     #!/bin/sh
     # Shows your Claude Code limits in jpy. Run it with "undo" to take everything back.
@@ -68,7 +74,9 @@ enum ClaudeLimitSetup {
       if (!isObject(settings)) return "unreadable";
 
       const now = settings.statusLine, command = "/bin/sh " + quoted(script);
-      const isOurs = isObject(now) && now.command === command;
+      // Also ours: the line of a home folder that has moved since.
+      const other = isObject(now) && typeof now.command === "string" ? now.command.match(/^\/bin\/sh '((?:[^']|'\\'')*\/jpy-statusline\.sh)'$/) : null;
+      const isOurs = isObject(now) && now.command === command || other !== null && has(kept) && !has(other[1].replace(/'\\''/g, "'"));
       let before = null;
       if (isOurs && has(kept)) {
         try { before = JSON.parse(read(kept)); } catch (error) { return "lost"; }
@@ -105,14 +113,14 @@ enum ClaudeLimitSetup {
       *) fail "Something went wrong. Nothing was changed." ;;
     esac
 
-    # Puts new text in place in one step and keeps the file's permissions.
-    replace() {
-      new=$(/usr/bin/mktemp "$(/usr/bin/dirname "$settings")/.settings.XXXXXX")
-      [ ! -e "$settings" ] || /bin/cp -p "$settings" "$new"
-      /bin/cat "$work/settings" >"$new"
-      /bin/mv -f "$new" "$settings"
-      new=
+    # New text next to the old, with the file's permissions. It goes in place in one step, after everything else.
+    prepare() {
+      new=$(/usr/bin/mktemp "$(/usr/bin/dirname "$settings")/.settings.XXXXXX" 2>/dev/null) &&
+        { [ ! -e "$settings" ] || /bin/cp -p "$settings" "$new"; } && { /bin/cat "$work/settings" >"$new"; } 2>/dev/null ||
+        fail "$settings cannot be written. Nothing was changed."
     }
+    replace() { /bin/mv -f "$new" "$settings"; new=; }
+    [ "$result" = remove ] || prepare
 
     if [ "$mode" = undo ]; then
       if [ "$result" = remove ]; then /bin/rm -f "$settings"; else replace; fi
