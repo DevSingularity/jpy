@@ -11,7 +11,7 @@ Everything you can put in jpy, what you can change about it, and what it needs. 
 
 - **On a page.** A page holds two components side by side, or one with more room. Agents always gets a page to itself. You can have up to eight pages.
 - **In the header.** Up to four shortcuts beside the page tabs.
-- **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Weather, Clocks, Countdowns, Agents, System, Script, Tools and Devices have something to show there.
+- **While closed.** Up to three. The first sits beside the camera, the second in a bubble, and the third is next in line. Anything happening now, such as a running timer, goes first. Timer, Tasks, Calendar, Weather, Clocks, Countdowns, Agents, Pull requests, System, Script, Tools and Devices have something to show there.
 - **In a window of its own.** Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Script has no link.
 
 Right-click a component to customize it, show it while closed, or remove it. One that is in none of these places does no work, except that a running timer and keep awake carry on when their window closes. Clipboard is the exception: it keeps collecting while one of its shortcuts is set.
@@ -114,11 +114,27 @@ Your script right under the camera. It scrolls at a steady speed, or follows you
 
 ## Pull requests
 
-> **Still being built.** Reviews waiting for you, and whether your checks pass. The picture, options and needs go here when it is ready, with what it sends to GitHub.
+![Pull requests](images/pulls.jpg)
+
+How many reviews wait for you, and your own open pull requests beside them. Each one shows whether its checks pass, fail or still run, its approvals, requested changes and conflicts, and whether it is a draft. Click one to open it in your browser.
+
+It asks GitHub once a minute while you look at it. While closed it asks every five minutes, and only if you turned that on.
+
+**Options:** which owners or repositories, hide drafts, hide bots (on to start with), the order, and waiting reviews or your failing checks while closed.
+
+**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A token that cannot read checks still shows the rest, with a question mark in place of the checks. A real GitHub account has not been tried by hand yet.
 
 ## Script
 
-> **Still being built.** The output of your own command. The picture, options and needs go here when it is ready.
+![Script](images/script.jpg)
+
+What your own command prints. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
+
+It runs only the commands you saved in Settings, and only while you can see it or while it shows beside the camera. A command stops after 10 seconds, together with everything it started, and jpy keeps up to 16 KB of what it prints.
+
+**Options:** several commands with names, how often to run, red when a command fails, the first line or the exit status while closed, and what a click does: copy, open the first link, or run again.
+
+**Needs:** nothing. A command runs in zsh and may do whatever your account may do, so save only what you trust. It skips your shell profile, so give the full path of tools you installed, such as `/opt/homebrew/bin/gh`.
 
 ## Shelf
 

@@ -43,10 +43,10 @@ enum WelcomeNeed: String, CaseIterable, Identifiable {
         case .calls: [.calendar, .tools, .mirror]
         case .zones: [.clocks]
         case .focus: [.timer, .tasks, .notes]
-        case .code: [.agents, .clipboard, .windows]
+        case .code: [.agents, .pulls, .clipboard, .windows]
         case .camera: [.prompter, .mirror]
         case .clipboard: [.clipboard, .shelf, .notes]
-        case .mac: [.system, .devices, .tools, .windows]
+        case .mac: [.system, .devices, .tools, .windows, .script]
         }
     }
 }
