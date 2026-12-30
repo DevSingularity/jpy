@@ -39,13 +39,16 @@ actor EventReader: EventReading {
     }
 
     func access() -> CalendarAccess {
-        switch status() {
-        case .notDetermined: .notAsked
-        case .restricted: .restricted
-        case .denied: .denied
-        case .writeOnly: .writeOnly
-        case .fullAccess: .granted
-        @unknown default: .denied
+        let now = status()
+        // The first answer is remembered here, because nothing else is asked without access.
+        if known == nil { known = now }
+        switch now {
+        case .notDetermined: return .notAsked
+        case .restricted: return .restricted
+        case .denied: return .denied
+        case .writeOnly: return .writeOnly
+        case .fullAccess: return .granted
+        @unknown default: return .denied
         }
     }
 
@@ -53,6 +56,7 @@ actor EventReader: EventReading {
         // Declining is not an error, and the caller reads the resulting status either way.
         _ = try? await store.requestFullAccessToEvents()
         store.reset()
+        known = status()
     }
 
     func calendars() -> CalendarList {

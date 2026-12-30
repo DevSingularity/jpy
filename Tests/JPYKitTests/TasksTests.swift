@@ -1,4 +1,6 @@
 import Foundation
+import os
+import EventKit
 import Testing
 @testable import JPYKit
 
@@ -488,6 +490,18 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(label(.day(at(2))) == "2 Mar")
         #expect(label(.time(at(12, 15))) == "Tomorrow, 15:00")
         #expect(label(.day(at(13))) == "Fri")
+    }
+
+    /// A stand-in for macOS. The question itself, which sets the first answer after a refusal, cannot be asked in a test.
+    @Test func theRemindersStoreNoticesAccessGivenLater() async {
+        let answer = OSAllocatedUnfairLock(initialState: EKAuthorizationStatus.denied)
+        let source = RemindersSource { answer.withLock { $0 } }
+        #expect(source.access == .denied)
+        #expect(await !source.accessChanged(), "The first answer is no change")
+        answer.withLock { $0 = .fullAccess }
+        #expect(source.access == .granted)
+        #expect(await source.accessChanged())
+        #expect(await !source.accessChanged(), "Once is enough")
     }
 
     @Test func movingKeepsTheTimeUnlessItIsOver() {
