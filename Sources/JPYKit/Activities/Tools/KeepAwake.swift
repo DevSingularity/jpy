@@ -66,10 +66,12 @@ final class KeepAwake {
     }
 
     struct Session: Equatable {
-        /// nil when a reason ends it.
+        /// nil when a time of day or a reason ends it.
         var span: Span?
         var end: Date?
         var reason: Reason?
+        /// How long it was at the start, for one until a time of day.
+        var length: TimeInterval?
     }
 
     private(set) var session: Session?
@@ -137,6 +139,22 @@ final class KeepAwake {
     }
 
     func turnOn(_ span: Span) { begin(Session(span: span, end: span.seconds.map { Date() + $0 })) }
+
+    /// A time of day, such as six in the evening.
+    func turnOn(until end: Date) {
+        let length = end.timeIntervalSinceNow
+        guard length > 0 else { return }
+        begin(Session(end: end, length: length))
+    }
+
+    /// The next full hours, to choose one.
+    nonisolated static func hours(after now: Date, calendar: Calendar = .current) -> [Date] {
+        var hours: [Date] = []
+        while hours.count < 12, let next = calendar.nextDate(after: hours.last ?? now, matching: DateComponents(minute: 0), matchingPolicy: .nextTime) { hours.append(next) }
+        return hours
+    }
+
+    nonisolated static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 
     /// Only for something that is true now, so it cannot start and never end.
     func turnOn(while reason: Reason) {
@@ -300,6 +318,13 @@ final class KeepAwake {
         return stoppedByBattery ? "Battery low" : nil
     }
 
+    /// What ends it, when that is not one of the usual lengths.
+    var ending: String? {
+        if let reason = session?.reason { return reason.text }
+        guard session?.length != nil, let end = session?.end else { return nil }
+        return "Until \(Self.time(end))"
+    }
+
     /// "1h 20m", or "On" without an end. nil while off.
     var timeLeft: String? {
         guard let session else { return nil }
@@ -314,7 +339,7 @@ final class KeepAwake {
     }
 
     var fractionLeft: Double? {
-        guard let end = session?.end, let seconds = session?.span?.seconds else { return nil }
+        guard let end = session?.end, let seconds = session?.span?.seconds ?? session?.length else { return nil }
         return min(max(end.timeIntervalSince(now) / seconds, 0), 1)
     }
 
