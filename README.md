@@ -56,7 +56,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Windows** | Snap windows into place, one or two at a time |
 | **Devices** | The battery of your headphones, mouse and keyboard |
 
-jpy can also show volume and brightness in the notch instead of the macOS display. Turn on **Replace system alerts** in Settings, **Alerts**.
+jpy can also show volume and brightness in the notch instead of the macOS display. Turn on **Replace system alerts** in Settings, **Alerts**. It needs Accessibility, the permission for pasting, to handle those keys.
 
 [docs/COMPONENTS.md](docs/COMPONENTS.md) shows every one, with what you can set and what it needs.
 
