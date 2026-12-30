@@ -21,7 +21,7 @@ You need macOS 14 or later, on a Mac with Apple silicon or Intel.
 1. Download the disk image from [Releases](https://github.com/DevSingularity/jpy/releases). If the page is empty, the first release is not out yet, and you can [build jpy yourself](#build-it-yourself).
 2. Open it, drag jpy to Applications, and open jpy from there. macOS refuses the first time.
 3. Click **Done** in the warning, not **Move to Trash**. In **System Settings**, **Privacy & Security**, scroll down and click **Open Anyway** next to jpy, then confirm.
-4. A window called Welcome opens. It asks what you want jpy for, which permissions you give, and whether it keeps what you copy. You can eject the disk image now.
+4. A window called Welcome opens. It asks what you want jpy for, which permissions you give, whether it keeps what you copy, and whether it opens at login. You can eject the disk image now.
 
 macOS refuses because jpy is not notarized, which means Apple has not checked it. Allow it only if you trust the source. An app you build on your own Mac does not get this warning.
 
@@ -56,7 +56,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Windows** | Snap windows into place, one or two at a time |
 | **Devices** | The battery of your headphones, mouse and keyboard |
 
-jpy can also show volume and brightness in the notch instead of the macOS display. Turn on **Replace system alerts** in Settings, **Alerts**. It needs Accessibility, the permission for pasting, to handle those keys.
+jpy can also show volume and brightness in the notch instead of the macOS display. Turn on **Show volume and brightness in the notch** in Settings, **Alerts**. It needs Accessibility, the permission for pasting, to handle those keys.
 
 [docs/COMPONENTS.md](docs/COMPONENTS.md) shows every one, with what you can set and what it needs.
 
