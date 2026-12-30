@@ -91,7 +91,7 @@ enum SettingsIndex {
         (.component(.mirror), [("Camera", "Webcam"), ("Shape", "Circle"), ("Flip the picture", "Mirrored"), ("Zoom", ""), ("Light around the picture", "Ring light"), ("Put photos", "Shelf, Clipboard")]),
         (.component(.clipboard), [
             ("Keep a history", "Turn off, Privacy"), ("Play a sound when something is copied", ""), ("On the tile", "Pinned"), ("Rows", "Compact"), ("Add group", "Pinned groups"), ("Return", "Paste into the app in front, Copy, Accessibility"), ("Move used copies to the top", "Order, Sort"),
-            ("Paste without styling", "Plain text, Formatting"), ("Keep copies for", "Days, Delete"), ("Keep at most", "Limit"), ("Clear history…", "Delete, Erase"), ("Add app", "Ignored apps, Passwords"),
+            ("Paste without formatting", "Plain text, Formatting"), ("Keep copies for", "Days, Delete"), ("Keep at most", "Limit"), ("Clear history…", "Delete, Erase"), ("Add app", "Ignored apps, Passwords"),
         ]),
         (.component(.tools), [
             ("Keep awake", "Caffeine, Sleep"), ("Pick a colour", "Colour picker, Eyedropper"), ("Mute the microphone", "Mic"), ("Eject disks", "Drives, USB"), ("Plain text", "Formatting, Clipboard"),

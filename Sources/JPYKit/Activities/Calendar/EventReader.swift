@@ -17,7 +17,7 @@ actor EventReader: EventReading {
 
     enum Failure: LocalizedError {
         case noCalendar
-        var errorDescription: String? { "No calendar takes new events. Choose one in settings." }
+        var errorDescription: String? { "No calendar takes new events. Choose one in Settings." }
     }
 
     nonisolated var access: CalendarAccess {

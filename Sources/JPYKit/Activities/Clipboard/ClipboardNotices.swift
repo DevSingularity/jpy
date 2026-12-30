@@ -12,8 +12,8 @@ struct ClipboardEmptyNotice: View {
     var body: some View {
         if model.isBlocked {
             Notice(symbol: "lock.fill", title: "Clipboard access is off",
-                   message: "Allow jpy under Paste from Other Apps in privacy settings.",
-                   actionTitle: "Open settings") { openURL(ClipboardAccess.settings) }
+                   message: "Allow jpy under Paste from Other Apps in System Settings.",
+                   actionTitle: "Open System Settings") { openURL(ClipboardAccess.settings) }
         } else if !model.options.keepsHistory {
             Notice(symbol: "pause.fill", title: "History is off", message: "Nothing you copy is kept.",
                    actionTitle: "Turn on", action: model.turnOn)
