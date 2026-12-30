@@ -13,6 +13,8 @@ final class FeedbackModel {
         var name: String?
         var state = State.working
         var preview: CGImage?
+        /// The file it comes from, until the copy is made. The draft keeps it, so quitting meanwhile loses nothing.
+        var original: URL?
     }
 
     /// Everything that reaches out of the panel. Replaced in tests.
@@ -52,6 +54,19 @@ final class FeedbackModel {
             attachments.append(item)
             showPreview(of: item.id)
         }
+        guard let unfinished = draft.unfinished else { return }
+        store.removeLeftovers(besides: draft.files)
+        for left in unfinished { goOn(with: left) }
+    }
+
+    /// jpy quit before this one was copied.
+    private func goOn(with left: FeedbackDraft.Unfinished) {
+        let index = min(max(left.index, 0), attachments.count)
+        guard FileManager.default.fileExists(atPath: left.original.path) else {
+            let reason = "\(left.original.lastPathComponent) is not where it was when jpy quit, so it could not be added. Choose it again."
+            return attachments.insert(Attachment(kind: FeedbackMedia.kind(of: left.original) ?? .video, state: .failed(reason), original: left.original), at: index)
+        }
+        add(left.original, at: index)
     }
 
     /// The panel comes to the front, maybe days after it was made.
@@ -91,6 +106,8 @@ final class FeedbackModel {
     func save() {
         saving?.cancel()
         draft.files = attachments.filter { $0.state == .ready }.compactMap(\.name)
+        let unfinished = attachments.enumerated().compactMap { index, item in item.original.map { FeedbackDraft.Unfinished(index: index, original: $0) } }
+        draft.unfinished = unfinished.isEmpty ? nil : unfinished
         // What is being made is already in the folder.
         guard !draft.isEmpty || isWorking else { return store.clear() }
         do {
@@ -103,18 +120,20 @@ final class FeedbackModel {
 
     func add(_ urls: [URL]) {
         problem = nil
-        for url in urls {
-            switch FeedbackMedia.kind(of: url) {
-            case .picture: add(.picture) { store in
-                try Self.write(FeedbackMedia.picture(Data(contentsOf: url)), to: store)
-            }
-            case .video: add(.video) { store in
-                let place = try Self.holdPlace(in: store)
-                defer { try? FileManager.default.removeItem(at: place) }
-                return "\(place.lastPathComponent).\(try await FeedbackVideo.make(from: url, to: place))"
-            }
-            case nil: problem = FeedbackMedia.Problem.unsupported.errorDescription
-            }
+        for url in urls { add(url, at: attachments.count) }
+    }
+
+    private func add(_ url: URL, at index: Int) {
+        switch FeedbackMedia.kind(of: url) {
+        case .picture: add(.picture, from: url, at: index) { store in
+            try Self.write(FeedbackMedia.picture(Data(contentsOf: url)), to: store)
+        }
+        case .video: add(.video, from: url, at: index) { store in
+            let place = try Self.holdPlace(in: store)
+            defer { try? FileManager.default.removeItem(at: place) }
+            return "\(place.lastPathComponent).\(try await FeedbackVideo.make(from: url, to: place))"
+        }
+        case nil: problem = FeedbackMedia.Problem.unsupported.errorDescription
         }
     }
 
@@ -170,9 +189,10 @@ final class FeedbackModel {
 
     private nonisolated static let naming = NSLock()
 
-    private func add(_ kind: FeedbackMedia.Kind, make: @escaping @Sendable (FeedbackStore) async throws -> String) {
-        let item = Attachment(kind: kind), store = store
-        attachments.append(item)
+    private func add(_ kind: FeedbackMedia.Kind, from original: URL? = nil, at index: Int? = nil, make: @escaping @Sendable (FeedbackStore) async throws -> String) {
+        let item = Attachment(kind: kind, original: original), store = store
+        attachments.insert(item, at: index ?? attachments.count)
+        saveSoon()
         // One after another. As many videos at once as the Mac has cores wait for each other forever.
         let making = Task.detached(priority: .userInitiated) { [before = latest[kind]] () -> Result<String, any Error> in
             _ = await before?.value
@@ -191,6 +211,7 @@ final class FeedbackModel {
                 if case .success(let name) = result { try? FileManager.default.removeItem(at: store.url(name)) }
                 return
             }
+            attachments[index].original = nil
             switch result {
             case .success(let name):
                 (attachments[index].name, attachments[index].state) = (name, .ready)
