@@ -109,6 +109,8 @@ struct TaskList: Equatable, Sendable {
     var places: [TaskPlace]
     /// Finished today, newest first.
     var done: [TaskItem] = []
+    /// The service has more open tasks than were read.
+    var hasMore = false
 }
 
 /// Rows under one heading. No title means no heading.

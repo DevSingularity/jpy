@@ -181,8 +181,12 @@ final class TasksModel: ActivityModel {
 
     var problems: [Problem] {
         connected.compactMap { id in
-            failures[id].map { Problem(id: id, text: loading.contains(id) ? "Trying \(id.title) again" : $0.text(for: id, calendar: calendar),
-                                         canRetry: !isPaused(id) && !loading.contains(id), needsToken: $0 == .refused || $0 == .missingToken) }
+            if let failure = failures[id] {
+                return Problem(id: id, text: loading.contains(id) ? "Trying \(id.title) again" : failure.text(for: id, calendar: calendar),
+                               canRetry: !isPaused(id) && !loading.contains(id), needsToken: failure == .refused || failure == .missingToken)
+            }
+            guard let list = lists[id], list.hasMore else { return nil }
+            return Problem(id: id, text: "\(id.title) has more than these \(list.items.count) tasks. The rest is only there.", canRetry: false, needsToken: false)
         }
     }
 
