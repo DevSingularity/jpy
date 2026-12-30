@@ -19,6 +19,7 @@ extension Check {
         expectInPlace("closed on the other display", 2)
         picture("closed")
         await hover()
+        await swipeDown()
         await interrupt(windows)
         await panel()
         await keyboard()
@@ -61,6 +62,31 @@ extension Check {
         for _ in 0..<100 { enter(camera); await wait(0.004); leave(); await wait(0.002) }
         await wait(0.4)
         expect("100 passes open nothing", !isOpen && !controller.isWatching)
+    }
+
+    /// The pointer rests on the camera during a swipe, so each of the two is also tried without the other.
+    private func swipeDown() async {
+        let camera = CGPoint(x: Self.laptop.axis, y: 945), usual = services.preferences.values
+        services.preferences.values.opensOnHover = false
+        enter(camera)
+        await wait(0.5)
+        expect("with hover off, resting opens nothing", !isOpen)
+        await swipe(dx: 0, dy: 60)
+        expect("and a swipe down does", isOpen)
+        await wait(0.6)
+        let page = state.pageIndex
+        await swipe(dx: 0, dy: 60)
+        await wait(0.6)
+        expect("a second swipe down changes nothing", isOpen && state.pageIndex == page)
+        await closed()
+        (services.preferences.values.opensOnHover, services.preferences.values.hoverDelay) = (true, 1)
+        enter(camera)
+        await swipe(dx: 0, dy: 60)
+        expect("with hover on, a swipe does not wait for it", isOpen)
+        await wait(1.2)
+        expect("and stays open when the wait is over", isOpen)
+        await closed()
+        services.preferences.values = usual
     }
 
     private func interrupt(_ windows: Int) async {
@@ -348,19 +374,8 @@ extension Check {
     }
 
     private func settings() async {
-        let navigation = SettingsNavigation()
-        let window = NSWindow(contentRect: CGRect(x: -20000, y: 0, width: 760, height: 560), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SettingsView(services: services, navigation: navigation))
-        window.orderFrontRegardless()
-        for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
-            navigation.section = section
-            await wait(0.05)
-        }
-        expect("every settings page shows", window.isVisible)
-        navigation.section = .general
-        await wait(0.3)
-        picture("settings", of: window)
+        // An ordinary window could come to the front of somebody at the Mac.
+        if nobodyTypes { await settingsPages() } else { print("  skip  the Settings window, the screen is not locked") }
 
         let changes: [(String, (inout PreferenceValues) -> Void)] = [
             ("notch height", { $0.notchHeightAdjustment = 6 }), ("flat height", { $0.flatHeight = 40 }), ("calm motion", { $0.calmMotion = true }),
@@ -381,8 +396,25 @@ extension Check {
             if controller.islands[2] != nil { expectInPlace("and on the other display", 2) }
         }
         picture("after-settings")
-        window.close()
         await closed()
         expectInPlace("closed after all of it")
+    }
+
+    private func settingsPages() async {
+        let navigation = SettingsNavigation()
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: 0, width: 760, height: 560), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SettingsView(services: services, navigation: navigation))
+        window.orderFrontRegardless()
+        for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
+            navigation.section = section
+            await wait(0.05)
+        }
+        // What is on each page is for SettingsCompletenessTests.
+        expect("every settings page shows", window.isVisible)
+        navigation.section = .general
+        await wait(0.3)
+        picture("settings", of: window)
+        window.close()
     }
 }

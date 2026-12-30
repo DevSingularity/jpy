@@ -206,6 +206,6 @@ extension Paster {
     var pressingPaste: Paster {
         let preferences = Preferences(defaults: nil)
         preferences.values.pastesDirectly = true
-        return Paster(preferences: preferences, dismiss: dismiss)
+        return Paster(preferences: preferences, front: front, dismiss: dismiss)
     }
 }

@@ -509,6 +509,26 @@ import Testing
         model.stop()
     }
 
+    /// The plus in the real tile, read and pressed as VoiceOver does.
+    @MainActor @Test(arguments: [CalendarAccess.notAsked, .writeOnly, .denied, .restricted, .granted]) func plusIsThereOnlyWithAccess(_ access: CalendarAccess) async throws {
+        let reader = CountingReader(events: []), model = CalendarModel(preferences: Preferences(defaults: nil), reader: reader)
+        await reader.set(access)
+        model.setVisible(true)
+        try await eventually("an answer") { model.access == access && (access != .granted || model.schedule(for: model.today) != nil) }
+        for size in [ActivitySize.half, .full] {
+            let labels = AccessibilityTree.read(CalendarView(model: model, size: size), size: CGSize(width: size == .half ? Theme.halfWidth : Theme.fullWidth, height: Theme.contentHeight)).map(\.label)
+            #expect(labels.contains("New event") == (access == .granted), "\(labels)")
+            let offer: String? = switch access {
+            case .granted: nil
+            case .notAsked: "Allow calendar access"
+            case .writeOnly: "Allow full access"
+            case .denied, .restricted: "Open System Settings"
+            }
+            if let offer { #expect(labels.contains(offer), "\(labels)") }
+        }
+        model.stop()
+    }
+
     // MARK: A Google week
 
     private func invitation(_ title: String, _ answer: EventGuest.Answer?, _ start: Date, call: Bool = true) -> CalendarEvent {

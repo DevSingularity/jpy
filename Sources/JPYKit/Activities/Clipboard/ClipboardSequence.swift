@@ -52,7 +52,7 @@ extension ClipboardModel {
     /// Presses wait for each other, so fast ones never paste the wrong copy.
     func pasteNext(with paster: Paster, notify: @escaping (HUDEvent) -> Void) {
         guard !isDemo else { return }
-        guard Paster.canPaste else { return notify(.clipboard("Allow Accessibility", leading: "Not pasted", symbol: "lock.fill", tint: Theme.orange)) }
+        guard paster.front.canPaste() else { return notify(.clipboard("Allow Accessibility", leading: "Not pasted", symbol: "lock.fill", tint: Theme.orange)) }
         lastTurn = Task { [before = lastTurn] in
             await before?.value
             await caughtUp()
