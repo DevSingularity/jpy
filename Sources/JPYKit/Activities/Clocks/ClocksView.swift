@@ -88,7 +88,7 @@ private struct ClocksGlance: View {
             if entries.count <= 4 {
                 rows(entries).frame(maxHeight: .infinity, alignment: entries.count < 3 ? .center : .top)
             } else {
-                FadingScroll { rows(entries) }
+                FadingScroll(bleeds: true) { rows(entries) }
             }
         }
     }

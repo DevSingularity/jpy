@@ -54,7 +54,7 @@ struct CountdownView: View {
                     header {
                         Text("Also counting").font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1)
                     }
-                    FadingScroll { CountdownList(model: model, items: others) }
+                    FadingScroll(bleeds: true) { CountdownList(model: model, items: others) }
                 }
             }
         }

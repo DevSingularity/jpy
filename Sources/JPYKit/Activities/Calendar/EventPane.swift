@@ -28,7 +28,7 @@ struct EventPane: View {
                 IconButton(symbol: "note.text", label: "Write a note about it") { model.writeNote(event.noteHeading(calendar: model.calendar)) }
                     .frame(height: 24)
             }
-            FadingScroll {
+            FadingScroll(bleeds: true) {
                 VStack(alignment: .leading, spacing: 3) {
                     line("clock", [time, model.list?.sources.first { $0.id == event.calendarID }?.title].compactMap { $0 }.joined(separator: " · "))
                     if let planned = event.plannedTime(here: model.calendar) { line("globe", planned) }

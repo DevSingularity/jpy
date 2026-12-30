@@ -110,26 +110,15 @@ struct WeatherView: View {
                 .help("Switch between hourly and daily forecasts")
             }
 
-            Button(action: model.refresh) {
-                Image(systemName: "arrow.clockwise")
-                    .font(.islandTitle)
-                    .foregroundStyle(Theme.secondary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(model.isRefreshing)
-            .opacity(model.isRefreshing ? Theme.disabled : 1)
-            .help("Refresh weather")
-            .accessibilityLabel("Refresh weather")
+            IconButton(symbol: "arrow.clockwise", label: "Refresh weather", action: model.refresh)
+                .disabled(model.isRefreshing)
         }
         .font(.islandTitle)
-        .frame(height: 24)
-        .padding(.top, -3)
+        .tileHeader()
     }
 
     private var placeMenu: some View {
-        FadingScroll {
+        FadingScroll(bleeds: true) {
             VStack(spacing: 2) {
                 ForEach(model.places) { place in
                     Button {
@@ -154,7 +143,7 @@ struct WeatherView: View {
                         .padding(.horizontal, 8)
                         .frame(minHeight: 28)
                         .background(place.id == model.place.id ? Theme.raisedHover : Theme.raised,
-                                    in: .rect(cornerRadius: 8))
+                                    in: .rect(cornerRadius: Theme.tileRadius - Theme.margin, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .focused($focusedPlace, equals: place.id)
