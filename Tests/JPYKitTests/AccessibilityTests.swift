@@ -55,6 +55,12 @@ import Testing
         panel("new event") { $0.state.solo = .calendar; $0.calendar.draft = .init(text: "Lunch 1pm") },
         panel("another day") { $0.state.solo = .calendar; $0.calendar.move(by: 1) },
         panel("new task, half") { $0.preferences.values.pages = [Page(left: .tasks, right: .devices)]; $0.tasks.entryText = "Call Ana" },
+        panel("month") { $0.state.solo = .calendar; $0.calendar.toggleMonth() },
+        panel("event") { $0.state.solo = .calendar; $0.calendar.showDemoEvent() },
+        panel("task note") { services in
+            services.state.solo = .tasks
+            services.tasks.items.first { $0.note != nil }.map(services.tasks.toggleNote)
+        },
         panel("completed task") { $0.state.solo = .tasks; $0.tasks.toggle($0.tasks.items[0]) },
         panel("five tools") { $0.state.solo = .tools; $0.preferences.values.toolsOptions.tools = [.awake, .color, .microphone, .disks, .plainText] },
         panel("selected files") { $0.state.solo = .shelf; $0.shelf.selectAll() },
@@ -85,9 +91,10 @@ import Testing
 }
 
 @MainActor @Suite struct AccessibilityTests {
-    /// What is left in folders with another owner. Lower a number once it is fixed. Never raise one.
+    /// Six weeks leave a day 17 points, so arrow keys walk the month too.
+    /// The rest is what is left in folders with another owner. Lower a number once it is fixed. Never raise one.
     private static let nameless: [String: Int] = [:]
-    private static let small = ["weather": 2, "weather, half": 2]
+    private static let small = ["weather": 2, "weather, half": 2, "month": 42]
 
     @Test(arguments: Screen.inPanel) func everythingHasANameAndRoomToHitIt(_ screen: Screen) {
         let items = screen.items()

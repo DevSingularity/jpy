@@ -76,7 +76,7 @@ final class KeyboardWalk {
     }
 
     /// Every place Tab stops at, until it comes round again.
-    func stops(limit: Int = 60) -> [Stop] {
+    func stops(limit: Int = 90) -> [Stop] {
         var found: [Stop] = focus.map { [$0] } ?? []
         for _ in 0..<limit {
             press(.tab, isInLongText ? .control : [])

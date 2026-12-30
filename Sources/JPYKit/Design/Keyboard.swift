@@ -66,7 +66,7 @@ struct TileFocus: ViewModifier {
     }
 
     /// The panel often opens without the keyboard. Taking the focus then would take it from the app in front.
-    private static var keyboardOpenedIt: Bool {
+    static var keyboardOpenedIt: Bool {
         if let type = NSApp.currentEvent?.type, [.leftMouseDown, .leftMouseUp, .rightMouseUp, .scrollWheel].contains(type) { return false }
         return NSApp.windows.contains { $0.isKeyWindow && $0.styleMask.contains(.nonactivatingPanel) }
     }

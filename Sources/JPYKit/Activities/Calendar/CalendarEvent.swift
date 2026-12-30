@@ -12,6 +12,9 @@ struct CalendarEvent: Identifiable, Equatable, Sendable {
     var calendarID: String
     var color: Color
     var meeting: MeetingLink?
+    var place: String?
+    var notes: String?
+    var guests: [EventGuest] = []
 
     var id: String { "\(item)/\(start.timeIntervalSinceReferenceDate)" }
 }

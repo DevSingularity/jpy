@@ -74,7 +74,9 @@ private struct TaskMessages: View {
 
     var body: some View {
         if let note = model.note {
-            MessageLine(text: note.text, isFailure: note.isFailure)
+            MessageLine(text: note.text, isFailure: note.isFailure) {
+                if note.move != nil { MessageButton(title: "Undo", action: model.undoMove) }
+            }
         } else if model.canUndo {
             MessageLine(text: "Completed") { MessageButton(title: "Undo", action: model.undoLast) }
         }

@@ -38,7 +38,7 @@ import Testing
     @Test(.enabled(if: reachesButtons)) func startsInTheTile() {
         let walk = open(.calendar)
         defer { walk.close() }
-        #expect(walk.focus?.label == "New event")
+        #expect(walk.focus?.label == "March")
     }
 
     @Test(.enabled(if: reachesButtons)) func arrowsWalkLists() {
@@ -76,6 +76,28 @@ import Testing
         walk.press(.right)
         #expect(services.calendar.selectedDay == DayStrip.shift(day, by: 1, calendar: services.calendar.calendar))
         #expect(walk.focus?.label.hasPrefix("Thursday") == true)
+    }
+
+    @Test(.enabled(if: reachesButtons)) func aMonthStartsOnTheChosenDay() {
+        var services: Services!
+        let walk = open(.calendar) { services = $0 }
+        defer { walk.close() }
+        tab(walk, to: "March")
+        walk.press(.space)
+        #expect(services.calendar.month != nil)
+        walk.press(.down)
+        #expect(walk.focus?.label.contains("18") == true)
+        #expect(services.escape() && services.calendar.month == nil && !services.escape())
+    }
+
+    @Test(.enabled(if: reachesButtons)) func anEventOpensOnItsWayBack() {
+        var services: Services!
+        let walk = open(.calendar) { services = $0 }
+        defer { walk.close() }
+        tab(walk, to: "Design review")
+        walk.press(.space)
+        #expect(services.calendar.opened != nil && walk.focus?.label == "Back to the day")
+        #expect(services.escape() && services.calendar.opened == nil && !services.escape())
     }
 
     @Test func arrowsChooseAFile() {

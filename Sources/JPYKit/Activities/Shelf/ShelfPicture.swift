@@ -18,8 +18,6 @@ enum ShelfPicture {
 
     struct Failure: Error {}
 
-    /// New pictures belong to the person, so they go where they can be found, and jpy never deletes them.
-    static let folder = URL.picturesDirectory.appending(path: "jpy", directoryHint: .isDirectory)
     static let smallSide = 1600
 
     /// A GIF would lose its movement, and a drawing has no pixels to change.
@@ -43,21 +41,8 @@ enum ShelfPicture {
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { throw Failure() }
         let isPNG = kind == .png || (kind == .smaller && UTType(filenameExtension: url.pathExtension) == .png)
         let base = url.deletingPathExtension().lastPathComponent
-        return try write(isPNG ? encode(image, as: .png) : encode(opaque(image), as: .jpeg),
-                         named: base + (kind == .smaller ? " small" : ""), type: isPNG ? "png" : "jpg", in: folder)
-    }
-
-    /// Never replaces a file: the second "a.png" becomes "a 2.png".
-    static func write(_ data: Data, named base: String, type: String, in folder: URL) throws -> URL {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for number in 1...9999 {
-            let url = folder.appending(path: base + (number == 1 ? "" : " \(number)") + ".\(type)")
-            do {
-                try data.write(to: url, options: .withoutOverwriting)
-                return url
-            } catch CocoaError.fileWriteFileExists { continue }
-        }
-        throw Failure()
+        let data = try isPNG ? encode(image, as: .png) : encode(opaque(image), as: .jpeg)
+        return try ShelfMade.save(data, named: base + (kind == .smaller ? " small" : ""), type: isPNG ? "png" : "jpg", in: folder)
     }
 
     private static func encode(_ image: CGImage, as type: UTType) throws -> Data {

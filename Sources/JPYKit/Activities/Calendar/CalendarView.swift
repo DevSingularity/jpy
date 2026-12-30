@@ -79,7 +79,7 @@ private struct CalendarDay: View {
                 .frame(width: 84, alignment: .leading)
                 .focusSection()
                 VStack(spacing: 8) {
-                    if model.draft == nil { DayStripView(model: model, count: 5).focusSection() }
+                    if model.draft == nil, model.month == nil, model.opened == nil { DayStripView(model: model, count: 5).focusSection() }
                     pane(isWide: false).focusSection()
                 }
                 .focusSection()
@@ -89,7 +89,15 @@ private struct CalendarDay: View {
 
     @ViewBuilder
     private func pane(isWide: Bool) -> some View {
-        if model.draft == nil { EventList(model: model, isWide: isWide) } else { EventComposer(model: model) }
+        if model.draft != nil {
+            EventComposer(model: model)
+        } else if let event = model.opened {
+            EventPane(model: model, event: event).id(event.id)
+        } else if model.month != nil {
+            MonthGrid(model: model)
+        } else {
+            EventList(model: model, isWide: isWide)
+        }
     }
 
     private var number: some View { Text(day, format: .dateTime.day()).font(.islandHero).frame(height: 40) }
@@ -97,7 +105,19 @@ private struct CalendarDay: View {
         Text(day, format: .dateTime.weekday(.wide)).font(.islandTitle).lineLimit(1).minimumScaleFactor(0.85)
     }
     private var month: some View {
-        Text(day, format: .dateTime.month(.wide)).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1)
+        Button(action: model.toggleMonth) {
+            HStack(spacing: 3) {
+                Text(day, format: .dateTime.month(.wide)).font(.islandBody).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(model.month == nil ? 0 : 180))
+            }
+            .foregroundStyle(Theme.secondary)
+            .frame(height: 24)
+        }
+        .buttonStyle(ChipStyle(fill: .clear, radius: 6))
+        // Room to hit it, without pushing the lines around it apart.
+        .padding(.vertical, -4)
+        .help(model.month == nil ? "Pick a day in the month" : "Back to the day")
+        .accessibilityHint(model.month == nil ? "Shows the whole month" : "Hides the month")
     }
 
     /// How long until the next event today.

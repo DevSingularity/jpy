@@ -52,7 +52,7 @@ struct EventList: View {
         EventRow(event: event, time: schedule.timeText(for: event), isPast: schedule.isPast(event, at: model.now), isWide: isWide,
                  offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
                  isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice), focus: $focused,
-                 join: { model.join(event) })
+                 open: { model.open(event) }, join: { model.join(event) })
     }
 
     /// Skips what is over, so the list opens on what matters.
@@ -121,11 +121,12 @@ private struct EventRow: View {
     let offersCall: Bool
     let isLive: Bool
     let focus: FocusState<CalendarEvent.ID?>.Binding
+    let open: () -> Void
     let join: () -> Void
 
     var body: some View {
         HStack(spacing: 6) {
-            Button { CalendarLinks.open(event) } label: {
+            Button(action: open) {
                 HStack(spacing: 8) {
                     Capsule().fill(event.color).opacity(isFaint ? 0.4 : 1).frame(width: 3)
                     if isWide {
@@ -147,7 +148,7 @@ private struct EventRow: View {
             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
             .help(event.title)
             .accessibilityLabel("\(event.title), \(time)\(event.isDeclined ? ", declined" : "")")
-            .accessibilityHint("Opens in Calendar")
+            .accessibilityHint("Shows place, people and notes")
             if offersCall, let meeting = event.meeting {
                 Button(action: join) {
                     Text("Join").font(.islandCaption).foregroundStyle(isLive ? Color.black : Theme.primary)

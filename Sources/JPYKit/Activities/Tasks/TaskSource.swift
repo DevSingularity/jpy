@@ -7,6 +7,7 @@ protocol TaskSource: Sendable {
     func today(_ query: TaskQuery) async throws -> TaskList
     func complete(_ item: TaskItem) async throws
     func undoComplete(_ item: TaskItem) async throws
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws
 }
 

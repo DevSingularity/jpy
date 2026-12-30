@@ -51,11 +51,21 @@ struct TaskItem: Identifiable, Equatable, Sendable {
     var workflow: Workflow?
     /// The list, project or team it is in.
     var place: TaskPlace.ID?
+    /// What somebody wrote below the title.
+    var note: String?
 
     var id: String { "\(source.rawValue)/\(key)" }
 
     /// False once a repeating task has moved on, or when the state before is unknown.
     var canReopen: Bool { !isRepeating && (source != .linear || workflow != nil) }
+    /// A repeating task follows its own rule, which a new date would break or shift.
+    var canMove: Bool { due != nil && !isRepeating }
+
+    /// Trimmed, and nil when nothing is left.
+    static func note(_ text: String?) -> String? {
+        let text = String((text ?? "").prefix(4000)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
 }
 
 /// A Reminders list, a Todoist project or a Linear team.
@@ -146,6 +156,15 @@ extension [TaskItem] {
 }
 
 extension TaskDue {
+    /// The same time on another day, or any time that day once the time is over.
+    func moved(to day: Date, now: Date, calendar: Calendar) -> TaskDue {
+        let day = calendar.startOfDay(for: day)
+        guard case .time(let time) = self else { return .day(day) }
+        let parts = calendar.dateComponents([.hour, .minute], from: time)
+        guard let date = calendar.date(bySettingHour: parts.hour ?? 0, minute: parts.minute ?? 0, second: 0, of: day), date > now else { return .day(day) }
+        return .time(date)
+    }
+
     /// "14:00" today, "Tomorrow, 14:00", "Fri, 14:00" this week, "9 Mar" beyond that or in the past.
     func label(at now: Date, calendar: Calendar, locale: Locale = .current) -> String {
         let today = calendar.startOfDay(for: now)
