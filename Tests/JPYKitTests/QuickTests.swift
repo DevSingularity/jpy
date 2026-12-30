@@ -143,6 +143,8 @@ private let german = Locale(identifier: "de_DE")
         #expect(problem(kVK_ANSI_J, []) == .bareKey)
         #expect(problem(kVK_ANSI_J, .shift) == .bareKey)
         #expect(problem(kVK_ANSI_V, .command) == .commonCommand)
+        for key in [kVK_ANSI_K, kVK_ANSI_J, kVK_ANSI_D, kVK_ANSI_Y, kVK_ANSI_1, kVK_ANSI_9, kVK_ANSI_L, kVK_ANSI_Equal, kVK_Tab, kVK_LeftArrow] { #expect(problem(key, .command) == .commonCommand, "\(key)") }
+        #expect(problem(kVK_F5, .command) == nil)
         #expect(problem(kVK_ANSI_V, [.command, .shift]) == .usedByJPY("Clipboard history"))
         #expect(problem(kVK_Space, .command) == .usedByMacOS)
         #expect(problem(kVK_ANSI_J, [.command, .option], taken: true) == .usedByAnotherApp)
@@ -272,7 +274,7 @@ private let german = Locale(identifier: "de_DE")
     }
 }
 
-private actor StubFiles: FileFinder {
+actor StubFiles: FileFinder {
     private let all: [FileEntry]
     private(set) var asked: [[String]] = []
 
@@ -425,7 +427,7 @@ private actor SlowFiles: FileFinder {
         #expect(model.preview?.path == file.path && isHeld && forward == 1 && dismissals == 0)
         model.look(at: file)
         #expect(model.preview == nil && !isHeld)
-        model.copyPath(file, paster: paster)
+        model.copyPath(QuickItem(content: .file(file)), paster: paster)
         #expect(copied == [file.path] && dismissals == 1)
         installed = false
         model.look(at: file)
@@ -589,7 +591,7 @@ private actor SlowFiles: FileFinder {
         let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
         #expect(file.load() == model.options)
         let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
-        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .pictures, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .pictures, .links, .scripts] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
         #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
     }
 
@@ -860,8 +862,8 @@ private actor SlowFiles: FileFinder {
 
     @Test func placeholdersFillOnceAndOnlyReadTheClipboardWhenUsed() {
         let date = Date(timeIntervalSince1970: 0), zone = TimeZone(identifier: "UTC")!
-        func expand(_ text: String, _ clipboard: () -> String?) -> String {
-            Snippet(name: "", text: text).expanded(at: date, locale: Locale(identifier: "en_GB"), zone: zone, clipboard: clipboard)
+        func expand(_ text: String, _ clipboard: @escaping () -> String?) -> String {
+            Snippet(name: "", text: text).expanded(from: .init(date: date, locale: Locale(identifier: "en_GB"), zone: zone) { _ in clipboard() }).text
         }
         #expect(expand("{clipboard} {x} {", { "{date}" }) == "{date} {x} {")
         #expect(expand("{date} at {time}", { Issue.record("read"); return nil }) == "1 January 1970 at 0:00")

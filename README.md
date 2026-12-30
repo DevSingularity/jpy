@@ -66,11 +66,11 @@ These two can take the place of a few other apps.
 
 ![Search](docs/images/search.jpg)
 
-**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, times and dates, pastes your snippets and opens your web links. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "event lunch 1pm tomorrow", "join call". It can take over your snippets and quicklinks from Raycast.
+**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, times and dates, pastes your snippets and opens your web links. Give any result a keyword or a shortcut with ⌘K, and add a folder of your own scripts. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "event lunch 1pm tomorrow", "join call". It can take over your snippets and quicklinks from Raycast. [How it compares](docs/SEARCH_COMPARED.md) also says what it does not do.
 
 ![Clipboard history](docs/images/clipboard.jpg)
 
-**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front. Some apps use the same keys to paste without formatting. Choose others in Settings, **Shortcuts**.
+**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front. ⌘J pastes a copy in another form, such as a link without its tracking, and ⌘D chooses several copies to paste together. Some apps use the same keys to paste without formatting. Choose others in Settings, **Shortcuts**.
 
 With Tools and Windows, that covers the everyday part of a launcher, a clipboard manager, a snippet app, a window manager and a keep awake app.
 

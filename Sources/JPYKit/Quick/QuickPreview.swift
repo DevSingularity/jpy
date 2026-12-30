@@ -32,13 +32,15 @@ struct QuickPreview: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         case .link(let link, let query):
-            centred(title: item.title, note: note(link, query)) { QuickIcon(item: item, size: 72) }
+            centred(title: item.title, note: Self.note(link, query, model)) { QuickIcon(item: item, size: 72) }
         case .emoji(let emoji):
             centred(title: emoji.name, note: emoji.code) { QuickIcon(item: item, size: 96) }
         case .event(let event):
             centred(title: event.event.title, note: [event.when, event.event.meeting?.service].compactMap { $0 }.joined(separator: "\n")) { QuickIcon(item: item, size: 72) }
         case .task(let task, let due):
             centred(title: task.title, note: [due, task.source.title].compactMap { $0 }.joined(separator: "\n")) { QuickIcon(item: item, size: 72) }
+        case .script(let script):
+            centred(title: model.question ?? script.title, note: model.question == nil ? model.result ?? script.summary ?? script.package ?? (script.path as NSString).abbreviatingWithTildeInPath : "Press Return again to run it.") { QuickIcon(item: item, size: 72) }
         case .snippet(let snippet): text(snippet)
         case .answer(let answer): result(answer)
         }
@@ -54,26 +56,32 @@ struct QuickPreview: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func note(_ link: QuickLink, _ query: String) -> String {
+    static func note(_ link: QuickLink, _ query: String, _ model: QuickModel) -> String {
+        if link.sendsCopy, !query.isEmpty || link.blanks.isEmpty { return "\(model.preview(link, query))\nWith what you copied." }
+        if link.isFile { return [link.address, link.app.map { "Opens in \($0)." }].compactMap { $0 }.joined(separator: "\n") }
         if link.opensApp { return "Opens another app, not a website." }
+        if query.isEmpty, !link.isOnlyQuery, link.takesQuery { return "Return asks for \(link.blanks.map { $0.title.lowercased() }.formatted(.list(type: .and)))." }
         guard query.isEmpty, link.takesQuery, !link.keyword.isEmpty else { return link.url(for: "")?.host() ?? link.address }
         return "Type \(link.keyword) and what to look for."
     }
 
-    private func text(_ snippet: Snippet) -> some View {
+    private func text(_ snippet: Snippet) -> some View { reading(snippet.name, model.preview(snippet)) }
+
+    @ViewBuilder
+    private func result(_ answer: QuickAnswer) -> some View {
+        if answer.isLong { reading(answer.question, answer.copy) } else { number(answer) }
+    }
+
+    private func reading(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(snippet.name).font(.islandTitle)
+            Text(title).font(.islandTitle)
             FadingScroll {
-                Text(model.preview(snippet))
-                    .font(.islandBody)
-                    .foregroundStyle(Theme.secondary)
-                    .lineSpacing(2)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                Text(text).font(.islandBody).foregroundStyle(Theme.secondary).lineSpacing(2).frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
     }
 
-    private func result(_ answer: QuickAnswer) -> some View {
+    private func number(_ answer: QuickAnswer) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(answer.question).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(3)
             Text(answer.result).font(.islandHero).lineLimit(2).minimumScaleFactor(0.5)

@@ -5,6 +5,7 @@ struct QuickRow: View {
     let item: QuickItem
     let number: Int?
     let isSelected: Bool
+    var detail: String?
     let action: () -> Void
     @State private var hovering = false
 
@@ -13,7 +14,7 @@ struct QuickRow: View {
             HStack(spacing: 10) {
                 QuickIcon(item: item, size: 24)
                 Text(item.title).font(.islandTitle).foregroundStyle(Theme.primary).lineLimit(1).layoutPriority(1)
-                if let detail = item.detail {
+                if let detail {
                     Text(detail).font(.islandCaption).foregroundStyle(isSelected ? Theme.secondary : Theme.tertiary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
@@ -27,7 +28,7 @@ struct QuickRow: View {
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovering = $0 }
-        .accessibilityLabel(item.spoken)
+        .accessibilityLabel([item.title, detail].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -51,10 +52,12 @@ struct QuickIcon: View {
             case .task: symbol(ActivityID.tasks.symbol, ActivityID.tasks.tint)
             case .snippet: symbol("text.quote", Theme.yellow)
             case .answer(let answer): symbol(answer.symbol, Theme.green)
+            case .script(let script):
+                if let emoji = script.emoji { Text(emoji).font(.system(size: size * 0.75)).fixedSize() } else { symbol(QuickKind.scripts.symbol, Theme.green) }
             case .action(let action): symbol(action.activity.symbol, action.activity.tint)
             case .file(let file): AppIconImage(source: AppIcons.source(for: file))
             case .picture: symbol(QuickKind.pictures.symbol, ActivityID.clipboard.tint)
-            case .link: symbol("magnifyingglass", Theme.blue)
+            case .link(let link, _): symbol(link.isSearch ? "magnifyingglass" : link.isFile ? "folder.fill" : "link", Theme.blue)
             case .emoji(let emoji): Text(emoji.text).font(.system(size: size * 0.75)).foregroundStyle(Theme.primary).fixedSize()
             }
         }

@@ -14,7 +14,7 @@ import Testing
             let words = (0..<8).compactMap { _ in Self.words.randomElement(using: &random) }
             let copied = words.joined(separator: " ")
             let snippet = Snippet(name: "Reply", text: "Message: {clipboard}")
-            let expanded = snippet.expanded { copied }
+            let expanded = snippet.expanded(from: .init { _ in copied }).text
             #expect(expanded == "Message: " + copied)
             try Data(expanded.utf8).write(to: folder.appending(path: "note.txt"))
             let saved = try AppBackup(folder: folder, defaults: MemoryDefaults())

@@ -36,7 +36,7 @@ extension PreferenceValues {
         "places", "placeIndex", "weatherOptions.placeNames", "clocks", "clocksOptions.places", "clocksOptions.homeName", "clocksOptions.homeLabel", "clocksOptions.homeHours",
         "clipboardDays", "clipboardIgnoredApps", "clipboardOptions.limit", "clipboardOptions.groups", "clipboardOptions.pasteOffer", "shelfOptions.clearsAfterDays",
         "scriptCommand", "scriptOptions.commands", "scriptOptions.selectedID", "pullsRepositories", "pullsOptions.scope", "devicesOptions.names", "timerOptions.presets",
-        "quickShortcut", "clipboardShortcut", "clipboardOptions.pasteNextShortcut", "actionShortcuts", "checksForUpdates", "windowsOptions.shortcuts", "standaloneOptions.shortcuts", "notchHeightAdjustment", "flatHeight",
+        "quickShortcut", "clipboardShortcut", "clipboardOptions.pasteNextShortcut", "actionShortcuts", "searchHandles", "checksForUpdates", "windowsOptions.shortcuts", "standaloneOptions.shortcuts", "notchHeightAdjustment", "flatHeight",
         "setups", "activeSetup", "setupVisit",
     ]
 }
