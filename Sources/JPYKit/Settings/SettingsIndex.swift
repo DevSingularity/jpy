@@ -68,7 +68,7 @@ enum SettingsIndex {
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
             ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Paste one after another", ""),
         ]),
-        (.alerts, [("Show hardware alerts", "Volume, Brightness, Sound"), ("Show when power is plugged in or out", "Charging, Battery, Connected"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission")]),
+        (.alerts, [("Show hardware alerts", "Charging, Volume, Brightness"), ("Show volume and brightness", "Sound, Double, Twice"), ("Show when power is plugged in or out", "Charging, Battery, Connected"), ("Replace system alerts", "Media keys, Overlay"), ("Accessibility", "Permission")]),
         (.component(.calendar), [
             ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Only in working hours", "Quiet, Weekend"),
             ("Day strip", "Week, Monday, Sunday"), ("List", "Days ahead"), ("All-day events", ""), ("Declined events", ""), ("Add new events to", "Default calendar"), ("Sync accounts", "Refresh"),

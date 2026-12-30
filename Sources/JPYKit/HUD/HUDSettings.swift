@@ -8,23 +8,24 @@ struct HUDSettings: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: $preferences.values.showsHUD) {
-                Text("Show hardware alerts")
-                if preferences.values.showsHUD, !preferences.values.replacesSystemHUD { Text("macOS shows its own too, until you replace them below.") }
+            Toggle("Show hardware alerts", isOn: $preferences.values.showsHUD)
+            Toggle(isOn: $preferences.values.hudOptions.showsLevels) {
+                Text("Show volume and brightness")
+                if !preferences.values.replacesSystemAlerts { Text("macOS shows its own too, until you turn on Replace system alerts.") }
             }
+            .disabled(!preferences.values.showsHUD)
             Toggle("Show when power is plugged in or out", isOn: $preferences.values.showsChargingHUD)
                 .disabled(!preferences.values.showsHUD)
         }
 
         Section {
-            Toggle("Replace system alerts", isOn: $preferences.values.replacesSystemHUD)
-                .disabled(!preferences.values.showsHUD)
+            Toggle("Replace system alerts", isOn: $preferences.values.replacesSystemAlerts)
 
             LabeledContent("Accessibility") {
                 if monitor.accessibilityGranted { Text("Allowed") } else { Button("Allow", action: monitor.requestAccessibility) }
             }
             if !monitor.accessibilityGranted, AccessMemory.shared.isForgotten { Caution(AccessMemory.explanation) }
-            if monitor.accessibilityGranted, preferences.values.showsHUD, preferences.values.replacesSystemHUD, !monitor.mediaKeyTapAvailable {
+            if monitor.accessibilityGranted, preferences.values.replacesSystemAlerts, !monitor.mediaKeyTapAvailable {
                 Caution("The media keys are not available, so macOS handles volume and brightness.")
             }
         } footer: {

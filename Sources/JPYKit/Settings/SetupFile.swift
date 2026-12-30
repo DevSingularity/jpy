@@ -34,7 +34,7 @@ struct SetupFile {
     /// Left out on purpose: names, places, commands, identifiers, shortcuts, privacy choices and anything that deletes.
     static let rules: [String: Rule] = [
         "opensOnHover": .any, "hoverDelay": .within(0...1), "calmMotion": .any, "hidesInFullscreen": .any, "display": .any, "keepsRightSideFree": .any,
-        "showsHUD": .any, "showsChargingHUD": .any,
+        "showsHUD": .any, "hudOptions.showsLevels": .any, "showsChargingHUD": .any,
         "timerSound": .any, "focusMinutes": .within(1...180), "breakMinutes": .within(1...180), "prompterSpeed": .within(60...300),
         "calendarOptions.closedText": .any, "calendarOptions.notice": .oneOf(CalendarOptions.notices), "calendarOptions.announcesCalls": .any,
         "calendarOptions.strip": .any, "calendarOptions.daysAhead": .oneOf(CalendarOptions.reaches), "calendarOptions.showsAllDay": .any, "calendarOptions.showsDeclined": .any,
