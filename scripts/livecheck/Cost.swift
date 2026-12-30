@@ -53,8 +53,7 @@ extension Check {
     func memory() async {
         fill()
         controller.start()
-        // A fade never ends in a window nobody can see, and until then macOS keeps the window.
-        let windows = makeWindows(fades: false)
+        let windows = makeWindows()
         for activity in ActivityID.allCases {
             windows.show(activity)
             await wait(0.3)

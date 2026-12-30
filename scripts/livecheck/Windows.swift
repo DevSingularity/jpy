@@ -5,11 +5,10 @@ import SwiftUI
 /// Component windows and Search. Places and pins stay in memory.
 extension Check {
     /// The real presenting, on the displays of this check.
-    func makeWindows(fades: Bool = true) -> StandaloneWindows {
+    func makeWindows() -> StandaloneWindows {
         var screen = StandaloneWindows.Screen()
-        // The real pointer can rest on anything, and on the lock screen while nobody is here.
+        // Otherwise it looks under the real pointer.
         screen.isClickInApp = { true }
-        if !fades { screen.present = { $0.orderFrontRegardless(); $0.makeKey() } }
         screen.areas = { [unowned self] in displays.map { $0.frame.insetBy(dx: 0, dy: 40) } }
         screen.main = { [unowned self] in displays.first.map { $0.frame.insetBy(dx: 0, dy: 40) } ?? .zero }
         screen.pointer = { [unowned self] in pointer }
@@ -42,7 +41,7 @@ extension Check {
         }
         await closed()
 
-        guard isLocked else { return print("  skip  the rest of the windows, the screen is not locked") }
+        guard nobodyTypes else { return print("  skip  the rest of the windows, the screen is not locked") }
         // The shortcut calls this. Registering a real one would take it from the person at the Mac.
         windows.toggle(.clocks)
         await wait(0.3)
