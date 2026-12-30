@@ -29,21 +29,31 @@ struct ClipboardRow: View {
         .frame(height: isCompact ? 28 : 40)
         .background(fill, in: .rect(cornerRadius: 10, style: .continuous))
         .overlay {
-            ClipboardPointer(item: item, model: model, press: { model.finder.showPreview(); model.finder.select(at: index) }) { clicks, _ in
-                if clicks == 2 { model.paste(item, with: paster) }
+            ClipboardPointer(item: item, model: model, press: press) { clicks, _ in
+                if clicks == 2, model.finder.chosenIDs.isEmpty { model.paste(item, with: paster) }
             } menu: { _ in model.menu(for: item, paster: paster, isInBrowser: true) }
         }
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.spokenLabel)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.paste(item, with: paster) }
         .accessibilityAction(named: item.isPinned ? "Unpin" : "Pin") { model.togglePin(item) }
+        .accessibilityAction(named: "Choose with others") { model.finder.toggle(at: index) }
         .accessibilityAction(named: "Delete") { model.delete(item) }
         .accessibilityAction(named: "Actions") { model.finder.select(at: index); model.perform(.actions, with: paster) }
     }
 
-    private var fill: Color { isSelected ? Theme.raisedHover : hovering ? Theme.raised : .clear }
+    private var isChosen: Bool { isSelected || model.finder.chosenIDs.contains(item.id) }
+
+    private func press(_ modifiers: NSEvent.ModifierFlags) {
+        model.finder.showPreview()
+        if modifiers.contains(.command) { model.finder.toggle(at: index) }
+        else if modifiers.contains(.shift) { model.finder.choose(to: index) }
+        else { model.finder.select(at: index) }
+    }
+
+    private var fill: Color { isChosen ? Theme.raisedHover : hovering ? Theme.raised : .clear }
     private var detail: String { "\(item.source.name), \(item.shortTime)" }
 }
 

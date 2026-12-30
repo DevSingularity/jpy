@@ -28,7 +28,7 @@ Your week, the next event, and a button to join its call. The button also shows 
 
 Click the month to see all of it and jump to a day. Click an event for its place, people and notes, with links you can open. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
 
-**Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which calendars to show, and where new events go.
+**Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
 
 **Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings. Settings, Connections walks you through it for Google and notices when it worked. An invitation you have not answered has a hollow mark. Answer opens it in Calendar, because macOS does not let jpy answer for you.
 
@@ -161,7 +161,11 @@ What you copied: text, links, images, files and colours. Press ⇧⌘V to search
 
 Press ⌘K on a copy for everything you can do with it: paste it or only copy it, edit it first, give it a name, pin it, or save it as a snippet for Search. It also reads the text and QR codes in images. At the end of the same list you can delete the last 5 minutes, 15 minutes or hour, or all of today. Pinned copies stay.
 
-**Options:** keep a history or not, recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Settings, Shortcuts has "Paste one after another", which has no keys until you record them. It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera.
+**Options:** keep a history or not, recent or pinned on the tile, row size, pinned groups, whether Return pastes into the app you are in or only copies (⌘Return does the other), paste without styling, move used copies to the top, how long and how many to keep (three months and no limit to start with), apps to ignore, and a sound. Settings, Shortcuts has "Paste one after another", which has no keys until you record them. It starts with your newest copy, and each press pastes the one before it. The names of the pasted and the next copy show beside the camera. Without Accessibility each press puts the next copy ready, and you paste it with ⌘V.
+
+**Several at once:** ⇧↓ in the history chooses more copies, and so does a click with ⌘ or ⇧. Return pastes them in the order you copied them, one per line as plain text. Images and files go as files when no text is among them. ⌘⌫ deletes them all, and ⌘Z brings them back. ⌘S puts an image in the jpy folder in Pictures.
+
+**Accessibility:** Return needs it to paste. Without it, Return copies and says so beside the camera. The history offers once to turn it on, and pasting works as soon as you allow it.
 
 **Limits:** a text can be up to 50 MB and a picture up to 250 MB. Text and pictures copied on your other devices are kept too, but not files, because looking at one would fetch all of it.
 
@@ -183,7 +187,7 @@ It reads your Mac only while you look at it. While closed, it reads just the one
 
 ![Mirror before the camera is started](images/mirror.jpg)
 
-A quick look at yourself before a call. Opening Mirror from the header or Search starts the camera, and leaving stops it. On a page it waits until you press Start. Take a photo if you like what you see.
+A quick look at yourself before a call. The first time, press Start and macOS asks for the camera. After that, opening Mirror from the header or Search starts it, and leaving stops it. On a page it always waits until you press Start. Take a photo if you like what you see.
 
 **Options:** which camera, the shape of the picture, flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
 
@@ -225,7 +229,7 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Search](images/search.jpg)
 
-Press ⌥Space in any app. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
+Press ⌥Space in any app. If another app already has it, Welcome and Settings, Shortcuts offer free ones. Open apps, find files by name in your home folder, work out sums, units, times and dates, and use your own snippets and web links. It runs commands too: "timer 10" starts a timer, "task call Sam" adds a task and "note buy milk" adds a note. Type : and a word for emoji and symbols, such as :heart. "join call", "mute", "play script" and "focus" act at once. It also finds events for today and tomorrow and tasks due today. "quit mail" and "restart mail" work on open apps, and "sleep" puts the Mac to sleep. Quitting an app or emptying the clipboard asks for a second Return first. A file that can run something is shown in Finder instead of opened.
 
 **Options:** your links and snippets, an import for both from Raycast, which kinds of results to show and in what order, and whether recent things appear before you type. Every shortcut in jpy is on one page, Settings, Shortcuts.
 

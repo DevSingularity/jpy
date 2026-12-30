@@ -31,6 +31,17 @@ enum Renderer {
         }
         island("quick", height: 440) { $0.state.phase = .open; $0.state.tall = .quick }
         island("clipboard", height: 440) { $0.state.phase = .open; $0.state.tall = .clipboard }
+        island("clipboard-chosen", height: 440) { services in
+            (services.state.phase, services.state.tall) = (.open, .clipboard)
+            // The browser starts afresh when it appears.
+            Task { services.clipboard.finder.choose(to: services.clipboard.finder.index + 2) }
+        }
+        island("clipboard-offer", height: 440) { services in
+            (services.state.phase, services.state.tall) = (.open, .clipboard)
+            services.clipboard.isTrusted = { false }
+            services.preferences.values.clipboardOptions.pasteOffer = .due
+        }
+        island("hud-copied", height: 60) { $0.hud.show(.onlyCopied, for: 60) }
         island("many-pages") { services in
             services.state.phase = .open
             [ActivityID.tasks, .notes, .clocks, .clipboard, .tools, .pulls, .script, .prompter].forEach { services.preferences.values.add($0) }

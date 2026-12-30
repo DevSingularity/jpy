@@ -34,5 +34,14 @@ for mode in "${modes[@]}"; do
   [[ -z "${CI:-}" ]] || wait $! || true
 done
 for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
+# A process each, because it ends with it.
+if [[ $# == 0 ]]; then
+  pids=()
+  for state in closed opening open closing search clipboard typing windows script settings welcome alert timer; do
+    run "quit-$state" & pids+=($!)
+    [[ -z "${CI:-}" ]] || wait $! || true
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || { status=$?; echo "  FAIL  a quit check ended with $status"; }; done
+fi
 echo "Pictures: $out"
 exit $status

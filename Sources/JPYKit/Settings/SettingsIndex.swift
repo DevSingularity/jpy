@@ -76,7 +76,7 @@ enum SettingsIndex {
         ]),
         (.component(.calendar), [
             ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Only in working hours", "Quiet, Weekend"),
-            ("Day strip", "Week, Monday, Sunday"), ("List", "Days ahead"), ("All-day events", ""), ("Declined events", ""), ("Add new events to", "Default calendar"), ("Sync accounts", "Refresh"),
+            ("Day strip", "Week, Monday, Sunday"), ("List", "Days ahead"), ("All-day events", ""), ("Declined events", ""), ("Open calls in", "Browser, Join, Meeting, Google Meet, Safari, Chrome, Firefox"), ("Add new events to", "Default calendar"), ("Sync accounts", "Refresh"),
         ]),
         (.component(.weather), [
             ("Current place", "City, Location, Name, Order"), ("Add a place", "City"), ("Default forecast", "Hourly, Daily"), ("Beside the camera", "Temperature, Rain chance, While closed"),

@@ -94,15 +94,16 @@ struct ScriptView: View {
             }
             .frame(height: 24)
 
-            Text(label)
-                .font(.islandHero)
-                .foregroundStyle(model.tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.55)
-                .frame(height: 42)
-                .contentTransition(output.gauge == nil ? .identity : .numericText())
-                .animation(reduceMotion ? nil : Theme.content, value: label)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // A date or a sentence reads better small and whole than large and cut off.
+            ViewThatFits(in: .horizontal) {
+                Text(label).font(.islandHero).lineLimit(1)
+                Text(label).font(.islandValue).lineLimit(2).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(model.tint)
+            .frame(height: 42)
+            .contentTransition(output.gauge == nil ? .identity : .numericText())
+            .animation(reduceMotion ? nil : Theme.content, value: label)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape([.interaction, .focusEffect], .rect(cornerRadius: 6))
     }

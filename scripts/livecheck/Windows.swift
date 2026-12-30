@@ -104,6 +104,7 @@ extension Check {
         await escape(in: history)
         expect("and then closes", windows.open.isEmpty)
 
+        await scriptWindow(windows)
         await scriptPrivacy(windows)
 
         windows.show(.weather)
@@ -132,6 +133,33 @@ extension Check {
         windows.close(.timer)
         await wait(0.3)
         expect("no window left behind", !visible.contains { $0.contains("Standalone") }, "\(visible)")
+    }
+
+    /// With a real drag of its header and real clicks. `StandaloneTests` does the same without a visible window, also after a restart.
+    private func scriptWindow(_ windows: StandaloneWindows) async {
+        services.preferences.values.prompterOptions.hidesFromScreenSharing = true
+        windows.show(.prompter)
+        await wait(0.3)
+        let panel = windows.open[.prompter]!.panel!, start = panel.frame
+        let grab = CGPoint(x: start.midX, y: start.maxY - 12)
+        for (type, step) in [(NSEvent.EventType.leftMouseDown, 0.0), (.leftMouseDragged, 5), (.leftMouseDragged, 40), (.leftMouseDragged, 80), (.leftMouseUp, 80)] {
+            pointer = CGPoint(x: grab.x - step, y: grab.y - step)
+            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: pointer), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!)
+            await wait(0.05)
+        }
+        let moved = panel.frame
+        expect("the script window follows a drag of its header", moved.size == start.size && moved.minX < start.minX - 50 && moved.minY < start.minY - 50, "\(start), \(moved)")
+        if let pin = find("Keep open", in: panel) { await click(pin, in: panel) }
+        expect("its pin lets go", windows.open[.prompter]?.isPinned == false)
+        if let close = find("Close", in: panel) { await click(close, in: panel) }
+        expect("it closes", windows.open.isEmpty && !panel.isVisible)
+        windows.show(.prompter)
+        await wait(0.3)
+        let again = windows.open[.prompter]!
+        expect("and comes back where it was, unpinned, out of recordings", again.panel.frame == moved && !again.isPinned && !isRecorded(again.panel), "\(again.panel.frame)")
+        windows.togglePin(.prompter)
+        windows.close(.prompter)
     }
 
     /// Hiding, showing and hiding again, while somebody types in the script.

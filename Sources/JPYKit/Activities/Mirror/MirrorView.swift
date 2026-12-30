@@ -25,7 +25,7 @@ struct MirrorView: View {
             .onHover { hovering = $0 }
             .animation(Theme.content, value: showsControls)
         } else if model.phase == .off {
-            MirrorIdle(options: model.options, start: model.turnOn)
+            MirrorIdle(options: model.options, asksFirst: model.asksFirst, start: model.turnOn)
         } else {
             Tile { notice }
         }

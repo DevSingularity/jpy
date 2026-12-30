@@ -141,7 +141,7 @@ final class Services {
             model(for: activity).setVisible(true)
         }
         // Asked for by name. A page with its tile waits for Start.
-        if activity == .mirror, state.solo == .mirror { mirror.turnOn() }
+        if activity == .mirror, state.solo == .mirror { mirror.opened() }
         onAppear.removeValue(forKey: activity)?()
     }
 
@@ -203,6 +203,8 @@ final class Services {
         agents.warn = { [hud] in hud.show($0.event, for: 6) }
         devices.warn = { [hud] in hud.show($0.event, for: 4) }
         clipboard.warnBlocked = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: "lock.fill", tint: Theme.orange, level: nil, text: "Copies blocked"), for: 6) }
+        clipboard.say = { [hud] in hud.show($0, for: 3) }
+        Paster.onlyCopied = { [hud] in hud.show(.onlyCopied, for: 3) }
         countdown.warn = { [hud] in hud.show($0, for: 6) }
         syncRunning()
         quick.start()

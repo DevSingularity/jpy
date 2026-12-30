@@ -259,3 +259,25 @@ private struct LockedSecrets: SecretStore {
     func secret(for connector: ConnectorID) -> String? { nil }
     func setSecret(_ secret: String?, for connector: ConnectorID) throws { throw KeychainError(status: -25308) }
 }
+
+@MainActor @Suite struct QuitWaitTests {
+    @Test func quitsOnceEverythingArrived() async throws {
+        let wait = QuitWait()
+        var answers: [Bool] = []
+        // Quit pressed twice still gives one answer.
+        for _ in 0..<2 { wait.begin { await Task.yield() } answer: { answers.append($0) } }
+        try await eventually("the answer") { !answers.isEmpty }
+        #expect(answers == [true] && !wait.callOff())
+    }
+
+    @Test func openingJpyAgainCallsItOff() async {
+        let wait = QuitWait()
+        var answers: [Bool] = [], arrive: CheckedContinuation<Void, Never>?
+        wait.begin { await withCheckedContinuation { arrive = $0 } } answer: { answers.append($0) }
+        while arrive == nil { await Task.yield() }
+        #expect(wait.callOff())
+        arrive?.resume()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(answers == [false])
+    }
+}

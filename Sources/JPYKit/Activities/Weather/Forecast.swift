@@ -157,7 +157,9 @@ struct RainChange: Equatable {
     let minutes: Int
 
     var sentence: String {
-        starts ? "Rain starts in \(minutes) min." : "Rain stops in \(minutes) min."
+        let hours = minutes / 60, rest = minutes % 60
+        let wait = [hours > 0 ? "\(hours) h" : nil, rest > 0 ? "\(rest) min" : nil].compactMap { $0 }.joined(separator: " ")
+        return "Rain \(starts ? "starts" : "stops") in \(wait)."
     }
 }
 
