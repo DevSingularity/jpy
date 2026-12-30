@@ -48,6 +48,7 @@ struct NotchRootView: View {
             } else {
                 ClosedIsland(layout: layout, content: closed, landingTop: services.isLanding(at: place) ? (metrics.hasNotch ? metrics.height : 0) : nil, open: open)
                     .padding(.horizontal, layout.flare)
+                    .modifier(Stretch(width: layout.size.width))
                     .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .transition(Self.closedContent)
             }
@@ -71,4 +72,16 @@ struct NotchRootView: View {
             }
         }
     }
+}
+
+/// As wide as the shape on every frame. SwiftUI puts a new view where it will end up, and the shape would cut it off until it gets there.
+private struct Stretch: ViewModifier, Animatable {
+    var width: CGFloat
+
+    var animatableData: CGFloat {
+        get { width }
+        set { width = newValue }
+    }
+
+    func body(content: Content) -> some View { content.frame(width: width) }
 }
