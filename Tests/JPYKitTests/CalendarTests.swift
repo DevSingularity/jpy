@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import JPYKit
@@ -357,6 +358,60 @@ import Testing
         model.setVisible(true)
         try await eventually("loads again") { model.schedule(for: model.selectedDay) != nil }
         model.stop()
+    }
+
+    // MARK: Month and one event
+
+    @Test func monthCoversWholeWeeks() {
+        let march = DayStrip.month(of: at(11), firstWeekday: 2, calendar: calendar)
+        #expect(march.count == 6 && march.allSatisfy { $0.count == 7 })
+        #expect(march[0][6] == at(1) && march[5][1] == at(31) && march[5][6] == at(36))
+        #expect(DayStrip.month(of: at(11), firstWeekday: 1, calendar: calendar).count == 5)
+    }
+
+    @MainActor @Test func aDayFromTheMonthIsChosen() async throws {
+        let model = CalendarModel(preferences: Preferences(defaults: nil), reader: SlowReader())
+        model.setVisible(true)
+        model.toggleMonth()
+        model.moveMonth(by: 5)
+        let last = try #require(model.weeks.last?.last)
+        try await eventually("reads the shown month") { model.schedule(for: last) != nil }
+        model.select(last)
+        #expect(model.month == nil && model.selectedDay == last)
+        try await eventually("reads around the day") { model.schedule(for: last + 5 * 86400) != nil }
+        model.stop()
+    }
+
+    @MainActor @Test func anEventOpensInPlace() async throws {
+        var review = event("Review", Date(), Date() + 3600)
+        review.place = "Studio 2\n Harbour Street 14"
+        let model = CalendarModel(preferences: Preferences(defaults: nil), reader: CountingReader(events: [review]))
+        model.setVisible(true)
+        try await eventually("loads") { model.schedule(for: model.selectedDay) != nil }
+        model.open(review)
+        #expect(model.opened == review && review.shownPlace == "Studio 2, Harbour Street 14")
+        model.move(by: 1)
+        #expect(model.opened == nil)
+        review.place = "https://meet.google.com/abc-defg-hij"
+        #expect(review.shownPlace == nil)
+        model.stop()
+    }
+
+    @MainActor @Test func lateTextGoesToThePasteboard() {
+        let board = NSPasteboard.withUniqueName(), review = event("Review", at(10, 9), at(10, 10))
+        CalendarModel(preferences: Preferences(defaults: nil), reader: SlowReader()).copyLate(review, minutes: 10, to: board)
+        #expect(board.string(forType: .string) == "I am running about 10 minutes late for Review. Sorry!")
+        #expect([at(10, 7), at(10, 8), at(10, 9, 30), at(10, 10)].map(review.canBeLate) == [false, true, true, false])
+        board.releaseGlobally()
+    }
+
+    @Test func guestsAndNotesReadWell() {
+        let guests = [EventGuest(name: "You", answer: .yes), .init(name: "Leo", answer: .no), .init(name: "Ana", answer: .yes), .init(name: "Sam", answer: .yes)]
+        #expect(EventGuest.lines(guests, limit: 2) == ["Going: You, Ana and 1 more", "Not going: Leo"])
+        #expect(EventNotes.plain(#"<p>Hi &amp; <b>welcome</b></p><ul><li>One</li><li><a href="https://a.b/c">Plan</a></li></ul>"#) == "Hi & welcome\n\n- One\n- Plan (https://a.b/c)")
+        #expect(EventNotes.plain("a < b\n\n\n\nc > d") == "a < b\n\nc > d")
+        let links = EventNotes.linked("See https://a.b/c and file:///etc/hosts").runs.compactMap(\.link)
+        #expect(links.map(\.absoluteString) == ["https://a.b/c"])
     }
 
     @MainActor @Test func failedSaveKeepsTheText() async throws {
