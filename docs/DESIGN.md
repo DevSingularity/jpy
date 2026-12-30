@@ -64,11 +64,11 @@ A gradient here is light on a surface, never decoration.
 
 ## Type
 
-SF Pro Rounded with tabular digits, through the `Font.island…` styles (the code still says island in places): hero 38, value 22, title 13, body 12, caption 11. Nothing smaller than 11 except the battery ring and page tabs. Sentence case.
+SF Pro Rounded with tabular digits, through the `Font.island…` styles (the code still says island in places): display 56, hero 38, value 22, title 13, body 12, caption 11. Display is for the one number of a component that has a whole page to itself; it stands on the bottom of the tile. Nothing smaller than 11 except the battery ring and page tabs. Sentence case.
 
 ## Space
 
-A half tile is 301 x 156 and a full one is 612 x 156. Tile padding is 14, gaps are multiples of 2. Nothing scrolls sideways, because sideways swipes change pages.
+A half tile is 301 x 156 and a full one is 612 x 156. A half tile leaves out what is only worth saying when something is wrong, so it shows less instead of the same things smaller. Columns side by side in a tile are equally wide and equally high. Tile padding is 14, gaps are multiples of 2. Nothing scrolls sideways, because sideways swipes change pages.
 
 ## States
 

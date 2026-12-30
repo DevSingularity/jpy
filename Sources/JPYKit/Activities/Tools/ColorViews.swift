@@ -9,14 +9,14 @@ struct ColorTile: View {
             if let latest = colors.latest {
                 Button { colors.copy(latest) } label: {
                     HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous).fill(latest.color).frame(width: 26, height: 26)
-                        Text(colors.copied == nil ? latest.summary(in: colors.saved.format) : "Copied")
-                            .font(.islandTitle)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                        RoundedRectangle(cornerRadius: 7, style: .continuous).fill(latest.color).frame(width: 30, height: 30)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(colors.copied == nil ? latest.summary(in: colors.saved.format) : "Copied").font(.islandTitle)
+                            if let contrast = colors.contrast { ContrastLine(text: colors.saved.colors[0], back: colors.saved.colors[1], grade: contrast) }
+                        }
+                        .lineLimit(1)
                     }
-                    .padding(.trailing, 6)
-                    .frame(height: 30)
+                    .frame(height: 32)
                 }
                 .buttonStyle(ChipStyle(fill: .clear, radius: 9))
                 .help("Copy \(latest.text(in: colors.saved.format))")
@@ -25,14 +25,13 @@ struct ColorTile: View {
                 Text("Nothing yet").font(.islandBody).foregroundStyle(Theme.secondary)
             }
         } controls: {
-            if let contrast = colors.contrast { ContrastLine(text: colors.saved.colors[0], back: colors.saved.colors[1], grade: contrast) }
             if !colors.saved.colors.isEmpty { Swatches(colors: colors, count: ColorPicker.limit, side: 22).frame(height: 24) }
             HStack(spacing: 6) {
                 PickButton(colors: colors, state: state)
                 Spacer(minLength: 0)
                 FormatChip(colors: colors)
             }
-            .padding(.top, 4)
+            .padding(.top, 8)
         }
     }
 }
@@ -44,16 +43,15 @@ private struct ContrastLine: View {
     let grade: ContrastGrade
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Text("Aa")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(text.color)
-                .frame(width: 26, height: 16)
-                .background(back.color, in: .rect(cornerRadius: 5))
-                .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.track, lineWidth: 1) }
+                .frame(width: 20, height: 14)
+                .background(back.color, in: .rect(cornerRadius: 4))
+                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.track, lineWidth: 1) }
             Text("\(grade.number) · \(grade.verdict)").font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
         }
-        .padding(.bottom, 2)
         .help("Contrast between the last two colours. Text needs 4.5, large text 3.")
         .spoken("Contrast of the last two colours", value: "\(grade.number), \(grade.verdict)")
     }

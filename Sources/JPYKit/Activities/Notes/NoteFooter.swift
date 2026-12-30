@@ -20,24 +20,23 @@ struct NoteFooter: View {
                                  action: model.undoClear)
             }
             if size == .full || !showsList {
-                NoteActionButton(symbol: "checklist", title: "Checklist", label: "Turn lines into a checklist", showsTitle: size == .full) {
-                    model.editor?.toggleChecklist()
-                }
-                .disabled(model.isUnreadable)
+                NoteActionButton(symbol: "checklist", title: "Checklist", label: "Turn lines into a checklist") { model.editor?.toggleChecklist() }
+                    .disabled(model.isUnreadable)
             }
-            NoteActionButton(symbol: "plus", title: "New", label: "New note", showsTitle: size == .full) {
+            NoteActionButton(symbol: model.justCopied ? "checkmark" : "doc.on.doc", title: model.justCopied ? "Copied" : "Copy",
+                             label: model.justCopied ? "Copied" : "Copy all text", tint: model.justCopied ? Theme.yellow : Theme.secondary) { model.copyAll() }
+                .disabled(!model.canCopy)
+            if size == .full {
+                NoteActionButton(symbol: "square.and.arrow.down", title: "Export", label: "Save as a text file") { model.export(state: state) }
+                    .disabled(!model.canCopy)
+            }
+            NoteActionButton(symbol: "trash", title: "Delete", label: model.notes.count > 1 ? "Delete this note" : "Clear the note", action: model.clear)
+                .disabled(!model.canClear || model.isUnreadable)
+            NoteActionButton(symbol: "plus", title: "New", label: "New note") {
                 model.add()
                 showsList = false
             }
             .disabled(model.notes.count == 1 && model.text.isEmpty)
-            NoteActionButton(symbol: "trash", title: "Delete", label: model.notes.count > 1 ? "Delete this note" : "Clear the note", action: model.clear)
-                .disabled(!model.canClear || model.isUnreadable)
-            NoteActionButton(symbol: "square.and.arrow.down", title: "Export", label: "Save as a text file") { model.export(state: state) }
-                .disabled(!model.canCopy)
-            NoteActionButton(symbol: model.justCopied ? "checkmark" : "doc.on.doc", title: model.justCopied ? "Copied" : "Copy",
-                             label: model.justCopied ? "Copied" : "Copy all text", tint: model.justCopied ? Theme.yellow : Theme.secondary,
-                             showsTitle: size == .full) { model.copyAll() }
-                .disabled(!model.canCopy)
         }
     }
 

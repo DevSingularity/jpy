@@ -22,8 +22,12 @@ struct WelcomeView: View {
         VStack(spacing: 0) {
             WelcomeIsland(stage: model.stage)
             VStack(spacing: 0) {
-                heading
-                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if model.step == .hello {
+                    heading.frame(maxHeight: .infinity)
+                } else {
+                    heading
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             .padding(.horizontal, 28)
             .id(model.step)
@@ -41,7 +45,7 @@ struct WelcomeView: View {
     private var heading: some View {
         VStack(spacing: 4) {
             if model.step == .hello {
-                AppIcon().scaleEffect(72.0 / 1024).frame(width: 72, height: 72).padding(.top, 34).padding(.bottom, 10).accessibilityHidden(true)
+                AppIcon().scaleEffect(72.0 / 1024).frame(width: 72, height: 72).padding(.bottom, 10).accessibilityHidden(true)
             }
             Text(title)
                 .font(model.step == .hello ? .largeTitle.weight(.semibold) : .title2.weight(.semibold))
@@ -56,7 +60,7 @@ struct WelcomeView: View {
     @ViewBuilder
     private var content: some View {
         switch model.step {
-        case .hello: Color.clear
+        case .hello: EmptyView()
         case .choose: WelcomeChoices(model: model)
         case .permissions: WelcomePermissions(model: model)
         case .open: WelcomeGestures(model: model)
@@ -89,8 +93,10 @@ struct WelcomeView: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(model.step.previous == nil)
                 Spacer()
-                Button("Skip setup", action: finish)
-                    .help("Keeps what you chose so far")
+                if model.step.next != nil {
+                    Button("Skip setup", action: finish)
+                        .help("Keeps what you chose so far")
+                }
                 Button(model.step.next == nil ? "Done" : "Continue") { model.step.next == nil ? finish() : move(to: model.step.next) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
