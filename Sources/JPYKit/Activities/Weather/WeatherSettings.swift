@@ -80,6 +80,9 @@ struct WeatherSettings: View {
             Picker("Beside the camera", selection: $preferences.values.weatherOptions.closed) {
                 ForEach(WeatherClosedDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+            Picker("Jacket when it feels colder than", selection: $preferences.values.weatherOptions.jacketBelow) {
+                ForEach(WeatherAdvice.jacketChoices, id: \.self) { Text(preferences.values.temperatureUnit.format(Double($0))).tag($0) }
+            }
         }
 
         Section("Details") {

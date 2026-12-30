@@ -41,7 +41,7 @@ struct TimerSettings: View {
                 Button("Add preset") { preferences.values.timerOptions.addPreset() }
                     .disabled(options.presets.count >= TimerOptions.presetLimit)
             } header: { Text("Your presets") } footer: {
-                SectionNote("Up to \(TimerOptions.presetLimit). They are on the tile after you press Focus.")
+                SectionNote("Up to \(TimerOptions.presetLimit). Press Focus on the tile, then one of them to start it.")
             }
         }
     }

@@ -12,6 +12,7 @@ struct FreeTime: Equatable {
     }
 
     mutating func remove(_ block: DateInterval) { blocks.removeAll { $0 == block } }
+    mutating func clear() { blocks = [] }
     mutating func dropPast(now: Date) { if blocks.contains(where: { $0.end <= now }) { blocks.removeAll { $0.end <= now } } }
 
     func block(at date: Date) -> DateInterval? { blocks.first { $0.start <= date && date < $0.end } }

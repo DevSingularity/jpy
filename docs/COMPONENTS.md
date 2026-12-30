@@ -37,9 +37,9 @@ Click the month to see all of it and jump to a day. Click an event for its place
 
 ![Weather](images/weather.jpg)
 
-The weather now and in the coming hours or days, for any city. When rain is about to start or stop within two hours, it says so. Click the city to choose another of your places, and the two arrows to change between hours and days.
+The weather now and in the coming hours or days, for any city. It says whether to take a jacket or an umbrella in the next twelve hours, and from when: an umbrella from a 40% chance of rain, a jacket when it feels colder than 15° (59°F). Hours of the night do not count. While closed, an umbrella takes the place of the weather symbol when you need one. When rain is about to start or stop within two hours, it says so. Click the city to choose another of your places, and the two arrows to change between hours and days.
 
-**Options:** your places, their order and your own names for them, hourly or daily, which details to show (rain, wind, UV index, humidity, air quality, sunrise and sunset), units for temperature, wind, rain and air quality, and whether the closed notch adds the chance of rain.
+**Options:** how cold it has to feel for a jacket, your places, their order and your own names for them, hourly or daily, which details to show (rain, wind, UV index, humidity, air quality, sunrise and sunset), units for temperature, wind, rain and air quality, and whether the closed notch adds the chance of rain.
 
 **Needs:** an internet connection. It starts with the city your time zone is named after. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/), and air quality by [CAMS](https://atmosphere.copernicus.eu/).
 
@@ -47,7 +47,7 @@ The weather now and in the coming hours or days, for any city. When rain is abou
 
 ![Timer](images/timer.jpg)
 
-A timer you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
+A timer that starts with one press on a length, or that you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch, and **+5 min** makes it longer, also right after it ended. A round says where you are before the long break, and a break can be skipped. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. Only the time per day is kept, for 90 days, on this Mac. Time while the Mac sleeps does not count.
 
 **Options:** length of focus and breaks, a long break after several rounds, whether breaks start by themselves, up to four presets, the end sound, and time left or end time while closed.
 
@@ -69,7 +69,7 @@ Point at a task and click the calendar, or right-click it, to move it to another
 
 ![Clocks](images/clocks.jpg)
 
-A planner that lays working hours side by side, so you can find a time that suits both. Copy the result as text or as a picture. There is a plain list of clocks too.
+A planner that lays working hours side by side, so you can find a time that suits both. **Suggest times** marks some on the next three days that work, without weekends and around your calendar if jpy may read it. All-day events do not count as busy. Copy the result as text or as a picture. There is a plain list of clocks too.
 
 **Options:** cities with your own names and working hours, what sits left and right of the camera, 12 or 24 hours, AM and PM, and whether a whole page opens on the planner or the list.
 

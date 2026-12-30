@@ -22,6 +22,7 @@ final class TimerModel: ActivityModel {
     static let presets = [1, 5, 10, 15, 25, 30, 60]
     static let fewPresets = [5, 15, 30]
     static let announcement: TimeInterval = 60
+    static let extra: TimeInterval = 5 * 60
     static let storageKey = "timer.countdown"
     static let focusKey = "timer.focus"
 
@@ -155,8 +156,14 @@ final class TimerModel: ActivityModel {
         }
     }
 
+    /// For renders.
+    func showDemoRound(_ session: FocusSession?) {
+        countdown = Countdown(phase: .running(end: now.addingTimeInterval(272)), session: session)
+        isFocusing = session != nil
+    }
+
     /// A round or break that has just ended, for renders.
-    func showDemoEnd(of session: FocusSession) {
+    func showDemoEnd(of session: FocusSession?) {
         countdown = Countdown(phase: .finished(at: now), session: session)
         announcesEnd = true
     }
@@ -178,6 +185,20 @@ final class TimerModel: ActivityModel {
     func restartTimer() { run(countdown.session) }
     func pauseTimer() { change { $0.pause(at: $1) } }
     func resumeTimer() { change { $0.resume(at: $1) } }
+    func extendTimer() {
+        guard canExtend else { return }
+        change { $0.extend(by: Self.extra, at: $1) }
+    }
+    /// A round that ended is in the log, so it cannot go on.
+    var canExtend: Bool { countdown.isUnderway || countdown.session?.isFocus != true }
+    func startTimer(minutes: Int) {
+        setDuration(minutes * 60)
+        startTimer()
+    }
+    func startFocus(_ preset: FocusPreset) {
+        use(preset)
+        startFocus()
+    }
     func cancelTimer() { change { countdown, _ in (countdown.phase, countdown.session, countdown.uncounted) = (.idle, nil, nil) } }
 
     /// What to offer beside the camera once a round or a break has ended.
@@ -206,6 +227,11 @@ final class TimerModel: ActivityModel {
         return week.total + week.lastTotal >= 60 ? week : nil
     }
     var isLongBreakNext: Bool { options.isLongBreak(after: roundsToday) }
+    /// "Round 2 of 4", as long as a long break waits at the end.
+    var roundName: String? {
+        guard options.longBreakEvery > 0 else { return nil }
+        return "Round \(roundsToday % options.longBreakEvery + 1) of \(options.longBreakEvery)"
+    }
     /// Seconds in the focus length the tape sets.
     var focusLength: Int { (setsBreak ? preferences.values.breakMinutes : preferences.values.focusMinutes) * 60 }
     var focusMinutes: Int { preferences.values.focusMinutes }

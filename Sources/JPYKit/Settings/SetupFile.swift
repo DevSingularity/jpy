@@ -38,7 +38,7 @@ struct SetupFile {
         "hudOptions.volume": .any, "hudOptions.brightness": .any, "hudOptions.keyboardLight": .any, "hudOptions.headphones": .any,
         "hudOptions.lowBattery": .any, "hudOptions.batteryThreshold": .within(5...50), "hudOptions.duration": .any, "hudOptions.style": .any,
         "weatherOptions.details": .any, "weatherOptions.windUnit": .any, "weatherOptions.rainUnit": .any, "weatherOptions.airQualityScale": .any,
-        "weatherOptions.period": .any, "weatherOptions.closed": .any,
+        "weatherOptions.period": .any, "weatherOptions.closed": .any, "weatherOptions.jacketBelow": .oneOf(WeatherAdvice.jacketChoices),
         "timerSound": .any, "focusMinutes": .within(1...180), "breakMinutes": .within(1...180), "prompterSpeed": .within(60...300),
         "calendarOptions.closedText": .any, "calendarOptions.notice": .oneOf(CalendarOptions.notices), "calendarOptions.announcesCalls": .any,
         "calendarOptions.strip": .any, "calendarOptions.daysAhead": .oneOf(CalendarOptions.reaches), "calendarOptions.showsAllDay": .any, "calendarOptions.showsDeclined": .any,

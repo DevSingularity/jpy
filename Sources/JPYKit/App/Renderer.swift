@@ -107,6 +107,23 @@ enum Renderer {
             script("end") { $0.showDemoTake() }
             script("skipped") { $0.showDemoTake(); $0.showSkipped() }
         }
+        for isHalf in [true, false] {
+            func scene(_ name: String, _ activity: ActivityID, _ show: @escaping (Services) -> Void) {
+                island("\(name)\(isHalf ? "-half" : "")") { services in
+                    services.preferences.values.pages = [Page(left: activity, right: isHalf ? .notes : nil)]
+                    (services.state.phase, services.state.pageIndex) = (.open, 0)
+                    show(services)
+                }
+            }
+            scene("timer-idle", .timer) { $0.timer.cancelTimer() }
+            scene("timer-focus-idle", .timer) { $0.timer.cancelTimer(); $0.timer.isFocusing = true; $0.preferences.values.timerOptions.presets = [FocusPreset(name: "Deep work", focus: 50, rest: 10), FocusPreset(name: "Short", focus: 15, rest: 3)] }
+            scene("timer-focus", .timer) { $0.timer.showDemoRound(.focus(minutes: 25)) }
+            scene("timer-break", .timer) { $0.timer.showDemoRound(.rest(minutes: 5)) }
+            scene("timer-over", .timer) { $0.timer.showDemoEnd(of: nil) }
+            scene("timer-break-over", .timer) { $0.timer.showDemoEnd(of: .rest(minutes: 5)) }
+            scene("clocks-unmarked", .clocks) { $0.clocks.clearTimes() }
+            scene("clocks-suggested", .clocks) { $0.clocks.clearTimes(); $0.clocks.suggest(around: []) }
+        }
         island("tasks-note") { services in
             services.state.phase = .open
             services.state.solo = .tasks

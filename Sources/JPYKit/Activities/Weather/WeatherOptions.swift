@@ -8,6 +8,8 @@ struct WeatherOptions: Codable, Equatable {
     var airQualityScale: WeatherAirQualityScale = .us
     var period: WeatherPeriod = .hourly
     var closed: WeatherClosedDisplay = .temperature
+    /// Degrees Celsius it has to feel like. People differ a lot here.
+    var jacketBelow = 15
 }
 
 enum WeatherPeriod: String, CaseIterable, Codable {

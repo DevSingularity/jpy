@@ -23,9 +23,10 @@ struct TimerSetupControls: View {
         } else {
             ForEach(presets, id: \.self) { minutes in
                 SetupChip(title: isFull ? "\(minutes) min" : "\(minutes)m", width: isFull ? 54 : 40, isSelected: model.countdown.duration == minutes * 60) {
-                    model.setDuration(minutes * 60)
+                    model.startTimer(minutes: minutes)
                 }
-                .accessibilityLabel("\(minutes) minutes")
+                .help(minutes == 1 ? "Start 1 minute" : "Start \(minutes) minutes")
+                .accessibilityLabel(minutes == 1 ? "Start 1 minute" : "Start \(minutes) minutes")
             }
         }
         Spacer(minLength: 0)
@@ -79,12 +80,14 @@ private struct PresetPicker: View {
     var body: some View {
         if isFull {
             ForEach(model.options.presets) { preset in
-                SetupChip(title: preset.title, isSelected: model.preset == preset) { model.use(preset) }.help(lengths(preset))
+                SetupChip(title: preset.title, isSelected: model.preset == preset) { model.startFocus(preset) }
+                    .help("Start \(lengths(preset))")
+                    .accessibilityLabel("Start \(preset.title)")
             }
         } else {
             Menu {
                 ForEach(model.options.presets) { preset in
-                    Button("\(preset.title), \(lengths(preset))") { model.use(preset) }
+                    Button("Start \(preset.title), \(lengths(preset))") { model.startFocus(preset) }
                 }
             } label: {
                 HStack(spacing: 4) {

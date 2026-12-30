@@ -38,6 +38,16 @@ struct PlannerView: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
+            if model.free.blocks.isEmpty {
+                Button { Task { await model.suggestTimes() } } label: {
+                    Text("Suggest times").font(.islandBody).foregroundStyle(Theme.primary).fixedSize().padding(.horizontal, 12).frame(height: 28)
+                }
+                    .buttonStyle(ChipStyle(radius: 14))
+                    .help("Mark the next times that suit both, around your calendar")
+                    .padding(.trailing, 4)
+            } else {
+                IconButton(symbol: "eraser", label: "Remove the marked times", action: model.clearTimes)
+            }
             IconButton(symbol: model.copied == .text ? "checkmark" : "doc.on.doc", label: "Copy as text") { model.copyText() }
             IconButton(symbol: model.copied == .picture ? "checkmark" : "photo", label: "Copy as picture") { model.copyPicture() }
             IconButton(symbol: "list.bullet", label: "Show all clocks") { model.fullViewForNow = .list }
@@ -48,7 +58,7 @@ struct PlannerView: View {
     /// At most two lines. What is being drawn comes first, a clock change always stays.
     private func notes(_ plan: DayPlan) -> [String] {
         let headsUp = model.headsUp(for: them)
-        let freeLine = model.spokenBlock.map(freeText)
+        let freeLine = model.suggestion ?? model.spokenBlock.map(freeText)
         let overlap = plan.sentence(home: model.localTimeZone, format: model.format)
         if let headsUp { return [freeLine ?? overlap, headsUp] }
         return [overlap, freeLine ?? "Drag across your day to mark when you are free"]
