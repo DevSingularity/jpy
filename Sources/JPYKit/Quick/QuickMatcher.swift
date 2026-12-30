@@ -89,9 +89,14 @@ struct QuickMatcher {
     private var listsCommands: Bool { hasCommands && shows(.commands) }
 
     private var everything: [QuickItem] {
-        (shows(.apps) ? apps : []).map { .init(content: .app($0.app)) } + (listsCommands ? commands : []).map(\.item)
-            + (shows(.snippets) ? snippets : []).map { .init(content: .snippet($0)) }
-            + (shows(.links) ? links : []).map { .init(content: .link($0, query: "")) } + (shows(.scripts) ? scripts : []).map { .init(content: .script($0)) }
+        // One list at a time, because older compilers give up on all of them in one expression.
+        var items: [QuickItem] = []
+        if shows(.apps) { items += apps.map { QuickItem(content: .app($0.app)) } }
+        if listsCommands { items += commands.map(\.item) }
+        if shows(.snippets) { items += snippets.map { QuickItem(content: .snippet($0)) } }
+        if shows(.links) { items += links.map { QuickItem(content: .link($0, query: "")) } }
+        if shows(.scripts) { items += scripts.map { QuickItem(content: .script($0)) } }
+        return items
     }
 
     /// Only the path is remembered, which is all it takes to show a file again.
