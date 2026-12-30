@@ -47,12 +47,12 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         case .calendar: "Shows your events and adds the ones you type. Without it, Calendar stays empty."
         case .reminders: "Shows today's reminders and ticks them off. You can use Todoist or Linear instead."
         case .camera: "Mirror shows your picture. The camera is on only while you look at it."
+        case .accessibility where values.replacesSystemAlerts: "Shows volume and brightness in the notch instead of the display of macOS. Without it, both show."
         case .accessibility:
             switch (values.inUse.contains(.windows), Self.pastes(values)) {
             case (true, true): "Moves windows, and pastes a copy where you are typing. Without it, jpy only copies."
             case (true, false): "Moves and resizes the window in front. Windows cannot work without it."
-            case (false, false): "Lets jpy show volume and brightness instead of macOS. Without it, macOS shows them."
-            case (false, true): "Pastes a copy right where you are typing. Without it, jpy copies and you paste."
+            default: "Pastes a copy right where you are typing. Without it, jpy copies and you paste."
             }
         }
     }
@@ -81,7 +81,7 @@ struct WelcomeAccess {
             switch permission {
             case .calendar: status(EKEventStore.authorizationStatus(for: .event))
             case .reminders: status(EKEventStore.authorizationStatus(for: .reminder))
-            case .accessibility: AppAccess.system.reach != .nothing ? .granted : .notAsked
+            case .accessibility: isEnough(AppAccess.system.reach, for: services.preferences.values) ? .granted : .notAsked
             case .camera:
                 switch CameraAccess.system.status() {
                 case .authorized: .granted
@@ -97,6 +97,11 @@ struct WelcomeAccess {
             case .camera: _ = await CameraAccess.system.request()
             }
         }
+    }
+
+    /// The keys for volume and brightness belong to no app, so some apps are not enough.
+    static func isEnough(_ reach: AppAccess.Reach, for values: PreferenceValues) -> Bool {
+        values.replacesSystemAlerts ? reach == .everyApp : reach != .nothing
     }
 
     /// Answers without macOS.
