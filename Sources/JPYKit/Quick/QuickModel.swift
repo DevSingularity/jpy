@@ -57,6 +57,8 @@ final class QuickModel {
             hasChosen = false
             called = nil
             typedAt = .now
+            webSearch?.cancel()
+            webSearch = nil
             define()
             refresh()
             findFiles()
@@ -371,7 +373,10 @@ final class QuickModel {
                 files = opened ? found + files.filter { old in !found.contains { $0.path == old.path } } : found
                 refresh(keepingSelection: hasChosen)
             }
-            self?.fileSearch = nil
+            guard let self else { return }
+            fileSearch = nil
+            // Return works at once now, so there is nothing left to ask.
+            if asked?.id == QuickItem.webID { asked = nil }
         }
     }
 
@@ -385,7 +390,7 @@ final class QuickModel {
     /// Set while the selected result waits for a second Return.
     var question: String? {
         guard let asked, asked.id == selectedID else { return nil }
-        return selected?.question
+        return selected?.question ?? (asked.id == QuickItem.webID ? "Still looking for files. Search the web?" : nil)
     }
 
     /// The keyboard stays in the field, so VoiceOver notices nothing else by itself.
@@ -644,13 +649,21 @@ final class QuickModel {
     }
 
     /// Return is often faster than Spotlight, and the name of a file is nobody's business on the web.
-    /// When a file turns up it is chosen instead, and waits for a Return of its own.
+    /// When a file turns up it is chosen instead, and waits for a Return of its own. When the search takes long, a second Return decides.
     private func searchWeb(_ item: QuickItem, after files: Task<Void, Never>, paster: Paster) {
-        webSearch?.cancel()
+        if let asked, asked.id == item.id {
+            guard asked.time.duration(to: .now) > confirmDelay else { return }
+            hasChosen = true
+            return run(item, paster: paster)
+        }
+        guard webSearch == nil else { return }
         webSearch = Task {
             let end = ContinuousClock.now + fileWait
             while fileSearch == files, !files.isCancelled, .now < end { try? await Task.sleep(for: .milliseconds(10)) }
-            guard !Task.isCancelled, !files.isCancelled, selectedID == item.id else { return }
+            guard !Task.isCancelled else { return }
+            webSearch = nil
+            guard !files.isCancelled, selectedID == item.id else { return }
+            guard fileSearch != files else { return asked = (item.id, .now) }
             hasChosen = true
             run(item, paster: paster)
         }
@@ -788,6 +801,9 @@ final class QuickModel {
     }
 
     func shortcut(of action: HotKeyCenter.Action) -> HotKey? { preferences.values[shortcut: action] }
+
+    /// The name, or what the web row waits for. In place of the name, because long words to look for leave no room behind it.
+    func rowTitle(_ item: QuickItem) -> String { item.id == QuickItem.webID && item.id == selectedID && question != nil ? "Press Return again to search the web" : item.title }
 
     /// Shown behind the name, so people learn the shorter way.
     func detail(of item: QuickItem) -> String? {
