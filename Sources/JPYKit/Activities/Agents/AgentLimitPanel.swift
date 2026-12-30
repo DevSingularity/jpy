@@ -82,6 +82,7 @@ struct AgentLimitPanel: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(limit.remaining == 0 ? timeLeft(limit) : percent(limit))
                     .font(.islandHero)
+                    .opticalMargin(limit.remaining == 0 ? timeLeft(limit) : percent(limit))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .foregroundStyle(Theme.primary)

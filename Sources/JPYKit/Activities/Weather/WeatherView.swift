@@ -170,6 +170,7 @@ struct WeatherView: View {
                 Label(condition.title, systemImage: condition.symbol)
                     .font(.islandBody)
                     .lineLimit(1)
+                .opticalMargin(model.unit.format(current.temperature))
                 HStack(spacing: 8) {
                     if report.daily.high.indices.contains(day), let high = report.daily.high[day] {
                         limit("arrow.up", "High", high)
@@ -220,6 +221,7 @@ struct WeatherView: View {
                         limit("arrow.up", "High", high)
                     }
                     if report.daily.low.indices.contains(day), let low = report.daily.low[day] {
+                    .opticalMargin(model.unit.format(current.temperature), size: 56)
                         limit("arrow.down", "Low", low)
                     }
                 }

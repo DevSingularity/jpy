@@ -201,6 +201,9 @@ extension View {
     /// The top line of a tile. Its icons end on the tile's margin and every title sits at the same height.
     func tileHeader() -> some View { frame(height: 28).padding(.top, -6).padding(.trailing, -6) }
 
+    /// Digits are equally wide, so a 1 stands further in than what is above and below it. This brings it out to the margin.
+    func opticalMargin(_ number: String, size: CGFloat = 38) -> some View { offset(x: number.hasPrefix("1") ? -size * 0.065 : 0) }
+
     /// One line to type in, inside a tile.
     func tileField(isFocused: Bool) -> some View {
         frame(height: 32)

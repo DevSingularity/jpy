@@ -84,6 +84,7 @@ struct PullsView: View {
         return Text(verbatim: number + (lists.moreReviews ? "+" : ""))
             .font(size == .full ? .islandDisplay : .islandHero)
             .foregroundStyle(ActivityID.pulls.tint)
+            .opticalMargin(number, size: size == .full ? 56 : 38)
             .lineLimit(1)
             .minimumScaleFactor(0.58)
             .contentTransition(.numericText())

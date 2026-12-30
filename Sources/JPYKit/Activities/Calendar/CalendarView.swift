@@ -103,7 +103,7 @@ private struct CalendarDay: View {
         }
     }
 
-    private var number: some View { Text(day, format: .dateTime.day()).font(.islandHero).frame(height: 40) }
+    private var number: some View { Text(day, format: .dateTime.day()).font(.islandHero).frame(height: 40).opticalMargin("\(model.calendar.component(.day, from: day))") }
     private var weekday: some View {
         Text(day, format: .dateTime.weekday(.wide)).font(.islandTitle).lineLimit(1).minimumScaleFactor(0.85)
     }

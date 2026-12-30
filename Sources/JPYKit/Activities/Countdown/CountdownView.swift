@@ -167,8 +167,8 @@ private struct CountText: View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             if let lead = count.lead { unit(lead) }
             if let word = count.word { Text(word).font(font) }
-            ForEach(Array(count.parts.enumerated()), id: \.offset) { _, part in
-                Text(part.value).font(font).contentTransition(.numericText())
+            ForEach(Array(count.parts.enumerated()), id: \.offset) { index, part in
+                Text(part.value).font(font).opticalMargin(index == 0 && count.lead == nil ? part.value : "", size: font == .islandDisplay ? 56 : 38).contentTransition(.numericText())
                 if !part.unit.isEmpty { unit(part.unit) }
             }
         }

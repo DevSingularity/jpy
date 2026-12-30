@@ -136,7 +136,7 @@ struct SystemView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 // Rolling it on every update costs more than all the rest of System together.
-                Text(value.number).font(.islandHero).minimumScaleFactor(0.7)
+                Text(value.number).font(.islandHero).opticalMargin(value.number).minimumScaleFactor(0.7)
                 Text(value.unit).font(.islandValue).foregroundStyle(Theme.secondary).fixedSize()
             }
             .foregroundStyle(Theme.primary)
