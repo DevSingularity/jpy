@@ -122,9 +122,14 @@ final class NotchController {
             try? await Task.sleep(for: .seconds(2))
             guard let self, state.phase == .closed, closedAt == -.infinity, let primary else { return }
             let panel = PanelView(services: services, metrics: primary.place.metrics, openSettings: { _ in }, close: {}, isRehearsal: true)
-            let renderer = ImageRenderer(content: panel.appearance(services.preferences.values.appearanceOptions, hasCamera: primary.place.metrics.hasNotch).environment(\.colorScheme, .dark))
-            // Symbols and letters are prepared for one sharpness only.
-            _ = renderer.drawn(scale: primary.panel.backingScaleFactor)
+            let host = NSHostingView(rootView: panel.appearance(services.preferences.values.appearanceOptions, hasCamera: primary.place.metrics.hasNotch).environment(\.colorScheme, .dark))
+            // Never shown. Symbols and letters are prepared for the sharpness of the display it is on, and only inside a window.
+            let window = NSWindow(contentRect: CGRect(origin: primary.panel.frame.origin, size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            host.bitmapImageRepForCachingDisplay(in: host.bounds).map { host.cacheDisplay(in: host.bounds, to: $0) }
+            window.contentView = nil
         }
     }
 
