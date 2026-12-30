@@ -79,6 +79,8 @@ struct NotchLayout: Equatable {
 
     static let floatingLift: CGFloat = 6
     static let bubbleGap: CGFloat = 6
+    /// Fits a bar that can be read beside its number.
+    private static let levelWing: CGFloat = 96
 
     static func headerHeight(_ metrics: NotchMetrics) -> CGFloat { max(metrics.height, 32) + 6 }
 
@@ -93,8 +95,10 @@ struct NotchLayout: Equatable {
     static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?, isOneSided: Bool = false, hasJoin: Bool = false, joinWidth: CGFloat = 60) -> NotchLayout {
         let radius = metrics.height * (metrics.isFloating ? 0.5 : 0.42)
         func textWidth(_ text: String) -> CGFloat { Self.textWidth(text, metrics.letters) }
-        if let hud, let leading = hud.leading { return withWings(max(textWidth(leading) + 26, textWidth(hud.text) + 8), metrics, radius) }
-        if let hud { return withWings(hud.level == nil ? 40 + CGFloat(hud.text.count) * 8 : 116, metrics, radius) }
+        if let hud {
+            let symbol = metrics.height + (hud.leading.map { textWidth($0) - 8 } ?? 4)
+            return withWings(max(symbol, hud.level == nil ? textWidth(hud.text) : levelWing), metrics, radius)
+        }
         guard let first = items.first else {
             return NotchLayout(size: CGSize(width: metrics.notchWidth, height: metrics.height),
                                flare: 0, radius: metrics.isFloating ? radius : min(radius, 10), wing: 0, hasBubble: false, lift: metrics.isFloating ? floatingLift : 0)
