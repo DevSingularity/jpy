@@ -1,5 +1,5 @@
 #!/bin/bash
-# Times a release launch and its memory: scripts/measure.sh [runs]. Uses an empty home folder and settings of its own, and shows nothing on screen.
+# Times a release launch, its memory and its size: scripts/measure.sh [runs]. Uses an empty home folder and settings of its own, and shows nothing on screen.
 # The best run is printed, because other apps only ever make it slower.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,3 +41,9 @@ measure "Default pages"
 # One page always stays, and an idle Timer does nothing.
 nothing='{"pages":[{"id":"00000000-0000-0000-0000-000000000000","left":"timer"}],"pinned":[],"compactOrder":[],"clipboardShortcut":null}'
 measure "Nothing on" -preferences "<$(printf %s "$nothing" | xxd -p | tr -d '\n')>"
+
+# As in the app, for one kind of processor.
+strip -rSTx "$jpy" -o "$copy/stripped" 2>/dev/null
+size=$(($(stat -f %z "$copy/stripped") / 1000)) most=13500
+echo "Program                              $size KB"
+((size <= most)) || { echo "The program may take $most KB. What grew is in: swift demangle < <(nm -n $jpy)" >&2; exit 1; }

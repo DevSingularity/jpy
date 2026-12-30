@@ -1,7 +1,7 @@
 #!/bin/bash
 # Drives the real notch, component windows and Search without a person, far outside every display. Not part of the tests.
 # Usage: scripts/livecheck.sh            what it does, about 100 seconds
-#        scripts/livecheck.sh --measure  processor, memory and opening, in a release build
+#        scripts/livecheck.sh --measure  processor, wake-ups, memory, opening and a day of use, in a release build
 #        scripts/livecheck.sh --energy   processor, wake-ups, energy and disk of every component, closed, open, in a window and with the display off
 #        scripts/livecheck.sh --keys     what each key costs in Search and the clipboard, in a release build
 # Keyboard checks run only while the screen is locked or on GitHub, when no typing can be taken from you.
@@ -11,7 +11,9 @@ source scripts/env.sh
 out=$(mktemp -d "${TMPDIR:-/tmp}/jpy-livecheck.XXXXXX")
 # What real components keep in the settings of this program.
 trap 'pkill -f "$out/livecheck" || true; defaults delete livecheck 2>/dev/null || true; rm -f ~/Library/Preferences/livecheck.plist' EXIT
-modes=(behave windows search real-nothing real-default real-typing real-away real-day); build=.build/debug
+modes=(behave windows search); build=.build/debug
+# What a shared machine wakes for says nothing about jpy.
+[[ -n "${CI:-}" ]] || modes+=(real-nothing real-default real-away)
 if [[ "${1:-}" == --measure || "${1:-}" == --keys || "${1:-}" == --energy ]]; then
   modes=(open system rounds memory real-nothing real-default real-typing real-away real-day); [[ "$1" == --keys ]] && modes=(keys)
   build=.build/live/release
@@ -28,9 +30,10 @@ run() { mkdir -p "$out/$1/home"; MallocSpaceEfficient=1 HOME="$out/$1/home" CFFI
 pids=(); status=0
 # Every state in a process of its own, a few at a time so they do not fill the Mac.
 if [[ "${1:-}" == --energy ]]; then
+  # Mirror would ask for the camera, and Weather its server.
   states=(real-nothing real-default real-typing real-away)
   for one in timer clocks calendar agents system script tasks devices countdown tools; do states+=("real-closed-$one" "real-away-$one"); done
-  for one in timer clocks calendar agents system script tasks devices countdown tools shelf notes clipboard prompter windows mirror; do states+=("real-open-$one" "real-window-$one"); done
+  for one in timer clocks calendar agents system script tasks devices countdown tools shelf notes clipboard prompter windows; do states+=("real-open-$one" "real-window-$one"); done
   for state in ${ONLY:-"${states[@]}"}; do
     run "$state" & pids+=($!)
     (( ${#pids[@]} % 8 )) || wait "${pids[@]: -8}" || true
