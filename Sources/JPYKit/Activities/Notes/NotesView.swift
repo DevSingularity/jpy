@@ -36,7 +36,7 @@ struct NotesView: View {
     private var editor: some View {
         if case .unreadable(let message) = model.loadState {
             Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read this note", message: message,
-                   actionTitle: "Try again", action: model.retryLoad)
+                   actionTitle: "Try again", action: model.retryLoad, isFault: true)
         } else {
             PlainTextEditor(
                 text: $model.text,

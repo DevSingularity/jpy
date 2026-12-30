@@ -38,6 +38,8 @@ final class Services {
     /// Run once when the component is next on screen.
     var onAppear: [ActivityID: () -> Void] = [:]
     private var timerWatch: ChoiceWatch<[Bool]>?
+    /// Opens the feedback panel, about a failure or empty. Set by the app.
+    var openFeedback: ((_ failure: String?) -> Void)?
 
     init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil,
          tools: ToolsModel? = nil, prompter: PrompterModel? = nil) {
@@ -104,6 +106,7 @@ final class Services {
         tile(for: activity, size: size, state: window ?? state)
             .environment(\.component, activity)
             .appearance(preferences.values.appearanceOptions)
+            .environment(\.reportFailure, openFeedback)
             .modifier(TileFocus(isFirst: window != nil || (state.solo ?? currentPage.left) == activity))
             .environment(\.component, activity).appearance(preferences.values.appearanceOptions)
     }

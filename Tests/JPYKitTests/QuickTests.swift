@@ -523,12 +523,12 @@ private actor StubFiles: FileFinder {
     }
 
     @Test func onlyTheLastQueryIsLookedUp() async throws {
-        let finder = StubFiles([FileEntry(path: "/Files/Report.pdf")])
+        let finder = StubFiles([FileEntry(path: "/Files/Invoice.pdf")])
         let model = makeModel(finder: finder)
-        for query in ["re", "rep", "repo"] { model.query = query }
+        for query in ["in", "inv", "invo"] { model.query = query }
         try await eventually("the file") { !model.items.isEmpty }
         let asked = await finder.asked
-        #expect(asked == [["repo"]])
+        #expect(asked == [["invo"]])
         model.options.setShown(.files, false)
         #expect(model.items.isEmpty)
     }

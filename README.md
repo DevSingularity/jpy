@@ -101,13 +101,13 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 | `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token, and searches for your pull requests, with the owners and repositories you named |
 | `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
 
-Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A command you save in Script may contact whatever you tell it to. A web search, a link or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
+Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A command you save in Script may contact whatever you tell it to. Feedback opens a page on `github.com` in your browser, with your text in its address, only when you click **Continue on GitHub**. A web search, a link or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
 
 These are all the places it keeps something:
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, token counts and Claude Code limits. If you go back to an older jpy, also a copy of what the newer one wrote |
+| `~/Library/Application Support/jpy` | Notes, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts and Claude Code limits. If you go back to an older jpy, also a copy of what the newer one wrote |
 | `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf. jpy never deletes these |
@@ -134,7 +134,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 - No music controls and no notifications from other apps.
 - No screen capture.
 - **Not tried with a real account yet:** Todoist, Linear and GitHub. They are tested with made-up answers only.
-- **Not tried by hand yet:** the teleprompter following your voice, and the camera in Mirror. If you try any of these, [tell me what happened](https://github.com/DevSingularity/jpy/issues).
+- **Not tried by hand yet:** the teleprompter following your voice, and the camera in Mirror. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
 
 [docs/ROADMAP.md](docs/ROADMAP.md) says what comes next and why.
 

@@ -2,10 +2,10 @@ import Foundation
 
 /// What Search asks the rest of jpy to do.
 enum QuickCommand: Hashable {
-    case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, lockScreen, window(WindowAction), act(GlobalAction), setup(Setup.ID, name: String)
+    case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, feedback, lockScreen, window(WindowAction), act(GlobalAction), setup(Setup.ID, name: String)
     case sleep, emptyClipboard, quit(AppEntry), restart(AppEntry)
 
-    static let all: [QuickCommand] = [.clipboard, .settings, .library, .lockScreen, .sleep, .emptyClipboard] + GlobalAction.allCases.map(QuickCommand.act)
+    static let all: [QuickCommand] = [.clipboard, .settings, .library, .feedback, .lockScreen, .sleep, .emptyClipboard] + GlobalAction.allCases.map(QuickCommand.act)
         + ActivityID.allCases.map { .open($0) }
         + WindowAction.allCases.map(QuickCommand.window)
 
@@ -15,6 +15,7 @@ enum QuickCommand: Hashable {
         case .clipboard: "clipboard"
         case .settings: "settings"
         case .library: "library"
+        case .feedback: "feedback"
         case .lockScreen: "lock"
         case .window(let action): "window.\(action.rawValue)"
         case .act(let action): "act.\(action.rawValue)"
@@ -32,6 +33,7 @@ enum QuickCommand: Hashable {
         case .clipboard: "Clipboard history"
         case .settings: "jpy settings"
         case .library: "Component library"
+        case .feedback: "Send feedback"
         case .lockScreen: "Lock screen"
         case .window(.fill): "Fill the display"
         case .window(.centre): "Centre window"
@@ -66,6 +68,7 @@ enum QuickCommand: Hashable {
         case .clipboard: "Everything you copied lately. Find it, then paste it."
         case .settings: "Pages, shortcuts, connections and snippets."
         case .library: "Add or remove components."
+        case .feedback: "Report a bug, ask for something or say anything, with pictures and videos."
         case .lockScreen: "Locks this Mac at once. Your apps keep running."
         case .window(let action): action.summary
         case .act(let action): action.summary
@@ -88,7 +91,7 @@ enum QuickCommand: Hashable {
     var verb: String {
         switch self {
         case .open(_, let place): "Open \(place.phrase)"
-        case .clipboard, .settings, .library: "Open"
+        case .clipboard, .settings, .library, .feedback: "Open"
         case .lockScreen: "Lock"
         case .window: "Move"
         case .act(.join): "Join"
@@ -115,6 +118,7 @@ enum QuickCommand: Hashable {
         case .clipboard: "clock.arrow.circlepath"
         case .settings: "gearshape.fill"
         case .library: "square.grid.2x2.fill"
+        case .feedback: "bubble.left.fill"
         case .lockScreen: "lock.fill"
         case .window: ActivityID.windows.symbol
         case .act(let action): action.symbol
@@ -133,6 +137,7 @@ enum QuickCommand: Hashable {
         case .clipboard: ["Paste history", "Copied"]
         case .settings: ["Preferences"]
         case .library: ["Add component"]
+        case .feedback: ["Report a bug", "Bug report", "Report a problem", "Suggest an idea", "Feature request", "Contact", "Help"]
         case .lockScreen, .quit, .restart: []
         case .sleep: ["Sleep"]
         case .emptyClipboard: ["Clear clipboard"]

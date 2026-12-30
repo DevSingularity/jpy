@@ -34,6 +34,7 @@ struct SettingsPage: View {
         case .general:
             Form {
                 GeneralSettings(preferences: preferences)
+                FeedbackSettings { services.openFeedback?(nil) }
                 UpdateSettings(model: services.updates, preferences: preferences, isDemo: services.isDemo)
                 DataSettings(services: services)
             }

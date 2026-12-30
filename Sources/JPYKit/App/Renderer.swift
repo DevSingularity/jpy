@@ -260,6 +260,19 @@ enum Renderer {
 
     private static func write(_ view: some View, size: CGSize, to url: URL) {
         guard wanted?.contains(where: { url.lastPathComponent.hasPrefix($0) }) != false else { return }
+        let window = offscreen(view, size: size)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        try? window.contentView.flatMap(snapshot)?.write(to: url)
+    }
+
+    /// The same for the running app, which goes on working meanwhile.
+    static func picture(_ view: some View, size: CGSize) async -> Data? {
+        let window = offscreen(view, size: size)
+        try? await Task.sleep(for: .milliseconds(250))
+        return window.contentView.flatMap(snapshot)
+    }
+
+    private static func offscreen(_ view: some View, size: CGSize) -> NSWindow {
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -267,14 +280,18 @@ enum Renderer {
         host.frame = CGRect(origin: .zero, size: size)
         window.appearance = NSAppearance(named: .darkAqua)
         host.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        return window
+    }
+
+    private static func snapshot(_ host: NSView) -> Data? {
+        let size = host.bounds.size
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         bitmap.size = size
         host.layer.map(applyTints)
         host.cacheDisplay(in: host.bounds, to: bitmap)
-        try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
+        return bitmap.representation(using: .png, properties: [:])
     }
 
     /// SwiftUI draws a symbol it shows more than once in white, and leaves the colour to a filter on the layer. Only the screen applies those.

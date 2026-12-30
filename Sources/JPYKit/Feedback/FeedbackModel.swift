@@ -1,0 +1,247 @@
+import AppKit
+import Observation
+import UniformTypeIdentifiers
+
+@MainActor @Observable
+final class FeedbackModel {
+    struct Attachment: Identifiable, Equatable {
+        enum State: Equatable { case working, ready, failed(String) }
+
+        let id = UUID()
+        var kind: FeedbackMedia.Kind
+        var name: String?
+        var state = State.working
+        var preview: CGImage?
+    }
+
+    /// Everything that reaches out of the panel. Replaced in tests.
+    struct World {
+        var open: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+        var pasteboard: () -> NSPasteboard = { Clipboard.general }
+        var details: () -> FeedbackDetails = { .sample }
+        /// jpy's open panel with sample data, as PNG.
+        var drawPanel: () async -> Data? = { nil }
+        var email: @MainActor (_ address: String, _ subject: String, _ text: String, _ files: [URL]) -> Bool = FeedbackEmail.compose
+        var emailAddress = FeedbackEmail.address
+    }
+
+    private(set) var draft: FeedbackDraft
+    private(set) var attachments: [Attachment] = []
+    /// Why something was not added or did not open.
+    private(set) var problem: String?
+    private(set) var details: [String]
+
+    @ObservationIgnored private let store: FeedbackStore
+    @ObservationIgnored private let world: World
+    @ObservationIgnored private var work: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var saving: Task<Void, Never>?
+
+    init(store: FeedbackStore = FeedbackStore(), world: World = World()) {
+        (self.store, self.world) = (store, world)
+        details = world.details().lines
+        draft = store.load()
+        for name in draft.files where FeedbackMedia.kind(of: store.url(name)) != nil {
+            let item = Attachment(kind: FeedbackMedia.kind(of: store.url(name))!, name: name, state: .ready)
+            attachments.append(item)
+            showPreview(of: item.id)
+        }
+    }
+
+    /// The panel comes to the front, maybe days after it was made.
+    func opened() { details = world.details().lines }
+
+    // MARK: Writing
+
+    var kind: FeedbackKind { get { draft.kind } set { draft.kind = newValue; saveSoon() } }
+    var text: String { get { draft.text } set { draft.text = newValue; saveSoon() } }
+    var addsDetails: Bool { get { draft.addsDetails } set { draft.addsDetails = newValue; saveSoon() } }
+
+    var isWorking: Bool { attachments.contains { $0.state == .working } }
+    var canSend: Bool { !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isWorking }
+    var offersEmail: Bool { !world.emailAddress.isEmpty }
+
+    /// Opened from a note about something that failed. What somebody already wrote stays.
+    func begin(_ failure: String) {
+        if draft.isEmpty { (draft.kind, draft.text) = (.bug, "\(failure).\n") }
+        saveSoon()
+    }
+
+    private func saveSoon() {
+        saving?.cancel()
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { save() }
+        }
+    }
+
+    /// Also when the panel closes or jpy quits.
+    func save() {
+        saving?.cancel()
+        draft.files = attachments.filter { $0.state == .ready }.compactMap(\.name)
+        guard !draft.isEmpty else { return store.clear() }
+        do { try store.save(draft) } catch { problem = "This is not kept if you quit. \(error.localizedDescription)" }
+    }
+
+    // MARK: Pictures and videos
+
+    func add(_ urls: [URL]) {
+        problem = nil
+        for url in urls {
+            switch FeedbackMedia.kind(of: url) {
+            case .picture: add(.picture) { store in
+                try Self.write(FeedbackMedia.picture(Data(contentsOf: url)), to: store)
+            }
+            case .video: add(.video) { store in
+                let place = try Self.holdPlace(in: store)
+                defer { try? FileManager.default.removeItem(at: place) }
+                return "\(place.lastPathComponent).\(try await FeedbackVideo.make(from: url, to: place))"
+            }
+            case nil: problem = FeedbackMedia.Problem.unsupported.errorDescription
+            }
+        }
+    }
+
+    func add(picture data: Data) {
+        problem = nil
+        add(.picture) { store in try Self.write(FeedbackMedia.picture(data), to: store) }
+    }
+
+    func addPanel() {
+        problem = nil
+        add(.picture) { [world] store in
+            guard let data = await world.drawPanel() else { throw FeedbackMedia.Problem.unsupported }
+            return try Self.write((data, "png"), to: store)
+        }
+    }
+
+    /// True when the pasteboard had something to add.
+    func paste(from board: NSPasteboard? = nil) -> Bool {
+        let board = board ?? world.pasteboard()
+        let files = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []).filter { FeedbackMedia.kind(of: $0) != nil }
+        if !files.isEmpty { add(files); return true }
+        // A copied cell or page brings a picture of its text.
+        guard board.string(forType: .string) == nil, let data = board.data(forType: .png) ?? board.data(forType: .tiff) else { return false }
+        add(picture: data)
+        return true
+    }
+
+    func remove(_ id: UUID) {
+        guard let index = attachments.firstIndex(where: { $0.id == id }) else { return }
+        work.removeValue(forKey: id)?.cancel()
+        if let name = attachments.remove(at: index).name { try? FileManager.default.removeItem(at: store.url(name)) }
+        saveSoon()
+    }
+
+    private nonisolated static func write(_ picture: (data: Data, type: String), to store: FeedbackStore) throws -> String {
+        // Two at once would pick the same name.
+        try naming.withLock {
+            let name = store.newName(.picture, picture.type)
+            try picture.data.write(to: store.url(name), options: .withoutOverwriting)
+            return name
+        }
+    }
+
+    /// An empty file with the name of the next video, because making one takes a while.
+    private nonisolated static func holdPlace(in store: FeedbackStore) throws -> URL {
+        try naming.withLock {
+            let place = store.url((store.newName(.video, "mp4") as NSString).deletingPathExtension)
+            try Data().write(to: place)
+            return place
+        }
+    }
+
+    private nonisolated static let naming = NSLock()
+
+    private func add(_ kind: FeedbackMedia.Kind, make: @escaping @Sendable (FeedbackStore) async throws -> String) {
+        let item = Attachment(kind: kind), store = store
+        attachments.append(item)
+        work[item.id] = Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<String, any Error> in
+                do {
+                    try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
+                    return .success(try await make(store))
+                } catch { return .failure(error) }
+            }.value
+            work[item.id] = nil
+            guard let index = attachments.firstIndex(where: { $0.id == item.id }) else {
+                // Removed while it was being made.
+                if case .success(let name) = result { try? FileManager.default.removeItem(at: store.url(name)) }
+                return
+            }
+            switch result {
+            case .success(let name):
+                (attachments[index].name, attachments[index].state) = (name, .ready)
+                showPreview(of: item.id)
+            case .failure(let error): attachments[index].state = .failed((error as? FeedbackMedia.Problem)?.errorDescription ?? "This could not be read.")
+            }
+            save()
+        }
+    }
+
+    private func showPreview(of id: UUID) {
+        guard let name = attachments.first(where: { $0.id == id })?.name else { return }
+        let url = store.url(name)
+        Task {
+            let image = await FeedbackMedia.preview(url)
+            if let index = attachments.firstIndex(where: { $0.id == id }) { attachments[index].preview = image }
+        }
+    }
+
+    // MARK: Sending
+
+    private var sentDetails: [String] { draft.kind == .bug && draft.addsDetails ? details : [] }
+
+    /// What goes along, in the order it was added.
+    var files: [URL] {
+        let whole = store.url(FeedbackIssue.textFile)
+        return attachments.filter { $0.state == .ready }.compactMap(\.name).map(store.url) + (FileManager.default.fileExists(atPath: whole.path) ? [whole] : [])
+    }
+
+    func openGitHub() {
+        guard canSend else { return }
+        problem = nil
+        let issue = FeedbackIssue(kind: draft.kind, text: draft.text, details: sentDetails), whole = store.url(FeedbackIssue.textFile)
+        try? FileManager.default.removeItem(at: whole)
+        if issue.isShortened {
+            do {
+                try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
+                try Data(draft.text.utf8).write(to: whole, options: .atomic)
+            } catch { return problem = "The text is too long for the address, and could not be written to a file. \(error.localizedDescription)" }
+        }
+        guard world.open(issue.url) else { return problem = "No browser opened. Nothing was sent." }
+        copyFiles()
+        draft.handedTo = .gitHub
+        save()
+    }
+
+    /// One Command V in the browser then uploads all of them.
+    func copyFiles() {
+        let files = files
+        guard !files.isEmpty else { return }
+        Clipboard.write(to: world.pasteboard(), isOwn: true) { _ = $0.writeObjects(files as [NSURL]) }
+    }
+
+    func showFiles() { NSWorkspace.shared.activateFileViewerSelecting(files) }
+
+    func writeEmail() {
+        guard canSend, offersEmail else { return }
+        problem = nil
+        let text = ([draft.text] + sentDetails).joined(separator: "\n"), files = attachments.filter { $0.state == .ready }.compactMap(\.name).map(store.url)
+        guard world.email(world.emailAddress, "jpy: " + FeedbackIssue.title(draft.text), text, files) else { return problem = "No mail app is set up on this Mac." }
+        draft.handedTo = .email
+        save()
+    }
+
+    func keepEditing() {
+        draft.handedTo = nil
+        saveSoon()
+    }
+
+    /// The person says it is sent, so nothing of it stays here.
+    func finish() {
+        saving?.cancel()
+        work.values.forEach { $0.cancel() }
+        (attachments, draft, problem) = ([], FeedbackDraft(), nil)
+        store.clear()
+    }
+}

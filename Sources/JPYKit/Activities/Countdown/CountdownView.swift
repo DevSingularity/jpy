@@ -9,7 +9,7 @@ struct CountdownView: View {
         Tile {
             if let message = model.loadError {
                 Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read your dates", message: message,
-                       actionTitle: "Try again", action: model.retry, other: ("Show the file", model.showInFinder))
+                       actionTitle: "Try again", action: model.retry, other: ("Show the file", model.showInFinder), isFault: true)
             } else if model.draft != nil {
                 CountdownEditor(model: model, state: state, size: size)
             } else if model.page == .passed {
