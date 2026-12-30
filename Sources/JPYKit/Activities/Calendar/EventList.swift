@@ -128,6 +128,8 @@ private struct NowLine: View {
             Circle().fill(Theme.red).frame(width: 5, height: 5)
             Rectangle().fill(Theme.red).frame(height: 1.5)
         }
+        // The list opens on this line, which should not fade at the top.
+        .padding(.top, 4)
         .accessibilityHidden(true)
     }
 }
