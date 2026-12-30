@@ -12,11 +12,11 @@ struct GitHubPulls: Sendable {
 
     let transport: any TaskTransport
 
-    func fetch(token: String, scope: PullScope, closed: PullsOptions.Closed?,
+    func fetch(token: String, scope: PullScope, closed: PullsOptions.Closed?, checks: Bool = false,
                now: Date? = nil) async throws -> (PullLists, Date?) {
         guard scope.isValid else { throw PullFailure.unavailable }
         let queues: [Queue] = switch closed {
-        case .reviews: [.reviews]
+        case .reviews: checks ? Queue.allCases : [.reviews]
         case .failures: [.mine]
         case nil: Queue.allCases
         }
@@ -32,7 +32,7 @@ struct GitHubPulls: Sendable {
                 (queue, "is:pr is:open \(queue.qualifier)" + scope.search,
                  cursors[queue] ?? "")
             }, repositories: page == 0 && detail ? scope.names.filter { $0.contains("/") } : [], detail: detail,
-                                          includeChecks: closed != .reviews, now: now)
+                                          includeChecks: checks || closed != .reviews, now: now)
             for queue in requested {
                 guard let result = response.data[queue.rawValue] else { throw PullFailure.unavailable }
                 let items = result.nodes.compactMap { $0?.item(readsChecks: response.readsChecks) }

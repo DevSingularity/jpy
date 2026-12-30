@@ -49,7 +49,9 @@ struct AgentTurn: Equatable, Sendable {
 struct AgentRun: Identifiable, Equatable, Sendable {
     /// No line for this long means quiet: a long command, a question, or nobody there.
     static let quietAfter: TimeInterval = 60
-    static let recent: TimeInterval = 3_600
+    static let recent: TimeInterval = 86_400
+    /// How far back the closed notch looks, which only counts and tells what is done.
+    static let news: TimeInterval = 3_600
     static let limit = 30
 
     let id: String
@@ -59,12 +61,23 @@ struct AgentRun: Identifiable, Equatable, Sendable {
     var lastWrite: Date
     /// Helpers keep their own logs and can go on after the final answer.
     var helperWrite: Date?
+    var folder: String?
+    /// The name the tool itself knows it by.
+    var session: String?
 
     /// Some lines are written after a turn, so after its end only helpers count.
     var lastActive: Date { max(turn.end ?? lastWrite, helperWrite ?? .distantPast) }
 
     var workingUntil: Date {
         turn.end != nil && helperWrite.map { $0 > turn.end! } != true ? .distantPast : lastActive.addingTimeInterval(Self.quietAfter)
+    }
+
+    /// For a terminal. nil when the log says too little, or something no terminal should get.
+    var resumeCommand: String? {
+        guard let folder, folder.hasPrefix("/"), !folder.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }),
+              let session, session.wholeMatch(of: #/[A-Za-z0-9][A-Za-z0-9-]{7,63}/#) != nil else { return nil }
+        let place = "'" + folder.replacing("'", with: #"'\''"#) + "'"
+        return "cd \(place) && \(tool == .codex ? "codex resume" : "claude --resume") \(session)"
     }
 
     func isWorking(at now: Date) -> Bool { now < workingUntil }

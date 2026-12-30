@@ -190,6 +190,7 @@ struct AgentSnapshot: Sendable {
     var limits = AgentLimits()
     var days: [AgentDay] = []
     var runs: [AgentRun] = []
+    var spending: AgentSpending?
     var now = Date.distantPast
     var incomplete = false
     var limitsUnreadable = false

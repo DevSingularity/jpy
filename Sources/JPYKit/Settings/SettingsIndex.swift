@@ -94,7 +94,7 @@ enum SettingsIndex {
             ("Beside the camera", "While closed, Next task, Privacy"),
         ]),
         (.component(.pulls), [
-            ("Owners or repositories", "GitHub, Organizations, Filter"), ("Hide drafts", ""), ("Hide bots", "Automation"), ("Order", "Sort, Attention"),
+            ("Owners or repositories", "GitHub, Organizations, Filter"), ("Hide drafts", ""), ("Hide bots", "Automation"), ("Order", "Sort, Attention"), ("Say when checks finish", "Notification, Alert, CI"),
             ("Beside the camera", "While closed, Reviews, Failing checks"),
         ]),
         (.component(.script), [
@@ -111,7 +111,7 @@ enum SettingsIndex {
             ("Add a date", "Birthday, Holiday"), ("Say it the day before", "Reminder, Notification, Alert"), ("Count in", "Weeks, Weekdays"), ("Hours on the last day", ""), ("Order", "Sort"), ("Keep dates that are over", "Past"), ("Tile opens with", "Time passed"), ("Beside the camera", "While closed, Month, Year"),
         ]),
         (.component(.agents), [
-            ("First tool", "Codex, Claude Code"), ("Lead with", "Limits, Tokens"), ("Show even pace mark", ""), ("Show project names", "Privacy"), ("Turn limits orange at", "Warning"),
+            ("First tool", "Codex, Claude Code"), ("Lead with", "Limits, Tokens"), ("Chart", "Projects, Usage, Days, Graph"), ("Show even pace mark", ""), ("Show project names", "Privacy"), ("Turn limits orange at", "Warning"),
             ("Warn about limits", "Notification, Alert"), ("Say when a session is done", "Notification, Finished"), ("Beside the camera", "While closed"),
             ("Codex", "Show, Hide"), ("Claude Code", "Show, Hide"), ("Set up in Terminal", "Claude Code limits, Status line, Command"),
         ]),

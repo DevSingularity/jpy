@@ -27,6 +27,11 @@ struct AgentCompactData {
         let limitTool = options.compact == .both && working != nil
             ? working : tools.first { currentLimit($0) != nil }
         guard let limitTool, let limit = currentLimit(limitTool) else { return workingItem() }
+        if limit.remaining == 0 {
+            let time = limit.resetsAt.formatted(date: .omitted, time: .shortened)
+            return CompactItem(activity: .agents, symbol: "clock.arrow.circlepath", tint: options.isLow(limit) ? Theme.orange : Theme.violet, text: time,
+                               leading: options.compact == .both ? limitTool.title : nil, spoken: "\(limitTool.title) limit reached, back at \(time)")
+        }
         return CompactItem(
             activity: .agents, symbol: ActivityID.agents.symbol,
             tint: options.isLow(limit) ? Theme.orange : Theme.violet,

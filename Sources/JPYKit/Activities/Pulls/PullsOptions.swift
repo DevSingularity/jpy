@@ -23,6 +23,7 @@ struct PullsOptions: Codable, Equatable {
     var hideBots = true
     var closed = Closed.reviews
     var order = Order.recent
+    var saysWhenChecksFinish = false
 }
 
 struct PullScope: Equatable {

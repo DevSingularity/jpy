@@ -27,11 +27,11 @@ struct CodexUsageSample: Sendable, Equatable {
 }
 
 enum AgentLogEntry {
-    case claude(AgentUsage?, ClaudeUsageKey?, project: String?, verb: AgentVerb?, turn: AgentTurnMark, at: Date?)
+    case claude(AgentUsage?, ClaudeUsageKey?, folder: String?, verb: AgentVerb?, turn: AgentTurnMark, at: Date?)
     case turn(AgentTurnMark, at: Date)
-    case thread(id: UInt64, parent: UInt64?, project: String?)
+    case thread(id: String, parent: UInt64?, folder: String?)
     case codexUsage(Date, total: AgentTokens?, last: AgentTokens?, limits: AgentLimits?)
-    case project(String)
+    case folder(String)
     case verb(AgentVerb)
 }
 
@@ -72,15 +72,14 @@ final class AgentLogParser {
                 return .turn(mark, at: date)
             }
             let message = entry.message
-            let project = entry.cwd.map(Self.project)
             let turn = message?.turn ?? .worked
             let verb = message?.content?.compactMap(\.name).last.map(AgentVerb.init(tool:))
             guard let timestamp = entry.timestamp, let date = date(timestamp),
                   let id = message?.id, let tokens = message?.usage?.countedTokens else {
-                return .claude(nil, nil, project: project, verb: verb, turn: turn, at: entry.timestamp.flatMap(self.date))
+                return .claude(nil, nil, folder: entry.cwd, verb: verb, turn: turn, at: entry.timestamp.flatMap(self.date))
             }
             let key = ClaudeUsageKey(message: id, request: entry.requestID)
-            return .claude(AgentUsage(date: date, tokens: tokens), key, project: project, verb: verb, turn: turn, at: date)
+            return .claude(AgentUsage(date: date, tokens: tokens), key, folder: entry.cwd, verb: verb, turn: turn, at: date)
 
         case .codex:
             guard let entry = try? decoder.decode(CodexEntry.self, from: line) else { return nil }
@@ -88,10 +87,10 @@ final class AgentLogParser {
             case .usage(let timestamp, let payload):
                 guard let date = date(timestamp) else { return nil }
                 return .codexUsage(date, total: payload.info?.total, last: payload.info?.last, limits: payload.rateLimits?.limits)
-            case .project(let cwd):
-                return .project(Self.project(cwd))
+            case .folder(let cwd):
+                return .folder(cwd)
             case .thread(let id, let parent, let cwd):
-                return .thread(id: StableHash.of(id), parent: parent.map { StableHash.of($0) }, project: cwd.map(Self.project))
+                return .thread(id: id, parent: parent.map { StableHash.of($0) }, folder: cwd)
             case .turn(let timestamp, let mark):
                 return date(timestamp).map { .turn(mark, at: $0) }
             case .verb(let verb):
@@ -141,10 +140,6 @@ final class AgentLogParser {
     private static func name(in bytes: Slice<UnsafeRawBufferPointer>, from start: Int) -> Range<Int>? {
         guard start < bytes.endIndex, let end = bytes[start...].firstIndex(of: UInt8(ascii: "\"")) else { return nil }
         return start..<end
-    }
-
-    private static func project(_ folder: String) -> String {
-        UntrustedText.name(URL(fileURLWithPath: folder).lastPathComponent)
     }
 
     func codexLimits(_ line: Data) -> (date: Date, limits: AgentLimits)? {
@@ -258,7 +253,7 @@ private struct CodexEntry: Decodable {
         case thread(id: String, parent: String?, cwd: String?)
         case turn(String, AgentTurnMark)
         case usage(String, UsagePayload)
-        case project(String)
+        case folder(String)
         case verb(AgentVerb)
         case ignored
     }
@@ -294,12 +289,12 @@ private struct CodexEntry: Decodable {
             if let id = try payload.decodeIfPresent(String.self, forKey: .id) {
                 kind = .thread(id: id, parent: try payload.decodeIfPresent(String.self, forKey: .parent), cwd: cwd)
             } else {
-                kind = cwd.map(Kind.project) ?? .ignored
+                kind = cwd.map(Kind.folder) ?? .ignored
             }
         case "turn_context":
             let payload = try values.nestedContainer(keyedBy: PayloadKeys.self, forKey: .payload)
             if let cwd = try payload.decodeIfPresent(String.self, forKey: .cwd) {
-                kind = .project(cwd)
+                kind = .folder(cwd)
             } else {
                 kind = .ignored
             }

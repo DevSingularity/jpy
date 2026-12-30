@@ -99,9 +99,11 @@ The days until dates you look forward to, or since something began. Type "Lisbon
 
 ![Agents](images/agents.jpg)
 
-What is left of your Codex and Claude Code limits, when they reset (half a page mentions the week only when it runs low), and the tokens you used each day for two weeks. Recent lists the sessions of the last hour and says which are still working.
+What is left of your Codex and Claude Code limits, when they reset (half a page mentions the week only when it runs low), and the tokens you used each day for two weeks. From half a limit on it says when that runs out at this pace, and once it is used up, how long until it is back. The folder button above the chart shows which projects used the tokens instead: since the five hours began, or today if that limit is not known. Those are the tokens used on this Mac, and the limit can also count other devices.
 
-**Options:** which tools and which first, lead with limits, tokens or recent sessions, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early, a note when a session is done (off to start with), and what to show while closed.
+Recent lists the sessions of the last day and says which are still working. The menu beside each one copies the command that goes on with it in Terminal (once it is quiet), copies the path of its folder, or shows the folder in Finder.
+
+**Options:** which tools and which first, lead with limits, tokens or recent sessions, tokens by day or by project, a mark for an even pace, project names, when to turn orange, a warning when a limit may run out early or is back, a note when a session is done (off to start with), and what to show while closed.
 
 **Needs:** Codex or Claude Code on this Mac. jpy reads their local logs and sends nothing. Claude Code gives its limits only to a status line, so for those you run one command in Terminal. It adds a small script to your Claude Code settings and keeps the status line you had. **Copy undo** gives you the command that takes it out.
 
@@ -121,11 +123,11 @@ Your script right under the camera. It scrolls at a steady speed, or follows you
 
 How many reviews wait for you, and your own open pull requests beside them. Each one shows whether its checks pass, fail or still run, its approvals, requested changes and conflicts, and whether it is a draft. Click one to open it in your browser.
 
-It asks GitHub once a minute while you look at it. While closed it asks every five minutes, and only if you turned that on.
+It asks GitHub once a minute while you look at it. While closed it asks every five minutes, and only if you turned that on. With **Say when checks finish** it asks once a minute while checks still run, and says once whether they passed or failed.
 
-**Options:** which owners or repositories, hide drafts, hide bots (on to start with), the order, and waiting reviews or your failing checks while closed.
+**Options:** which owners or repositories, hide drafts, hide bots (on to start with), the order, waiting reviews or your failing checks while closed, and a note when the checks on your own pull requests finish (off to start with).
 
-**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, and failing checks stay out of the closed notch. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that. A real GitHub account has not been tried by hand yet.
+**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, failing checks stay out of the closed notch, and no note comes when they finish. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that. A real GitHub account has not been tried by hand yet.
 
 ## Script
 
