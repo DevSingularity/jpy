@@ -70,6 +70,7 @@ final class QuickModel {
             webSearch?.cancel()
             webSearch = nil
             matcher.shows(.answers) ? late.ask(query) : late.cancel()
+            findNotes()
             refresh()
             findFiles()
         }
@@ -127,6 +128,8 @@ final class QuickModel {
     @ObservationIgnored var act: ((QuickAction) -> Void)? { didSet { refresh() } }
     /// Events and tasks. Until it is set, Search leaves them out.
     @ObservationIgnored var agendaSource: QuickAgendaSource?
+    /// Notes by the words in them.
+    @ObservationIgnored let notes = QuickNotes()
     /// What fits the newest copy in the history. The clipboard itself is not read for this, or macOS would ask.
     @ObservationIgnored private var copied: QuickItem?
     @ObservationIgnored private var demoCopy: ClipboardItem?
@@ -291,6 +294,7 @@ final class QuickModel {
         fileSearch?.cancel()
         webSearch?.cancel()
         late.cancel()
+        notes.close()
         files = []
         pictures = []
         preview = nil
@@ -363,6 +367,14 @@ final class QuickModel {
             scripts = found
             refresh(keepingSelection: true)
         }
+    }
+
+    // MARK: Notes
+
+    private func findNotes() {
+        let words = matcher.shows(.notes) ? NoteSearch.words(query) : nil
+        if isDemo { return notes.loadDemo(words) }
+        notes.find(words) { [weak self] in self.map { $0.refresh(keepingSelection: $0.hasChosen) } }
     }
 
     // MARK: Files
@@ -454,7 +466,7 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, scripts: scripts, files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, late: late.found, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, late: late.found, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures, notes: notes.hits(for: query),
                      keywords: Dictionary(preferences.values.searchHandles.filter { !$0.keyword.isEmpty }.map { ($0.id, $0.keyword) }) { first, _ in first }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
                      place: preferences.values.place, now: now)
@@ -642,6 +654,7 @@ final class QuickModel {
         case .task(let task, _):
             paster.dismiss()
             agendaSource?.open(task)
+        case .note(let note): leave { notes.open(note) }
         case .file(let file):
             paster.dismiss()
             secondary || effects.isRisky(file.path) ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))
@@ -676,8 +689,8 @@ final class QuickModel {
         }
     }
 
-    /// For files, and for words that may still turn into a translation.
-    private var isLooking: Bool { fileSearch.map { !$0.isCancelled } ?? false || late.isLooking }
+    /// For files and notes, and for words that may still turn into a translation.
+    private var isLooking: Bool { fileSearch.map { !$0.isCancelled } ?? false || late.isLooking || notes.isLooking }
 
     /// Return is often faster than Spotlight, and the name of a file is nobody's business on the web.
     /// When a file turns up it is chosen instead, and waits for a Return of its own. When the search takes long, a second Return decides.

@@ -70,13 +70,13 @@ enum SettingsIndex {
         (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
         (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
         (.search, translations + [
-            ("Answers", "Calculator, Units, Currencies, Exchange rates, Dictionary, Define, Password, QR code, Port"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
+            ("Answers", "Calculator, Units, Currencies, Exchange rates, Dictionary, Define, Password, QR code, Port"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Notes", "Words in notes, Obsidian"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Keywords and shortcuts", "Alias, Hotkey, Abbreviation"), ("Recent things before you type", "Privacy, History"), ("Offer what fits a copy", "Clipboard, Date, Address, Suggestion"), ("What you use", "Forget, Privacy, Habits"),
             ("Import from Raycast", "Choose file, Snippets, Quicklinks"), ("Add folder…", "Scripts"), ("Scripts", "Raycast, Script commands, Folder, Shell, Python"),
         ]),
         (.shortcuts, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
-            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Paste one after another", ""),
+            ("Play or pause the script", "Teleprompter"), ("Start or stop a focus round", "Pomodoro"), ("Switch dark mode", "Light mode, Appearance"), ("Hide or show desktop icons", "Clean desktop"), ("Open today's note", "Daily note, Journal"), ("Paste one after another", ""),
         ]),
         (.alerts, [
             ("Show volume and brightness in the notch", "Sound, Double, Twice, Hardware alerts, Media keys, Permission, Accessibility"), ("Volume", "Speaker, Mute"),
@@ -116,7 +116,9 @@ enum SettingsIndex {
             ("Add a city", "Time zone, World clock"), ("City", "Home, Your name"), ("Short label", "Home, Abbreviation"), ("Has working hours", "Office hours"), ("Show AM and PM while closed", "12 hour"), ("Left of the camera", "While closed"), ("Right of the camera", "While closed"),
             ("Time format", "12 hour, 24 hour"), ("Whole page opens with", "Planner"),
         ]),
-        (.component(.notes), [("Text size", "Font"), ("Count", "Words, Characters"), ("Check spelling", ""), ("Show in Finder", "Files, Folder")]),
+        (.component(.notes), [("Text size", "Font"), ("Count", "Words, Characters"), ("Check spelling", ""), ("Show in Finder", "Files, Folder"),
+            ("Folder", "Obsidian, Vault, iCloud Drive, Location, Markdown"), ("Name of today's note", "Daily note, Obsidian, Journal, Date"),
+        ]),
         (.component(.countdown), [
             ("Add a date", "Birthday, Holiday"), ("Say it the day before", "Reminder, Notification, Alert"), ("Count in", "Weeks, Weekdays"), ("Hours on the last day", ""), ("Order", "Sort"), ("Keep dates that are over", "Past"), ("Tile opens with", "Time passed"), ("Beside the camera", "While closed, Month, Year"),
         ]),

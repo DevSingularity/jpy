@@ -593,7 +593,7 @@ private actor SlowFiles: FileFinder {
         let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
         #expect(file.load() == model.options)
         let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
-        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .pictures, .links, .scripts] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .notes, .files, .pictures, .links, .scripts] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
         #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
     }
 
@@ -716,6 +716,24 @@ private actor SlowFiles: FileFinder {
         #expect(visited.isEmpty && dismissals == 0, "nor does a file open that nobody has seen")
         model.run(model.selected!, paster: paster)
         #expect(visited == ["file:///Files/Divorce%20lawyer.pdf"])
+    }
+
+    @Test func whatStandsInANoteDoesNotGoToTheWebBeforeTheNotesAreRead() async throws {
+        let model = makeModel(links: QuickLink.standard), (gate, open) = AsyncStream<Void>.makeStream()
+        model.fileWait = .seconds(600)
+        model.notes.load = {
+            for await _ in gate { break }
+            return [.init(url: URL(fileURLWithPath: "/Notes/Private.md"), title: "Private", text: "divorce lawyer 555 0100")]
+        }
+        model.query = "divorce lawyer"
+        #expect(model.selected?.id == "web")
+        model.run(model.selected!, paster: paster)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(visited.isEmpty)
+        open.yield()
+        try await eventually("the note") { model.selected?.title == "Private" }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(visited.isEmpty)
     }
 
     @Test func theWebIsSearchedOnceNoFileFits() async throws {
