@@ -17,6 +17,13 @@ struct Countdown: Codable, Equatable {
     var session: FocusSession?
     /// Focus from here on is not in the log yet. nil while the Mac sleeps, since nobody is there.
     var uncounted: Date?
+    /// Set while the Mac sleeps in the middle of this run.
+    var asleepSince: Date?
+    /// Such a round is not one of the day's rounds. nil in what an older jpy saved.
+    var wasSleptThrough: Bool?
+
+    /// Shorter is a lid closed on the way to another desk.
+    static let shortSleep: TimeInterval = 120
 
     /// Seconds this run lasts.
     var total: Int { session?.seconds ?? duration }
@@ -52,7 +59,24 @@ struct Countdown: Codable, Equatable {
     mutating func start(at now: Date) {
         guard total > 0 else { return }
         phase = .running(end: now.addingTimeInterval(TimeInterval(total)))
-        uncounted = now
+        (uncounted, asleepSince, wasSleptThrough) = (now, nil, nil)
+    }
+
+    mutating func sleep(at now: Date) {
+        guard isRunning else { return }
+        (uncounted, asleepSince) = (nil, now)
+    }
+
+    /// A short sleep changes nothing. A long one is no focus, and only what the run lost to it counts, not the night after its end.
+    mutating func wake(at now: Date) {
+        guard case .running(let end) = phase else { return asleepSince = nil }
+        if let slept = asleepSince, min(now, end).timeIntervalSince(slept) <= Self.shortSleep {
+            uncounted = slept
+        } else {
+            if asleepSince != nil { wasSleptThrough = true }
+            uncounted = uncounted ?? now
+        }
+        asleepSince = nil
     }
 
     mutating func pause(at now: Date) {

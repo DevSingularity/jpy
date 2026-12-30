@@ -12,6 +12,12 @@ struct NotePlace: Codable, Equatable {
     var cursor: Int
 }
 
+/// The same in a folder somebody chose.
+struct NoteFilePlace: Codable, Equatable {
+    var path: String
+    var cursor: Int
+}
+
 /// One plain text file per note. The first is `note.txt`, where the only note used to be.
 struct NoteStore: Sendable {
     let directory: URL
@@ -20,6 +26,11 @@ struct NoteStore: Sendable {
 
     private var extras: URL { directory.appending(path: "notes", directoryHint: .isDirectory) }
     private var placeURL: URL { extras.appending(path: "last.json") }
+    private var filePlace: JSONFile<NoteFilePlace> { JSONFile(url: extras.appending(path: "last-file.json")) }
+    /// Texts a chosen folder did not take, such as one on a drive that was pulled out.
+    private var unsaved: JSONFile<[String]> { JSONFile(url: extras.appending(path: "unsaved.json")) }
+
+    func owns(_ path: String) -> Bool { (path + "/").hasPrefix(directory.path + "/") }
 
     func url(for id: Int) -> URL {
         id == 1 ? directory.appending(path: "note.txt", directoryHint: .notDirectory)
@@ -32,6 +43,9 @@ struct NoteStore: Sendable {
         let others = names.compactMap { $0.wholeMatch(of: #/note-(\d+)\.txt/#).flatMap { Int($0.1) } }.filter { $0 > 1 }
         return (FileManager.default.fileExists(atPath: url(for: 1).path) ? [1] : []) + others.sorted()
     }
+
+    /// Follows a link, as reading and writing do.
+    func file(_ id: Int) -> NoteFile? { NoteFile(url(for: id).resolvingSymlinksInPath()) }
 
     func load(_ id: Int) -> NoteLoadResult {
         let url = url(for: id)
@@ -68,6 +82,16 @@ struct NoteStore: Sendable {
         guard FileManager.default.fileExists(atPath: directory.path) else { return }
         try? FileManager.default.createDirectory(at: extras, withIntermediateDirectories: true)
         try? JSONEncoder().encode(place).write(to: placeURL, options: .atomic)
+    }
+
+    func placeInFolder() -> NoteFilePlace? { filePlace.load() }
+    func savePlace(_ place: NoteFilePlace) { try? filePlace.save(place) }
+
+    func unsavedTexts() -> [String] { unsaved.load() ?? [] }
+
+    /// An empty list takes the file away.
+    func keepUnsaved(_ texts: [String]) {
+        if texts.isEmpty { try? FileManager.default.removeItem(at: unsaved.url) } else { try? unsaved.save(texts) }
     }
 }
 

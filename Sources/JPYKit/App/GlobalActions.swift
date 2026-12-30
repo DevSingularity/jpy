@@ -30,6 +30,7 @@ extension Services {
                 notice("Focus, \(timer.focusMinutes) min", action)
             }
         case .darkMode: say(tools.darkMode.toggle(), .darkMode, action)
+        case .today: showNotes { $0.openToday() }
         case .desktopIcons: say(tools.desktopIcons.toggle(), .desktopIcons, action)
         case .speedTest:
             visit(.system)
@@ -62,6 +63,8 @@ extension Services {
 
     func wireAgenda() {
         guard !isDemo else { return }
+        quick.notes.load = { [notes] in await notes.pages() }
+        quick.notes.open = { [weak self] hit in self?.showNotes { $0.open(hit.url, at: hit.place) } }
         clocks.busy = { [calendar] in await calendar.busyTimes(in: $0) }
         quick.agendaSource = QuickAgendaSource(
             load: { [calendar, tasks] in

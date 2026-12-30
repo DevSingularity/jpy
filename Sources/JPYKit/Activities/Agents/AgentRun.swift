@@ -55,7 +55,7 @@ struct AgentRun: Identifiable, Equatable, Sendable {
     static let limit = 30
 
     let id: String
-    let tool: AgentTool
+    let source: AgentSource
     var project: String?
     var turn: AgentTurn
     var lastWrite: Date
@@ -64,6 +64,8 @@ struct AgentRun: Identifiable, Equatable, Sendable {
     var folder: String?
     /// The name the tool itself knows it by.
     var session: String?
+
+    var tool: AgentTool { source.tool }
 
     /// Some lines are written after a turn, so after its end only helpers count.
     var lastActive: Date { max(turn.end ?? lastWrite, helperWrite ?? .distantPast) }
@@ -74,11 +76,21 @@ struct AgentRun: Identifiable, Equatable, Sendable {
 
     /// For a terminal. nil when the log says too little, or something no terminal should get.
     var resumeCommand: String? {
-        guard let folder, folder.hasPrefix("/"), !folder.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }),
+        guard let folder, let place = Self.quoted(folder),
               let session, session.wholeMatch(of: #/[A-Za-z0-9][A-Za-z0-9-]{7,63}/#) != nil else { return nil }
+        var command = "\(tool == .codex ? "codex resume" : "claude --resume") \(session)"
+        if let account = source.folder {
+            guard let account = Self.quoted(account) else { return nil }
+            command = "\(tool == .codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR")=\(account) \(command)"
+        }
+        return "cd \(place) && \(command)"
+    }
+
+    /// A full path as one word for a shell.
+    static func quoted(_ path: String) -> String? {
+        guard path.hasPrefix("/"), !path.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return nil }
         // Literally, because a quote with an accent on it is another character for Swift but still a quote for the shell.
-        let place = "'" + folder.replacingOccurrences(of: "'", with: #"'\''"#, options: .literal) + "'"
-        return "cd \(place) && \(tool == .codex ? "codex resume" : "claude --resume") \(session)"
+        return "'" + path.replacingOccurrences(of: "'", with: #"'\''"#, options: .literal) + "'"
     }
 
     func isWorking(at now: Date) -> Bool { now < workingUntil }
@@ -127,14 +139,14 @@ struct AgentDoneNotices {
 
 enum AgentAlert: Equatable {
     case limit(LimitAlert)
-    case done(AgentTool, project: String?)
+    case done(String, project: String?)
 
     var event: HUDEvent {
         switch self {
         case .limit(let alert): alert.event
-        case .done(let tool, let project):
+        case .done(let title, let project):
             HUDEvent(kind: .limit, symbol: "checkmark.circle.fill", tint: Theme.violet, level: nil,
-                     text: "\(project.map { UntrustedText.name($0, limit: 14) } ?? tool.title) done")
+                     text: "\(project.map { UntrustedText.name($0, limit: 14) } ?? title) done")
         }
     }
 }

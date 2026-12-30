@@ -4,12 +4,12 @@ import Observation
 @MainActor @Observable
 final class AgentsModel: ActivityModel {
     enum Sampling: Equatable {
-        case visible([AgentTool])
-        case closed([AgentTool], includesLimits: Bool, includesRuns: Bool)
+        case visible([AgentSource])
+        case closed([AgentSource], includesLimits: Bool, includesRuns: Bool)
     }
 
     let preferences: Preferences
-    private(set) var snapshots: [AgentTool: AgentSnapshot] = [:]
+    private(set) var snapshots: [AgentSource: AgentSnapshot] = [:]
     private(set) var samplingMode: Sampling?
     private var compactData = AgentCompactData()
     private var now = Date.distantPast
@@ -82,6 +82,13 @@ final class AgentsModel: ActivityModel {
         compactData.limits = snapshots.mapValues(\.limits)
     }
 
+    /// Claude Code with several logins, all with the same numbers.
+    func showDemoAccounts(_ names: [String]) {
+        guard demo else { return }
+        options.accounts = names.enumerated().map { AgentAccount(tool: .claude, folder: $0 == 0 ? nil : "/Sample/claude-\($0)", name: $1) }
+        for source in options.sources(of: .claude) { snapshots[source] = snapshots[.claude] }
+    }
+
     func copy(_ text: String) {
         guard !demo else { return }
         Clipboard.write { $0.setString(text, forType: .string) }
@@ -110,11 +117,11 @@ final class AgentsModel: ActivityModel {
     }
 
     private func syncSampling() {
-        let tools = options.orderedTools
-        let mode: Sampling? = if demo || tools.isEmpty { nil }
-        else if visible { .visible(tools) }
+        let sources = options.sources
+        let mode: Sampling? = if demo { nil }
+        else if visible { .visible(sources) }
         else if running, preferences.values.showsWhileClosed(.agents) {
-            .closed(tools, includesLimits: options.compact.needsLimits, includesRuns: options.compact == .sessions || options.saysWhenDone)
+            .closed(sources, includesLimits: options.compact.needsLimits, includesRuns: options.compact == .sessions || options.saysWhenDone)
         } else { nil }
 
         let rests = !visible && !preferences.isNotchSeen
@@ -141,8 +148,8 @@ final class AgentsModel: ActivityModel {
             while !Task.isCancelled {
                 let measuredAt = Date()
                 switch mode {
-                case .visible(let tools):
-                    let snapshots = await reader.refresh(now: measuredAt, calendar: .autoupdatingCurrent, tools: tools) { @MainActor [weak self] known in
+                case .visible(let sources):
+                    let snapshots = await reader.refresh(now: measuredAt, calendar: .autoupdatingCurrent, sources: sources) { @MainActor [weak self] known in
                         guard !Task.isCancelled else { return }
                         self?.snapshots.merge(known) { _, current in current }
                     }
@@ -150,8 +157,8 @@ final class AgentsModel: ActivityModel {
                     self.snapshots.merge(snapshots) { _, current in current }
                     self.receive(AgentCompactData(writes: snapshots.compactMapValues { $0.session?.modified },
                                                   limits: snapshots.mapValues(\.limits), runs: snapshots.values.flatMap(\.runs)))
-                case .closed(let tools, let includesLimits, let includesRuns):
-                    let data = await reader.compactData(now: measuredAt, tools: tools, includesLimits: includesLimits, includesRuns: includesRuns)
+                case .closed(let sources, let includesLimits, let includesRuns):
+                    let data = await reader.compactData(now: measuredAt, sources: sources, includesLimits: includesLimits, includesRuns: includesRuns)
                     guard !Task.isCancelled, let self else { return }
                     self.receive(data)
                 }
@@ -173,7 +180,8 @@ final class AgentsModel: ActivityModel {
         compactData.runs = data.runs
         compactData.limits.merge(data.limits) { _, current in current }
         now = Date()
-        if options.warnsAboutLimits, let alert = alerts.next(limits: compactData.limits, tools: options.orderedTools, now: now) {
+        if options.warnsAboutLimits, var alert = alerts.next(limits: compactData.limits, sources: options.sources, now: now) {
+            alert.name = options.title(of: alert.source)
             warn(.limit(alert))
         } else {
             sayWhenDone()
@@ -184,7 +192,7 @@ final class AgentsModel: ActivityModel {
     private func sayWhenDone() {
         guard options.saysWhenDone else { return doneNotices = AgentDoneNotices() }
         guard let run = doneNotices.next(compactData.runs, now: now) else { return }
-        warn(.done(run.tool, project: options.showsProject ? run.project : nil))
+        warn(.done(options.title(of: run.source), project: options.showsProject ? run.project : nil))
     }
 
     private func scheduleCompactExpiry() {

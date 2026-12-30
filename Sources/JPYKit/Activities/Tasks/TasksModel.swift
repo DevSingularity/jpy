@@ -57,6 +57,8 @@ final class TasksModel: ActivityModel {
     private(set) var note: Note?
     /// The task whose note is shown.
     private(set) var expanded: TaskItem.ID?
+    /// The next seven days and tasks without a date, in place of today. Today is the start each time.
+    private(set) var looksAhead = false
     /// Kept here so closing the panel does not lose what was typed.
     var entryText = ""
     /// Half a page shows the field in place of the list.
@@ -151,11 +153,13 @@ final class TasksModel: ActivityModel {
         return connected.allSatisfy { lists[$0] == nil } ? .failed : .ready
     }
 
-    /// Open tasks, plus the ones just ticked that have not left yet.
-    var items: [TaskItem] {
+    /// Today's open tasks, plus the ones just ticked that have not left yet.
+    var items: [TaskItem] { items(ahead: false) }
+
+    private func items(ahead: Bool) -> [TaskItem] {
         let open = connected.flatMap { lists[$0]?.items ?? [] }.filter { completions[$0.id] == nil }
         let ticked = completions.values.filter { !$0.hasLeft && connected.contains($0.item.source) }.map(\.item)
-        return (open + ticked).filter(isShown)
+        return (open + ticked).filter { $0.isAhead == ahead && isShown($0) }
             .inReadingOrder(at: now, calendar: calendar, order: options.order, overdueFirst: options.overdueFirst)
     }
 
@@ -169,13 +173,23 @@ final class TasksModel: ActivityModel {
     }
 
     var groups: [TaskGroup] {
-        let (items, done) = (items, doneItems)
         let byList = options.grouping == .list
+        if looksAhead {
+            let items = items(ahead: true)
+            if byList { return items.grouped(by: places) }
+            return [TaskGroup(id: "dated", items: items.filter { $0.due != nil }), TaskGroup(id: "undated", title: "No date", items: items.filter { $0.due == nil })]
+                .filter { !$0.items.isEmpty }
+        }
+        let (items, done) = (items, doneItems)
         let open = byList ? items.grouped(by: places) : [TaskGroup(id: "open", items: items)].filter { !$0.items.isEmpty }
         return open + (done.isEmpty ? [] : [TaskGroup(id: "done", title: byList ? "Done today" : nil, isDone: true, items: done)])
     }
 
+    /// Today's, whatever the view shows.
     var openItems: [TaskItem] { items.filter { completions[$0.id] == nil } }
+
+    var aheadCount: Int { items(ahead: true).filter { completions[$0.id] == nil }.count }
+    var isReadingAhead: Bool { looksAhead && connected.contains { loading.contains($0) && lists[$0]?.includesAhead != true } }
 
     var places: [TaskPlace] { connected.flatMap { lists[$0]?.places ?? [] } }
 
@@ -187,8 +201,8 @@ final class TasksModel: ActivityModel {
                 return Problem(id: id, text: loading.contains(id) ? "Trying \(id.title) again" : failure.text(for: id, calendar: calendar),
                                canRetry: !isPaused(id) && !loading.contains(id), needsToken: failure == .refused || failure == .missingToken)
             }
-            guard let list = lists[id], list.hasMore else { return nil }
-            return Problem(id: id, text: "\(id.title) has more than these \(list.items.count) tasks. The rest is only there.", canRetry: false, needsToken: false)
+            guard let list = lists[id], looksAhead ? list.hasMoreAhead : list.hasMore else { return nil }
+            return Problem(id: id, text: "\(id.title) has more than these \(list.items.filter { $0.isAhead == looksAhead }.count) tasks. The rest is only there.", canRetry: false, needsToken: false)
         }
     }
 
@@ -220,11 +234,18 @@ final class TasksModel: ActivityModel {
         if visible {
             if let note { show(note) }
         } else {
-            (note, expanded) = (nil, nil)
+            (note, expanded, looksAhead) = (nil, nil, false)
             completions.keys.forEach(finish)
             keepUnsent()
         }
         updateWork()
+    }
+
+    func lookAhead(_ ahead: Bool) {
+        (looksAhead, expanded) = (ahead, nil)
+        guard demoSources == nil, ahead else { return }
+        loadedAt = [:]
+        loadStale()
     }
 
     /// Starts or ends everything that runs on its own.
@@ -347,7 +368,7 @@ final class TasksModel: ActivityModel {
         guard isActive, connected.contains(id), !isPaused(id), moving[id, default: 0] == 0 else { return }
         loads[id]?.cancel()
         loading.insert(id)
-        let query = TaskQuery(now: clock(), calendar: calendar, includesDone: options.showsDone)
+        let query = TaskQuery(now: clock(), calendar: calendar, includesDone: options.showsDone, includesAhead: looksAhead)
         loads[id] = Task { [weak self, clock] in
             var failure: TaskFailure?
             var list: TaskList?
@@ -391,7 +412,9 @@ final class TasksModel: ActivityModel {
 
     func toggle(_ item: TaskItem) {
         if isTicked(item) { return undo(item.id) }
-        lists[item.source]?.done.contains { $0.id == item.id } == true && !items.contains { $0.id == item.id } ? reopen(item) : complete(item)
+        // A repeating task can be done for today and open again ahead.
+        let isOpen = lists[item.source]?.items.contains { $0.id == item.id } == true
+        lists[item.source]?.done.contains { $0.id == item.id } == true && !isOpen ? reopen(item) : complete(item)
     }
 
     func undoLast() {
@@ -600,10 +623,12 @@ final class TasksModel: ActivityModel {
         }
     }
 
-    /// Only what is due by the end of today is on the list.
+    /// To the list its new day belongs to.
     private func showMoved(_ item: TaskItem) {
         lists[item.source]?.items.removeAll { $0.id == item.id }
-        if let due = item.due, due.date < TaskQuery(now: now, calendar: calendar).day.end { lists[item.source]?.items.append(item) }
+        var item = item
+        item.isAhead = TaskQuery(now: now, calendar: calendar).isAhead(item.due)
+        lists[item.source]?.items.append(item)
     }
 
     private static func inSentence(_ label: String) -> String {

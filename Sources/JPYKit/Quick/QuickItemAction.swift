@@ -22,7 +22,7 @@ enum QuickPane: Equatable {
 extension QuickModel {
     /// Groups in the order they are shown.
     func actions(for item: QuickItem, pastes: Bool) -> [[QuickItemAction]] {
-        var using = [QuickItemAction(command: .run, title: primaryTitle(item, pastes: pastes), keys: "↩")]
+        var using = item.isUsable ? [QuickItemAction(command: .run, title: primaryTitle(item, pastes: pastes), keys: "↩")] : []
         if let second = secondaryTitle(item, pastes: pastes) { using.append(.init(command: .second, title: second, keys: "⌘↩")) }
         if item.file != nil {
             using.append(.init(command: .look, title: "Quick Look", keys: "⌘Y"))
@@ -54,7 +54,7 @@ extension QuickModel {
 
     func toggleActions() {
         if case .actions = pane { return pane = .preview }
-        guard let selected else { return }
+        guard let selected, !actions(for: selected, pastes: true).isEmpty else { return }
         pane = .actions(selected, 0)
     }
 

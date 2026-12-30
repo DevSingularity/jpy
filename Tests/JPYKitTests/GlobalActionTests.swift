@@ -317,7 +317,7 @@ import Testing
         #expect(!model.items.contains { $0.title == "Use Travel" }, "Already in use")
     }
 
-    @Test(arguments: [("mute", GlobalAction.microphone), ("focus", .focus), ("join", .join), ("play", .script), ("pause", .script), ("stop focus", .focus), ("clean keyboard", .lockKeyboard), ("dark mode", .darkMode), ("light mode", .darkMode), ("hide desktop", .desktopIcons)])
+    @Test(arguments: [("mute", GlobalAction.microphone), ("focus", .focus), ("join", .join), ("play", .script), ("pause", .script), ("stop focus", .focus), ("clean keyboard", .lockKeyboard), ("dark mode", .darkMode), ("light mode", .darkMode), ("hide desktop", .desktopIcons), ("daily note", .today), ("today's note", .today)])
     func theyAreCommandsToo(query: String, action: GlobalAction) {
         let model = search()
         model.query = query

@@ -1,6 +1,7 @@
 import AppKit
 import EventKit
 import Foundation
+import os
 import Testing
 @testable import JPYKit
 
@@ -21,6 +22,18 @@ import Testing
 
     func schedule(_ day: Int, _ events: [CalendarEvent]) -> DaySchedule {
         DaySchedule(day: at(day, 12), events: events, calendar: calendar)
+    }
+
+    /// A stand-in for macOS. Whether the store really stays empty without this needs a real permission, which no test may ask for.
+    @Test func theStoreStartsOverWhenAccessIsGivenLater() async {
+        let answer = OSAllocatedUnfairLock(initialState: EKAuthorizationStatus.denied)
+        let reader = EventReader { answer.withLock { $0 } }
+        #expect(await !reader.accessChanged(), "The first answer is no change")
+        #expect(await !reader.accessChanged())
+        answer.withLock { $0 = .fullAccess }
+        #expect(await reader.access() == .granted)
+        #expect(await reader.accessChanged())
+        #expect(await !reader.accessChanged(), "Once is enough")
     }
 
     @Test func aYearlyEventHasANoteForEachYear() {
@@ -218,9 +231,11 @@ import Testing
     @MainActor @Test func callWidensTheClosedNotchAndNothingIsReadWhenOff() async throws {
         let preferences = Preferences(defaults: nil)
         preferences.values.compactOrder = []
-        var soon = event("Weekly sync", Date() + 40, Date() + 1800)
+        // It stands still, or a busy machine gets past the start before the end of the test.
+        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 10))!
+        var soon = event("Weekly sync", now + 40, now + 1800)
         soon.meeting = call("https://meet.google.com/abc-defg-hij")
-        let reader = CountingReader(events: [soon]), model = CalendarModel(preferences: preferences, reader: reader)
+        let reader = CountingReader(events: [soon]), model = CalendarModel(preferences: preferences, reader: reader, clock: { now })
         model.start()
         model.refresh()
         #expect(model.compact == nil && !model.isWorking)

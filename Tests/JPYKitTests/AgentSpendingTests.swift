@@ -22,7 +22,7 @@ struct AgentSpendingTests {
         // A copied session repeats the lines of the first.
         try fixture.write([site, claude("11:30:00", "c", folder: "/w/site", tokens: 300)], to: fixture.file(.claude, "-w-site/two.jsonl"), modifiedBy: -30)
         try fixture.write([claude("11:40:00", "d", folder: "/w/app", tokens: 200)], to: fixture.file(.claude, "-w-app/three.jsonl"))
-        let spending = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, tools: [.claude])[.claude]?.spending
+        let spending = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, sources: [.claude])[.claude]?.spending
         #expect(spending?.isLimit == true && spending?.since == agentStamp("2026-01-07T09:00:00Z"))
         #expect(shares(spending) == ["site": 0.75, "app": 0.25] && spending?.shares.first?.project == "site")
     }
@@ -31,7 +31,7 @@ struct AgentSpendingTests {
         let fixture = try AgentFixture()
         defer { fixture.remove() }
         try fixture.write([claude("00:10:00", "a", folder: "/w/site", tokens: 100)], to: fixture.file(.claude, "-w-site/one.jsonl"))
-        let spending = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, tools: [.claude])[.claude]?.spending
+        let spending = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, sources: [.claude])[.claude]?.spending
         #expect(spending?.isLimit == false && spending?.since == agentStamp("2026-01-07T00:00:00Z") && shares(spending) == ["site": 1])
     }
 
@@ -48,7 +48,7 @@ struct AgentSpendingTests {
         try fixture.write([meta("a", "/w/site"), count("10:01:00", total: 100), count("10:02:00", total: 200)], to: fixture.file(.codex, "a.jsonl"), modifiedBy: -60)
         try fixture.write([meta("b", "/w/app"), count("10:01:00", total: 100), count("10:02:00", total: 200), count("10:03:00", total: 300), count("10:04:00", total: 400)],
                           to: fixture.file(.codex, "b.jsonl"))
-        let spending = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, tools: [.codex])[.codex]?.spending
+        let spending = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, sources: [.codex])[.codex]?.spending
         #expect(shares(spending) == ["site": 0.5, "app": 0.5])
     }
 
@@ -67,7 +67,7 @@ struct AgentSpendingTests {
         let id = "0b5c1a52-0000-4000-8000-0123456789ab"
         try fixture.write([claude("11:50:00", "a", folder: "/w/my site", tokens: 1), claude("11:51:00", "b", folder: "/w/my site/packages/ui", tokens: 1)],
                           to: fixture.file(.claude, "-w-my-site/\(id).jsonl"))
-        let snapshot = try #require(await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, tools: [.claude])[.claude])
+        let snapshot = try #require(await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, sources: [.claude])[.claude])
         #expect(snapshot.runs.first?.resumeCommand == "cd '/w/my site' && claude --resume \(id)")
         #expect(snapshot.session?.project == "my site" && shares(snapshot.spending) == ["my site": 1])
     }
@@ -78,14 +78,14 @@ struct AgentSpendingTests {
         let id = "0b5c1a52-0000-4000-8000-0123456789ab"
         try fixture.write([#"{"timestamp":"2026-01-07T10:00:00Z","type":"session_meta","payload":{"id":"\#(id)","cwd":"/w/site"}}"#,
                            #"{"timestamp":"2026-01-07T10:00:00Z","type":"event_msg","payload":{"type":"task_started"}}"#], to: fixture.file(.codex, "rollout-x.jsonl"))
-        let run = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, tools: [.codex])[.codex]?.runs.first
+        let run = await fixture.reader.refresh(now: fixture.now, calendar: fixture.calendar, sources: [.codex])[.codex]?.runs.first
         #expect(run?.resumeCommand == "cd '/w/site' && codex resume \(id)")
     }
 
     /// Logs are written by others, and this text ends up in a terminal.
     @Test func nothingFromALogBecomesACommand() {
         func command(_ folder: String?, _ session: String?) -> String? {
-            AgentRun(id: "a", tool: .claude, turn: AgentTurn(.began, at: .now), lastWrite: .now, folder: folder, session: session).resumeCommand
+            AgentRun(id: "a", source: .claude, turn: AgentTurn(.began, at: .now), lastWrite: .now, folder: folder, session: session).resumeCommand
         }
         #expect(command("/w/it's; rm -rf $HOME", "abcdefgh") == #"cd '/w/it'\''s; rm -rf $HOME' && claude --resume abcdefgh"#)
         #expect(command("/w/a\nrm", "abcdefgh") == nil && command("w/a", "abcdefgh") == nil && command(nil, "abcdefgh") == nil)
@@ -98,7 +98,7 @@ struct AgentSpendingTests {
         let root = FileManager.default.temporaryDirectory.appending(path: "jpy-resume-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let run = AgentRun(id: "a", tool: .claude, turn: AgentTurn(.began, at: .now), lastWrite: .now, folder: "/" + name, session: "abcdefgh")
+        let run = AgentRun(id: "a", source: .claude, turn: AgentTurn(.began, at: .now), lastWrite: .now, folder: "/" + name, session: "abcdefgh")
         let place = try #require(run.resumeCommand?.replacing(" && claude --resume abcdefgh", with: "").dropFirst(3))
         for shell in ["/bin/sh", "/bin/zsh"] {
             let process = Process(), output = Pipe()

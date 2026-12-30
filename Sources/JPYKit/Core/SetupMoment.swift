@@ -75,6 +75,7 @@ final class SetupSwitcher {
     private let hasDisplay: @MainActor () -> Bool?
     private let now: () -> Date
     private let settling: Duration
+    private let returning: Duration
     /// The open panel must not change under the pointer.
     private let isBusy: () -> Bool
     private let onSwitch: (Setup) -> Void
@@ -89,11 +90,12 @@ final class SetupSwitcher {
     }
 
     init(preferences: Preferences, hasDisplay: @escaping @MainActor () -> Bool? = SetupSwitcher.hasExternalDisplay, now: @escaping () -> Date = Date.init,
-         settling: Duration = .seconds(2), isBusy: @escaping () -> Bool, onSwitch: @escaping (Setup) -> Void) {
+         settling: Duration = .seconds(2), returning: Duration = .seconds(15), isBusy: @escaping () -> Bool, onSwitch: @escaping (Setup) -> Void) {
         self.preferences = preferences
         self.hasDisplay = hasDisplay
         self.now = now
         self.settling = settling
+        self.returning = returning
         self.isBusy = isBusy
         self.onSwitch = onSwitch
     }
@@ -124,17 +126,25 @@ final class SetupSwitcher {
         }
     }
 
-    /// Displays come and go for a moment when the Mac wakes, so the last answer counts.
+    /// Displays come and go for a moment when the Mac wakes, so the last answer counts. Some take many seconds to come back,
+    /// so one that is gone gets longer, and every change starts the wait again.
     private func look() {
         looking?.cancel()
         nextHour?.cancel()
         guard isWatching else { return }
-        looking = Task { [weak self, settling] in
+        looking = Task { [weak self, settling, returning] in
             try? await Task.sleep(for: settling)
+            if !Task.isCancelled, self?.missesDisplay == true { try? await Task.sleep(for: returning) }
             guard !Task.isCancelled, let self else { return }
             follow()
             planHour()
         }
+    }
+
+    /// The setup in use came with a display that is not there now.
+    private var missesDisplay: Bool {
+        let values = preferences.values
+        return hasDisplay() != true && values.setups.contains { $0.id == values.setupVisit?.setup && $0.moment?.kind == .display }
     }
 
     private func follow() {

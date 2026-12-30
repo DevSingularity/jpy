@@ -306,6 +306,8 @@ private struct LockedSecrets: SecretStore {
 }
 
 @MainActor @Suite struct QuitReasonTests {
+    init() { TestWindows.refusesOtherProcesses }
+
     private func quit(_ reason: OSType?) -> NSAppleEventDescriptor {
         let event = NSAppleEventDescriptor.appleEvent(withEventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: nil,
                                                       returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))

@@ -36,6 +36,14 @@ import Testing
         #expect(OpenMeteo.session.configuration.httpAdditionalHeaders?["Accept-Language"] as? String == "en")
     }
 
+    /// Everybody who types a currency asks for the same table, so nobody learns which one or how much.
+    @Test func ratesAreAskedForWithoutWhatWasTyped() async throws {
+        let request = ExchangeRates.request
+        #expect(request.url?.absoluteString == "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml" && request.httpMethod == "GET" && request.httpBody == nil)
+        #expect(request.value(forHTTPHeaderField: "User-Agent") == "RateTable/1.0" && request.value(forHTTPHeaderField: "Accept-Language") == "en")
+        #expect(try await redirect(ExchangeRates.session, from: "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", to: "https://example.com/") == nil)
+    }
+
     @Test func anAnswerWithoutAnEndIsNotKept() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [LongAnswer.self]

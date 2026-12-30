@@ -97,7 +97,7 @@ final class ClipboardStore: @unchecked Sendable {
     func clear(keepsPinned: Bool) {
         erase { database in
             try database.run("DELETE FROM items" + (keepsPinned ? " WHERE pinned = 0" : ""))
-            for url in self.setAside { try? FileManager.default.removeItem(at: url) }
+            for url in self.setAside + (keepsPinned ? [] : [self.keptPicturesFolder]) { try? FileManager.default.removeItem(at: url) }
             try self.removeLostImages(database)
             // Needs room for a second file. What was deleted is overwritten already.
             try? database.run("VACUUM")
@@ -144,6 +144,7 @@ final class ClipboardStore: @unchecked Sendable {
 
     private func database() throws -> SQLiteDatabase {
         if let opened { return opened }
+        try keepPicturesWithoutHistory()
         try prepareFolder()
         let database = try startingOver { try open() }
         opened = database
@@ -208,8 +209,39 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
+    // MARK: Pictures without a history
+
+    var keptPicturesFolder: URL { folder.appending(path: "kept-pictures") }
+    /// There until somebody has read in Settings that pictures were kept.
+    private var keptPicturesNews: URL { keptPicturesFolder.appending(path: ".new") }
+
+    /// 0 once `noteKeptPictures` was called.
+    var newKeptPictures: Int { FileManager.default.fileExists(atPath: keptPicturesNews.path) ? pictures(in: keptPicturesFolder).count : 0 }
+    func noteKeptPictures() { try? FileManager.default.removeItem(at: keptPicturesNews) }
+
+    private func pictures(in folder: URL) -> [URL] {
+        (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+    }
+
+    /// Someone deleted or lost only the history file. Without it nothing names the pictures, and the next look for lost ones would delete them all.
+    private func keepPicturesWithoutHistory() throws {
+        guard !FileManager.default.fileExists(atPath: file.path), setAside.isEmpty else { return }
+        let left = pictures(in: images)
+        guard !left.isEmpty else { return }
+        try FileManager.default.createDirectory(at: keptPicturesFolder, withIntermediateDirectories: true, attributes: Self.owner)
+        try Data().write(to: keptPicturesNews)
+        for picture in left {
+            let place = keptPicturesFolder.appending(path: picture.lastPathComponent)
+            // One with the same name is from an earlier time.
+            let isTaken = FileManager.default.fileExists(atPath: place.path)
+            try FileManager.default.moveItem(at: picture, to: isTaken ? keptPicturesFolder.appending(path: "\(UUID().uuidString)-\(picture.lastPathComponent)") : place)
+        }
+    }
+
+    private static let owner: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+
     private func prepareFolder() throws {
-        let owner: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+        let owner = Self.owner
         try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true, attributes: owner)
         for url in [folder, images] { try FileManager.default.setAttributes(owner, ofItemAtPath: url.path) }
         var values = URLResourceValues()

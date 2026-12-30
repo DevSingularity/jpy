@@ -21,6 +21,7 @@ struct QuickView: View {
         .onAppear(perform: model.opened)
         .onDisappear(perform: model.closed)
         .quickLookPreview($model.preview)
+        .translates()
         // The keyboard stays in the field, so VoiceOver would not notice what the arrows chose.
         .onChange(of: model.spoken(pastes: pastes)) { _, text in AccessibilityNotification.Announcement(text).post() }
     }
@@ -168,7 +169,7 @@ struct QuickView: View {
                     if model.output.map({ $0.text.count { $0.isNewline } > 13 }) == true { KeyHint(keys: ["↓"], title: "More") { model.scrollOutput(from: line, by: 8) } }
                 }
             } else if let item = model.selected {
-                KeyHint(keys: ["↩"], title: model.primaryTitle(item, pastes: pastes)) { model.run(item, paster: paster) }
+                if item.isUsable { KeyHint(keys: ["↩"], title: model.primaryTitle(item, pastes: pastes)) { model.run(item, paster: paster) } }
                 if let second = model.secondaryTitle(item, pastes: pastes) {
                     KeyHint(keys: ["⌘↩"], title: second) { model.run(item, secondary: true, paster: paster) }
                 }

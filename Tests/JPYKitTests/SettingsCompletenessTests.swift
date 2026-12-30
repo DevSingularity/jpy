@@ -7,7 +7,7 @@ import Testing
     /// On every component's page, or the button beside a row that is indexed.
     private static let shared: Set<String> = [
         "Half", "Whole page", "On a page", "While closed", "In its own window", "More", "Allow", "Show in Finder", "Erase everything", "Forget", "Refresh now", "Open GitHub", "Save a backup…", "Open a backup…", "Open System Settings", "Connect", "Add",
-        "Copy undo", "Copy command", "What it does", "Choose file…", "Add link", "Add snippet", "Name", "Start", "End", "Weather data by Open-Meteo.com",
+        "Copy undo", "Copy command", "What it does", "Choose file…", "Download", "Add link", "Add snippet", "Name", "Start", "End", "Weather data by Open-Meteo.com",
         "The usual one", "Same as this Mac", "Another colour", "Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Violet",
     ]
     /// People's own things, from the demo.
@@ -65,7 +65,8 @@ import Testing
         "agentsOptions.showsProject": "privacy", "tasksOptions.closed": "privacy", "countdownOptions.closed": "privacy", "prompterOptions.hidesFromScreenSharing": "privacy",
         "clipboardOptions.keepsHistory": "privacy", "mirrorOptions.photos": "privacy",
         "pastesDirectly": "needs a permission", "replacesSystemHUD": "needs a permission", "prompterOptions.followsVoice": "needs a permission",
-        "shelfOptions.keepsAfterDragOut": "deletes", "scriptMinutes": "belongs to a command", "scriptOptions.showsProgress": "makes a folder",
+        "agentsOptions.accounts": "folders of this Mac", "shelfOptions.keepsAfterDragOut": "deletes", "scriptMinutes": "belongs to a command",
+        "scriptOptions.showsProgress": "makes a folder",
     ]
 
     @Test func everyOptionIsSharedPersonalOrLeftOutOnPurpose() {
@@ -98,7 +99,7 @@ import Testing
     }
 
     /// Weather has six and a link to its data. The tools to choose from are one list, and so are your calendars.
-    @Test(arguments: [(.weather, 7), (.system, 7), (.calendar, 7), (.tools, 9)] as [(ActivityID, Int)])
+    @Test(arguments: [(.weather, 7), (.system, 7), (.calendar, 8), (.tools, 9)] as [(ActivityID, Int)])
     func aLongPageShowsWhatPeopleChangeAndSearchFindsTheRest(activity: ActivityID, inSight: Int) throws {
         let section = SettingsSection.component(activity), navigation = SettingsNavigation()
         navigation.section = section

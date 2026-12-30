@@ -12,15 +12,25 @@ struct LinearSource: TaskSource {
 
     /// Many issues never get a due date, so work in progress counts as today's too.
     func today(_ query: TaskQuery) async throws -> TaskList {
-        let filter = Filter(or: [.init(dueDate: .init(lte: Stamp.day(query.now, query.calendar))), .init(state: .init(type: .init(eq: "started")))],
-                            state: .init(type: .init(nin: ["completed", "canceled", "duplicate"])))
+        let ended = ["completed", "canceled", "duplicate"]
+        var list = try await issues(Filter(or: [.init(dueDate: .init(lte: Stamp.day(query.now, query.calendar))), .init(state: .init(type: .init(eq: "started")))],
+                                           state: .init(type: .init(nin: ended))), query, withDone: query.includesDone)
+        if query.includesAhead {
+            let days = Filter.Day(lte: Stamp.day(query.lastDayAhead, query.calendar), gt: Stamp.day(query.now, query.calendar))
+            let ahead = try await issues(Filter(or: [.init(dueDate: days), .init(dueDate: .init(null: true))], state: .init(type: .init(nin: ended + ["started"]))), query, withDone: false)
+            list.look(ahead: ahead.items, query, hasMore: ahead.hasMore)
+        }
+        return list
+    }
+
+    private func issues(_ filter: Filter, _ query: TaskQuery, withDone: Bool) async throws -> TaskList {
         let day = query.day
         let done = DoneFilter(completedAt: .init(gte: day.start.formatted(.iso8601), lt: day.end.formatted(.iso8601)))
         var list = TaskList(items: [], places: [])
         var seen: Set<String> = []
         var cursor: String?
         for page in 0..<Self.pageLimit {
-            let viewer = try await run(Self.listQuery, ListVariables(filter: filter, done: done, withDone: query.includesDone && page == 0, after: cursor), as: ViewerData.self).viewer
+            let viewer = try await run(Self.listQuery, ListVariables(filter: filter, done: done, withDone: withDone && page == 0, after: cursor), as: ViewerData.self).viewer
             if page == 0 {
                 list.places = viewer.teams.nodes.map { TaskPlace(source: .linear, key: $0.id, title: $0.name, assignee: viewer.id) }
                 list.done = viewer.done?.nodes.map { $0.item(query.calendar, isDone: true) } ?? []
@@ -118,7 +128,11 @@ private struct Filter: Encodable {
         var nin: [String]?
     }
     struct State: Encodable { var type: Text }
-    struct Day: Encodable { var lte: String }
+    struct Day: Encodable {
+        var lte: String?
+        var gt: String?
+        var null: Bool?
+    }
     struct Choice: Encodable {
         var dueDate: Day?
         var state: State?

@@ -50,6 +50,10 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored var lastTurn: Task<Void, Never>?
     /// Adds a snippet to Search under a name. False when it could not be saved. Until it is set, the action is left out.
     @ObservationIgnored var saveSnippet: ((_ name: String, _ text: String) -> Bool)?
+    /// The one of Search. Until it is set, translating is left out.
+    @ObservationIgnored var translator: Translator?
+    /// What the list of other ways shows for the copy it is about.
+    var translation: (id: ClipboardItem.ID, outcome: Translator.Outcome)?
     /// Replaceable in tests.
     @ObservationIgnored var isAllowed: (NSPasteboard) -> Bool = ClipboardReader.isAllowed
     /// macOS began to refuse copies, which nobody would notice until one is missing.
@@ -62,6 +66,8 @@ final class ClipboardModel: ActivityModel {
     /// Goes up when macOS changes its answer, so what is on screen follows.
     var accessChanges = 0
     var isAwaitingAccess = false
+    /// Found without a history file and moved beside it. Said in Settings until somebody has read it.
+    var keptPictures = 0
     @ObservationIgnored var accessObserver: NSObjectProtocol?
     @ObservationIgnored var picturesFolder = ShelfMade.folder
     @ObservationIgnored var isPasting = false
@@ -107,6 +113,7 @@ final class ClipboardModel: ActivityModel {
                 let loaded = try await store.load()
                 guard !Task.isCancelled else { return }
                 items = loaded
+                keptPictures = store.newKeptPictures
                 status = .ready
                 forgetUses()
                 prune()
@@ -377,6 +384,14 @@ final class ClipboardModel: ActivityModel {
         unread = []
         items = keepsPinned ? items.filter(\.isPinned) : []
         store?.clear(keepsPinned: keepsPinned)
+        if !keepsPinned { keptPictures = 0 }
+    }
+
+    func showKeptPictures() { if let store { NSWorkspace.shared.open(store.keptPicturesFolder) } }
+
+    func noteKeptPictures() {
+        keptPictures = 0
+        store?.noteKeptPictures()
     }
 
     func browserOpened() {
@@ -395,6 +410,7 @@ final class ClipboardModel: ActivityModel {
         pictures.forgetPreviews()
         deleted = []
         message = nil
+        translation = nil
         finder.reset()
     }
 

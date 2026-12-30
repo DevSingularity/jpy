@@ -5,6 +5,29 @@ enum AgentTool: String, CaseIterable, Codable, Sendable {
 
     var title: String { self == .codex ? "Codex" : "Claude" }
     var executable: String { rawValue }
+    /// Where it keeps its folder, unless somebody moved it.
+    var usualFolder: String { self == .codex ? ".codex" : ".claude" }
+    var sessionsFolder: String { self == .codex ? "sessions" : "projects" }
+}
+
+/// The folder one login of a tool keeps everything in. nil is the usual one.
+struct AgentSource: Hashable, Sendable {
+    var tool: AgentTool
+    var folder: String?
+
+    static let codex = Self(tool: .codex), claude = Self(tool: .claude)
+}
+
+/// A folder people chose, with the name they gave it.
+struct AgentAccount: Codable, Equatable, Identifiable, Sendable {
+    static let nameLimit = 14
+
+    var tool: AgentTool
+    var folder: String?
+    var name = ""
+
+    var source: AgentSource { AgentSource(tool: tool, folder: folder) }
+    var id: AgentSource { source }
 }
 
 enum AgentVerb: String, Sendable {

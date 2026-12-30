@@ -27,7 +27,7 @@ struct BackupSettings: View {
         } header: {
             Text("Back up and move")
         } footer: {
-            SectionNote("Copies, the shelf and connected accounts are not in the file. Anyone who has it can read your notes.")
+            SectionNote("Copies, the shelf and connected accounts are not in the file. Anyone who has it can read your notes.\(services.preferences.values.notesOptions.folder == nil ? "" : " Notes in the folder you chose are not in it.")")
         }
         .disabled(services.isDemo)
         .fileExporter(isPresented: isPresent($made), document: made, contentType: AppBackup.type, defaultFilename: made?.fileName) { result in

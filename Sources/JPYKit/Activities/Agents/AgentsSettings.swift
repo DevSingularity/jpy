@@ -18,7 +18,8 @@ struct AgentsSettings: View {
                 }
             }
         }
-        ClaudeLimitSettings()
+        AgentFolders(options: $model.options)
+        ClaudeLimitSettings(options: model.options)
         Section {
             Picker("Beside the camera", selection: $model.options.compact) {
                 ForEach(AgentsOptions.Compact.allCases, id: \.self) { mode in

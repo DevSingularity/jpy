@@ -28,8 +28,11 @@ enum ScriptText {
     static func tokens(in text: NSString) -> [Token] {
         let cues = cues(in: text)
         var marks = cues.map { Token(range: $0, kind: .cue) }
+        // Both come in order, so the cues before a word are behind every later word too.
+        var next = 0
         text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byWords, .substringNotRequired]) { _, range, _, _ in
-            if !cues.contains(where: { NSIntersectionRange($0, range).length > 0 }) { marks.append(Token(range: range, kind: .word)) }
+            while next < cues.count, NSMaxRange(cues[next]) <= range.location { next += 1 }
+            if next == cues.count || NSIntersectionRange(cues[next], range).length == 0 { marks.append(Token(range: range, kind: .word)) }
         }
         marks.sort { $0.range.location < $1.range.location }
 
