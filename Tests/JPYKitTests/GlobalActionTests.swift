@@ -237,6 +237,7 @@ import Testing
     private nonisolated static let rounds = ProcessInfo.processInfo.environment["JPY_TIMING"].flatMap(Int.init) ?? 0
 
     /// JPY_TIMING=5 scripts/test.sh -c release -Xswiftc -enable-testing --filter everyKeystroke
+    /// A Mac that has been busy for long slows its cores to a third, and then this fails without a change in the code.
     @Test(.enabled(if: rounds > 0)) func everyKeystrokeFitsAFrame() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()
