@@ -276,6 +276,13 @@ enum Renderer {
                 write(NotchRootView(services: services, place: place).frame(width: 760, height: 60).background { Color.gray },
                       size: CGSize(width: 760, height: 60), to: folder.appending(path: "closed-fullscreen-\(isCall ? "call" : "timer")\(side).png"))
             }
+            for look in Look.allCases {
+                let services = demoServices(), place = IslandPlace(display: 1, metrics: services.state.metrics)
+                (place.showsOnlyAlerts, services.preferences.values.keepsRightSideFree, services.preferences.values.appearanceOptions) = (true, isOneSided, look.options)
+                services.calendar.showDemoMeeting(place: "Studio 2")
+                write(NotchRootView(services: services, place: place).frame(width: 760, height: 60).background { Color.gray },
+                      size: CGSize(width: 760, height: 60), to: folder.appending(path: "closed-fullscreen-meeting\(side)-\(look.rawValue).png"))
+            }
             island("closed-place\(side)", height: 60) {
                 ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
                 $0.preferences.values.calendarOptions.closedText = .place

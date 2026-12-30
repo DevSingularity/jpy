@@ -47,7 +47,7 @@ struct GeneralSettings: View {
                 Text("Every display").tag(DisplayChoice.every)
             }
             Toggle("Hide in full screen", isOn: $preferences.values.hidesInFullscreen)
-            Toggle("Except calls and timers", isOn: $preferences.values.showsAlertsInFullscreen).disabled(!preferences.values.hidesInFullscreen)
+            Toggle("Except meetings and timers", isOn: $preferences.values.showsAlertsInFullscreen).disabled(!preferences.values.hidesInFullscreen)
             Toggle(isOn: $preferences.values.tucksAway) {
                 Text("Tuck away when empty")
                 Text("On a display without a camera, leaves a thin line at the top edge to point at.")
@@ -55,7 +55,7 @@ struct GeneralSettings: View {
         } header: {
             Text("Displays")
         } footer: {
-            SectionNote("In full screen, jpy comes back when a call starts or a timer ends. It stays away during films and slides, and while macOS says the screen is recorded or shared.")
+            SectionNote("In full screen, jpy comes back when a call or a meeting starts, and when a timer ends. It stays away during films and slides, and while macOS says the screen is recorded or shared.")
         }
         DataSettings(services: services)
     }

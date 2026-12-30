@@ -71,7 +71,7 @@ struct PreferenceValues: Codable, Equatable {
     var timerSound = true
     var calmMotion = false
     var hidesInFullscreen = true
-    /// A call that starts and a timer that ended still show there.
+    /// A meeting that starts and a timer that ended still show there.
     var showsAlertsInFullscreen = true
     var display = DisplayChoice.notch
     /// Without a camera to hide, a closed notch with nothing to show leaves only a line at the edge.

@@ -50,7 +50,7 @@ enum SettingsIndex {
         (.general, [
             ("Open at login", "Start, Launch, Startup"), ("Open on hover", "Pointer, Mouse"), ("Hover delay", "Speed, Wait"),
             ("Tap the trackpad", "Haptic, Feedback, Vibration, Feel"), ("Grow for files", "Drag, Drop, Shelf"),
-            ("Hide in full screen", "Fullscreen, Video, Games"), ("Except calls and timers", "Fullscreen, Meeting, Join, Alarm"), ("Tuck away when empty", "Hide, External display, Monitor, No notch, Auto-hide, Menu bar"), ("Show on", "Every display, Monitor, External screen"),
+            ("Hide in full screen", "Fullscreen, Video, Games"), ("Except meetings and timers", "Fullscreen, Calls, Event, Join, Alarm"), ("Tuck away when empty", "Hide, External display, Monitor, No notch, Auto-hide, Menu bar"), ("Show on", "Every display, Monitor, External screen"),
             ("Check for updates", "Version, New version, Release"), ("Check once a week", "Update, Automatic"),
             ("Back up", "Backup, Save a backup, Export, Move to another Mac, Transfer"), ("Restore", "Open a backup, Import, New Mac, Migrate"),
             ("Feedback", "Report a bug, Idea, Feature request, Contact, Help, Problem"),

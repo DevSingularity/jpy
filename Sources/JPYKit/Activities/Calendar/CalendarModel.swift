@@ -33,6 +33,8 @@ final class CalendarModel: ActivityModel {
     /// When the last call joined on time starts. Nothing up to then is worth announcing any more.
     private var joined = Date.distantPast
     private var joinedID: CalendarEvent.ID?
+    /// Events somebody does not want to hear about any more. Until jpy quits, by then they are over.
+    private var skipped: Set<CalendarEvent.ID> = []
     /// Opens the note with this heading, or starts it. Services sets it.
     @ObservationIgnored var writeNote: (String) -> Void = { _ in }
 
@@ -106,6 +108,22 @@ final class CalendarModel: ActivityModel {
         options.announcesCalls && access == .granted ? NextEvent.startingCall(in: announced, at: now) : nil
     }
 
+    /// The meeting to come back for in full screen, where there is no call to join.
+    var startingMeeting: CalendarEvent? { access == .granted ? NextEvent.startingMeeting(in: announced, at: now) : nil }
+
+    /// Worth offering for what the closed notch would still announce.
+    func canSkip(_ event: CalendarEvent) -> Bool {
+        preferences.values.showsWhileClosed(.calendar) && NextEvent.counts(event) && event.end > now && options.announces(event, calendar: calendar)
+    }
+
+    func isSkipped(_ event: CalendarEvent) -> Bool { skipped.contains(event.id) }
+
+    /// Only jpy forgets about it. The event stays as it is.
+    func skip(_ event: CalendarEvent, _ skips: Bool = true) {
+        if skips { skipped.insert(event.id) } else { skipped.remove(event.id) }
+        planTick()
+    }
+
     /// The event beside the camera has a call that starts in a few minutes.
     var comingCall: CalendarEvent? {
         guard startingCall == nil, access == .granted, let next = NextEvent.due(in: announced, at: now, notice: options.notice), next.meeting != nil else { return nil }
@@ -123,14 +141,14 @@ final class CalendarModel: ActivityModel {
 
     /// The tile glows while something is about to start, whatever the closed notch shows.
     var isDueSoon: Bool {
-        schedule(for: today).map { NextEvent.due(in: $0.events, at: now, notice: options.notice) != nil } ?? false
+        schedule(for: today).map { NextEvent.due(in: $0.events.filter { !isSkipped($0) }, at: now, notice: options.notice) != nil } ?? false
     }
 
     var browsers: [CallBrowser] { isDemo ? CallBrowser.samples : CallBrowser.installed() }
 
     var options: CalendarOptions { preferences.values.calendarOptions }
 
-    private var announced: [CalendarEvent] { shown(soon).filter { $0.start > joined && $0.id != joinedID && options.announces($0, calendar: calendar) } }
+    private var announced: [CalendarEvent] { shown(soon).filter { $0.start > joined && $0.id != joinedID && !isSkipped($0) && options.announces($0, calendar: calendar) } }
 
     /// nil while that day is still loading.
     func schedule(for day: Date) -> DaySchedule? {
@@ -514,8 +532,6 @@ extension CalendarModel {
     /// The day of the sample events, some minutes into the call at 10:17.
     func showDemoEvent() { openedID = nearby?.events.first { !$0.guests.isEmpty }?.id }
 
-    func showDemoCall(minutesLate: Int) { now += TimeInterval((5 + minutesLate) * 60) }
-}
     /// Lunch, as it starts.
     func showDemoMeeting(place: String?) {
         guard let index = soon.firstIndex(where: { $0.title.hasPrefix("Lunch") }) else { return }
@@ -523,3 +539,5 @@ extension CalendarModel {
         now = soon[index].start
     }
 
+    func showDemoCall(minutesLate: Int) { now += TimeInterval((5 + minutesLate) * 60) }
+}

@@ -70,6 +70,9 @@ struct EventList: View {
             if event.end > model.now { Button("Join") { model.join(event) } }
             Button("Copy the \(meeting.service) link") { model.copyLink(meeting) }
         }
+        if model.canSkip(event) {
+            Button(model.isSkipped(event) ? "Announce again" : "Do not announce") { model.skip(event, !model.isSkipped(event)) }
+        }
         Button("Write a note") { model.writeNote(event.noteHeading(calendar: model.calendar)) }
         Button("Open in Calendar") { CalendarLinks.open(event) }
     }
