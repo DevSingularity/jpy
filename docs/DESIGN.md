@@ -57,6 +57,8 @@ A gradient here is light on a surface, never decoration.
 
 - Every control answers within one frame: hover, press and keyboard focus all look different.
 - Things seen a hundred times a day do not animate. Search and clipboard appear at once and results never fade in.
+- When the closed notch goes from one thing to another, the old one fades out before the new one can be read.
+- A tap in the trackpad only where a finger rests on it: opening by hover, by swipe or with a file. Never on a click, and never without something to see.
 - Numbers roll, they do not blink. Layout never moves when a value changes width.
 - Icons share one optical size and weight in a row. Baselines line up across a tile.
 - Real content first: thumbnails, app icons, colour swatches. No placeholder art.
@@ -92,6 +94,7 @@ The same key does the same thing in every component. New ones use these before a
 - Opened with the keyboard, the panel starts in the first tile. Opened with the pointer, it never takes the keyboard from the app in front.
 - A click takes the keyboard only for what needs keys: text, the tape, the hours in Clocks, the script. A click on a button, such as the arrows to another day, leaves the typing with the app in front.
 - Escape closes a panel that was opened on purpose, by a click, a swipe, a shortcut or the menu, also while the app in front has the keyboard. After resting the pointer on the notch, Escape still belongs to that app, until you click or swipe in the panel.
+- A swipe up closes the panel, except where a list or a script scrolls under the fingers.
 - In long text Tab types a tab, and Control Tab leaves, as everywhere in macOS.
 - A field with results under it keeps the keyboard, and the arrows choose a result.
 - Buttons take Tab when Keyboard navigation is on in System Settings, as in other Mac apps. Text, the tape, the hour slider and the script always do.

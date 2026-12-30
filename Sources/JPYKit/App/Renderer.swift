@@ -19,6 +19,7 @@ enum Renderer {
         island("closed-idle", height: 60) { $0.preferences.values.compactOrder = [] }
         island("closed-one", height: 60) { $0.preferences.values.compactOrder = [.timer] }
         island("closed-two", height: 60) { _ in }
+        island("closed-landing", height: 90) { $0.state.landing = 1 }
         for activity in ActivityID.closedChoices {
             island("closed-\(activity.rawValue)", height: 60) { $0.preferences.values.compactOrder = [activity] }
         }

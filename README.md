@@ -81,7 +81,8 @@ A component does not need a place in the notch. Open it from Search, with its ow
 ## Open it
 
 - Point at the notch, click it, or swipe down on it with two fingers.
-- Swipe sideways to change pages.
+- Swipe sideways to change pages, and up to close it.
+- Drag a file close to the closed notch, and it grows so you can drop the file on it.
 - Right-click a component to customize or remove it.
 - Change the colours and letters in Settings, **Appearance**.
 

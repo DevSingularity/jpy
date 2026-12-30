@@ -26,8 +26,10 @@ struct GeneralSettings: View {
                 }
             }
             .disabled(!preferences.values.opensOnHover)
+            Toggle("Tap the trackpad", isOn: $preferences.values.tapsTrackpad)
+            Toggle("Grow for files", isOn: $preferences.values.growsForFiles)
         } footer: {
-            SectionNote("A click or a two-finger swipe down always works.")
+            SectionNote("A click or a two-finger swipe down always opens the notch, and a swipe up closes it. You feel a light tap when it opens. The closed notch grows when you drag a file close to it, so it is easier to hit.")
         }
     }
 }
