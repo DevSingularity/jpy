@@ -25,7 +25,7 @@ struct SystemView: View {
     }
 
     private var readingNotice: some View {
-        Notice(symbol: "waveform", title: "Reading", message: "Updates every \(model.options.refresh.seconds) seconds.")
+        Notice(symbol: "waveform", title: "Loading readings", message: "Updates every \(model.options.refresh.seconds) seconds.")
     }
 
     private func readingsAndApps(_ current: SystemSeries) -> some View {

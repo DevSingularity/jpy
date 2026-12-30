@@ -37,7 +37,7 @@ struct PullsView: View {
     }
 
     private var loading: some View {
-        Notice(symbol: ActivityID.pulls.symbol, title: "Checking GitHub", message: "Looking for reviews and open pull requests.")
+        Notice(symbol: ActivityID.pulls.symbol, title: "Loading pull requests")
     }
 
     private func wide(_ lists: PullLists) -> some View {

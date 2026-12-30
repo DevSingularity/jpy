@@ -33,7 +33,7 @@ struct AgentsView: View {
         .onChange(of: options.hero) { _, _ in selected = nil }
     }
 
-    private var reading: some View { Notice(symbol: "terminal", title: "Reading activity") }
+    private var reading: some View { Notice(symbol: "terminal", title: "Loading activity") }
 
     @ViewBuilder
     private func usage(_ snapshot: AgentSnapshot, of tool: AgentTool) -> some View {
@@ -125,7 +125,7 @@ private struct AgentUsageChart: View {
         let isReading = days.contains { !$0.isRead }
         return VStack(alignment: .leading, spacing: 4) {
             AgentChartHead(title: current.map { "\(dateLabel($0.date)) · \($0.isRead ? $0.tokens?.shortAgentCount ?? "No data" : "Being read")" }
-                 ?? (isReading ? days.last?.isRead == true ? "Reading older days" : "Reading usage" : tokensLead ? "Daily tokens" : "Tokens · 14 days"),
+                 ?? (isReading ? days.last?.isRead == true ? "Loading older days" : "Loading usage" : tokensLead ? "Daily tokens" : "Tokens · 14 days"),
                            isLit: current != nil, symbol: "folder.fill", label: "Show share of each project", toggle: showProjects)
                 .help("Input and output tokens, including cache writes and excluding cache reads.")
             HStack(alignment: .bottom, spacing: 3) {

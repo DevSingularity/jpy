@@ -24,7 +24,7 @@ struct AgentProjects: View {
     }
 
     private var title: String {
-        guard let spending else { return "Reading usage" }
+        guard let spending else { return "Loading usage" }
         let start = spending.isLimit ? "since \(spending.since.formatted(date: .omitted, time: .shortened))" : "today"
         return size == .full ? "Projects · \(start)" : start.prefix(1).uppercased() + start.dropFirst()
     }

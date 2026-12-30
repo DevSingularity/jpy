@@ -68,7 +68,7 @@ struct DevicesView: View {
         case nil where model.hasFailed:
             Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read your devices", actionTitle: "Try again", action: model.retry)
         case nil:
-            Notice(symbol: ActivityID.devices.symbol, title: "Looking for devices")
+            Notice(symbol: ActivityID.devices.symbol, title: "Loading devices")
         case .off:
             Notice(symbol: ActivityID.devices.symbol, title: "Bluetooth is off", message: "Turn it on to see your devices.",
                    actionTitle: "Open System Settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!) }
