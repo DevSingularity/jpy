@@ -19,10 +19,11 @@ import Testing
     private let defaults = MemoryDefaults()
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-windows-\(UUID().uuidString)")
 
-    /// Real models, which do nothing before they start. Only Clocks, System, Timer and Mirror are opened, and none of them reads the user's files.
+    /// Real models, which do nothing before they start. Only Clocks, System, Timer, Mirror and a Teleprompter with its own folder are opened, and none of them reads the user's files.
     init() {
         TestWindows.refusesOtherProcesses
-        services = Services(preferences: Preferences(defaults: nil))
+        let preferences = Preferences(defaults: nil)
+        services = Services(preferences: preferences, prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil))
         windows = Self.make(services, defaults, desk)
     }
 
@@ -40,6 +41,52 @@ import Testing
     private func key(_ code: UInt16, _ characters: String = "\u{1B}", _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
         try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
                                       characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+    }
+
+    // MARK: Hiding from recordings
+
+    /// macOS hides a window only once, so each time it is shown again a new one has to take over.
+    @Test func hidingTheScriptAgainGetsANewWindow() async throws {
+        defer { clean(); try? FileManager.default.removeItem(at: folder) }
+        func hide(_ hides: Bool) { services.preferences.values.prompterOptions.hidesFromScreenSharing = hides }
+        hide(true)
+        windows.show(.prompter)
+        services.prompter.paste((1...80).map { "Line \($0) of the script." }.joined(separator: "\n"))
+        services.prompter.move(by: 7)
+        services.prompter.isEditing = true
+        desk.pointer = CGPoint(x: 600, y: 600)
+        windows.drag(.prompter)
+        desk.pointer = CGPoint(x: 640, y: 560)
+        windows.drag(.prompter)
+        windows.drop(.prompter)
+        var old = try panel(.prompter)
+        try await eventually("the editor") { old.contentView?.layoutSubtreeIfNeeded(); return editor(in: old.contentView) != nil }
+        let text = try #require(editor(in: old.contentView)), frame = old.frame, position = services.prompter.position(at: .now)
+        old.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: 12, length: 4))
+        #expect(old.sharingType == .none && position > 0)
+        for _ in 1...2 {
+            hide(false)
+            try await eventually("a new window") { windows.open[.prompter]?.panel !== old }
+            let new = try panel(.prompter)
+            #expect(new.sharingType != .none && new.frame == frame && old.contentView !== text.superview && !old.isVisible)
+            #expect(new.firstResponder === text && text.selectedRange() == NSRange(location: 12, length: 4))
+            #expect(windows.open[.prompter]?.isPinned == true && services.prompter.isEditing)
+            #expect(services.prompter.position(at: .now) == position)
+            hide(true)
+            try await eventually("hidden") { new.sharingType == .none }
+            #expect(try panel(.prompter) === new, "Hiding needs no other window")
+            old = new
+        }
+        windows.togglePin(.prompter)
+        services.prompter.isEditing = false
+        old.sendEvent(try key(53))
+        #expect(windows.open.isEmpty, "Escape still reaches it")
+    }
+
+    private func editor(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        return view as? NSTextView ?? view.subviews.lazy.compactMap { editor(in: $0) }.first
     }
 
     // MARK: Running

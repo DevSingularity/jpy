@@ -25,6 +25,13 @@ final class StandaloneWindow {
 
     /// The clipboard's search button asks for its history. No other component has a second screen.
     var isTall: Bool { activity == .clipboard && state.tall == .clipboard }
+
+    fileprivate func hideFromCapture(_ hides: Bool) {
+        panel.hideFromCapture(hides) {
+            panel = StandalonePanel(replacing: panel)
+            return panel
+        }
+    }
 }
 
 /// Opens any component in a window of its own. Search, shortcuts, links and the notch all end up here.
@@ -88,7 +95,7 @@ final class StandaloneWindows {
         if activity == .prompter {
             // Recordings skip the script where the capture tool honours this, as in the notch.
             window.privacy = ChoiceWatch { [services] in services.preferences.values.prompterOptions.hidesFromScreenSharing } onChange: { [weak window] hides in
-                window?.panel.sharingType = hides ? .none : .readOnly
+                window?.hideFromCapture(hides)
             }
         }
         syncWatching()
@@ -101,9 +108,7 @@ final class StandaloneWindows {
     func close(_ activity: ActivityID) {
         guard let window = open.removeValue(forKey: activity) else { return }
         // No fade out: the keyboard goes back to the app in front at once.
-        window.panel.orderOut(nil)
-        // A fade in nobody can see never ends, and macOS keeps the window until it does. Only a new animation replaces it.
-        NSAnimationContext.runAnimationGroup { $0.duration = 0; window.panel.animator().alphaValue = 1 }
+        window.panel.putAway()
         services.viewDisappeared(activity)
         syncWatching()
         // Later, because a button inside can be what closed it.

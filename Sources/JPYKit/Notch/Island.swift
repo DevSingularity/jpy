@@ -103,20 +103,11 @@ final class Island {
         host.frame = CGRect(x: axis - reach - frame.minX, y: 0, width: reach * 2, height: frame.height)
     }
 
-    /// Keeps the window out of recordings, or lets it back in. macOS hides a window only once: after it has been shown again,
-    /// hiding it does nothing and nothing says so. A new window takes over instead.
     func hideFromCapture(_ hides: Bool) {
-        guard !hides else { return panel.sharingType = .none }
-        guard panel.sharingType == .none else { return }
-        let old = panel, content = old.contentView
-        panel = NotchPanel()
-        panel.collectionBehavior = old.collectionBehavior
-        panel.setFrame(old.frame, display: false)
-        old.contentView = nil
-        panel.contentView = content
-        if old.isVisible { panel.orderFrontRegardless() }
-        if old.isKeyWindow { panel.makeKey() }
-        old.orderOut(nil)
+        panel.hideFromCapture(hides) {
+            panel = NotchPanel()
+            return panel
+        }
     }
 
     func remove() {

@@ -7,7 +7,7 @@ final class StandalonePanel: NSPanel {
     var escape: () -> Bool = { false }
     var dismiss: () -> Void = {}
 
-    init(title: String, content: some View) {
+    private init(title: String) {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         self.title = title
         isOpaque = false
@@ -19,9 +19,19 @@ final class StandalonePanel: NSPanel {
         level = .floating
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         appearance = NSAppearance(named: .darkAqua)
+    }
+
+    convenience init(title: String, content: some View) {
+        self.init(title: title)
         let host = FirstClickHost(rootView: content)
         host.sizingOptions = []
         contentView = host
+    }
+
+    /// Everything but the content, which moves over later.
+    convenience init(replacing old: StandalonePanel) {
+        self.init(title: old.title)
+        (escape, dismiss) = (old.escape, old.dismiss)
     }
 
     override var canBecomeKey: Bool { true }
