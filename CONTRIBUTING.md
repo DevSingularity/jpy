@@ -14,6 +14,9 @@ scripts/package.sh                    # dist/jpy.app
 scripts/screenshots.sh                # the pictures in docs/images
 ```
 
+After a macOS update, or a change in `Notch`, `Standalone` or `Quick`, run `scripts/livecheck.sh`. It drives the real windows far outside your displays.
+`scripts/livecheck.sh --measure` prints what jpy costs: processor, memory, and the time it takes to open.
+
 For a plain `swift build`, run `source scripts/env.sh` first. It picks an SDK that works with the Command Line Tools.
 
 To run the app with sample data instead of your own:
