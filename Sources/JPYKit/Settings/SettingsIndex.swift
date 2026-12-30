@@ -85,7 +85,7 @@ enum SettingsIndex {
             ("Preview alert", "Sample"), ("Play preview", "Example"), ("Replace system alerts", "Media keys, Overlay"),
         ]),
         (.component(.calendar), [
-            ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Offer Mirror before calls", "Camera, Meeting, Suggestion"), ("Only in working hours", "Quiet, Weekend"),
+            ("Calendar access", "Permission"), ("Beside the camera", "While closed"), ("Appears", "Minutes before, Notice"), ("Widen for calls", "Meetings"), ("Alert on every display", "Full screen, Reminder, Meeting, Late, Snooze, Large"), ("Time left while an event runs", "Remaining, End, While closed"), ("Offer Mirror before calls", "Camera, Meeting, Suggestion"), ("Only in working hours", "Quiet, Weekend"),
             ("Day strip", "Week, Monday, Sunday"), ("List", "Days ahead"), ("All-day events", ""), ("Declined events", ""), ("Open calls in", "Browser, Join, Meeting, Google Meet, Safari, Chrome, Firefox"), ("Add new events to", "Default calendar"), ("Sync accounts", "Refresh"),
         ]),
         (.component(.weather), [

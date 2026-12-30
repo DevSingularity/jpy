@@ -98,7 +98,7 @@ import Testing
     }
 
     /// Weather has six and a link to its data. The tools to choose from are one list, and so are your calendars.
-    @Test(arguments: [(.weather, 7), (.system, 7), (.calendar, 7), (.tools, 8)] as [(ActivityID, Int)])
+    @Test(arguments: [(.weather, 7), (.system, 7), (.calendar, 8), (.tools, 8)] as [(ActivityID, Int)])
     func aLongPageShowsWhatPeopleChangeAndSearchFindsTheRest(activity: ActivityID, inSight: Int) throws {
         let section = SettingsSection.component(activity), navigation = SettingsNavigation()
         navigation.section = section

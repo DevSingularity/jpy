@@ -378,6 +378,7 @@ enum Renderer {
                 }
             }
         }
+        renderMeetingAlert(to: folder)
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
         renderSetups(to: folder)
@@ -454,6 +455,47 @@ enum Renderer {
         services.preferences.values[shortcut: .act(.join)] = HotKey(keyCode: 38, modifiers: [.control, .option])
         write(Form { ShortcutsSettings(quick: services.quick, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 960)
             .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 960), to: folder.appending(path: "shortcuts-clash.png"))
+    }
+
+    /// The large alert, as one display sees it.
+    private static func renderMeetingAlert(to folder: URL) {
+        func scene(_ name: String, minutesLate: Int = -1, count: Int = 1, showsDetails: Bool = true, title: String? = nil, place: String? = nil, look: Look? = look,
+                   size: CGSize = CGSize(width: 1470, height: 956), locale: Locale = .current) {
+            let services = demoServices(), calendar = services.calendar
+            calendar.showDemoAlert(minutesLate: minutesLate, count: count, title: title, place: place)
+            guard let card = MeetingAlertCard(events: calendar.alert.events, now: calendar.now, showsDetails: showsDetails, locale: locale) else { return }
+            write(MeetingAlertView(card: card, canWaitForTheStart: calendar.alert.canWaitForTheStart(at: calendar.now), isStill: true)
+                .environment(\.component, .calendar).appearance((look ?? .original).options, hasCamera: false).frame(width: size.width, height: size.height).background { Wallpaper() },
+                size: size, to: folder.appending(path: "meeting-alert-\(name).png"))
+        }
+        scene("one")
+        scene("early", minutesLate: -5)
+        scene("now", minutesLate: 0)
+        scene("late", minutesLate: 2)
+        scene("several", count: 3)
+        scene("many", count: 6)
+        scene("unknown", showsDetails: false)
+        for look in Look.allCases { scene("look-\(look.rawValue)", minutesLate: -3, look: look) }
+        scene("german", minutesLate: -5, title: "Abstimmung der Donaudampfschifffahrtsgesellschaft über die Barrierefreiheit der neuen Anlegestellen im nächsten Frühjahr",
+              place: "Besprechungsraum Harburg, Straße der Städtepartnerschaften 114, 21073 Hamburg", locale: Locale(identifier: "de_DE"))
+        scene("small", minutesLate: -5, title: "Quarterly planning with everyone", size: CGSize(width: 720, height: 1024), locale: Locale(identifier: "en_US"))
+        for isOneSided in [false, true] {
+            let services = demoServices()
+            (services.preferences.values.compactOrder, services.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
+            services.preferences.values.calendarOptions.showsTimeLeft = true
+            services.calendar.showDemoCall(minutesLate: 12)
+            write(NotchRootView(services: services).frame(width: 760, height: 60).background { Desktop() }, size: CGSize(width: 760, height: 60),
+                  to: folder.appending(path: "meeting-left\(isOneSided ? "-left" : "").png"))
+        }
+        let waiting = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        for (name, size, width) in [("half", ActivitySize.half, Theme.halfWidth), ("full", .full, Theme.fullWidth)] {
+            write(waiting.view(for: .calendar, size: size).frame(width: width, height: Theme.contentHeight).padding(Theme.margin).foregroundStyle(Theme.primary).background(Theme.ink).environment(\.colorScheme, .dark),
+                  size: CGSize(width: width + Theme.margin * 2, height: Theme.contentHeight + Theme.margin * 2), to: folder.appending(path: "meeting-loading-\(name).png"))
+        }
+        let services = demoServices()
+        services.preferences.values.calendarOptions.alert = .one
+        write(Form { CalendarSettings(model: services.calendar, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 900), to: folder.appending(path: "meeting-settings.png"))
     }
 
     /// Setups that come by themselves.
