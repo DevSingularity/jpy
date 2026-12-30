@@ -78,6 +78,10 @@ final class ShelfModel: ActivityModel {
             guard let file = ShelfInbox.read(note) else { return }
             MainActor.assumeIsolated { self?.receive(file.data, named: file.name) }
         }
+        // A disk that was full may have room by now. What the list does not name is cleared up at the next start.
+        inbox.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.saveFailed == true { self?.save() } }
+        }
         watch = ChoiceWatch { [preferences = self.preferences] in preferences.values.shelfOptions } onChange: { [weak self] _ in
             self?.removeExpired()
             self?.syncDragWatcher()

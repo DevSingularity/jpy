@@ -61,8 +61,9 @@ final class ShelfArrivals {
         if waiting.isEmpty { stop() }
     }
 
+    /// Finder makes a copy under its own name. A renamed one was there before, such as the older file somebody puts in the Trash after Stop.
     private nonisolated static func isNew(_ flags: FSEventStreamEventFlags) -> Bool {
-        Int(flags) & (kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRenamed) != 0
+        Int(flags) & (kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRenamed) == kFSEventStreamEventFlagItemCreated
     }
 
     /// The same name elsewhere, or with something added, as in "Report 2.pdf" and "Report copy.pdf".
