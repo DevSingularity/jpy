@@ -20,8 +20,8 @@ struct ChipStyle: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
             configuration.label
                 .background(isHovering ? style.hover : style.fill, in: shape)
-                .contentShape(shape)
-                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+                .contentShape([.interaction, .focusEffect], shape)
+                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : Theme.disabled)
                 .onHover { isHovering = $0 }
                 .animation(Theme.content, value: isHovering)
         }

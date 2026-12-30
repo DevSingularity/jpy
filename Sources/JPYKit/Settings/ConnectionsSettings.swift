@@ -2,13 +2,19 @@ import AppKit
 import SwiftUI
 
 struct ConnectionsSettings: View {
-    let connections: Connections
+    let services: Services
 
     var body: some View {
         Section {
-            ForEach(ConnectorID.allCases) { ConnectorRow(connector: $0, connections: connections) }
+            ForEach(ConnectorID.allCases) { connector in
+                if connector == .googleCalendar {
+                    GoogleGuide(model: services.calendar, preferences: services.preferences)
+                } else {
+                    ConnectorRow(connector: connector, connections: services.connections)
+                }
+            }
         } footer: {
-            SectionNote("Tokens stay in your Keychain and go only to the service they belong to. jpy has no server.")
+            SectionNote("Tokens stay in your Keychain and go only to their own service.")
         }
     }
 }
@@ -25,17 +31,17 @@ private struct ConnectorRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: connector.symbol).frame(width: 22).foregroundStyle(.secondary)
+                Image(systemName: connector.symbol).frame(width: 22).foregroundStyle(.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(connector.title)
                     Text(connector.summary).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                action
+                action.accessibilityHint(connector.title)
             }
             if isEditing { editor }
             if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
-            if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
+            if let failure { Caution(failure, isError: true) }
         }
         .padding(.vertical, 2)
     }
@@ -44,7 +50,7 @@ private struct ConnectorRow: View {
     private var action: some View {
         switch connector.method {
         case .system:
-            Button("Open settings") { openURL(systemPane) }
+            Button("Open System Settings") { openURL(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders")!) }
         case .link:
             Button(isEditing ? "Cancel" : "Add") { toggleEditor() }
         case .token:
@@ -81,12 +87,6 @@ private struct ConnectorRow: View {
 
     private var trimmed: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var systemPane: URL {
-        connector == .reminders
-            ? URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders")!
-            : URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension")!
-    }
-
     private func toggleEditor() {
         isEditing.toggle()
         input = ""
@@ -115,7 +115,7 @@ private struct ConnectorRow: View {
     /// The Calendar app handles subscriptions, repeating events included.
     private func subscribe() {
         guard let address = CalendarLink(trimmed) else {
-            failure = "That is not a calendar address. It should start with https or webcal."
+            failure = "A calendar address starts with https or webcal."
             return
         }
         toggleEditor()
@@ -123,13 +123,13 @@ private struct ConnectorRow: View {
         case .open(let url):
             openURL(url)
         case .paste(let text):
-            let board = NSPasteboard.general
-            board.clearContents()
-            board.setString(text, forType: .string)
-            // Keeps a secret address out of clipboard histories.
-            board.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+            Clipboard.write {
+                $0.setString(text, forType: .string)
+                // Keeps a secret address out of clipboard histories.
+                $0.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+            }
             if let calendar = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") { openURL(calendar) }
-            note = "The address is copied. In Calendar, choose File, then New Calendar Subscription, and paste it."
+            note = "Address copied. In Calendar, choose File, New Calendar Subscription, and paste it."
         }
     }
 }

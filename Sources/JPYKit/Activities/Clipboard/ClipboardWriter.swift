@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import UniformTypeIdentifiers
 
 /// Puts a kept copy back on a pasteboard.
@@ -19,14 +20,28 @@ enum ClipboardWriter {
             } else if let data = payload.image {
                 let type = item.image.flatMap { UTType(filenameExtension: ($0 as NSString).pathExtension) } ?? .png
                 content.setData(data, forType: .init(type.identifier))
+                let others = [UTType.png, .tiff].filter { $0 != type }.map { NSPasteboard.PasteboardType($0.identifier) }
+                content.setDataProvider(ClipboardPictureConverter(data: data), forTypes: others)
             }
         case .link:
             content.setString(item.text, forType: .string)
             if !plain { content.setString(item.text, forType: .URL) }
         case .text, .color:
             content.setString(payload.text, forType: .string)
-            if !plain, let rich = payload.rich { content.setData(rich.data, forType: .init(rich.type)) }
+            if !plain { for rich in payload.rich { content.setData(rich.data, forType: .init(rich.type)) } }
         }
         return [content]
+    }
+}
+
+/// Many apps take only PNG or only TIFF. The picture is converted when one of them asks, not before.
+private final class ClipboardPictureConverter: NSObject, NSPasteboardItemDataProvider {
+    private let data: Data
+    init(data: Data) { self.data = data }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let wanted = UTType(type.rawValue),
+              let converted = ClipboardReader.convert(source, to: wanted) else { return }
+        item.setData(converted, forType: type)
     }
 }

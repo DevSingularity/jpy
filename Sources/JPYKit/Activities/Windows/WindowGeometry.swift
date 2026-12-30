@@ -5,12 +5,9 @@ import Foundation
 struct DisplayArea: Equatable, Sendable {
     var frame: CGRect
     var usable: CGRect
+}
 
-    init(frame: CGRect, usable: CGRect) {
-        self.frame = frame
-        self.usable = usable
-    }
-
+extension DisplayArea {
     /// From AppKit rects, whose y grows upwards from the bottom of the main display.
     init(frame: CGRect, visible: CGRect, safeTop: CGFloat, mainHeight: CGFloat) {
         func flip(_ rect: CGRect) -> CGRect { CGRect(x: rect.minX, y: mainHeight - rect.maxY, width: rect.width, height: rect.height) }
@@ -98,6 +95,13 @@ enum WindowGeometry {
     static func isClose(_ a: CGRect, _ b: CGRect, tolerance: CGFloat = tolerance) -> Bool {
         abs(a.minX - b.minX) <= tolerance && abs(a.minY - b.minY) <= tolerance
             && abs(a.maxX - b.maxX) <= tolerance && abs(a.maxY - b.maxY) <= tolerance
+    }
+
+    /// Nothing moved and there was somewhere to go. A window that keeps its own size can already be in place.
+    static func isRefused(_ target: CGRect, before: CGRect, after: CGRect, usable: CGRect?) -> Bool {
+        guard isClose(after, before, tolerance: 1), !isClose(target, before, tolerance: 1) else { return false }
+        guard let usable else { return true }
+        return !isClose(CGRect(origin: origin(for: after.size, wanted: target, in: usable), size: after.size), after, tolerance: 1)
     }
 
     /// Some windows refuse to shrink. Keep the edge that was asked for, then keep it on the display.

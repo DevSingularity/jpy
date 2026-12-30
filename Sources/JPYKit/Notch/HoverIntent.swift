@@ -1,5 +1,12 @@
-import CoreGraphics
-import Foundation
+import AppKit
+
+/// Where the pointer is and what it is doing. A check without a person can hold its own.
+struct Pointer {
+    var location: () -> CGPoint = { NSEvent.mouseLocation }
+    var isPressed: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+    /// A window dropped at the top edge leaves the pointer on the island.
+    var hasJustDropped: () -> Bool = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDragged) < 0.3 }
+}
 
 /// Tells someone reaching for the island from someone passing it on the way to a menu.
 struct HoverIntent {

@@ -41,7 +41,8 @@ final class CaptureModel: ActivityModel {
     @ObservationIgnored private let tool: any CaptureTaking
     @ObservationIgnored private let access: CaptureAccess
     @ObservationIgnored private let store: CaptureStore
-    @ObservationIgnored private let pasteboard: NSPasteboard
+    @ObservationIgnored private let given: NSPasteboard?
+    @ObservationIgnored private lazy var pasteboard = given ?? Clipboard.general
     @ObservationIgnored private let inbox: NotificationCenter
     @ObservationIgnored private let pause: (Duration) async throws -> Void
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -49,9 +50,9 @@ final class CaptureModel: ActivityModel {
     @ObservationIgnored let thumbnails = CaptureThumbnails()
 
     init(preferences: Preferences? = nil, tool: any CaptureTaking = SystemCaptureTool(), access: CaptureAccess = .system, store: CaptureStore = .standard,
-         pasteboard: NSPasteboard = .general, inbox: NotificationCenter = .default, pause: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+         pasteboard: NSPasteboard? = nil, inbox: NotificationCenter = .default, pause: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.preferences = preferences ?? Preferences(defaults: nil)
-        (self.tool, self.access, self.store, self.pasteboard, self.inbox, self.pause) = (tool, access, store, pasteboard, inbox, pause)
+        (self.tool, self.access, self.store, given, self.inbox, self.pause) = (tool, access, store, pasteboard, inbox, pause)
     }
 
     var compact: CompactItem? { nil }
@@ -67,6 +68,13 @@ final class CaptureModel: ActivityModel {
         guard visible, !isDemo else { return }
         stored = store.load()
         if access.isGranted() { needsPermission = false }
+    }
+
+    func escape() -> Bool {
+        if case .waiting = phase { cancel(); return true }
+        guard needsPermission || problem != nil else { return false }
+        (needsPermission, problem) = (false, nil)
+        return true
     }
 
     func loadDemo() {
@@ -156,11 +164,8 @@ final class CaptureModel: ActivityModel {
 
     private func read(_ file: URL, as mode: CaptureReader.Mode, isTemporary: Bool) async {
         phase = .reading
-        let joins = options.joinsLines
-        let result = await Task.detached(priority: .userInitiated) { () -> CaptureReading? in
-            defer { if isTemporary { try? FileManager.default.removeItem(at: file) } }
-            return CaptureReader.read(file, as: mode, joinsLines: joins)
-        }.value
+        let result = await CaptureReader.read(file, as: mode, joinsLines: options.joinsLines)
+        if isTemporary { try? FileManager.default.removeItem(at: file) }
         guard !Task.isCancelled else { return }
         guard let result else { return fail(mode == .code ? .noCode : .noText) }
         reading = result
@@ -187,8 +192,7 @@ final class CaptureModel: ActivityModel {
 
     func copy(_ reading: CaptureReading) {
         guard !isDemo else { return }
-        pasteboard.clearContents()
-        pasteboard.setString(reading.text, forType: .string)
+        Clipboard.write(to: pasteboard) { $0.setString(reading.text, forType: .string) }
     }
 
     func dismissReading() { reading = nil }
@@ -219,8 +223,7 @@ final class CaptureModel: ActivityModel {
     /// As a PNG, which every app can paste.
     private func copy(_ data: Data) {
         guard let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) else { return }
-        pasteboard.clearContents()
-        pasteboard.setData(png, forType: .png)
+        Clipboard.write(to: pasteboard) { $0.setData(png, forType: .png) }
     }
 
     func copy(_ picture: CapturePicture) {

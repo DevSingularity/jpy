@@ -53,39 +53,39 @@ import Testing
 
 /// Real recognition on drawn pictures.
 @Suite struct CaptureReaderTests {
-    private func read(_ file: URL, _ mode: CaptureReader.Mode = .text, joins: Bool = false) -> CaptureReading? {
+    private func read(_ file: URL, _ mode: CaptureReader.Mode = .text, joins: Bool = false) async -> CaptureReading? {
         defer { try? FileManager.default.removeItem(at: file) }
-        return CaptureReader.read(file, as: mode, joinsLines: joins)
+        return await CaptureReader.read(file, as: mode, joinsLines: joins)
     }
 
-    @Test func readsLines() throws {
+    @Test func readsLines() async throws {
         let file = try CapturePictures.text([.init(text: "Meeting moved to Friday", x: 30, y: 30), .init(text: "Bring the signed contract", x: 30, y: 80)], size: CGSize(width: 600, height: 160))
-        #expect(read(file) == CaptureReading(kind: .text, text: "Meeting moved to Friday\nBring the signed contract"))
+        #expect(await read(file) == CaptureReading(kind: .text, text: "Meeting moved to Friday\nBring the signed contract"))
     }
 
-    @Test func readsIndentedCode() throws {
+    @Test func readsIndentedCode() async throws {
         let font = NSFont.monospacedSystemFont(ofSize: 28, weight: .regular)
         let step = ("0" as NSString).size(withAttributes: [.font: font]).width
         let source = ["func total(items: [Int]) -> Int {", "    var sum = 0", "    for item in items {", "        sum += item", "    }", "    return sum", "}"]
         let lines = source.enumerated().map { index, text in
             CapturePictures.Line(text: text.trimmingCharacters(in: .whitespaces), x: 30 + CGFloat(text.prefix { $0 == " " }.count) * step, y: 30 + CGFloat(index) * 42)
         }
-        let text = read(try CapturePictures.text(lines, size: CGSize(width: 800, height: 360), font: font))?.text
+        let text = await read(try CapturePictures.text(lines, size: CGSize(width: 800, height: 360), font: font))?.text
         #expect(text == source.joined(separator: "\n"))
     }
 
-    @Test func readsColumns() throws {
+    @Test func readsColumns() async throws {
         let left = ["The harbour opens at six", "and closes when the last", "ferry has come back in."], right = ["Tickets are sold on board", "by the crew, who will also", "help with your bicycles."]
         let lines = left.enumerated().map { CapturePictures.Line(text: $1, x: 30, y: 30 + CGFloat($0) * 42) } + right.enumerated().map { CapturePictures.Line(text: $1, x: 520, y: 30 + CGFloat($0) * 42) }
-        #expect(read(try CapturePictures.text(lines, size: CGSize(width: 940, height: 190)))?.text == left.joined(separator: "\n") + "\n\n" + right.joined(separator: "\n"))
+        #expect(await read(try CapturePictures.text(lines, size: CGSize(width: 940, height: 190)))?.text == left.joined(separator: "\n") + "\n\n" + right.joined(separator: "\n"))
     }
 
-    @Test func readsCodes() throws {
+    @Test func readsCodes() async throws {
         let link = "https://example.com/menu?table=12"
-        #expect(read(try CapturePictures.code(link), .code) == CaptureReading(kind: .code, text: link))
-        #expect(read(try CapturePictures.code(link)) == CaptureReading(kind: .code, text: link))
-        #expect(read(try CapturePictures.blank(), .code) == nil)
-        #expect(read(try CapturePictures.blank()) == nil)
+        #expect(await read(try CapturePictures.code(link), .code) == CaptureReading(kind: .code, text: link))
+        #expect(await read(try CapturePictures.code(link)) == CaptureReading(kind: .code, text: link))
+        #expect(await read(try CapturePictures.blank(), .code) == nil)
+        #expect(await read(try CapturePictures.blank()) == nil)
     }
 
     @Test func offersOnlyWebLinks() {

@@ -1,48 +1,10 @@
 import AppKit
 import SwiftUI
 
-enum ClipboardCommand: Equatable {
-    case move(Int), use, usePlain, copy, pin, group, delete, undo, pick(Int), filter(Int), escape
-
-    /// The top-row digits, which sit in the same place on every layout.
-    private static let digits: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
-
-    init?(shortcut characters: String?, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
-        guard modifiers.intersection([.command, .shift, .option, .control]) == .command else { return nil }
-        if let index = Self.digits.firstIndex(of: keyCode) {
-            self = .pick(index)
-        } else if keyCode == 51 {
-            self = .delete
-        } else {
-            switch characters?.lowercased() {
-            case "c": self = .copy
-            case "p": self = .pin
-            case "g": self = .group
-            case "z": self = .undo
-            default: return nil
-            }
-        }
-    }
-
-    /// Text system commands, so an input method finishes composing before Return or the arrows act on the list.
-    init?(selector: Selector, isShiftDown: Bool) {
-        switch selector {
-        case #selector(NSResponder.moveUp(_:)): self = .move(-1)
-        case #selector(NSResponder.moveDown(_:)): self = .move(1)
-        case #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)): self = .move(-6)
-        case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)): self = .move(6)
-        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)): self = isShiftDown ? .usePlain : .use
-        case #selector(NSResponder.insertTab(_:)): self = .filter(1)
-        case #selector(NSResponder.insertBacktab(_:)): self = .filter(-1)
-        case #selector(NSResponder.cancelOperation(_:)): self = .escape
-        default: return nil
-        }
-    }
-}
-
-/// Search field that has focus from the first frame and passes list keys on.
+/// One line that has focus from the first frame and passes list keys on.
 struct ClipboardField: NSViewRepresentable {
     @Binding var text: String
+    var prompt = "Search the clipboard"
     let perform: (ClipboardCommand) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -56,14 +18,10 @@ struct ClipboardField: NSViewRepresentable {
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true
-        let base = NSFont.systemFont(ofSize: 17, weight: .medium)
-        let font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 17) } ?? base
-        field.font = font
+        field.font = context.environment.letters.font(size: 17)
         field.textColor = .white
-        field.placeholderAttributedString = NSAttributedString(string: "Search the clipboard", attributes: [
-            .font: font, .foregroundColor: NSColor(Theme.tertiary),
-        ])
-        field.setAccessibilityLabel("Search the clipboard")
+        // VoiceOver reads the cell, not the field.
+        field.cell?.setAccessibilityLabel(prompt)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
@@ -72,6 +30,15 @@ struct ClipboardField: NSViewRepresentable {
     func updateNSView(_ field: KeyField, context: Context) {
         context.coordinator.parent = self
         field.perform = perform
+        let alignment: NSTextAlignment = context.environment.layoutDirection == .rightToLeft ? .right : .left
+        if field.alignment != alignment || field.placeholderAttributedString == nil {
+            field.alignment = alignment
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = alignment
+            field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [
+                .font: context.environment.letters.font(size: 17), .foregroundColor: Strength.tertiary.nsColor, .paragraphStyle: paragraph,
+            ])
+        }
         if field.stringValue != text { field.stringValue = text }
     }
 

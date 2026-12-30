@@ -7,9 +7,9 @@ struct HUDSettings: View {
     @State private var windowVisible = false
 
     var body: some View {
-        Section("Alerts") {
+        Section {
             Toggle("Show hardware alerts", isOn: $preferences.values.showsHUD)
-            Toggle("Show when power is connected or disconnected", isOn: $preferences.values.showsChargingHUD)
+            Toggle("Show when power is plugged in or out", isOn: $preferences.values.showsChargingHUD)
                 .disabled(!preferences.values.showsHUD)
         }
 
@@ -17,17 +17,15 @@ struct HUDSettings: View {
             Toggle("Replace system alerts", isOn: $preferences.values.replacesSystemHUD)
                 .disabled(!preferences.values.showsHUD)
 
-            LabeledContent("Accessibility", value: monitor.accessibilityGranted ? "Granted" : "Not granted")
-            if !monitor.accessibilityGranted {
-                Button("Request accessibility access", action: monitor.requestAccessibility)
-            } else if preferences.values.showsHUD && preferences.values.replacesSystemHUD && !monitor.mediaKeyTapAvailable {
-                Text("Media keys are unavailable. macOS still handles volume and brightness.")
-                    .foregroundStyle(.secondary)
+            LabeledContent("Accessibility") {
+                if monitor.accessibilityGranted { Text("Allowed") } else { Button("Allow", action: monitor.requestAccessibility) }
             }
-        } header: {
-            Text("Media keys")
+            if !monitor.accessibilityGranted, AccessMemory.shared.isForgotten { Caution(AccessMemory.explanation) }
+            if monitor.accessibilityGranted, preferences.values.showsHUD, preferences.values.replacesSystemHUD, !monitor.mediaKeyTapAvailable {
+                Caution("The media keys are not available, so macOS handles volume and brightness.")
+            }
         } footer: {
-            Text("Accessibility access lets jpy handle volume and brightness keys.")
+            SectionNote("jpy needs Accessibility to handle the volume and brightness keys.")
         }
         .background {
             if monitor.isRunning {

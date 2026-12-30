@@ -28,20 +28,16 @@ struct CaptureView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let problem = model.problem {
-            CaptureProblem(problem: problem, dismiss: model.dismissProblem)
+            Notice(symbol: "exclamationmark.triangle.fill", title: problem.message, actionTitle: "OK", action: model.dismissProblem)
         } else if let reading = model.reading {
             HStack(spacing: 18) {
                 CaptureReadingCard(reading: reading, model: model, isAlone: size == .half || !hasPictures)
-                if size == .full, hasPictures { CaptureGrid(model: model) }
+                if size == .full, hasPictures { CaptureGrid(model: model, columns: 3) }
             }
         } else if hasPictures {
-            CaptureGrid(model: model)
+            CaptureGrid(model: model, columns: size == .full ? 6 : 3)
         } else {
-            VStack(spacing: 3) {
-                Text("Nothing captured yet").font(.islandTitle)
-                Text("Select text in any picture, video or slide.\nIt lands on your clipboard.").font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Notice(symbol: ActivityID.capture.symbol, title: "Nothing captured yet", message: "Select text in any picture, video or slide.\nIt lands on your clipboard.")
         }
     }
 }
@@ -61,7 +57,7 @@ private struct CaptureBar: View {
     }
 
     private func row(_ title: (CaptureAction) -> String) -> some View {
-        let actions = model.options.shown
+        let actions = model.options.actions
         return HStack(spacing: 2) {
             if let first = actions.first {
                 Button { model.perform(first) } label: { Label(title(first), systemImage: first.symbol).lineLimit(1).fixedSize() }
@@ -111,39 +107,14 @@ private struct CaptureBar: View {
     }
 }
 
-private struct CaptureProblem: View {
-    let problem: CaptureModel.Problem
-    let dismiss: () -> Void
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Text(problem.message).font(.islandTitle)
-            Button("Dismiss", action: dismiss).buttonStyle(IslandButtonStyle())
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
 /// Shown only after someone tried to capture.
 private struct CapturePermission: View {
     let model: CaptureModel
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(spacing: 5) {
-            Text("macOS has to allow this first").font(.islandTitle)
-            Text("Turn on jpy under Screen Recording, then reopen it.\nOr press ⌃⇧⌘4, select, and read the clipboard.")
-                .font(.islandCaption)
-                .foregroundStyle(Theme.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            if let problem = model.problem { Text(problem.message).font(.islandCaption).foregroundStyle(Theme.orange) }
-            HStack(spacing: 6) {
-                Button("Read clipboard") { model.readClipboard() }.buttonStyle(IslandButtonStyle())
-                Button("Open settings") { openURL(CaptureAccess.settingsPage) }.buttonStyle(IslandButtonStyle(kind: .filled))
-            }
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        Notice(symbol: "lock.fill", title: model.problem?.message ?? "macOS has to allow this first",
+               message: "Turn on jpy under Screen Recording, then reopen it.\nOr press ⌃⇧⌘4, select, then click Read it.",
+               actionTitle: "Open System Settings", action: { openURL(CaptureAccess.settingsPage) }, other: ("Read it", model.readClipboard))
     }
 }

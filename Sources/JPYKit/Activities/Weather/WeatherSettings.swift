@@ -38,15 +38,12 @@ struct WeatherSettings: View {
                     .disabled(model.places.count == 1)
                 }
             }
-        }
-
-        Section("Add a place") {
-            TextField("City", text: $city, prompt: Text("Search by name"))
+            TextField("Add a place", text: $city, prompt: Text("City"))
             switch search {
             case .idle: EmptyView()
             case .searching: Text("Searching…").foregroundStyle(.secondary)
             case .failed:
-                LabeledContent("Couldn’t search for places") {
+                LabeledContent("Could not search for places") {
                     Button("Try again") { searchAttempt += 1 }
                 }
             case .results(let results):

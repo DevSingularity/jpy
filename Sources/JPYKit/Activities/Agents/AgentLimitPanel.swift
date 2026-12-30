@@ -4,6 +4,8 @@ struct AgentLimitPanel: View {
     let snapshot: AgentSnapshot
     let options: AgentsOptions
     let size: ActivitySize
+    /// Only for a tool whose limits need a step by the person.
+    var setUp: (() -> Void)?
 
     private var fiveHour: AgentLimit? {
         guard let limit = snapshot.limits.fiveHour, !limit.isExpired(at: snapshot.now) else { return nil }
@@ -11,18 +13,18 @@ struct AgentLimitPanel: View {
     }
 
     private var limitState: String {
-        if snapshot.limitsUnreadable { return "Can’t read limits" }
+        if snapshot.limitsUnreadable { return "Could not read limits" }
         if snapshot.limits.fiveHour != nil {
             return snapshot.limits.weekly?.isExpired(at: snapshot.now) == false ? "5h limit expired" : "Limits expired"
         }
         if snapshot.limits.weekly?.isExpired(at: snapshot.now) == true { return "Limits expired" }
-        return "No limit data yet"
+        return "No limits yet"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if options.hero == .tokens, let total = AgentDay.total(snapshot.days) {
-                Text("14-day tokens")
+                Text("Tokens · \(AgentDay.span(snapshot.days).lowercased())")
                     .font(.islandCaption)
                     .foregroundStyle(Theme.secondary)
                 Text(total.shortAgentCount)
@@ -31,22 +33,27 @@ struct AgentLimitPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.vertical, -4)
-                    .accessibilityLabel("\(total.formatted()) tokens in 14 days")
+                    .accessibilityLabel("\(total.formatted()) tokens, \(AgentDay.span(snapshot.days).lowercased())")
                 if let fiveHour {
                     tokenLeadLimit(fiveHour)
                 } else {
-                    Text(limitState)
-                        .font(.islandCaption)
-                        .foregroundStyle(Theme.secondary)
-                        .help("See Agents in Settings for limit setup.")
+                    if let setUp, snapshot.limits == AgentLimits(), !snapshot.limitsUnreadable {
+                        Button("Set up limits", action: setUp).buttonStyle(IslandButtonStyle()).padding(.top, 4)
+                    } else {
+                        Text(limitState)
+                            .font(.islandCaption)
+                            .foregroundStyle(Theme.secondary)
+                            .help("See Agents in Settings.")
+                    }
                 }
             } else if let fiveHour {
                 limitHero(fiveHour)
             } else {
                 let expired = limitState.contains("expired")
+                let needsSetup = snapshot.limits == AgentLimits() && !snapshot.limitsUnreadable
                 Notice(symbol: snapshot.limitsUnreadable ? "exclamationmark.circle" : "clock", title: limitState,
-                       message: expired ? "Awaiting update." : "See Agents settings.")
-                    .help(expired ? "Waiting for a new limit reading." : "See Agents in Settings.")
+                       message: expired ? "New ones come with the next answer." : needsSetup && setUp != nil ? nil : "See Agents in Settings.",
+                       actionTitle: needsSetup && setUp != nil ? "Set up" : nil, action: setUp)
             }
             if let week = snapshot.limits.weekly {
                 weekly(week)
@@ -127,7 +134,7 @@ struct AgentLimitPanel: View {
         let runout = limit.projectedRunout(at: snapshot.now, in: .weekly)
         let reset = limit.resetsAt.formatted(.dateTime.weekday(.abbreviated).hour().minute())
         let status = if expired { "Weekly limit expired" }
-            else if limit.remaining == 0 { "Week limit reached" }
+            else if limit.remaining == 0 { "Weekly limit reached" }
             else if soon { "Week \(percent(limit)) unused" }
             else if runout != nil { "Week \(percent(limit)) · At risk" }
             else { "Week \(percent(limit)) left" }

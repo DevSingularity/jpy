@@ -13,20 +13,30 @@ struct QuickView: View {
     var body: some View {
         VStack(spacing: 10) {
             field
-            if model.items.isEmpty {
-                empty
-            } else {
-                HStack(spacing: Theme.gap) {
-                    results
-                    if let item = model.selected {
-                        Tile { QuickPreview(item: item, model: model) }.frame(width: 226)
-                    }
-                }
-            }
+            content.filled()
             hints
         }
+        .filled()
         .onAppear(perform: model.opened)
         .onDisappear(perform: model.closed)
+        // The keyboard stays in the field, so VoiceOver would not notice what the arrows chose.
+        .onChange(of: model.spokenSelection) { _, text in AccessibilityNotification.Announcement(text).post() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if model.items.isEmpty {
+            empty
+        } else if let grid = model.sections.first(where: \.isGrid) {
+            launcher(grid)
+        } else {
+            HStack(spacing: Theme.gap) {
+                results
+                if let item = model.selected {
+                    Tile { QuickPreview(item: item, model: model) }.filled().frame(width: 226)
+                }
+            }
+        }
     }
 
     private var field: some View {
@@ -50,32 +60,67 @@ struct QuickView: View {
         }
     }
 
-    private var results: some View {
-        let numbers = Dictionary(uniqueKeysWithValues: model.items.prefix(9).enumerated().map { ($1.id, $0 + 1) })
-        return ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.sections) { section in
-                        Text(section.title)
-                            .font(.islandCaption)
-                            .foregroundStyle(Theme.tertiary)
-                            .padding(.leading, 10)
-                            .frame(height: 22)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(section.items) { item in
-                            QuickRow(item: item, number: numbers[item.id], isSelected: item.id == model.selectedID) {
-                                model.select(item.id)
-                                model.run(item, paster: paster)
-                            }
-                            .id(item.id)
-                        }
-                    }
+    /// Before typing: every component, then the last things used. It fits, so nothing scrolls.
+    private func launcher(_ grid: QuickSection) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading(grid.title)
+            QuickGrid(items: grid.items, selectedID: model.selectedID, run: run)
+            rows(model.sections.filter { !$0.isGrid }).padding(.top, 2)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title)
+            .font(.islandCaption)
+            .foregroundStyle(Theme.tertiary)
+            .padding(.leading, 10)
+            .frame(height: 22)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func rows(_ sections: [QuickSection]) -> some View {
+        let lines = Line.list(sections)
+        // Named by place, so a keystroke fills the rows that are there. Making new ones takes longer than a frame.
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(lines.indices, id: \.self) { place in
+                switch lines[place] {
+                case .heading(let title): heading(title)
+                case .item(let item, let number):
+                    QuickRow(item: item, number: number <= 9 ? number : nil, isSelected: item.id == model.selectedID) { run(item) }
                 }
             }
-            .scrollIndicators(.never)
+        }
+    }
+
+    private enum Line {
+        case heading(String)
+        case item(QuickItem, number: Int)
+
+        static func list(_ sections: [QuickSection]) -> [Line] {
+            var number = 0
+            return sections.flatMap { section in
+                [.heading(section.title)] + section.items.map { number += 1; return .item($0, number: number) }
+            }
+        }
+
+        func isItem(_ id: String?) -> Bool {
+            if case .item(let item, _) = self { item.id == id } else { false }
+        }
+    }
+
+    private func run(_ item: QuickItem) {
+        model.select(item.id)
+        model.run(item, paster: paster)
+    }
+
+    private var results: some View {
+        ScrollViewReader { proxy in
+            FadingScroll { rows(model.sections) }
             .onChange(of: model.selectedID) { _, id in
                 // The first row brings its heading back with it.
-                if id == model.items.first?.id { proxy.scrollTo(id, anchor: .bottom) } else { proxy.scrollTo(id) }
+                guard let place = Line.list(model.sections).firstIndex(where: { $0.isItem(id) }) else { return }
+                proxy.scrollTo(place == 1 ? 0 : place)
             }
         }
     }
@@ -93,7 +138,7 @@ struct QuickView: View {
                 }
             }
             Spacer(minLength: 0)
-            if model.items.count > 1 { KeyHint(keys: ["↑", "↓"], title: "Choose") }
+            if model.items.count > 1 { KeyHint(keys: model.sections.contains(where: \.isGrid) ? ["←", "↑", "↓", "→"] : ["↑", "↓"], title: "Choose").accessibilityHidden(true) }
             KeyHint(keys: ["esc"], title: model.query.isEmpty ? "Close" : "Clear") { if !model.escape() { paster.dismiss() } }
         }
         .padding(.horizontal, 5)
@@ -102,19 +147,18 @@ struct QuickView: View {
 
     private func handle(_ key: QuickKey) {
         switch key {
-        case .up: model.move(by: -1)
-        case .down: model.move(by: 1)
+        case .move(let direction): model.move(direction)
         case .run: if let item = model.selected { model.run(item, paster: paster) }
         case .second: if let item = model.selected { model.run(item, secondary: true, paster: paster) }
         case .number(let number):
-            guard model.items.indices.contains(number - 1) else { return }
-            model.run(model.items[number - 1], paster: paster)
+            guard model.numbered.indices.contains(number - 1) else { return }
+            model.run(model.numbered[number - 1], paster: paster)
         }
     }
 }
 
 /// Key caps with what they do. Also a button when there is something to run.
-private struct KeyHint: View {
+struct KeyHint: View {
     let keys: [String]
     let title: String
     var action: (() -> Void)?

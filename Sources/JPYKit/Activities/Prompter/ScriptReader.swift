@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Where the line being read sits. Pure geometry, in points from the top of the text.
 struct ReadingPlace {
+    /// What stays free above the controls.
     static let height = Theme.contentHeight - 42
     static let top: CGFloat = 6
     let lineHeight: CGFloat
@@ -32,19 +33,25 @@ struct ScriptReader: View {
             .overlay {
                 ScriptPointer(onMove: { model.move(by: -$0 / lineHeight) }, onClick: click)
             }
+            // The lines run past the tile. What VoiceOver outlines should not.
+            .contentShape(.accessibility, .rect)
+            .accessibilityElement()
+            .accessibilityLabel("Script")
+            .accessibilityHint("Plays or pauses. Adjust it to move by a line.")
+            .accessibilityValue(currentLine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.toggle(holding: state) }
+            .accessibilityAdjustableAction { model.move(by: $0 == .increment ? 1 : -1) }
+            // After the lines above, or VoiceOver is not told that the focus is here.
             .focusable()
             .focused($isFocused)
             .focusEffectDisabled()
             .overlay { focusRing }
             .onChange(of: isFocused) { if !isFocused { usesPointer = false } }
-            .onKeyPress(keys: [.space, .upArrow, .downArrow, .leftArrow, .rightArrow], phases: [.down, .repeat], action: press)
+            .onKeyPress(keys: [.space, .upArrow, .downArrow, .leftArrow, .rightArrow, .pageUp, .pageDown, .home], phases: [.down, .repeat], action: press)
             .onChange(of: [width, fontSize], initial: true) { model.use(width: width, fontSize: fontSize) }
-            .accessibilityElement()
-            .accessibilityLabel("Script")
-            .accessibilityValue(currentLine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { model.toggle(holding: state) }
-            .accessibilityAdjustableAction { model.move(by: $0 == .increment ? 1 : -1) }
+            // The button that started it is about to hide, and Space has to stop it again.
+            .onChange(of: model.showsControls) { if !model.showsControls, NSApp.currentEvent?.type == .keyDown { isFocused = true } }
     }
 
     private var script: some View {
@@ -53,13 +60,16 @@ struct ScriptReader: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .scaleEffect(x: model.options.isMirrored ? -1 : 1)
-        .mask { LinearGradient(stops: Self.fade, startPoint: .top, endPoint: .bottom) }
-        .opacity(isCounting ? 0.5 : 1)
+        .mask { LinearGradient(stops: Self.fade(aboveControls: model.showsControls), startPoint: .top, endPoint: .bottom).animation(Theme.content, value: model.showsControls) }
+        .opacity(model.finished != nil ? 0 : isCounting ? 0.5 : 1)
     }
 
-    private static let fade: [Gradient.Stop] = [
-        .init(color: .clear, location: 0), .init(color: .black, location: 0.14), .init(color: .black, location: 0.8), .init(color: .clear, location: 1),
-    ]
+    /// The lines ahead use the room of the controls while those are away, and stop short of the time.
+    private static func fade(aboveControls: Bool) -> [Gradient.Stop] {
+        let end = aboveControls ? ReadingPlace.height : Theme.contentHeight - 22, height = Theme.contentHeight
+        return [.init(color: .clear, location: 0), .init(color: .black, location: 16 / height), .init(color: .black, location: (end - 23) / height),
+                .init(color: .clear, location: end / height)]
+    }
 
     @ViewBuilder
     private var focusRing: some View {
@@ -80,6 +90,9 @@ struct ScriptReader: View {
         case .downArrow: model.move(by: 1)
         case .leftArrow: model.changeSpeed(by: -Pace.step)
         case .rightArrow: model.changeSpeed(by: Pace.step)
+        case .pageUp: if key.phase == .down { model.back() }
+        case .pageDown: if key.phase == .down { model.next(holding: state) }
+        case .home: model.go(to: 0)
         default: if key.phase == .down { model.toggle(holding: state) }
         }
         return .handled
@@ -103,16 +116,22 @@ struct ScriptReader: View {
     private func lines(at position: Double) -> some View {
         let lines = model.layout.lines
         let current = model.layout.index(at: position)
-        let word = model.options.highlight == .word ? model.currentWord(at: position) : nil
+        let marks = model.phase == .paused ? model.take.flatMap { $0.skipped.isEmpty ? nil : $0 } : nil
+        // One thing stands out at a time.
+        let word = model.options.highlight == .word && marks == nil ? model.currentWord(at: position) : nil
         let scroll = max(position, place.firstScroll)
         let visible = max(0, current - 2)..<min(lines.count, current + 6)
         return ZStack(alignment: .top) {
             Color.clear
             ForEach(visible, id: \.self) { index in
                 let distance = lines[index].top + 0.5 - position
-                Text(Self.styled(lines[index], word: index == current ? word : nil))
-                    .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-                    .fixedSize()
+                Text(Self.styled(lines[index], word: index == current ? word : nil, skipped: marks))
+                    .font(.system(size: lines[index].isHeading ? fontSize * 0.6 : fontSize, weight: .semibold, design: .rounded))
+                    // `ScriptLayout` measured the lines in these letters.
+                    .fontDesign(.rounded)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: !lines[index].isHeading, vertical: true)
+                    .frame(maxWidth: lines[index].isHeading ? width : nil)
                     .frame(height: lineHeight)
                     .opacity(Self.brightness(distance))
                     .offset(y: place.focusY + (lines[index].top - scroll) * lineHeight)
@@ -121,25 +140,31 @@ struct ScriptReader: View {
     }
 
     /// Cues are quieter than words. With a word to point out, the rest of its line steps back.
-    static func styled(_ line: ScriptLayout.Line, word: Int?) -> AttributedString {
+    static func styled(_ line: ScriptLayout.Line, word: Int?, skipped take: Take? = nil) -> AttributedString {
         var next = line.firstWord
         return line.pieces.reduce(into: AttributedString()) { result, piece in
             var text = AttributedString(piece.text)
             text.foregroundColor = Theme.primary
             switch piece.kind {
             case .cue: text.foregroundColor = Theme.tertiary
+            case .heading: text.foregroundColor = Theme.secondary
             case .plain: break
             case .word:
                 if let word, next != word { text.foregroundColor = Theme.primary.opacity(next < word ? 0.42 : 0.78) }
+                if take?.isSkipped(next) == true {
+                    text.foregroundColor = Theme.orange
+                    text.underlineStyle = .single
+                }
                 next += 1
             }
             result += text
         }
     }
 
-    /// Full on the line being read, then falling away on both sides.
+    /// Full on the line being read. What comes next stays easier to see than what is over.
     static func brightness(_ distance: Double) -> Double {
         let away = max(0, abs(distance) - 0.5)
-        return away < 0.5 ? 1 - away * 1.1 : max(0.12, 0.45 - (away - 0.5) * 0.2)
+        let rest = distance > 0 ? 0.62 : 0.34
+        return away < 0.5 ? 1 - away * 2 * (1 - rest) : max(0.12, rest - (away - 0.5) * 0.2)
     }
 }

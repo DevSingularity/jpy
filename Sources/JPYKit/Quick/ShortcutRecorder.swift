@@ -9,6 +9,8 @@ struct ShortcutRecorder: View {
     let others: [(name: String, key: HotKey)]
     let isUnavailable: Bool
     let pause: (Bool) -> Void
+    /// Only one records at a time, or the first to stop would turn the shortcuts back on under the other.
+    @MainActor private static var stopRunning: () -> Void = {}
     @State private var isRecording = false
     @State private var held: NSEvent.ModifierFlags = []
     @State private var problem: ShortcutProblem?
@@ -32,13 +34,15 @@ struct ShortcutRecorder: View {
             }
         } label: {
             Text(title)
-            if let message { Text(message).foregroundStyle(.orange) }
+            if let message { Caution(message) }
         }
         .onDisappear(perform: stop)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
     }
 
-    private var message: String? { problem?.message ?? (isUnavailable && key != nil ? ShortcutProblem.usedByAnotherApp.message : nil) }
+    /// Two of jpy's own can clash too, after an update brings a new one or preferences come from another Mac.
+    private var clash: String? { others.first { $0.key == key }.map { ShortcutProblem.usedByJPY($0.name).message } }
+    private var message: String? { problem?.message ?? clash ?? (isUnavailable && key != nil ? ShortcutProblem.usedByAnotherApp.message : nil) }
 
     private var face: some View {
         Text(isRecording ? (held.isEmpty ? "Press keys" : held.symbols) : key?.label ?? "Record")
@@ -54,6 +58,8 @@ struct ShortcutRecorder: View {
     }
 
     private func record() {
+        Self.stopRunning()
+        Self.stopRunning = stop
         problem = nil
         isRecording = true
         pause(true)
@@ -83,5 +89,12 @@ struct ShortcutRecorder: View {
         guard problem == nil else { return }
         key = new
         stop()
+    }
+}
+
+extension ShortcutRecorder {
+    init(_ action: HotKeyCenter.Action, title: String? = nil, quick: QuickModel, preferences: Bindable<Preferences>) {
+        self.init(title: title ?? action.title, key: preferences.values[shortcut: action], others: preferences.wrappedValue.values.namedShortcuts(except: action),
+                  isUnavailable: quick.unavailableShortcuts.contains(action), pause: quick.pauseShortcuts)
     }
 }

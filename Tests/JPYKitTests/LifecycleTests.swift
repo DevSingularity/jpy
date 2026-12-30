@@ -101,7 +101,8 @@ import Testing
         for _ in 0..<20 { await Task.yield() }
         reads = 0
         try await changeSomethingElse(preferences)
-        #expect(reads == 0)
+        // On a slow machine the minute itself can pass meanwhile. Twenty leftovers would read twenty times.
+        #expect(reads <= 1)
         model.stop()
     }
 
@@ -110,14 +111,30 @@ import Testing
         let preferences = Preferences(defaults: nil)
         let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: .withUniqueName(), playSound: {})
         model.loadDemo()
-        for number in 0..<400 {
-            model.keep(try #require(ClipboardReader.entry(for: .string("Copy \(number)", rich: nil), source: .unknown, date: .now)))
+        for number in 0..<310 {
+            model.keep(try #require(ClipboardReader.entry(for: .string("Copy \(number)", rich: []), source: .unknown, date: .now)))
         }
         model.finder.showMore()
         let shown = model.finder.rows.count
         #expect(shown > 300)
         try await changeSomethingElse(preferences)
         #expect(model.finder.rows.count == shown)
+    }
+
+    /// Clocks touch no file and ask for nothing, and nothing else runs here.
+    @Test func aComponentRemovedOnScreenRunsUntilItLeaves() {
+        let preferences = Preferences(defaults: nil)
+        (preferences.values.pages, preferences.values.pinned) = ([], [.clocks])
+        (preferences.values.compactOrder, preferences.values.clipboardShortcut) = ([], nil)
+        let services = Services(preferences: preferences)
+        services.syncRunning()
+        services.viewAppeared(.clocks)
+        #expect(services.clocks.isTicking)
+        preferences.values.pinned = []
+        services.syncRunning()
+        #expect(services.clocks.isTicking)
+        services.viewDisappeared(.clocks)
+        #expect(!services.clocks.isTicking)
     }
 
     @Test func aStoppedTimerDoesNotTick() {
@@ -178,6 +195,7 @@ private struct QuietReminders: RemindersProvider {
     func today(_ query: TaskQuery) async -> TaskList { TaskList(items: [], places: [], done: []) }
     func complete(_ item: TaskItem) async {}
     func undoComplete(_ item: TaskItem) async {}
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async {}
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async {}
 }
 

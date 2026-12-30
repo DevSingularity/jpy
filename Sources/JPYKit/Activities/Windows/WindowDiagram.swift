@@ -17,7 +17,8 @@ struct WindowDiagram: View {
             .strokeBorder(outline, lineWidth: 1)
             .overlay(alignment: .topLeading) { content.padding(inset) }
             .frame(width: size.width, height: size.height)
-            .accessibilityHidden(true)
+            // Left is left on a display, also where text runs from the right.
+            .environment(\.layoutDirection, .leftToRight)
     }
 
     private var space: CGFloat { action.unitRect == nil ? 0 : CGFloat(gap) / 16 * size.height / 22 }

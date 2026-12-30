@@ -29,36 +29,47 @@ final class Services {
     let devices: DevicesModel
     let connections: Connections
     let hardware: HardwareMonitor
+    /// Components in windows of their own.
+    private(set) lazy var standalone = StandaloneWindows(services: self, defaults: isDemo ? nil : .standard)
+    let updates: UpdateModel
     private var running: Set<ActivityID> = []
-    /// Shown from search without being on a page. They run only for the visit.
+    /// Shown without being on a page, from search or in a window. They run only for the visit.
     private var visiting: Set<ActivityID> = []
     private var viewCounts: [ActivityID: Int] = [:]
+    /// Run once when the component is next on screen.
+    var onAppear: [ActivityID: () -> Void] = [:]
+    private var timerWatch: ChoiceWatch<[Bool]>?
 
-    init(preferences: Preferences, isDemo: Bool = false) {
+    init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil,
+         tools: ToolsModel? = nil, prompter: PrompterModel? = nil) {
         self.preferences = preferences
         self.isDemo = isDemo
-        calendar = CalendarModel(preferences: preferences)
+        self.calendar = calendar ?? CalendarModel(preferences: preferences)
         weather = WeatherModel(preferences: preferences)
-        timer = TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard)
+        self.timer = timer ?? TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard)
         shelf = ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
         system = SystemModel(preferences: preferences)
-        mirror = MirrorModel(preferences: preferences)
+        self.mirror = mirror ?? MirrorModel(preferences: preferences)
         connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
-        tasks = TasksModel(connections: connections, preferences: preferences)
+        tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
         pulls = PullsModel(connections: connections, preferences: preferences)
         clipboard = ClipboardModel(preferences: preferences)
         clocks = ClocksModel(preferences: preferences)
-        prompter = PrompterModel(preferences: preferences)
+        self.prompter = prompter ?? PrompterModel(preferences: preferences)
         quick = QuickModel(preferences: preferences)
         notes = NotesModel(preferences: preferences)
-        tools = ToolsModel(preferences: preferences)
+        self.tools = tools ?? ToolsModel(preferences: preferences)
         windows = WindowsModel(preferences: preferences)
         devices = DevicesModel(preferences: preferences)
         capture = CaptureModel(preferences: preferences)
         countdown = CountdownModel(preferences: preferences)
         script = ScriptModel(preferences: preferences)
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
+        updates = UpdateModel(defaults: isDemo ? nil : .standard)
+        wireAgenda()
+        guard !isDemo else { return }
+        timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd] } onChange: { [weak self] _ in self?.timerChanged() }
     }
 
     func model(for activity: ActivityID) -> any ActivityModel {
@@ -85,8 +96,23 @@ final class Services {
         }
     }
 
+    /// One step back on the open page. False when Escape should close the panel.
+    func escape() -> Bool {
+        let shown = state.solo.map { [$0] } ?? [currentPage.left, currentPage.right].compactMap { $0 }
+        return shown.contains { model(for: $0).escape() }
+    }
+
+    /// Tab goes through one tile before it reaches the next. A window passes its own state, so nothing it does reaches the notch.
+    func view(for activity: ActivityID, size: ActivitySize, state window: NotchState? = nil) -> some View {
+        tile(for: activity, size: size, state: window ?? state)
+            .environment(\.component, activity)
+            .appearance(preferences.values.appearanceOptions)
+            .modifier(TileFocus(isFirst: window != nil || (state.solo ?? currentPage.left) == activity))
+            .environment(\.component, activity).appearance(preferences.values.appearanceOptions)
+    }
+
     @ViewBuilder
-    func view(for activity: ActivityID, size: ActivitySize) -> some View {
+    private func tile(for activity: ActivityID, size: ActivitySize, state: NotchState) -> some View {
         switch activity {
         case .calendar: CalendarView(model: calendar, size: size)
         case .weather: WeatherView(model: weather, size: size)
@@ -113,16 +139,53 @@ final class Services {
     /// A new view of an activity appears before the old one goes, so views are counted.
     func viewAppeared(_ activity: ActivityID) {
         viewCounts[activity, default: 0] += 1
-        guard viewCounts[activity] == 1, !isDemo else { return }
-        if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
-        model(for: activity).setVisible(true)
+        guard !isDemo else { return }
+        if viewCounts[activity] == 1 {
+            if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
+            model(for: activity).setVisible(true)
+        }
+        // Asked for by name. A page with its tile waits for Start.
+        if activity == .mirror, state.solo == .mirror { mirror.turnOn() }
+        onAppear.removeValue(forKey: activity)?()
     }
 
     func viewDisappeared(_ activity: ActivityID) {
         viewCounts[activity, default: 1] -= 1
         guard viewCounts[activity] == 0, !isDemo else { return }
         model(for: activity).setVisible(false)
-        if visiting.remove(activity) != nil { model(for: activity).stop() }
+        leave(activity)
+    }
+
+    func isShown(_ activity: ActivityID) -> Bool { viewCounts[activity, default: 0] > 0 }
+
+    /// Running without a place in the notch.
+    func isVisiting(_ activity: ActivityID) -> Bool { visiting.contains(activity) }
+
+    /// Runs a component that nothing shows, until its work is done. For shortcuts.
+    func visit(_ activity: ActivityID) {
+        guard !isDemo, !running.contains(activity), visiting.insert(activity).inserted else { return }
+        model(for: activity).start()
+    }
+
+    /// Not in the notch, a timer has no place of its own to say that it is over.
+    private func timerChanged() {
+        if timer.announcesEnd, isVisiting(.timer) { announceTimerEnd() }
+        leave(.timer)
+    }
+
+    /// Stops a component that was only here for a visit, once nothing shows it and its work is done.
+    func leave(_ activity: ActivityID) {
+        guard !isShown(activity), !hasUnfinishedWork(activity), visiting.remove(activity) != nil else { return }
+        model(for: activity).stop()
+    }
+
+    /// A timer still has to ring and the Mac has to stay awake after the window they were started in is closed.
+    private func hasUnfinishedWork(_ activity: ActivityID) -> Bool {
+        switch activity {
+        case .timer: timer.countdown.isRunning || timer.announcesEnd
+        case .tools: tools.awake.session != nil
+        default: false
+        }
     }
 
     func showsWhileClosed(_ activity: ActivityID) -> Binding<Bool> {
@@ -131,7 +194,7 @@ final class Services {
 
     var visibleHUD: HUDEvent? {
         guard let event = hud.current else { return nil }
-        return event.kind == .power || event.kind == .limit || preferences.values.showsHUD ? event : nil
+        return [.power, .limit, .paste].contains(event.kind) || preferences.values.showsHUD ? event : nil
     }
 
     var compactItems: [CompactItem] {
@@ -143,7 +206,11 @@ final class Services {
     func start() {
         agents.warn = { [hud] in hud.show($0.event, for: 6) }
         devices.warn = { [hud] in hud.show($0.event, for: 4) }
-        capture.announce = { [hud] in hud.show($0, for: $1) }
+        countdown.warn = { [hud] in hud.show($0, for: 6) }
+        capture.announce = { [hud] event, seconds in
+            hud.show(event, for: seconds)
+            AccessibilityNotification.Announcement(event.text).post()
+        }
         syncRunning()
         quick.start()
         // Slow to set up, so the island is drawn first.
@@ -151,13 +218,16 @@ final class Services {
     }
 
     /// Starts components the user added and stops the ones they removed.
-    private func syncRunning() {
+    func syncRunning() {
         let wanted = withObservationTracking { preferences.values.running } onChange: { [weak self] in
             Task { @MainActor in self?.syncRunning() }
         }
         wanted.subtracting(running).subtracting(visiting).forEach { model(for: $0).start() }
         visiting.subtract(wanted)
-        running.subtracting(wanted).forEach { model(for: $0).stop() }
+        // Taken out of the notch while still on screen, it runs until it leaves. Another setup must not silence a timer.
+        for activity in running.subtracting(wanted) {
+            if viewCounts[activity, default: 0] > 0 || activity == .timer && timer.countdown.isRunning { visiting.insert(activity) } else { model(for: activity).stop() }
+        }
         running = wanted
     }
 

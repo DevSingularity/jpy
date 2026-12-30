@@ -12,12 +12,21 @@ struct CaptureReading: Equatable, Sendable {
     var link: URL? { kind == .code ? ShelfPasteboard.webURL(text) : nil }
 }
 
-/// Reads on this Mac only. Slow, so call it off the main thread.
+/// Reads on this Mac only.
 enum CaptureReader {
     enum Mode { case text, code }
 
+    /// Vision waits for other threads. On Swift's own few threads, several readings at once would wait for each other for ever.
+    private static let queue = DispatchQueue(label: "jpy.capture.reader", qos: .userInitiated)
+
+    static func read(_ image: URL, as mode: Mode, joinsLines: Bool) async -> CaptureReading? {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: readNow(image, as: mode, joinsLines: joinsLines)) }
+        }
+    }
+
     /// Falls back to the other kind, because a picture with only a code has no text to grab.
-    static func read(_ image: URL, as mode: Mode, joinsLines: Bool) -> CaptureReading? {
+    private static func readNow(_ image: URL, as mode: Mode, joinsLines: Bool) -> CaptureReading? {
         guard let source = CGImageSourceCreateWithURL(image as CFURL, nil), let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         let text: () -> CaptureReading? = { Self.text(in: picture, joinsLines: joinsLines).map { CaptureReading(kind: .text, text: $0) } }
         let code: () -> CaptureReading? = { Self.codes(in: picture).map { CaptureReading(kind: .code, text: $0) } }

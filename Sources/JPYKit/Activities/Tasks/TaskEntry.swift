@@ -18,8 +18,10 @@ struct TaskEntry: View {
             }
             .font(.islandCaption)
             .foregroundStyle(Theme.secondary)
+            .frame(height: 16)
             HStack(spacing: 4) {
-                TextField("Add a task", text: $model.entryText, prompt: Text("Add a task").foregroundStyle(Theme.tertiary))
+                TextField("Add a task", text: $model.entryText, prompt: Text("Add a task").foregroundStyle(Theme.secondary))
+                    .accessibilityLabel("Add a task")
                     .textFieldStyle(.plain)
                     .font(.islandBody)
                     .focused($isFocused)
@@ -30,7 +32,7 @@ struct TaskEntry: View {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(model.canAdd ? Color.black : Theme.tertiary)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 24, height: 24)
                         .contentShape(.circle)
                 }
                 .buttonStyle(TaskPressStyle(fill: model.canAdd ? ActivityID.tasks.tint : .clear, shape: .circle))
@@ -38,7 +40,7 @@ struct TaskEntry: View {
                 .accessibilityLabel("Add task")
             }
             .padding(.leading, 12)
-            .padding(.trailing, 5)
+            .padding(.trailing, 4)
             .frame(height: 32)
             .background(isFocused ? Theme.raisedHover : Theme.raised, in: .capsule(style: .circular))
             .overlay { Capsule(style: .circular).strokeBorder(isFocused ? Theme.tertiary : .clear, lineWidth: 1) }
@@ -56,11 +58,11 @@ struct TaskEntry: View {
 
     private var destinationMenu: some View {
         Menu {
-            let all = model.destinations
+            let all: [TaskPlace] = model.destinations
             ForEach(model.connected) { source in
                 Section(source.title) {
                     ForEach(all.filter { $0.source == source }) { place in
-                        Toggle(place.title, isOn: .init(get: { place == model.destination }, set: { _ in model.preferences.values.tasksOptions.destination = place.id }))
+                        Toggle(place.title, isOn: Binding<Bool>(get: { place == model.destination }, set: { _ in model.preferences.values.tasksOptions.destination = place.id }))
                     }
                 }
             }
@@ -71,8 +73,9 @@ struct TaskEntry: View {
         } label: {
             HStack(spacing: 4) {
                 Text(model.destination?.title ?? "No list").lineLimit(1).truncationMode(.tail)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
             }
+            .frame(height: 24)
             .contentShape(.rect)
         }
         .menuStyle(.button)

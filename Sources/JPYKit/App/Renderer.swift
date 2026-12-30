@@ -39,10 +39,116 @@ enum Renderer {
         for activity in ActivityID.allCases {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
+        for isHalf in [true, false] {
+            func calendar(_ name: String, _ show: (CalendarModel) -> Void) {
+                island("calendar-\(name)\(isHalf ? "-half" : "")") { services in
+                    services.state.phase = .open
+                    if isHalf { services.state.pageIndex = 0 } else { services.state.solo = .calendar }
+                    show(services.calendar)
+                }
+            }
+            calendar("month") { $0.toggleMonth() }
+            calendar("event") { $0.showDemoEvent() }
+        }
+        for isHalf in [true, false] {
+            func script(_ name: String, _ show: (PrompterModel) -> Void) {
+                island("prompter-\(name)\(isHalf ? "-half" : "")") { services in
+                    services.state.phase = .open
+                    if isHalf {
+                        services.preferences.values.pages = [Page(left: .prompter, right: .timer)]
+                        services.state.pageIndex = 0
+                    } else { services.state.solo = .prompter }
+                    show(services.prompter)
+                }
+            }
+            script("reading") { $0.showDemoReading() }
+            script("end") { $0.showDemoTake() }
+            script("skipped") { $0.showDemoTake(); $0.showSkipped() }
+        }
+        for isHalf in [true, false] {
+            func capture(_ name: String, _ show: (CaptureModel) -> Void) {
+                island("capture-\(name)\(isHalf ? "-half" : "")") { services in
+                    services.state.phase = .open
+                    if isHalf { services.preferences.values.pages = [Page(left: .capture, right: .timer)] } else { services.state.solo = .capture }
+                    show(services.capture)
+                }
+            }
+            capture("pictures") { $0.loadDemo(reading: nil) }
+            capture("link") { $0.loadDemo(reading: CaptureDemo.link) }
+            capture("empty") { $0.loadDemo(reading: nil, isEmpty: true) }
+            capture("permission") { $0.loadDemo(reading: nil, needsPermission: true) }
+            capture("failed") { $0.loadDemo(reading: nil, problem: .noText) }
+            capture("countdown") { $0.preferences.values.captureOptions.delay = 5; $0.loadDemo(reading: nil, phase: .waiting(4)) }
+        }
+        island("tasks-note") { services in
+            services.state.phase = .open
+            services.state.solo = .tasks
+            services.tasks.items.first { $0.note != nil }.map(services.tasks.toggleNote)
+        }
+        // Every component in each finished look, with the closed island and the page above.
+        for look in Look.allCases {
+            let services = demoServices()
+            services.preferences.values.appearanceOptions = look.options
+            (services.state.phase, services.state.openDisplay) = (.open, 2)
+            write(LookSheet(services: services), size: LookSheet.size, to: folder.appending(path: "look-\(look.rawValue).png"))
+        }
+        func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false, look: Look = .original) {
+            let window = StandaloneWindow(activity: activity, isPinned: isPinned), size = StandaloneView.size(isTall: isTall)
+            window.state.tall = isTall ? .clipboard : nil
+            let services = demoServices()
+            services.preferences.values.appearanceOptions = look.options
+            write(StandaloneView(window: window, services: services).frame(width: size.width, height: size.height).padding(30).background(Color(hex: 0x7A8791)),
+                  size: CGSize(width: size.width + 60, height: size.height + 60), to: folder.appending(path: "window-\(name).png"))
+        }
+        for activity in ActivityID.allCases { window(activity.rawValue, activity, isPinned: activity.startsPinned) }
+        window("clipboard-history", .clipboard, isTall: true)
+        for look in Look.allCases {
+            for activity in [ActivityID.clocks, .timer] { window("\(activity.rawValue)-\(look.rawValue)", activity, look: look) }
+            window("clipboard-\(look.rawValue)", .clipboard, isTall: true, look: look)
+            island("quick-look-\(look.rawValue)", height: 440) { services in
+                services.preferences.values.appearanceOptions = look.options
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = "clock"
+            }
+        }
+        island("quick-component", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "clock" }
+        for (name, query) in [("event", "design"), ("fallback", "xqzt call the printer"), ("setup", "use w"), ("focus", "focus")] {
+            island("quick-\(name)", height: 440) { services in
+                services.preferences.values.addSetup(named: "Work")
+                services.preferences.values.addSetup(named: "Travel")
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = query
+            }
+        }
+        island("hud-mic", height: 60) { $0.hud.show(HUDEvent(kind: .limit, symbol: "mic.slash.fill", tint: Theme.red, level: nil, text: "Mic muted"), for: 60) }
+        island("quick-private", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.options.showsRecent = false }
+        island("quick-snippet", height: 440) { services in
+            services.state.phase = .open
+            services.state.tall = .quick
+            services.quick.save(Snippet(name: "Long one", text: (1...40).map { "Line \($0) of a long text" }.joined(separator: "\n")))
+            services.quick.query = "long one"
+        }
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
         for (index, step) in WelcomeStep.allCases.enumerated() {
-            write(WelcomePreview(step: step), size: CGSize(width: 640, height: 480), to: folder.appending(path: "welcome-\(index + 1).png"))
+            write(WelcomePreview(step: step), size: WelcomeView.size, to: folder.appending(path: "welcome-\(index + 1).png"))
         }
+        write(WelcomePreview(step: .choose, choosing: [.focus, .zones], city: ClockPlace(zone: "Asia/Kolkata", city: "Bengaluru")),
+              size: WelcomeView.size, to: folder.appending(path: "welcome-city.png"))
+        write(WelcomeCityPicker(clocks: demoServices().clocks) { _ in }.background(Color(nsColor: .windowBackgroundColor)), size: CGSize(width: 300, height: 180), to: folder.appending(path: "welcome-city-picker.png"))
+        for isOneSided in [false, true] {
+            let side = isOneSided ? "-left" : ""
+            island("closed-join\(side)", height: 60) {
+                ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
+                $0.calendar.showDemoCall(minutesLate: 4)
+            }
+            for session in [FocusSession.focus(minutes: 25), .rest(minutes: 5)] {
+                island("closed-\(session.isFocus ? "break" : "focus")\(side)", height: 60) {
+                    ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.timer], isOneSided)
+                    $0.timer.showDemoEnd(of: session)
+                }
+            }
+        }
+        renderShortcuts(to: folder)
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()
@@ -50,6 +156,15 @@ enum Renderer {
             write(SettingsView(services: services, navigation: navigation).frame(width: 760, height: 560).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 760, height: 560), to: folder.appending(path: "settings-\(section.title.lowercased().replacing(" ", with: "-")).png"))
         }
+    }
+
+    /// The whole page, with two of jpy's own shortcuts the same.
+    private static func renderShortcuts(to folder: URL) {
+        let services = demoServices(), key = HotKey(keyCode: 46, modifiers: [.control, .option])
+        for action in [HotKeyCenter.Action.act(.microphone), .component(.clocks), .window(.leftHalf)] { services.preferences.values[shortcut: action] = key }
+        services.preferences.values[shortcut: .act(.join)] = HotKey(keyCode: 38, modifiers: [.control, .option])
+        write(Form { ShortcutsSettings(quick: services.quick, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 960)
+            .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 960), to: folder.appending(path: "shortcuts-clash.png"))
     }
 
     static func renderIconset(to folder: URL) {
@@ -65,13 +180,28 @@ enum Renderer {
         }
     }
 
+    static func renderDiskImage(to folder: URL) {
+        for scale in [1, 2] {
+            let renderer = ImageRenderer(content: DiskImageBackground())
+            renderer.scale = CGFloat(scale)
+            guard let image = renderer.cgImage else { continue }
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            bitmap.size = DiskImageBackground.size
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "background-\(scale).png"))
+        }
+    }
+
     private static func demoServices() -> Services {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()
         return services
     }
 
+    /// `JPY_SCENES="window- quick"` draws only the scenes that start that way.
+    private static let wanted = ProcessInfo.processInfo.environment["JPY_SCENES"]?.split(separator: " ")
+
     private static func write(_ view: some View, size: CGSize, to url: URL) {
+        guard wanted?.contains(where: { url.lastPathComponent.hasPrefix($0) }) != false else { return }
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

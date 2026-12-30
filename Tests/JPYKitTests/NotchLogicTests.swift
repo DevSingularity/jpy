@@ -66,8 +66,26 @@ private let monitor = NotchDisplay(id: 2, frame: CGRect(x: 1470, y: -200, width:
     @MainActor @Test func joinShowsOnlyWhileTheCallIsBesideTheCamera() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()
-        #expect(services.call(in: services.compactItems) == nil && !services.layout().hasJoin)
-        #expect(services.call(in: [item]) == nil, "Nothing starts within a minute")
+        #expect(services.offer(in: services.compactItems) == nil && !services.layout().hasJoin)
+        #expect(services.offer(in: [item]) == nil, "Nothing starts within a minute")
+        services.calendar.showDemoCall(minutesLate: 9)
+        #expect(services.offer(in: [item])?.title == "Join")
+        services.calendar.showDemoCall(minutesLate: 0)
+        #expect(services.offer(in: [item]) == nil, "Fourteen minutes late")
+    }
+
+    @MainActor @Test func aBreakOrTheNextRoundIsOneClickAway() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        services.preferences.values.compactOrder = [.timer]
+        #expect(services.offer(in: services.compactItems) == nil)
+        services.timer.showDemoEnd(of: .focus(minutes: 25))
+        #expect(services.layout().hasJoin && services.offer(in: services.compactItems)?.title == "Break")
+        services.offer(in: services.compactItems)?.action()
+        #expect(services.timer.countdown.session == .rest(minutes: 5) && !services.layout().hasJoin)
+        services.timer.showDemoEnd(of: .rest(minutes: 5))
+        services.offer(in: services.compactItems)?.action()
+        #expect(services.timer.countdown.session == .focus(minutes: 25) && services.timer.countdown.isRunning)
     }
 
     @MainActor @Test func aPlaceIsOpenOnlyOnItsOwnDisplay() {

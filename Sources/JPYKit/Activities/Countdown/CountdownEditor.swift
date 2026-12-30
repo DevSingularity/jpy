@@ -38,17 +38,19 @@ struct CountdownEditor: View {
 
     private func field(_ result: CountdownItem?) -> some View {
         HStack(spacing: 6) {
-            CountdownGlyph(icon: result?.icon ?? draft.pickedIcon ?? CountdownIcon.standard, tint: draft.tint.color)
+            CountdownGlyph(icon: result?.icon ?? draft.pickedIcon ?? CountdownIcon.standard, tint: draft.tint.color).accessibilityHidden(true)
             TextField(draft.original == nil ? "Lisbon 14 March" : "Name", text: binding(\.text))
                 .textFieldStyle(.plain)
                 .font(.islandTitle)
                 .focused($isFocused)
                 .onSubmit(model.commitDraft)
+                .accessibilityLabel(draft.original == nil ? "Name and date" : "Name")
+                .easyToClick { isFocused = true }
             if let original = draft.original {
                 IconButton(symbol: "trash", label: "Delete \(original.title)") { model.delete(original.id) }
             }
             IconButton(symbol: "xmark", label: "Cancel") { model.draft = nil }
-            IconButton(symbol: "checkmark", label: "Save", tint: result == nil ? Theme.tertiary : Theme.yellow, isSelected: result != nil, action: model.commitDraft)
+            IconButton(symbol: "checkmark", label: "Save", tint: result == nil ? Theme.tertiary : Theme.yellow, isProminent: result != nil, action: model.commitDraft)
                 .disabled(result == nil)
         }
         .padding(.leading, 10)
@@ -80,6 +82,7 @@ struct CountdownEditor: View {
             ForEach(CountdownIcon.choices, id: \.self) { icon in
                 Button { model.draft?.pickedIcon = icon } label: { CountdownGlyph(icon: icon, tint: Theme.primary, side: 20) }
                     .buttonStyle(CountdownChipStyle(isOn: result?.icon == icon, isSquare: true))
+                    .accessibilityAddTraits(result?.icon == icon ? .isSelected : [])
                     .accessibilityLabel(CountdownIcon.name(of: icon))
                     .help(CountdownIcon.name(of: icon))
             }
@@ -99,10 +102,11 @@ struct CountdownEditor: View {
                 Button { model.draft?.tint = tint } label: {
                     Circle().fill(tint.color).frame(width: 12, height: 12)
                         .overlay { if draft.tint == tint { Circle().strokeBorder(Theme.primary, lineWidth: 1.5).padding(-3) } }
-                        .frame(width: 21, height: 24)
+                        .frame(width: 24, height: 24)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .help(tint.rawValue.capitalized)
                 .accessibilityLabel(tint.rawValue.capitalized)
                 .accessibilityAddTraits(draft.tint == tint ? .isSelected : [])
             }
@@ -111,13 +115,17 @@ struct CountdownEditor: View {
 
     private func repeatsToggle(_ result: CountdownItem?) -> some View {
         let isOn = result?.repeats ?? draft.pickedRepeats ?? false
-        return Button("Every year") { model.draft?.pickedRepeats = !isOn }.buttonStyle(CountdownChipStyle(isOn: isOn))
+        return Button("Every year") { model.draft?.pickedRepeats = !isOn }
+            .buttonStyle(CountdownChipStyle(isOn: isOn))
+            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     @ViewBuilder
     private func countsUpToggle(_ result: CountdownItem?) -> some View {
         if let result, !result.repeats, result.day <= model.today {
-            Button("Count up") { model.draft?.pickedCountsUp = !result.countsUp }.buttonStyle(CountdownChipStyle(isOn: result.countsUp))
+            Button("Count up") { model.draft?.pickedCountsUp = !result.countsUp }
+                .buttonStyle(CountdownChipStyle(isOn: result.countsUp))
+                .accessibilityAddTraits(result.countsUp ? .isSelected : [])
         }
     }
 
@@ -149,6 +157,7 @@ struct CountdownChipStyle: ButtonStyle {
 
         /// Words fill with the colour when chosen, as in the other components. An icon only gets a lighter square.
         private var isFilled: Bool { style.isOn && !style.isSquare }
+        private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.isSquare ? 8 : 12, style: .continuous) }
         private var fill: Color {
             if isFilled { return Theme.yellow.opacity(isHovering ? 0.88 : 1) }
             return style.isOn || isHovering ? Theme.raisedHover : style.isSquare ? .clear : Theme.raised
@@ -162,11 +171,11 @@ struct CountdownChipStyle: ButtonStyle {
                 .fixedSize()
                 .padding(.horizontal, style.isSquare ? 0 : 10)
                 .frame(width: style.isSquare ? 26 : nil, height: 24)
-                .background(fill, in: .rect(cornerRadius: style.isSquare ? 8 : 12, style: .continuous))
-                .contentShape(.rect)
+                .background(fill, in: shape)
+                .contentShape(.interaction, .rect)
+                .contentShape(.focusEffect, shape)
                 .opacity(configuration.isPressed ? 0.7 : 1)
                 .onHover { isHovering = $0 }
-                .accessibilityAddTraits(style.isOn ? .isSelected : [])
         }
     }
 }

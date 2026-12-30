@@ -15,8 +15,15 @@ struct NoteFooter: View {
             status
             Spacer(minLength: 4)
             if model.canUndoClear {
-                NoteActionButton(symbol: "arrow.uturn.backward", title: "Undo", label: "Bring the note back", tint: Theme.primary, showsTitle: true,
+                NoteActionButton(symbol: "arrow.uturn.backward", title: "Undo", label: "Bring the note back", tint: Theme.primary,
+                                 showsTitle: size == .full || model.notes.count == 1,
                                  action: model.undoClear)
+            }
+            if size == .full || !showsList {
+                NoteActionButton(symbol: "checklist", title: "Checklist", label: "Turn lines into a checklist", showsTitle: size == .full) {
+                    model.editor?.toggleChecklist()
+                }
+                .disabled(model.isUnreadable)
             }
             NoteActionButton(symbol: "plus", title: "New", label: "New note", showsTitle: size == .full) {
                 model.add()
@@ -35,7 +42,7 @@ struct NoteFooter: View {
     }
 
     private var position: String {
-        "\((model.notes.firstIndex { $0.id == model.selectedID } ?? 0) + 1) of \(model.notes.count)"
+        "\((model.notes.firstIndex { $0.id == model.selectedID } ?? 0) + 1)/\(model.notes.count)"
     }
 
     @ViewBuilder
@@ -44,8 +51,11 @@ struct NoteFooter: View {
             NoteActionButton(symbol: "exclamationmark.triangle.fill", title: "Not saved", label: "Not saved. \(error) Try again", tint: Theme.red,
                              showsTitle: true, action: model.flush)
         } else if size == .full || model.notes.count == 1 || !model.canUndoClear, let count = model.counterText {
-            Text(count).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
-                .padding(.leading, size == .half && model.notes.count > 1 ? 6 : 0)
+            ViewThatFits(in: .horizontal) {
+                Text(count).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
+                    .padding(.leading, size == .half && model.notes.count > 1 ? 6 : 0)
+                Color.clear.frame(width: 0, height: 0)
+            }
         }
     }
 }

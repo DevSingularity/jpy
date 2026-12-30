@@ -6,6 +6,9 @@ struct ScriptEditor: View {
     let state: NotchState
     let isFull: Bool
     @FocusState private var isFocused: Bool
+    @FocusState private var isNaming: Bool
+    @Environment(\.undoManager) private var undoManager
+    @State private var typed: String?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -13,24 +16,28 @@ struct ScriptEditor: View {
                 .textFieldStyle(.plain)
                 .font(.islandTitle)
                 .truncationMode(.tail)
+                .focused($isNaming)
                 .accessibilityLabel("Title")
-            TextEditor(text: $model.text)
+                .easyToClick { isNaming = true }
+            TextEditor(text: Binding { model.text } set: { typed = $0; model.text = $0 })
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .lineSpacing(2)
                 .scrollContentBackground(.hidden)
                 .scrollIndicators(.automatic)
                 .tint(Theme.primary)
                 .focused($isFocused)
+                // Undo steps name places in the old text. After another script or an edit elsewhere they can lie past the end, which ends the app.
+                .onChange(of: model.text) { _, text in if text != typed { undoManager?.removeAllActions() } }
                 // Lines the text up with the footer.
                 .padding(.horizontal, -5)
                 .overlay(alignment: .topLeading) {
                     if model.text.isEmpty {
-                        Text("Write or paste here. Put notes to yourself in brackets, like [pause].")
+                        Text("Write or paste here. Start a line with # to name a part you can jump to. Put notes to yourself in brackets, like [pause].")
                             .font(.islandBody).foregroundStyle(Theme.tertiary).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
                 .accessibilityLabel("Script text")
-                .accessibilityHint("Text in square brackets is shown but not read")
+                .accessibilityHint("Text in square brackets and lines that start with a hash sign are shown but not read")
             HStack(spacing: 4) {
                 status
                 Spacer(minLength: 0)

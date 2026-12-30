@@ -5,58 +5,71 @@ import SwiftUI
 struct CaptureGrid: View {
     let model: CaptureModel
 
+    let columns: Int
+    @FocusState private var focused: URL?
+
     var body: some View {
         FadingScroll {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
-                ForEach(model.pictures) { CaptureCard(picture: $0, model: model) }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+                ForEach(model.pictures) { CaptureCard(picture: $0, model: model, focused: $focused) }
             }
+            .arrowKeys(through: model.pictures.map(\.id), columns: columns, focus: $focused)
         }
+        .focusSection()
     }
 }
 
 private struct CaptureCard: View {
     let picture: CapturePicture
     let model: CaptureModel
+    let focused: FocusState<URL?>.Binding
+    @FocusState private var isOnButton: Bool
     @State private var image: NSImage?
     @State private var isHovering = false
     @State private var hasCopied = false
 
+    private var isActive: Bool { isHovering || isOnButton || focused.wrappedValue == picture.id }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 8, style: .continuous) }
     private var time: String {
         Calendar.current.isDateInToday(picture.date) ? picture.date.formatted(date: .omitted, time: .shortened) : picture.date.formatted(.dateTime.day().month(.abbreviated))
     }
 
     var body: some View {
-        Color.clear
-            .frame(height: 56)
-            .background(Theme.raised)
-            .overlay { if let image = image ?? model.thumbnails.cached(picture.url) { Image(nsImage: image).resizable().scaledToFill() } }
-            .overlay { if isHovering || hasCopied { Color.black.opacity(0.55) } }
-            .overlay { if hasCopied { Text("Copied").font(.islandBody) } else if isHovering { Text(time).font(.islandBody) } }
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+        Button(action: copy) { thumbnail }
+            .buttonStyle(BareButtonStyle())
+            .focused(focused, equals: picture.id)
+            .help("Click to copy, drag to take it out")
+            .accessibilityLabel("Picture, \(picture.date.formatted(date: .abbreviated, time: .shortened))")
+            .accessibilityHint("Copies it")
+            .accessibilityAction(named: "Grab text") { model.readText(in: picture) }
+            .accessibilityAction(named: "Put on the shelf") { model.sendToShelf(picture) }
+            .accessibilityAction(named: "Delete") { model.remove(picture) }
             .overlay { CapturePointer(picture: picture, model: model, onClick: copy) }
             .overlay(alignment: .topTrailing) {
-                if isHovering, !hasCopied {
-                    IconButton(symbol: "text.viewfinder", label: "Grab text from this picture", tint: Theme.primary) { model.readText(in: picture) }
-                }
+                IconButton(symbol: "text.viewfinder", label: "Grab text from this picture", tint: Theme.primary) { model.readText(in: picture) }
+                    .focused($isOnButton)
+                    .opacity(isActive && !hasCopied ? 1 : 0)
             }
             .onHover { isHovering = $0 }
-            .animation(Theme.content, value: isHovering)
+            .animation(Theme.content, value: isActive)
             .task(id: picture.url) { image = await model.thumbnails.load(picture.url) }
             .task(id: hasCopied) {
                 guard hasCopied else { return }
                 try? await Task.sleep(for: .seconds(1.2))
                 if !Task.isCancelled { hasCopied = false }
             }
-            .help("Click to copy, drag to take it out")
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Picture, \(picture.date.formatted(date: .abbreviated, time: .shortened))")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default, copy)
-            .accessibilityAction(named: "Grab text") { model.readText(in: picture) }
-            .accessibilityAction(named: "Put on the shelf") { model.sendToShelf(picture) }
-            .accessibilityAction(named: "Delete") { model.remove(picture) }
+    }
+
+    private var thumbnail: some View {
+        Color.clear
+            .frame(height: 56)
+            .background(Theme.raised)
+            .overlay { if let image = image ?? model.thumbnails.cached(picture.url) { Image(nsImage: image).resizable().scaledToFill() } }
+            .overlay { if isActive || hasCopied { Color.black.opacity(0.55) } }
+            .overlay { if hasCopied { Text("Copied").font(.islandBody) } else if isActive { Text(time).font(.islandBody) } }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+            .contentShape([.interaction, .focusEffect], shape)
     }
 
     private func copy() {

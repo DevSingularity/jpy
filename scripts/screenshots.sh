@@ -8,6 +8,9 @@ scenes="$(mktemp -d)"
 trap 'rm -rf "$scenes"' EXIT
 
 swift build
+# Only the scenes used below.
+solo=(calendar weather timer shelf agents system mirror tasks notes clocks tools windows prompter devices countdown capture)
+export JPY_SCENES="page-1 closed-two hud-volume quick clipboard window-clocks ${solo[*]/#/solo-}"
 # A fixed place and language, so a second run gives the same pictures. Only the clipboard sample follows today's date.
 TZ=America/Los_Angeles .build/debug/jpy --render "$scenes" -AppleLocale en_US -AppleLanguages "(en)"
 
@@ -26,7 +29,8 @@ picture page-1 open 1400 448
 picture closed-two closed 1000 112
 picture hud-volume alert 1000 112
 picture quick search 1400 864
-for component in calendar weather timer shelf agents system mirror tasks notes clocks tools windows prompter devices countdown; do
+picture window-clocks window 1400 540
+for component in "${solo[@]}"; do
   picture "solo-$component" "$component" 1400 448
 done
 picture clipboard clipboard 1400 864

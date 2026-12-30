@@ -21,6 +21,7 @@ struct PacePane: View {
                 IconButton(symbol: "minus", label: length == nil ? "Slower" : "Shorter") { change(by: -1) }
                 if length == nil {
                     Text("\(Int(model.speed)) wpm").font(.islandValue).contentTransition(.numericText()).frame(width: 110)
+                        .accessibilityLabel("\(Int(model.speed)) words a minute")
                 } else {
                     TextField("2:00", text: $entry)
                         .textFieldStyle(.plain)

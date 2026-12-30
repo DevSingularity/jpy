@@ -10,7 +10,7 @@ struct WindowsSettings: View {
     private var options: Binding<WindowsOptions> { $preferences.values.windowsOptions }
 
     var body: some View {
-        Section("Snapping") {
+        Section {
             LabeledContent("Space between windows") {
                 Stepper(options.wrappedValue.gap == 0 ? "None" : "\(options.wrappedValue.gap) pt", value: options.gap, in: WindowsOptions.gaps, step: 2)
             }
@@ -45,15 +45,19 @@ struct WindowsSettings: View {
                         .disabled(options.wrappedValue.layouts == WindowAction.standard)
                 }
             } label: {
-                LabeledContent("Layouts on the tile", value: "\(options.wrappedValue.layouts.count)")
+                HStack {
+                    Text("Layouts on the tile")
+                    Spacer()
+                    Text("\(options.wrappedValue.layouts.count)").foregroundStyle(.secondary)
+                }
             }
-        } header: { Text("Tile") } footer: {
-            SectionNote("Fewer layouts get larger buttons. The tile has room for \(WindowsOptions.layoutLimit). Search always finds every one.")
+        } footer: {
+            SectionNote("Up to \(WindowsOptions.layoutLimit), and fewer get larger buttons. Search finds every one.")
         }
     }
 
     private func diagram(_ action: WindowAction) -> some View {
-        WindowDiagram(action: action, size: CGSize(width: 29, height: 18), fill: AnyShapeStyle(.secondary), outline: .secondary, gap: options.wrappedValue.gap)
+        WindowDiagram(action: action, size: CGSize(width: 29, height: 18), fill: AnyShapeStyle(.secondary), outline: .secondary, gap: options.wrappedValue.gap).accessibilityHidden(true)
     }
 
     // MARK: Shortcuts

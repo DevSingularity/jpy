@@ -41,6 +41,8 @@ struct TaskItem: Identifiable, Equatable, Sendable {
     var key: String
     var title: String
     var due: TaskDue?
+    /// Set when the time belongs to one time zone and does not follow the person.
+    var zone: String?
     var priority = TaskPriority.none
     /// Completing one of these moves it to its next date, which the service cannot take back.
     var isRepeating = false
@@ -51,11 +53,21 @@ struct TaskItem: Identifiable, Equatable, Sendable {
     var workflow: Workflow?
     /// The list, project or team it is in.
     var place: TaskPlace.ID?
+    /// What somebody wrote below the title.
+    var note: String?
 
     var id: String { "\(source.rawValue)/\(key)" }
 
     /// False once a repeating task has moved on, or when the state before is unknown.
     var canReopen: Bool { !isRepeating && (source != .linear || workflow != nil) }
+    /// A repeating task follows its own rule, which a new date would break or shift.
+    var canMove: Bool { due != nil && !isRepeating }
+
+    /// Trimmed, and nil when nothing is left.
+    static func note(_ text: String?) -> String? {
+        let text = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : EventNotes.cut(text)
+    }
 }
 
 /// A Reminders list, a Todoist project or a Linear team.
@@ -80,6 +92,8 @@ struct TaskPlace: Identifiable, Equatable, Sendable {
 struct TaskDraft: Equatable, Sendable {
     var title: String
     var due: TaskDue?
+    /// The same for every try, so a service that takes one never adds the task twice.
+    var id: UUID?
 }
 
 struct TaskQuery: Sendable {
@@ -144,6 +158,16 @@ extension [TaskItem] {
 }
 
 extension TaskDue {
+    /// The same time on another day, or any time that day once the time is over.
+    func moved(to day: Date, now: Date, calendar: Calendar) -> TaskDue {
+        // "Today" can be picked a moment before midnight.
+        let day = calendar.startOfDay(for: max(day, calendar.startOfDay(for: now)))
+        guard case .time(let time) = self else { return .day(day) }
+        let parts = calendar.dateComponents([.hour, .minute], from: time)
+        guard let date = calendar.date(bySettingHour: parts.hour ?? 0, minute: parts.minute ?? 0, second: 0, of: day), date > now else { return .day(day) }
+        return .time(date)
+    }
+
     /// "14:00" today, "Tomorrow, 14:00", "Fri, 14:00" this week, "9 Mar" beyond that or in the past.
     func label(at now: Date, calendar: Calendar, locale: Locale = .current) -> String {
         let today = calendar.startOfDay(for: now)

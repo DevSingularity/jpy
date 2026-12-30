@@ -42,21 +42,74 @@ struct TodoistSource: TaskSource {
     func complete(_ item: TaskItem) async throws { try await post("/api/v1/tasks/\(item.key)/close") }
     func undoComplete(_ item: TaskItem) async throws { try await post("/api/v1/tasks/\(item.key)/reopen") }
 
+    /// Through Sync, because only its commands have an id. Todoist runs one id once, however often it is sent.
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws {
-        var body = ["content": draft.title, "project_id": place.key]
-        switch draft.due {
-        case .day(let day): body["due_date"] = Stamp.day(day, calendar)
-        case .time(let time):
-            // A string gives a floating time, the kind Todoist itself creates.
-            body["due_string"] = "\(Stamp.day(time, calendar)) \(Stamp.minute(time, calendar))"
-            body["due_lang"] = "en"
-        case nil: break
-        }
-        try await post("/api/v1/tasks", body: JSONEncoder().encode(body))
+        try await run(Command(type: "item_add", uuid: (draft.id ?? UUID()).uuidString.lowercased(), temp_id: UUID().uuidString.lowercased(),
+                              args: .init(content: draft.title, project_id: place.key, due: draft.due.map { .init($0, calendar) })))
     }
 
-    private func post(_ path: String, body: Data? = nil) async throws {
-        _ = try await client.send(path, body: body, method: "POST")
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws {
+        do {
+            try await run(Command(type: "item_update", uuid: UUID().uuidString.lowercased(), args: .init(id: item.key, due: .init(due, calendar, zone: item.zone))))
+        } catch TaskFailure.noList { throw TaskFailure.notFound }
+    }
+
+    private func run(_ command: Command) async throws {
+        let commands = String(decoding: try JSONEncoder().encode([command]), as: UTF8.self)
+        let form = "commands=" + (commands.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
+        let answer = try await client.send("/api/v1/sync", body: Data(form.utf8), method: "POST", type: "application/x-www-form-urlencoded")
+        guard let result = try JSONDecoder().decode(SyncAnswer.self, from: answer).sync_status[command.uuid] else { throw TaskFailure.unreadable }
+        if let failure = result.failure { throw failure }
+    }
+
+    private struct Command: Encodable {
+        struct Due: Encodable {
+            var date: String
+            var timezone: String?
+
+            /// Without a time zone the time is floating, the kind Todoist itself creates. With one, it is sent in UTC.
+            init(_ due: TaskDue, _ calendar: Calendar, zone: String? = nil) {
+                if let zone, case .time(let time) = due {
+                    (date, timezone) = (time.formatted(.iso8601), zone)
+                    return
+                }
+                let day = Stamp.day(due.date, calendar)
+                date = if case .time(let time) = due { "\(day)T\(Stamp.minute(time, calendar)):00" } else { day }
+            }
+        }
+        struct Arguments: Encodable {
+            var id, content, project_id: String?
+            var due: Due?
+        }
+        var type, uuid: String
+        var temp_id: String?
+        var args: Arguments
+    }
+
+    /// "ok", or an object that says what went wrong.
+    private struct SyncAnswer: Decodable {
+        struct Result: Decodable {
+            private struct Problem: Decodable { var http_code: Int? }
+            var failure: TaskFailure?
+
+            init(from decoder: Decoder) throws {
+                let value = try decoder.singleValueContainer()
+                if (try? value.decode(String.self)) == "ok" { return }
+                failure = switch try value.decode(Problem.self).http_code {
+                case 401: .refused
+                case 403: .forbidden
+                case 404: .noList
+                case 429: .rateLimited(until: RetryAfter.date(nil, now: Date()))
+                case let code?: .server(status: code)
+                case nil: .unreadable
+                }
+            }
+        }
+        var sync_status: [String: Result]
+    }
+
+    private func post(_ path: String) async throws {
+        _ = try await client.send(path, method: "POST")
     }
 
     /// Finished tasks come as `items`, everything else as `results`.
@@ -79,10 +132,12 @@ struct TodoistSource: TaskSource {
     private struct Entry: Decodable, Identifiable {
         struct Due: Decodable {
             var date: String
+            var timezone: String?
             var is_recurring: Bool?
         }
         var id: String
         var content: String
+        var description: String?
         var project_id: String?
         var priority: Int?
         var due: Due?
@@ -90,11 +145,11 @@ struct TodoistSource: TaskSource {
         func item(_ calendar: Calendar) -> TaskItem {
             let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
             let plain = (try? AttributedString(markdown: content, options: options)).map { String($0.characters) }
-            return TaskItem(source: .todoist, key: id, title: plain ?? content, due: due.flatMap { Stamp.due($0.date, calendar) },
+            return TaskItem(source: .todoist, key: id, title: plain ?? content, due: due.flatMap { Stamp.due($0.date, calendar) }, zone: due?.timezone,
                             priority: TaskPriority(rawValue: (priority ?? 1) == 1 ? 0 : priority ?? 0) ?? .none,
                             isRepeating: due?.is_recurring ?? false,
                             links: ["todoist://task?id=\(id)", "https://app.todoist.com/app/task/\(id)"].compactMap(URL.init),
-                            place: project_id.map { TaskPlace.id(.todoist, $0) })
+                            place: project_id.map { TaskPlace.id(.todoist, $0) }, note: TaskItem.note(description))
         }
     }
 }
@@ -102,7 +157,7 @@ struct TodoistSource: TaskSource {
 /// Dates as the services write them.
 enum Stamp {
     static func day(_ date: Date, _ calendar: Calendar) -> String {
-        let parts = gregorian(calendar.timeZone).dateComponents([.year, .month, .day], from: date)
+        let parts = Calendar.gregorian(in: calendar.timeZone).dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
@@ -119,13 +174,7 @@ enum Stamp {
         let hasTime = numbers.count >= 5
         let parts = DateComponents(year: numbers[0], month: numbers[1], day: numbers[2], hour: hasTime ? numbers[3] : 0,
                                    minute: hasTime ? numbers[4] : 0)
-        guard let date = gregorian(isUTC ? .gmt : calendar.timeZone).date(from: parts) else { return nil }
+        guard let date = Calendar.gregorian(in: isUTC ? .gmt : calendar.timeZone).date(from: parts) else { return nil }
         return hasTime ? .time(date) : .day(calendar.startOfDay(for: date))
-    }
-
-    private static func gregorian(_ zone: TimeZone) -> Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        return calendar
     }
 }

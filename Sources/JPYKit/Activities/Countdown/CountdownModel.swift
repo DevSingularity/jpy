@@ -16,11 +16,19 @@ final class CountdownModel: ActivityModel {
     /// Set when the file is there but cannot be read. Nothing is written over it.
     private(set) var loadError: String?
     private(set) var saveError: String?
-    private(set) var deleted: Deleted?
+    /// Oldest first, so undo goes back one at a time.
+    private var gone: [Deleted] = []
+    var deleted: Deleted? { gone.last }
     /// The form on the tile. nil shows the dates.
     var draft: CountdownDraft?
     /// Set from the tile for this visit only.
     var pageForNow: CountdownOptions.Page?
+
+    /// Something is tomorrow or today.
+    @ObservationIgnored var warn: (HUDEvent) -> Void = { _ in }
+    @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private var morning: Task<Void, Never>?
+    static let saidKey = "countdown.said"
 
     @ObservationIgnored private let store: CountdownStore
     @ObservationIgnored private let clock: () -> Date
@@ -31,10 +39,11 @@ final class CountdownModel: ActivityModel {
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var hasLoaded = false
+    @ObservationIgnored private var saidDay: Int?
     private var isDemo = false
 
     convenience init(preferences: Preferences? = nil) {
-        self.init(preferences: preferences, store: CountdownStore())
+        self.init(preferences: preferences, store: CountdownStore(), defaults: .standard)
     }
 
     init(
@@ -42,11 +51,13 @@ final class CountdownModel: ActivityModel {
         store: CountdownStore,
         now: @escaping () -> Date = Date.init,
         zone: @escaping () -> TimeZone = { .current },
-        center: NotificationCenter = .default
+        center: NotificationCenter = .default,
+        defaults: UserDefaults? = nil
     ) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = store
         self.center = center
+        self.defaults = defaults
         clock = now
         currentZone = zone
         self.now = now()
@@ -64,7 +75,6 @@ final class CountdownModel: ActivityModel {
     var today: WallDay { WallDay(now, in: zone) }
     var locale: Locale { isDemo ? Locale(identifier: "en_US") : .current }
     var shown: [CountdownItem] { CountdownItem.arranged(items, today: today, options: options) }
-    var fileURL: URL { store.url }
 
     private var calendar: Calendar {
         var calendar = isDemo ? Calendar(identifier: .gregorian) : .current
@@ -110,16 +120,23 @@ final class CountdownModel: ActivityModel {
     private func compactItem(_ item: CountdownItem) -> CompactItem {
         let isEmoji = CountdownIcon.isEmoji(item.icon)
         return CompactItem(activity: .countdown, symbol: isEmoji ? ActivityID.countdown.symbol : item.icon, tint: item.tint.color,
-                           text: count(item).short, leading: isEmoji ? item.icon : nil)
+                           text: count(item).short, leading: isEmoji ? item.icon : nil, spoken: "\(item.title), \(count(item).text)")
     }
 
     private func passedItem(_ unit: TimePassed.Unit) -> CompactItem {
         let passed = passed(unit)
         return CompactItem(activity: .countdown, symbol: ActivityID.countdown.symbol, tint: ActivityID.countdown.tint,
-                           text: passed.percent, progress: passed.fraction)
+                           text: passed.percent, progress: passed.fraction, spoken: "\(passed.percent) of the \(unit == .month ? "month" : "year") has passed")
     }
 
     // MARK: Changing
+
+    /// One step back: out of the form, then out of a page opened for this visit. False when there is nothing to leave.
+    func escape() -> Bool {
+        guard isVisible, draft != nil || pageForNow != nil else { return false }
+        if draft != nil { draft = nil } else { pageForNow = nil }
+        return true
+    }
 
     func newDraft() { draft = CountdownDraft() }
     func edit(_ item: CountdownItem) { draft = CountdownDraft(editing: item) }
@@ -145,15 +162,14 @@ final class CountdownModel: ActivityModel {
 
     func delete(_ id: UUID) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        deleted = Deleted(item: items.remove(at: index), index: index, date: clock())
+        gone.append(Deleted(item: items.remove(at: index), index: index, date: clock()))
         if draft?.original?.id == id { draft = nil }
         save()
     }
 
     func undoDelete() {
-        guard let deleted else { return }
+        guard let deleted = gone.popLast() else { return }
         items.insert(deleted.item, at: min(deleted.index, items.count))
-        self.deleted = nil
         save()
     }
 
@@ -225,19 +241,25 @@ final class CountdownModel: ActivityModel {
         pageForNow = nil
         // A half typed name survives an accidental close.
         if draft?.text.trimmed == nil { draft = nil }
-        if let deleted, clock().timeIntervalSince(deleted.date) > 60 { self.deleted = nil }
+        let now = clock()
+        gone.removeAll { now.timeIntervalSince($0.date) > 60 }
     }
 
     private func followClosedChoice() {
         guard isStarted else { return }
-        withObservationTracking { _ = preferences.values.showsWhileClosed(.countdown) } onChange: { [weak self] in
+        withObservationTracking {
+            _ = preferences.values.showsWhileClosed(.countdown)
+            _ = preferences.values.countdownOptions.remindsDayBefore
+        } onChange: { [weak self] in
             Task { @MainActor in self?.followClosedChoice() }
         }
         sync()
     }
 
     private func sync() {
-        followDays(isVisible || isStarted && preferences.values.showsWhileClosed(.countdown))
+        let reminds = isStarted && options.remindsDayBefore
+        followDays(isVisible || reminds || isStarted && preferences.values.showsWhileClosed(.countdown))
+        followMornings(reminds)
         followMinutes(isVisible)
     }
 
@@ -279,6 +301,33 @@ final class CountdownModel: ActivityModel {
         now = clock()
         let zone = currentZone()
         if zone != self.zone { self.zone = zone }
+        // The clock or the zone may have moved the morning.
+        if morning != nil { waitForMorning() }
+    }
+
+    private func followMornings(_ follows: Bool) {
+        guard follows != (morning != nil) else { return }
+        if follows { waitForMorning() } else { morning?.cancel(); morning = nil }
+    }
+
+    private func waitForMorning() {
+        morning?.cancel()
+        let said = saidDay ?? defaults?.object(forKey: Self.saidKey) as? Int
+        let wait = CountdownReminder.next(after: clock(), said: said, in: zone).timeIntervalSince(clock())
+        morning = Task { [weak self] in
+            // The notch needs a moment after jpy or the Mac started.
+            try? await Task.sleep(for: .seconds(max(wait, 0) + 3), tolerance: .seconds(1))
+            if !Task.isCancelled { self?.remind() }
+        }
+    }
+
+    /// Split out so tests need not wait for the morning.
+    func remind() {
+        (now, zone) = (clock(), currentZone())
+        saidDay = today.number
+        defaults?.set(today.number, forKey: Self.saidKey)
+        if let event = CountdownReminder.event(for: CountdownItem.arranged(items, today: today, options: options), today: today) { warn(event) }
+        if morning != nil { waitForMorning() }
     }
 
     // MARK: Demo
@@ -290,7 +339,7 @@ final class CountdownModel: ActivityModel {
         // Wednesday 14 October 2026, 8:30 in San Francisco.
         now = Date(timeIntervalSince1970: 1_791_991_800)
         zone = TimeZone(identifier: "America/Los_Angeles") ?? .gmt
-        (loadError, saveError, deleted, draft) = (nil, nil, nil, nil)
+        (loadError, saveError, gone, draft) = (nil, nil, [], nil)
         let today = today
         items = [
             CountdownItem(title: "Lisbon", day: today.adding(12), added: today.adding(-28), icon: "airplane", tint: .cyan),

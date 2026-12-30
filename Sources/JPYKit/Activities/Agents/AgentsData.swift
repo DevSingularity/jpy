@@ -45,6 +45,11 @@ struct AgentLimit: Sendable, Equatable {
     let remaining: Double
     let resetsAt: Date
 
+    init(remaining: Double, resetsAt: Date) {
+        self.remaining = remaining
+        self.resetsAt = resetsAt
+    }
+
     init?(usedPercent: Double?, resetEpoch: Double?) {
         guard let usedPercent, usedPercent.isFinite, (0...100).contains(usedPercent),
               let resetEpoch, resetEpoch.isFinite, resetEpoch > 0 else { return nil }
@@ -72,30 +77,39 @@ struct AgentLimit: Sendable, Equatable {
     }
 }
 
-struct AgentLimits: Sendable {
+struct AgentLimits: Sendable, Equatable {
     var fiveHour: AgentLimit?
     var weekly: AgentLimit?
 
     subscript(window: AgentLimitWindow) -> AgentLimit? { window == .fiveHour ? fiveHour : weekly }
 }
 
-struct AgentUsage: Sendable {
+struct AgentUsage: Sendable, Equatable {
     let date: Date
     let tokens: UInt64
 }
 
-struct AgentDay: Identifiable, Sendable {
+struct AgentDay: Identifiable, Sendable, Equatable {
     let date: Date
+    /// nil when nothing was used, or not known yet.
     var tokens: UInt64?
+    var isRead = true
 
     var id: Date { date }
+
+    /// Days are read from today backwards, so the known ones are the latest.
+    static func span(_ days: [Self]) -> String {
+        let known = days.filter(\.isRead).count
+        return known == 1 ? "Today" : "\(known) days"
+    }
 
     static func total(_ days: [Self]) -> UInt64? {
         let counts = days.compactMap(\.tokens)
         return counts.isEmpty ? nil : counts.reduce(0) { $0.addingTokens($1) }
     }
 
-    static func history(_ usage: some Sequence<AgentUsage>, now: Date, calendar: Calendar) -> [Self] {
+    /// Logs last written before `unread` may still add to earlier days, so those stay open.
+    static func history(_ usage: some Sequence<AgentUsage>, now: Date, calendar: Calendar, unread: Date? = nil) -> [Self] {
         let today = calendar.startOfDay(for: now)
         let dates = (0..<14).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
         var totals: [Date: UInt64] = [:]
@@ -104,7 +118,10 @@ struct AgentDay: Identifiable, Sendable {
             guard let first = dates.first, day >= first else { continue }
             totals[day] = (totals[day] ?? 0).addingTokens(entry.tokens)
         }
-        return dates.map { Self(date: $0, tokens: totals[$0]) }
+        return dates.map { day in
+            let isRead = unread.map { $0 < day } ?? true
+            return Self(date: day, tokens: isRead ? totals[day] : nil, isRead: isRead)
+        }
     }
 }
 
@@ -133,7 +150,7 @@ struct AgentTokens: Decodable, Hashable, Sendable {
         output = try values.decode(UInt64.self, forKey: .output)
     }
 
-    private init(input: UInt64, cache: UInt64, output: UInt64) {
+    init(input: UInt64, cache: UInt64, output: UInt64) {
         self.input = input
         self.cache = cache
         self.output = output
@@ -172,6 +189,7 @@ struct AgentSnapshot: Sendable {
     var session: AgentSession?
     var limits = AgentLimits()
     var days: [AgentDay] = []
+    var runs: [AgentRun] = []
     var now = Date.distantPast
     var incomplete = false
     var limitsUnreadable = false

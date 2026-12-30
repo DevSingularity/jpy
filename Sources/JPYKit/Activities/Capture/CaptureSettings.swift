@@ -12,10 +12,10 @@ struct CaptureSettings: View {
     var body: some View {
         Section {
             ForEach(CaptureAction.allCases) { action in
-                Toggle(isOn: Binding { !options.wrappedValue.hidden.contains(action) } set: { options.wrappedValue.set(action, shown: $0) }) {
+                Toggle(isOn: Binding { options.wrappedValue.actions.contains(action) } set: { options.wrappedValue.set(action, shown: $0) }) {
                     Label(action.title, systemImage: action.symbol)
                 }
-                .disabled(options.wrappedValue.shown == [action])
+                .disabled(options.wrappedValue.actions == [action])
             }
         } header: { Text("On the tile") } footer: { SectionNote("Search and shortcuts still reach the ones you turn off.") }
 
@@ -41,7 +41,7 @@ struct CaptureSettings: View {
                 LabeledContent("Folder") {
                     HStack {
                         Text(options.wrappedValue.folderURL.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                        Button("Choose", action: chooseFolder)
+                        Button("Choose…", action: chooseFolder)
                     }
                 }
             }
@@ -75,7 +75,7 @@ struct CaptureSettings: View {
                 ShortcutRecorder(title: action.title, key: options.shortcuts[action], others: preferences.values.namedShortcuts(except: .capture(action)),
                                  isUnavailable: model.unavailableShortcuts.contains(action), pause: model.pauseShortcuts)
             }
-        } header: { Text("Shortcuts") } footer: { SectionNote("They work in any app while Capture is on a page or in the header.") }
+        } header: { Text("Shortcuts") } footer: { SectionNote(preferences.values.inUse.contains(.capture) ? "They work in any app." : "They work once Capture is on a page or in the header.") }
     }
 
     private func chooseFolder() {

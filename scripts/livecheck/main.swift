@@ -1,0 +1,38 @@
+// Runs the real notch and settings windows with sample data, far outside every display. See scripts/livecheck.sh.
+import AppKit
+@testable import JPYKit
+
+let arguments = CommandLine.arguments
+let folder = URL(fileURLWithPath: arguments[1]), mode = arguments[2]
+
+NSApplication.shared.setActivationPolicy(.accessory)
+keepLinksInside()
+// Quits whatever happens, also with a stuck main thread.
+DispatchQueue.global().asyncAfter(deadline: .now() + 150) { print("STOP: took too long"); exit(4) }
+setvbuf(stdout, nil, _IOLBF, 0)
+MainActor.assumeIsolated {
+    let check = Check()
+    Task { @MainActor in
+        switch mode {
+        case "behave": await check.behave()
+        case "mishaps":
+            check.fill()
+            check.services.preferences.values.display = .every
+            check.controller.start()
+            await check.wait(1)
+            pretendKeyboard()
+            await check.mishaps()
+        case "windows": await check.windows()
+        case "search": await check.search()
+        case "rounds": await check.rounds()
+        case "memory": await check.memory()
+        case "opening": await check.opening()
+        case "launch": await check.launch()
+        default: await check.idle(mode)
+        }
+        check.controller.close()
+        if ["behave", "windows", "search"].contains(mode) { print(mode + ": " + (check.failures == 0 ? "all good" : "\(check.failures) failed")) }
+        exit(check.failures == 0 ? 0 : 1)
+    }
+    NSApp.run()
+}

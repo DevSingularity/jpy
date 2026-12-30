@@ -7,13 +7,13 @@ import Testing
         let old = Data(#"{"captureOptions":{"joinsLines":true,"destination":"shelf"}}"#.utf8)
         let options = Preferences.decode(old).captureOptions
         #expect(options.joinsLines && options.destination == .shelf)
-        #expect(options.kept == 10 && options.format == .png && options.shown == CaptureAction.allCases)
+        #expect(options.kept == 10 && options.format == .png && options.actions == CaptureAction.allCases)
         #expect(Preferences.decode(Data(#"{"timerSound":false}"#.utf8)).captureOptions == CaptureOptions())
     }
 
     @Test func everyOptionSurvivesSaving() throws {
         var values = PreferenceValues()
-        values.captureOptions = CaptureOptions(hidden: [.code], joinsLines: true, hasSound: false, destination: .folder, folder: "/tmp/a", format: .jpeg, kept: 5,
+        values.captureOptions = CaptureOptions(actions: [.screen, .text], joinsLines: true, hasSound: false, destination: .folder, folder: "/tmp/a", format: .jpeg, kept: 5,
                                                includesPointer: true, delay: 5, shortcuts: [.text: HotKey(keyCode: 17, modifiers: [.command, .shift])])
         #expect(Preferences.decode(Preferences.encode(values)).captureOptions == values.captureOptions)
     }
@@ -21,9 +21,9 @@ import Testing
     @Test func oneActionAlwaysStays() {
         var options = CaptureOptions()
         CaptureAction.allCases.forEach { options.set($0, shown: false) }
-        #expect(options.shown == [.screen])
+        #expect(options.actions == [.screen])
         options.set(.text, shown: true)
-        #expect(options.shown == [.text, .screen])
+        #expect(options.actions == [.text, .screen])
     }
 
     @Test func theDelayGoesRound() {
@@ -248,6 +248,40 @@ private final class FakeTool: CaptureTaking, @unchecked Sendable {
         preferences.values.captureOptions.shortcuts[.text] = key
         #expect(preferences.values.namedShortcuts(except: .quick).contains { $0.name == "Grab text" && $0.key == key })
         #expect(!preferences.values.namedShortcuts(except: .capture(.text)).contains { $0.key == key })
+    }
+
+    @Test func shortcutsAnswerOnlyWhileInUse() {
+        let key = HotKey(keyCode: 17, modifiers: [.command, .shift])
+        preferences.values[shortcut: .capture(.text)] = key
+        #expect(preferences.values.activeShortcut(.capture(.text)) == nil)
+        preferences.values.pinned = [.capture]
+        #expect(preferences.values.activeShortcut(.capture(.text)) == key)
+    }
+
+    @Test func aSharedSetupLeavesTheFolderAndShortcutsOut() throws {
+        preferences.values.captureOptions = CaptureOptions(actions: [.text, .area], destination: .folder, folder: "/Users/maya/Private", kept: 5, delay: 3, shortcuts: [.text: HotKey(keyCode: 17, modifiers: [.command])])
+        preferences.values.addSetup(named: "Work")
+        let fields = SetupFile(try #require(preferences.values.setups.first)).fields
+        #expect(fields["captureOptions.actions"] as? [String] == ["text", "area"] && fields["captureOptions.delay"] as? Int == 3)
+        #expect(["folder", "kept", "shortcuts"].allSatisfy { fields["captureOptions.\($0)"] == nil })
+    }
+
+    @Test func escapeLeavesAMessageAndACountdown() async throws {
+        let model = makeModel(FakeTool { .failed })
+        #expect(!model.escape())
+        model.perform(.area)
+        await model.settle()
+        #expect(model.problem == .notTaken && model.escape() && model.problem == nil && !model.escape())
+
+        preferences.values.captureOptions.delay = 3
+        let waiting = makeModel(FakeTool { .failed }, pause: { _ in try await Task.sleep(for: .seconds(60)) })
+        waiting.perform(.area)
+        try await eventually("Counting") { waiting.phase == .waiting(3) }
+        #expect(waiting.escape() && waiting.phase == .idle)
+
+        let blocked = makeModel(FakeTool { .failed }, access: CaptureAccess(isGranted: { false }, ask: {}))
+        blocked.perform(.text)
+        #expect(blocked.needsPermission && blocked.escape() && !blocked.needsPermission)
     }
 
     @Test func askingAgainCallsTheCountdownOff() async throws {

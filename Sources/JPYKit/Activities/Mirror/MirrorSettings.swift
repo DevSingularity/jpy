@@ -22,25 +22,27 @@ struct MirrorSettings: View {
             }
             Toggle(isOn: options.isFlipped) {
                 Text("Flip the picture")
-                Text("Like a real mirror. Off shows what others see on a call.")
+                Text("Like a real mirror. Others on a call see the opposite.")
             }
-            LabeledContent("Zoom") {
-                HStack {
-                    Slider(value: options.zoom, in: MirrorOptions.zoomRange)
-                    Text(options.zoom.wrappedValue.formatted(.number.precision(.fractionLength(1))) + "x").monospacedDigit().frame(width: 34, alignment: .trailing)
-                }
-            }
-            Toggle(isOn: options.hasLight) {
-                Text("Light around the picture")
-                Text("A bright edge for dark rooms.")
-            }
-        } header: { Text("Picture") } footer: { SectionNote("Move the pointer over the picture to change most of these there. Pinch to zoom.") }
-        Section("Photos") {
             Picker("Put photos", selection: options.photos) {
                 Text("On the shelf").tag(MirrorOptions.Photos.shelf)
                 Text("On the clipboard").tag(MirrorOptions.Photos.clipboard)
             }
-        }
+        } footer: { SectionNote("Most of these also appear when you point at the picture. Pinch to zoom.") }
         .onAppear { model.findCameras() }
+        MoreSettings {
+            Section {
+                LabeledContent("Zoom") {
+                    HStack {
+                        Slider(value: options.zoom, in: MirrorOptions.zoomRange)
+                        Text(options.zoom.wrappedValue.formatted(.number.precision(.fractionLength(1))) + "x").monospacedDigit().frame(width: 34, alignment: .trailing)
+                    }
+                }
+                Toggle(isOn: options.hasLight) {
+                    Text("Light around the picture")
+                    Text("For dark rooms.")
+                }
+            }
+        }
     }
 }

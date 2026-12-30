@@ -6,9 +6,9 @@ enum TasksDemo {
         func at(_ hour: Int, _ minute: Int = 0) -> TaskDue {
             .time(calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day)
         }
-        func task(_ place: TaskPlace, _ title: String, _ due: TaskDue?, _ priority: TaskPriority = .none, code: String? = nil) -> TaskItem {
+        func task(_ place: TaskPlace, _ title: String, _ due: TaskDue?, _ priority: TaskPriority = .none, code: String? = nil, note: String? = nil) -> TaskItem {
             TaskItem(source: place.source, key: title, title: title, due: due, priority: priority, code: code,
-                     workflow: place.source == .linear ? .init(open: "open", done: "done") : nil, place: place.id)
+                     workflow: place.source == .linear ? .init(open: "open", done: "done") : nil, place: place.id, note: note)
         }
         let home = TaskPlace(source: .reminders, key: "home", title: "Home", isDefault: true)
         let errands = TaskPlace(source: .reminders, key: "errands", title: "Errands")
@@ -19,7 +19,7 @@ enum TasksDemo {
             .reminders: TaskList(items: [task(home, "Renew passport", on(-2), .high), task(errands, "Pick up parcel", at(17, 30)),
                                          task(home, "Water the plants", on(0))],
                                  places: [home, errands], done: [task(home, "Pay the electricity bill", on(0))]),
-            .todoist: TaskList(items: [task(clients, "Send invoice to Northwind", at(14), .high), task(inbox, "Book train to Lyon", on(0))],
+            .todoist: TaskList(items: [task(clients, "Send invoice to Northwind", at(14), .high, note: "Purchase order 4471. Send it to accounts@example.com and copy Lena."), task(inbox, "Book train to Lyon", on(0))],
                                places: [inbox, clients], done: [task(clients, "Confirm the workshop date", on(0))]),
             .linear: TaskList(items: [task(engineering, "Fix sync after wake", on(-1), .urgent, code: "ENG-214"),
                                       task(engineering, "Write migration notes", on(0), .medium, code: "ENG-198")],

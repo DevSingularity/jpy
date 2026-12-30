@@ -10,6 +10,13 @@ final class TasksModel: ActivityModel {
     struct Note: Equatable {
         var text: String
         var isFailure: Bool
+        /// Set while a move can be taken back.
+        var move: Move?
+    }
+
+    struct Move: Equatable {
+        var before: TaskItem
+        var after: TaskItem
     }
 
     struct Problem: Identifiable, Equatable {
@@ -47,8 +54,12 @@ final class TasksModel: ActivityModel {
     /// Refreshed on the minute while visible.
     private(set) var now: Date
     private(set) var note: Note?
+    /// The task whose note is shown.
+    private(set) var expanded: TaskItem.ID?
     /// Kept here so closing the panel does not lose what was typed.
     var entryText = ""
+    /// Half a page shows the field in place of the list.
+    var isAdding = false
     /// Opens the Connections page in Settings. The app sets it.
     var openConnections: (() -> Void)?
 
@@ -77,11 +88,20 @@ final class TasksModel: ActivityModel {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var storeObserver: NSObjectProtocol?
     @ObservationIgnored private var completionCount = 0
+    @ObservationIgnored private let file: JSONFile<UnsentTasks>?
+    @ObservationIgnored private var saved = UnsentTasks()
+    @ObservationIgnored private var hasRead = false
+    @ObservationIgnored private var inField: UnsentTask?
+    /// Failed while another task was being typed, so they wait for the field.
+    @ObservationIgnored private var waiting: [UnsentTask] = []
+    @ObservationIgnored private var sending: [UnsentTask] = []
+    @ObservationIgnored private var sends: [UUID: Task<Void, Never>] = [:]
 
     init(connections: Connections, reminders: any RemindersProvider = RemindersSource(), transport: any TaskTransport = WebTransport(),
          calendar: Calendar = .autoupdatingCurrent, clock: @escaping () -> Date = Date.init,
          pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-         preferences: Preferences? = nil) {
+         preferences: Preferences? = nil, folder: URL? = nil) {
+        file = folder.map { JSONFile(url: $0.appending(path: "unsent-tasks.json", directoryHint: .notDirectory)) }
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.connections = connections
         self.reminders = reminders
@@ -99,11 +119,18 @@ final class TasksModel: ActivityModel {
         let open = openItems
         guard !open.isEmpty else { return nil }
         var item = CompactItem(activity: .tasks, symbol: ActivityID.tasks.symbol, tint: ActivityID.tasks.tint, text: "\(open.count)")
+        item.spoken = open.count == 1 ? "1 task left today" : "\(open.count) tasks left today"
         if options.closed == .next, let next = TaskGlance.next(in: open, at: now, calendar: calendar), let due = next.due {
             item.leading = TaskGlance.short(next.title)
             item.text = due.label(at: now, calendar: calendar)
+            item.spoken = "\(next.title), \(item.text)"
         }
         return item
+    }
+
+    func escape() -> Bool {
+        if isAdding { isAdding = false } else if expanded != nil { expanded = nil } else { return false }
+        return true
     }
 
     // MARK: What the view shows
@@ -169,6 +196,7 @@ final class TasksModel: ActivityModel {
 
     func start() {
         isRunning = true
+        readUnsent()
         if tracked == nil { track() }
         updateWork()
     }
@@ -184,8 +212,9 @@ final class TasksModel: ActivityModel {
         if visible {
             if let note { show(note) }
         } else {
-            note = nil
+            (note, expanded) = (nil, nil)
             completions.keys.forEach(finish)
+            keepUnsent()
         }
         updateWork()
     }
@@ -259,10 +288,16 @@ final class TasksModel: ActivityModel {
             while !Task.isCancelled {
                 guard let wait = self?.nextWait() else { return }
                 guard (try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(wait > 60 ? 30 : 0.5))) != nil, let self else { return }
-                self.now = self.clock()
-                if !self.isVisible { self.loadStale() }
+                self.tick()
             }
         }
+    }
+
+    /// Open, lists are only read again when the day has changed.
+    func tick() {
+        let before = now
+        now = clock()
+        if !isVisible || !calendar.isDate(before, inSameDayAs: now) { loadStale() }
     }
 
     private func nextWait() -> TimeInterval {
@@ -325,6 +360,17 @@ final class TasksModel: ActivityModel {
         return id == .linear ? LinearSource(token: token, transport: transport) : TodoistSource(token: token, transport: transport)
     }
 
+    /// Open tasks for Search. Reminders is read on this Mac when its list is old. The others are only shown when they are already loaded.
+    func knownItems() async -> [TaskItem] {
+        guard demoSources == nil else { return openItems }
+        now = clock()
+        readAccess()
+        if access == .granted, !isActive, isStale(.reminders), let list = try? await reminders.today(TaskQuery(now: now, calendar: calendar)) {
+            (lists[.reminders], loadedAt[.reminders]) = (list, nil)
+        }
+        return openItems
+    }
+
     // MARK: Ticking off
 
     func toggle(_ item: TaskItem) {
@@ -335,6 +381,8 @@ final class TasksModel: ActivityModel {
     func undoLast() {
         if let last = completions.values.max(by: { $0.order < $1.order }) { undo(last.item.id) }
     }
+
+    func toggleNote(of item: TaskItem) { expanded = expanded == item.id ? nil : item.id }
 
     /// Repeating tasks move to their next date when completed, which cannot be undone, so those wait until undo is over.
     private func complete(_ item: TaskItem) {
@@ -357,9 +405,11 @@ final class TasksModel: ActivityModel {
         lists[item.source]?.items.removeAll { $0.id == id }
         lists[item.source]?.done.insert(item, at: 0)
         if item.isRepeating { sendComplete(item) }
-        let write = writes.removeValue(forKey: id)
+        let write = writes[id]
         Task {
-            if await write?.value == true { reload(item.source) }
+            let isDone = await write?.value == true
+            if writes[id] == write { writes[id] = nil }
+            if isDone { reload(item.source) }
         }
     }
 
@@ -434,6 +484,74 @@ final class TasksModel: ActivityModel {
         }
     }
 
+    // MARK: Another day
+
+    /// Today, tomorrow and the rest of the week ahead, without the day it is on.
+    func days(for item: TaskItem) -> [(name: String, date: Date)] {
+        (0...7).compactMap { count in
+            guard let day = DayStrip.shift(now, by: count, calendar: calendar), !(item.due.map { calendar.isDate($0.date, inSameDayAs: day) } ?? false) else { return nil }
+            return (count == 7 ? "In a week" : count < 2 ? TaskDue.day(day).label(at: now, calendar: calendar) : day.formatted(.dateTime.weekday(.wide)), day)
+        }
+    }
+
+    /// Not in a list somebody else shared to look at only.
+    func canMove(_ item: TaskItem) -> Bool { item.canMove && places.first { $0.id == item.place }?.acceptsTasks != false }
+
+    func move(_ item: TaskItem, to day: Date) {
+        if demoSources == nil { now = clock() }
+        guard canMove(item), !isTicked(item), let due = item.due?.moved(to: day, now: now, calendar: calendar) else { return }
+        var after = item
+        after.due = due
+        let name = Self.inSentence(TaskDue.day(due.date).label(at: now, calendar: calendar))
+        // Only said when the time it had is gone, which people would not expect.
+        let losesTime = if case .time = item.due, case .day = due { true } else { false }
+        send(Move(before: item, after: after), says: "Moved to \(name)" + (losesTime ? ", at any time" : ""), canUndo: true)
+    }
+
+    func undoMove() {
+        guard let move = note?.move else { return }
+        send(Move(before: move.after, after: move.before), says: "Moved back", canUndo: false)
+    }
+
+    private func send(_ move: Move, says text: String, canUndo: Bool) {
+        let item = move.after, source = item.source
+        guard let due = item.due else { return }
+        note = nil
+        showMoved(item)
+        guard demoSources == nil else { return }
+        // A read on its way still has the old date.
+        loads.removeValue(forKey: source)?.cancel()
+        loading.remove(source)
+        let previous = writes[item.id]
+        let write = Task {
+            _ = await previous?.value
+            let failure = await perform(source) { try await $0.move(move.before, to: due, calendar: calendar) }
+            if let failure {
+                showMoved(move.before)
+                show(Note(text: "Could not move it. \(failure.text(for: source, calendar: calendar))", isFailure: true))
+            } else {
+                show(Note(text: text, isFailure: false, move: canUndo ? move : nil))
+            }
+            return failure == nil
+        }
+        writes[item.id] = write
+        Task {
+            _ = await write.value
+            if writes[item.id] == write { writes[item.id] = nil }
+            reload(source)
+        }
+    }
+
+    /// Only what is due by the end of today is on the list.
+    private func showMoved(_ item: TaskItem) {
+        lists[item.source]?.items.removeAll { $0.id == item.id }
+        if let due = item.due, due.date < TaskQuery(now: now, calendar: calendar).day.end { lists[item.source]?.items.append(item) }
+    }
+
+    private static func inSentence(_ label: String) -> String {
+        label.replacingOccurrences(of: "Tod", with: "tod").replacingOccurrences(of: "Tom", with: "tom")
+    }
+
     // MARK: Adding
 
     /// Hidden lists are left out, as a task added there would vanish.
@@ -447,8 +565,10 @@ final class TasksModel: ActivityModel {
     }
 
     /// What pressing return would add.
-    var draft: TaskDraft {
-        var draft = QuickEntry(now: now, calendar: calendar).parse(entryText)
+    var draft: TaskDraft { draft(of: entryText) }
+
+    private func draft(of text: String) -> TaskDraft {
+        var draft = QuickEntry(now: now, calendar: calendar).parse(text)
         let days: Int? = switch options.defaultDue {
         case .today: 0
         case .tomorrow: 1
@@ -463,19 +583,99 @@ final class TasksModel: ActivityModel {
     var canAdd: Bool { destination != nil && !draft.title.isEmpty }
 
     func add() {
-        guard demoSources == nil, canAdd, let destination else { return }
-        let (draft, text) = (draft, entryText)
-        let date = draftDate.replacingOccurrences(of: "Tod", with: "tod").replacingOccurrences(of: "Tom", with: "tom")
-        let message = draft.due == nil ? "Added with no date" : "Added for \(date)"
-        entryText = ""
-        Task {
+        guard demoSources == nil, send(entryText, again: inField) else { return }
+        (entryText, inField) = ("", nil)
+        fillField()
+        keepUnsent()
+    }
+
+    /// From Search. What is half typed in the field stays there.
+    func add(_ text: String) {
+        guard demoSources == nil else { return }
+        if !send(text) {
+            waiting.append(UnsentTask(text: text))
+            fillField()
+            if inField?.text != text { show(Note(text: "Saved. It comes after the task you are typing", isFailure: false)) }
+        }
+        keepUnsent()
+    }
+
+    private func send(_ text: String, again: UnsentTask? = nil) -> Bool {
+        // Search can add while Tasks is hidden and its time stands still.
+        now = clock()
+        var draft = draft(of: text)
+        guard !draft.title.isEmpty, let destination else { return false }
+        var task = UnsentTask(text: text, place: destination.id, day: draft.due.map { Stamp.day($0.date, calendar) })
+        if let again, again.isSame(as: task) { task = again }
+        draft.id = task.id
+        let date = (draft.due?.label(at: now, calendar: calendar)).map(Self.inSentence)
+        sending.append(task)
+        sends[task.id] = Task { [task, draft] in
             let failure = await perform(destination.source) { try await $0.add(draft, to: destination, calendar: calendar) }
+            sending.removeAll { $0.id == task.id }
+            sends[task.id] = nil
             if let failure {
-                if entryText.isEmpty { entryText = text }
+                waiting.append(task)
+                fillField()
                 show(Note(text: failure.text(for: destination.source, calendar: calendar), isFailure: true))
             } else {
-                show(Note(text: message, isFailure: false))
+                show(Note(text: date.map { "Added for \($0)" } ?? "Added with no date", isFailure: false))
                 reload(destination.source)
+            }
+            keepUnsent()
+        }
+        return true
+    }
+
+    // MARK: Not sent yet
+
+    private func fillField() {
+        guard entryText.isEmpty, !waiting.isEmpty else { return }
+        let next = waiting.removeFirst()
+        (entryText, inField) = (next.text, next)
+    }
+
+    private func readUnsent() {
+        guard !hasRead, let file else { return }
+        hasRead = true
+        saved = file.load() ?? UnsentTasks()
+        if entryText.isEmpty { (entryText, inField) = (saved.entry, saved.inField) }
+        waiting = saved.waiting + waiting
+        fillField()
+    }
+
+    private func keepUnsent() {
+        // Before the first read there may be tasks on disk that are not known here.
+        guard hasRead, demoSources == nil else { return }
+        let now = UnsentTasks(entry: entryText, inField: inField, waiting: waiting + sending)
+        guard now != saved, (try? file?.save(now)) != nil else { return }
+        saved = now
+    }
+
+    /// Sends what still waits for undo and stores the rest. Returns false when nothing is on its way.
+    func prepareToQuit() -> Bool {
+        guard demoSources == nil else { return false }
+        completions.keys.forEach(finish)
+        keepUnsent()
+        return !(writes.isEmpty && sends.isEmpty)
+    }
+
+    /// Ends when everything has arrived, or after the limit.
+    func settle(within limit: Duration) async {
+        let writes = Array(writes.values), sends = Array(sends.values)
+        await withCheckedContinuation { (next: CheckedContinuation<Void, Never>) in
+            var hasEnded = false
+            func end() {
+                if !hasEnded { hasEnded = true; next.resume() }
+            }
+            Task {
+                for write in writes { _ = await write.value }
+                for send in sends { await send.value }
+                end()
+            }
+            Task {
+                try? await Task.sleep(for: limit)
+                end()
             }
         }
     }

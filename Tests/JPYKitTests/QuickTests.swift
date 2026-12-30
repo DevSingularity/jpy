@@ -13,6 +13,15 @@ private let german = Locale(identifier: "de_DE")
         return Calculator.format(value, locale: locale)
     }
 
+    @Test func readsTheDigitsPeopleType() {
+        let arabic = Locale(identifier: "ar_EG"), german = Locale(identifier: "de_DE")
+        #expect(Calculator.evaluate("٣+٤", locale: arabic) == .success(7))
+        #expect(Calculator.evaluate("१२*२", locale: Locale(identifier: "hi_IN")) == .success(24))
+        #expect(Calculator.evaluate("١٫٥+١", locale: arabic) == .success(2.5))
+        #expect(Calculator.evaluate("1,5+1", locale: german) == .success(2.5))
+        #expect(Calculator.evaluate("5²", locale: german) == .failure(.notASum), "Never 52.")
+    }
+
     @Test(arguments: [
         ("0.1+0.2", "0.3"), ("2+3*4", "14"), ("(2+3)*4", "20"), ("2^10", "1,024"), ("2^3^2", "512"), ("-2^2", "-4"), ("2^-2", "0.25"),
         ("9^0.5", "3"), ("2**3", "8"), ("10/4", "2.5"), ("1/3*3", "1"), ("7 x 6", "42"), ("8÷2", "4"), ("2(3+4)", "14"), ("--3", "3"),
@@ -143,13 +152,12 @@ private let german = Locale(identifier: "de_DE")
         #expect(QuickAction.parse("add task Call Sam tomorrow") == .task("Call Sam tomorrow"))
         #expect(QuickAction.parse("note Buy milk") == .note("Buy milk"))
         #expect(QuickAction.parse("stop timer") == .stopTimer)
-        #expect(QuickAction.parse("focus") == .focus)
         #expect(QuickAction.parse("keep awake") == .awake(.endless))
         #expect(QuickAction.parse("awake for 2 hours") == .awake(.twoHours))
     }
 
     @Test func leavesOtherWordsAlone() {
-        for text in ["", "timer", "timer 0", "timer 99h", "timer ten", "timer .", "egg timer", "task", "note ", "notes", "awake 7m", "focus mode"] {
+        for text in ["", "timer", "timer 0", "timer 99h", "timer ten", "timer .", "egg timer", "task", "note ", "notes", "awake 7m", "focus mode", "focus"] {
             #expect(QuickAction.parse(text) == nil, "\(text)")
         }
     }
@@ -276,7 +284,7 @@ private actor StubFiles: FileFinder {
         model.run(safari, secondary: true, paster: paster)
         #expect(opened == ["/Apps/Safari.app"] && shown == opened && dismissals == 2)
         model.query = ""
-        #expect(model.selected?.title == "Safari")
+        #expect(model.numbered.first?.title == "Safari")
         model.query = "s"
         #expect(model.selected?.title == "Safari")
         let saved = JSONFile<QuickUsage>(url: folder.appending(path: "search-usage.json")).load()
@@ -309,7 +317,7 @@ private actor StubFiles: FileFinder {
         model.run(model.selected!, secondary: true, paster: paster)
         #expect(commands == [.window(.leftHalf)])
         model.query = "saf"
-        #expect(model.items.map(\.title) == ["Safari"])
+        #expect(model.items.first?.title == "Safari", "Before a command with these initials")
         model.query = "calendar"
         #expect(model.items.prefix(2).map(\.title) == ["Calendar", "Open Calendar"])
         model.perform = nil
@@ -342,9 +350,9 @@ private actor StubFiles: FileFinder {
         model.query = "safari"
         model.run(model.selected!, paster: paster)
         model.query = ""
-        #expect(model.sections.first?.title == "Recent" && model.hasUsage)
+        #expect(model.sections.map(\.title) == ["Components", "Recent"] && model.hasUsage)
         model.options.showsRecent = false
-        #expect(model.sections.map(\.title) == ["Useful"])
+        #expect(model.sections.map(\.title) == ["Components"])
         model.options.hidden = [.commands, .snippets]
         #expect(model.items.isEmpty && model.emptyReason.title == "Type to search")
         model.options.showsRecent = true
@@ -360,7 +368,7 @@ private actor StubFiles: FileFinder {
         let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
         #expect(file.load() == model.options)
         let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
-        #expect(old.order == [.snippets, .answers, .apps, .commands, .files, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
         #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
     }
 
@@ -390,7 +398,7 @@ private actor StubFiles: FileFinder {
         model.run(model.selected!, paster: paster)
         #expect(model.failure == "Budget 2026.xlsx is no longer there.")
         model.query = ""
-        #expect(model.selected?.title == recent.name)
+        #expect(model.numbered.first?.title == recent.name)
     }
 
     @Test func filesThatCanRunAreOnlyShown() async throws {
@@ -435,7 +443,7 @@ private actor StubFiles: FileFinder {
     @Test func lateFilesLeaveAChosenRowAlone() async throws {
         let model = makeModel(links: QuickLink.standard, finder: StubFiles([FileEntry(path: "/Files/Safari notes.txt")]))
         model.query = "safari"
-        model.move(by: 1)
+        model.move(.down)
         let chosen = model.selectedID
         #expect(chosen != model.items.first?.id)
         try await eventually("the file") { model.sections.contains { $0.title == "Files" } }
@@ -532,9 +540,9 @@ private actor StubFiles: FileFinder {
         let model = makeModel()
         model.query = "s"
         let first = model.selectedID
-        model.move(by: -1)
+        model.move(.up)
         #expect(model.selectedID == model.items.last?.id)
-        model.move(by: 1)
+        model.move(.down)
         #expect(model.selectedID == first)
         #expect(model.escape())
         #expect(model.query.isEmpty && !model.items.isEmpty)
@@ -590,8 +598,10 @@ private actor StubFiles: FileFinder {
     @Test func typingStaysFast() {
         let model = makeModel(apps: (0..<600).map { "Some Vendor Application \($0) Pro" })
         let queries = ["s", "sv", "app", "vendor pro", "smvnd", "left", "5 km in mi", "12*3", ":he", ":arrow"]
-        // The best of several rounds, so other work on the machine does not count against it.
-        let elapsed = (0..<5).map { _ in ContinuousClock().measure { queries.forEach { model.query = $0 } } }.min()!
+        // Processor time, so other work on the machine does not count.
+        let before = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        queries.forEach { model.query = $0 }
+        let elapsed = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - before)
         // A debug build of a heavy case, far under one frame each in release.
         #expect(elapsed / queries.count < .milliseconds(60))
     }
@@ -611,7 +621,9 @@ private actor StubFiles: FileFinder {
             #expect(coordinator.control(field, textView: editor, doCommandBy: selector))
         }
         #expect(!coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:))))
-        #expect(keys == [.up, .down, .run])
+        editor.string = "a"
+        #expect(!coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveLeft(_:))), "The caret moves in the text")
+        #expect(keys == [.move(.up), .move(.down), .run])
 
         func press(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) throws -> QuickKey? {
             QuickSearchField.Field.key(for: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,

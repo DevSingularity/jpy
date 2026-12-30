@@ -7,6 +7,7 @@ final class ToolsModel: ActivityModel {
     let awake: KeepAwake
     let colors: ColorPicker
     let microphone: Microphone
+    let output: SoundOutput
     let ejector: DiskEjector
     let plainText: PlainText
 
@@ -18,12 +19,13 @@ final class ToolsModel: ActivityModel {
         var options: ToolsOptions
     }
 
-    init(awake: KeepAwake? = nil, colors: ColorPicker? = nil, microphone: Microphone? = nil, ejector: DiskEjector? = nil,
+    init(awake: KeepAwake? = nil, colors: ColorPicker? = nil, microphone: Microphone? = nil, output: SoundOutput? = nil, ejector: DiskEjector? = nil,
          plainText: PlainText? = nil, preferences: Preferences? = nil) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.awake = awake ?? KeepAwake(defaults: .standard)
         self.colors = colors ?? ColorPicker(defaults: .standard)
         self.microphone = microphone ?? Microphone(defaults: .standard)
+        self.output = output ?? SoundOutput()
         self.ejector = ejector ?? DiskEjector()
         self.plainText = plainText ?? PlainText()
     }
@@ -31,7 +33,7 @@ final class ToolsModel: ActivityModel {
     var options: ToolsOptions { preferences.values.toolsOptions }
 
     var compact: CompactItem? {
-        awake.timeLeft.map { CompactItem(activity: .tools, symbol: "cup.and.saucer.fill", tint: Theme.orange, text: $0, progress: awake.fractionLeft) }
+        awake.timeLeft.map { CompactItem(activity: .tools, symbol: "cup.and.saucer.fill", tint: Theme.orange, text: $0, progress: awake.fractionLeft, spoken: awake.spokenLeft) }
     }
 
     func start() {
@@ -55,6 +57,8 @@ final class ToolsModel: ActivityModel {
 
     private func apply() {
         microphone.setVisible(isVisible && options.tools.contains(.microphone))
+        output.setVisible(isVisible && options.tools.contains(.output))
+        awake.setVisible(isVisible && options.tools.contains(.awake))
         ejector.setVisible(isVisible && options.tools.contains(.disks))
         awake.batteryFloor = options.batteryFloor
         awake.showsTime = isVisible || watch != nil && preferences.values.showsWhileClosed(.tools)
@@ -66,6 +70,7 @@ final class ToolsModel: ActivityModel {
         awake.loadDemo()
         colors.loadDemo()
         microphone.loadDemo()
+        output.loadDemo()
         ejector.loadDemo()
         plainText.loadDemo()
     }

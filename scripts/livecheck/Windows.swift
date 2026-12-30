@@ -1,0 +1,188 @@
+import AppKit
+import SwiftUI
+@testable import JPYKit
+
+/// Component windows and Search. Places and pins stay in memory.
+extension Check {
+    /// The real presenting, on the displays of this check.
+    func makeWindows(fades: Bool = true) -> StandaloneWindows {
+        var screen = StandaloneWindows.Screen()
+        if !fades { screen.present = { $0.orderFrontRegardless(); $0.makeKey() } }
+        screen.areas = { [unowned self] in displays.map { $0.frame.insetBy(dx: 0, dy: 40) } }
+        screen.main = { [unowned self] in displays.first.map { $0.frame.insetBy(dx: 0, dy: 40) } ?? .zero }
+        screen.pointer = { [unowned self] in pointer }
+        return StandaloneWindows(services: services, defaults: nil, screen: screen)
+    }
+
+    func windows() async {
+        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+        fill()
+        services.preferences.values.display = .every
+        controller.start()
+        pretendKeyboard()
+        await wait(1)
+        let windows = makeWindows(), changed = { NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp) }
+
+        for activity in ActivityID.allCases {
+            pointer = CGPoint(x: Self.laptop.axis, y: 900)
+            controller.show(on: laptop, solo: activity)
+            windows.show(activity)
+            await wait(0.4)
+            guard let panel = windows.open[activity]?.panel else { expect("\(activity) opens", false); continue }
+            // Not the fade in: macOS draws no steps of it for a window nobody can see.
+            expect("\(activity.title) in a window and in the notch", panel.isVisible && isOpen && state.solo == activity
+                && displays[0].frame.contains(panel.frame) && panel.frame.size == StandaloneView.size(isTall: false), "\(panel.frame), notch open \(isOpen) on \(String(describing: state.solo))")
+            picture("window-\(activity.rawValue)", of: panel)
+            windows.close(activity)
+            await wait(0.05)
+            expect("closing the window leaves the notch", isOpen && !panel.isVisible)
+            controller.close()
+        }
+        await closed()
+
+        guard isLocked else { return print("  skip  the rest of the windows, the screen is not locked") }
+        // The shortcut calls this. Registering a real one would take it from the person at the Mac.
+        windows.toggle(.clocks)
+        await wait(0.3)
+        expect("the shortcut opens, with the keyboard", windows.open[.clocks]?.panel.isKeyWindow == true)
+        windows.toggle(.clocks)
+        expect("and closes", windows.open.isEmpty && !windows.isWatchingClicks)
+
+        windows.show(.clocks)
+        await wait(0.3)
+        let clocks = windows.open[.clocks]!.panel!
+        if let pin = find("Keep open", in: clocks) { await click(pin, in: clocks) }
+        expect("the pin works on the first click", windows.open[.clocks]?.isPinned == true)
+        windows.clickedElsewhere()
+        await escape(in: clocks)
+        expect("pinned, it stays through a click elsewhere and Escape", clocks.isVisible)
+        await press("w", code: 13, with: .command, in: clocks)
+        expect("Command W closes it all the same", !clocks.isVisible && windows.open.isEmpty)
+        windows.show(.clocks)
+        expect("the pin is remembered", windows.open[.clocks]?.isPinned == true)
+        windows.togglePin(.clocks)
+        await wait(0.2)
+        await escape(in: windows.open[.clocks]!.panel)
+        expect("unpinned, Escape closes it", windows.open.isEmpty)
+        windows.show(.clocks)
+        windows.clickedElsewhere()
+        expect("and so does a click elsewhere", windows.open.isEmpty)
+        windows.show(.timer)
+        await wait(0.3)
+        if let close = find("Close", in: windows.open[.timer]!.panel) { await click(close, in: windows.open[.timer]!.panel) }
+        expect("the close button works on the first click", windows.open.isEmpty)
+
+        windows.show(.system)
+        windows.togglePin(.system)
+        let system = windows.open[.system]!.panel!
+        pointer = CGPoint(x: system.frame.midX, y: system.frame.maxY - 10)
+        windows.drag(.system)
+        pointer = CGPoint(x: Self.monitor.frame.midX, y: 700)
+        windows.drag(.system)
+        windows.drop(.system)
+        let moved = system.frame
+        displays = [Self.laptop]
+        changed()
+        await wait(0.2)
+        let inside = Self.laptop.frame.contains(system.frame)
+        displays = [Self.laptop, Self.monitor]
+        changed()
+        await wait(0.2)
+        expect("a window follows when its display goes, and returns with it", Self.monitor.frame.contains(moved) && inside && system.frame == moved, "\(moved), \(system.frame)")
+        windows.close(.system)
+
+        windows.show(.clipboard)
+        await wait(0.2)
+        windows.open[.clipboard]!.state.tall = .clipboard
+        await wait(0.4)
+        let history = windows.open[.clipboard]!.panel!
+        expect("the clipboard history makes the window taller", history.frame.size == StandaloneView.size(isTall: true))
+        await escape(in: history)
+        await wait(0.3)
+        expect("Escape goes back one step", windows.open[.clipboard] != nil && history.frame.size == StandaloneView.size(isTall: false))
+        await escape(in: history)
+        expect("and then closes", windows.open.isEmpty)
+
+        for (link, activity) in [("jpy://open/clocks", ActivityID.clocks), ("jpy://open/script", nil), ("jpy://open/clocks?x=1", nil), ("jpy://OPEN/clocks", nil)] {
+            URL(string: link).flatMap(ActivityID.init(link:)).map { windows.show($0) }
+            await wait(0.2)
+            expect("\(link) \(activity == nil ? "does nothing" : "opens it") while the notch is closed", Array(windows.open.keys) == [activity].compactMap { $0 } && !isOpen)
+            windows.open.keys.forEach(windows.close)
+        }
+
+        windows.show(.clocks)
+        windows.show(.timer)
+        windows.togglePin(.timer)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        expect("when the display goes off only the pinned one stays", Array(windows.open.keys) == [.timer])
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        windows.close(.timer)
+        await wait(0.3)
+        expect("no window left behind", !visible.contains { $0.contains("Standalone") }, "\(visible)")
+    }
+
+    func search() async {
+        fill()
+        pretendKeyboard()
+        controller.start()
+        await wait(1)
+        let quick = services.quick
+        pointer = CGPoint(x: Self.laptop.axis, y: 800)
+        controller.toggle(.quick)
+        await wait(0.8)
+        picture("launcher")
+        var seen = Set([quick.selectedID])
+        for code in [124, 125, 123, 126, 125, 125, 125, 125] as [UInt16] {
+            await arrow(code)
+            seen.insert(quick.selectedID)
+        }
+        expect("arrows move through the launcher", seen.count >= 4 && quick.selected != nil, "\(seen.count) places")
+        for (query, kind) in [("cal", "app"), ("18% of 240", "answer"), ("5 km in miles", "answer"), (":heart", "emoji"), ("zzzzqq", "web")] {
+            for letter in query { await press(String(letter), code: 0) }
+            await wait(0.1)
+            expect("\(query) finds \(kind)", quick.query == query && !quick.items.isEmpty && (quick.items.first?.id == "web") == (kind == "web"), "\(quick.query), \(quick.items.count)")
+            picture("search-\(kind)")
+            await escape()
+            expect("Escape clears it", quick.query.isEmpty && isOpen)
+        }
+        await press("\r", code: 36)
+        await wait(0.2)
+        expect("Return runs it and closes", !isOpen)
+        await closed()
+
+        // Its own Search with everything it could do to the Mac written down instead.
+        var done: [String] = []
+        let windows = makeWindows()
+        let effects = QuickEffects(exists: { _ in true }, isRisky: { _ in false }, openApp: { done.append("app " + $0) }, showInFinder: { done.append("finder " + $0) },
+                                   open: { done.append("open \($0)") }, lockScreen: { done.append("lock"); return true }, clipboard: { nil }, copy: { done.append("copy " + $0) })
+        struct NoFiles: FileFinder { func files(named words: [String], opened: Bool) async -> [FileEntry] { [] } }
+        let own = QuickModel(preferences: services.preferences, folder: folder.appending(path: "home/search"), effects: effects, finder: NoFiles())
+        own.setApps([AppEntry(name: "Mail", path: "/System/Applications/Mail.app", version: "16.0")])
+        own.perform = { command in if case .open(let activity, .window) = command { windows.show(activity) } else { done.append(command.id) } }
+        let panel = StandalonePanel(title: "Search", content: QuickView(model: own, paster: Paster(preferences: services.preferences, dismiss: { done.append("closed") })))
+        panel.setFrame(CGRect(x: -19500, y: 300, width: 612, height: 372), display: false)
+        panel.orderFrontRegardless()
+        await wait(0.5)
+        own.query = "mail"
+        await press("\r", code: 36, in: panel)
+        expect("Return opens the app, after closing", done == ["closed", "app /System/Applications/Mail.app"], "\(done)")
+        done = []
+        own.query = "mail"
+        await press("\r", code: 36, with: .command, in: panel)
+        expect("Command Return shows it in Finder", done.contains { $0.hasPrefix("finder") }, "\(done)")
+        done = []
+        own.query = "clocks"
+        await wait(0.1)
+        await press("1", code: 18, with: .command, in: panel)
+        await wait(0.3)
+        expect("Command 1 opens a component that is in no page as a window", windows.open[.clocks]?.panel.isVisible == true, "\(done), \(own.items.map(\.id))")
+        windows.open.keys.forEach(windows.close)
+        panel.orderOut(nil)
+        panel.contentView = nil
+    }
+
+    private func arrow(_ code: UInt16) async {
+        let characters: [UInt16: Int] = [123: NSLeftArrowFunctionKey, 124: NSRightArrowFunctionKey, 125: NSDownArrowFunctionKey, 126: NSUpArrowFunctionKey]
+        await press(String(UnicodeScalar(characters[code]!)!), code: code, with: [.function, .numericPad])
+    }
+}

@@ -41,16 +41,27 @@ struct LinearSource: TaskSource {
         try await change(query, ["id": item.key, "state": state])
     }
 
+    /// Linear due dates have no time.
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws {
+        let query = "mutation($id: String!, $due: TimelessDate) { change: issueUpdate(id: $id, input: { dueDate: $due }) { success } }"
+        try await change(query, ["id": item.key, "due": Stamp.day(due.date, calendar)])
+    }
+
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws {
         guard let assignee = place.assignee else { throw TaskFailure.unreadable }
         let query = """
-        mutation($title: String!, $team: String!, $assignee: String!, $due: TimelessDate) {
-          change: issueCreate(input: { title: $title, teamId: $team, assigneeId: $assignee, dueDate: $due }) { success }
+        mutation($id: String!, $title: String!, $team: String!, $assignee: String!, $due: TimelessDate) {
+          change: issueCreate(input: { id: $id, title: $title, teamId: $team, assigneeId: $assignee, dueDate: $due }) { success }
         }
         """
-        var variables = ["title": draft.title, "team": place.key, "assignee": assignee]
+        let id = (draft.id ?? UUID()).uuidString.lowercased()
+        var variables = ["id": id, "title": draft.title, "team": place.key, "assignee": assignee]
         if let due = draft.due { variables["due"] = Stamp.day(due.date, calendar) }
-        try await change(query, variables)
+        do { try await change(query, variables) } catch TaskFailure.unreadable {
+            // An earlier try can have arrived without its answer. Then this one is refused, as the id is taken.
+            let found = try? await run("query($id: String!) { issue(id: $id) { id } }", ["id": id], as: IssueData.self)
+            guard found?.issue.id == id else { throw TaskFailure.unreadable }
+        }
     }
 
     private func change(_ query: String, _ variables: [String: String]) async throws {
@@ -59,8 +70,8 @@ struct LinearSource: TaskSource {
 
     private func run<Variables: Encodable, Answer: Decodable>(_ query: String, _ variables: Variables, as: Answer.Type) async throws -> Answer {
         let body = try JSONEncoder().encode(Question(query: query, variables: variables))
-        let data = try await client.send("/graphql", body: body, method: "POST")
-        // GraphQL reports most errors inside a normal answer.
+        // GraphQL reports errors inside a normal answer, and Linear sends its rate limit with status 400.
+        let data = try await client.send("/graphql", body: body, method: "POST", readsBadRequests: true)
         if let error = try JSONDecoder().decode(Problems.self, from: data).errors?.first { throw error.failure }
         guard let answer = try JSONDecoder().decode(Envelope<Answer>.self, from: data).data else { throw TaskFailure.unreadable }
         return answer
@@ -79,7 +90,7 @@ struct LinearSource: TaskSource {
       }
     }
     fragment issue on Issue {
-      id identifier title url dueDate priority
+      id identifier title description url dueDate priority
       state { id }
       team { id states(first: 5, filter: { type: { eq: "completed" } }) { nodes { id position } } }
     }
@@ -146,6 +157,11 @@ private struct ChangeData: Decodable {
     var change: Change
 }
 
+private struct IssueData: Decodable {
+    struct Found: Decodable { var id: String }
+    var issue: Found
+}
+
 private struct ViewerData: Decodable {
     struct Nodes<Node: Decodable>: Decodable { var nodes: [Node] }
     struct Team: Decodable { var id, name: String }
@@ -177,7 +193,7 @@ private struct Issue: Decodable {
         var states: ViewerData.Nodes<DoneState>
     }
     var id, identifier, title, url: String
-    var dueDate: String?
+    var description, dueDate: String?
     var priority: Double
     var state: Reference
     var team: Team
@@ -186,9 +202,9 @@ private struct Issue: Decodable {
     func item(_ calendar: Calendar, isDone: Bool = false) -> TaskItem {
         let done = isDone ? nil : team.states.nodes.min { $0.position < $1.position }
         return TaskItem(source: .linear, key: id, title: title, due: dueDate.flatMap { Stamp.due($0, calendar) },
-                        priority: [1: .urgent, 2: .high, 3: .medium, 4: .low][Int(priority)] ?? .none,
+                        priority: [1: .urgent, 2: .high, 3: .medium, 4: .low][priority] ?? .none,
                         code: identifier, links: links,
-                        workflow: done.map { .init(open: state.id, done: $0.id) }, place: TaskPlace.id(.linear, team.id))
+                        workflow: done.map { .init(open: state.id, done: $0.id) }, place: TaskPlace.id(.linear, team.id), note: TaskItem.note(description))
     }
 
     /// The address comes from the server, so only Linear's own site is opened.

@@ -42,6 +42,12 @@ import Testing
         #expect(values.display == .notch)
     }
 
+    @Test func absurdNumbersOnlyLoseThemselves() {
+        let values = Preferences.decode(Data(#"{"focusMinutes":9000000000000000000,"calendarOptions":{"notice":9000000000000000000},"places":[{"name":"x","region":"","latitude":1e300,"longitude":0}],"hoverDelay":0.5}"#.utf8))
+        #expect(values.focusMinutes == 25 && values.calendarOptions.notice == 15 && values.places.count == 1 && values.places[0].name != "x")
+        #expect(values.hoverDelay == 0.5)
+    }
+
     @Test func aComponentThisVersionLacksOnlyLosesItsPlace() {
         let id = "6F9619FF-8B86-D011-B42D-00CF4FC964FF"
         func page(_ halves: String) -> String { #"{"id":"\#(id)",\#(halves)}"# }

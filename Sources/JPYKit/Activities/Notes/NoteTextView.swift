@@ -7,6 +7,7 @@ final class NoteTextView: NSTextView {
     var onSizeStep: (Int) -> Void = { _ in }
     var onFocusChange: (Bool) -> Void = { _ in }
     private var items: [NoteChecklist.Item] = []
+    private var sums: [NoteSum] = []
 
     /// Built by hand to get a layout manager, which can restyle text without changing it.
     static func make() -> NoteTextView {
@@ -36,6 +37,7 @@ final class NoteTextView: NSTextView {
 
     func styleChecklists() {
         items = NoteChecklist.items(in: string)
+        sums = NoteSum.all(in: string)
         space()
         let all = NSRange(location: 0, length: (string as NSString).length)
         layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
@@ -44,7 +46,7 @@ final class NoteTextView: NSTextView {
             layoutManager?.addTemporaryAttribute(.foregroundColor, value: NSColor.clear, forCharacterRange: item.mark)
             guard item.isDone else { continue }
             layoutManager?.addTemporaryAttributes([
-                .foregroundColor: NSColor(Theme.tertiary), .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                .foregroundColor: Strength.tertiary.nsColor, .strikethroughStyle: NSUnderlineStyle.single.rawValue,
             ], forCharacterRange: item.words)
         }
         needsDisplay = true
@@ -103,7 +105,53 @@ final class NoteTextView: NSTextView {
         super.mouseDown(with: event)
     }
 
+    /// Ticks for the selected lines, or the one with the cursor.
+    func toggleChecklist() {
+        let lines = selectedLines, old = (string as NSString).substring(with: lines), new = NoteChecklist.toggled(old)
+        guard new != old, shouldChangeText(in: lines, replacementString: new) else { return }
+        let isOneLine = !old.contains("\n"), cursor = selectedRange().location + (new as NSString).length - lines.length
+        textStorage?.replaceCharacters(in: lines, with: new)
+        didChangeText()
+        // On one line the cursor stays at its word. Several lines stay selected, to change them back.
+        setSelectedRange(isOneLine ? NSRange(location: max(lines.location, cursor), length: 0) : NSRange(location: lines.location, length: (new as NSString).length))
+        window?.makeFirstResponder(self)
+    }
+
+    /// Whole lines, without the line break after the last one.
+    private var selectedLines: NSRange {
+        let text = string as NSString
+        var start = 0, end = 0
+        text.getLineStart(&start, end: nil, contentsEnd: &end, for: selectedRange())
+        // A selection that ends at the start of a line does not mean that line.
+        let selection = selectedRange()
+        if selection.length > 0, end == NSMaxRange(selection), end > start, text.character(at: end - 1) == 10 { end -= 1 }
+        return NSRange(location: start, length: end - start)
+    }
+
+    // MARK: Sums
+
+    /// Writes the faint answer into the note. false when the cursor is not at the end of a sum.
+    @discardableResult
+    private func keepAnswer() -> Bool {
+        guard selectedRange().length == 0, let sum = sums.first(where: { $0.end == selectedRange().location }) else { return false }
+        insertText(sum.insertion, replacementRange: selectedRange())
+        return true
+    }
+
+    override func insertTab(_ sender: Any?) {
+        if !keepAnswer() { super.insertTab(sender) }
+    }
+
+    private func draw(_ sum: NoteSum) {
+        guard let layoutManager, let textContainer, let font, sum.end > 0 else { return }
+        let glyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: sum.end - 1, length: 1), actualCharacterRange: nil)
+        let last = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+        NSAttributedString(string: sum.insertion, attributes: [.font: font, .foregroundColor: insertionPointColor ?? .white])
+            .draw(at: NSPoint(x: last.maxX + textContainerOrigin.x, y: last.minY + textContainerOrigin.y))
+    }
+
     override func insertNewline(_ sender: Any?) {
+        keepAnswer()
         guard selectedRange().length == 0 else { return super.insertNewline(sender) }
         switch NoteChecklist.continuation(at: selectedRange().location, in: string) {
         case .insert(let start): insertText(start, replacementRange: selectedRange())
@@ -118,12 +166,12 @@ final class NoteTextView: NSTextView {
             guard let box = box(for: item), box.intersects(dirtyRect) else { continue }
             let path = NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4)
             guard item.isDone else {
-                NSColor(Theme.secondary).setStroke()
+                Strength.secondary.nsColor.setStroke()
                 path.lineWidth = 1.5
                 path.stroke()
                 continue
             }
-            NSColor(Theme.yellow).setFill()
+            insertionPointColor.setFill()
             path.fill()
             let tick = NSBezierPath(), side = box.width
             tick.move(to: NSPoint(x: box.minX + side * 0.26, y: box.minY + side * 0.53))
@@ -135,9 +183,10 @@ final class NoteTextView: NSTextView {
             NSColor.black.setStroke()
             tick.stroke()
         }
+        sums.forEach(draw)
         guard string.isEmpty, !placeholder.isEmpty else { return }
         NSAttributedString(string: placeholder, attributes: [
-            .font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(Theme.tertiary),
+            .font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: Strength.tertiary.nsColor,
         ]).draw(at: NSPoint(x: textContainerInset.width, y: textContainerInset.height))
     }
 
@@ -155,5 +204,14 @@ final class NoteTextView: NSTextView {
     }
 
     /// Plain text only, even when pasting rich text from a browser or Notes.
-    override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
+    override func paste(_ sender: Any?) {
+        if !pasteList(from: Clipboard.general) { pasteAsPlainText(sender) }
+    }
+
+    func pasteList(from pasteboard: NSPasteboard) -> Bool {
+        guard let text = pasteboard.string(forType: .string),
+              let list = NoteChecklist.pasted(text, at: selectedRange().location, in: string) else { return false }
+        insertText(list, replacementRange: selectedRange())
+        return true
+    }
 }

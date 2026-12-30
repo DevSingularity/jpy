@@ -216,6 +216,26 @@ private let today = day(2026, 10, 14)
         }
     }
 
+    @Test func escapeGoesOneStepBack() {
+        let model = make()
+        model.start()
+        model.newDraft()
+        #expect(!model.escape(), "Nothing on a hidden tile takes the key.")
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        model.pageForNow = .passed
+        #expect(model.escape() && model.draft == nil && model.pageForNow == .passed)
+        #expect(model.escape() && model.pageForNow == nil)
+        #expect(!model.escape())
+    }
+
+    /// Dates are typed in the Gregorian calendar, so they are never shown in another one.
+    @Test(arguments: ["th_TH", "fa_IR", "ar_SA", "ja_JP@calendar=japanese"]) func datesKeepTheirCalendar(locale: String) throws {
+        let text = try #require(WallDay(2027, 3, 14)).text(today: #require(WallDay(2026, 10, 14)), locale: Locale(identifier: locale))
+        let digits = String(text.map { character in character.wholeNumberValue.map { Character("\($0)") } ?? character })
+        #expect(digits.contains("2027") && digits.contains("14"), "\(text)")
+    }
+
     @Test func savesEveryChangeAndLoadsItAgain() {
         let model = make()
         model.start()
@@ -229,6 +249,19 @@ private let today = day(2026, 10, 14)
         #expect(model.items.map(\.title) == ["Lisbon", "Birthday", "Paris"] && model.deleted == nil)
         again.retry()
         #expect(again.items == model.items)
+    }
+
+    @Test func undoGoesBackThroughEveryDelete() {
+        let model = make()
+        model.start()
+        add("Lisbon in 3 weeks", "Oslo in 4 weeks", "Paris in 5 weeks", to: model)
+        let before = model.items
+        model.delete(before[1].id)
+        model.delete(before[0].id)
+        model.undoDelete()
+        #expect(model.items == [before[0], before[2]])
+        model.undoDelete()
+        #expect(model.items == before && model.deleted == nil)
     }
 
     @Test func neverWritesOverAFileItCannotRead() throws {
@@ -330,6 +363,7 @@ private let today = day(2026, 10, 14)
     @Test func worksOnlyWhileSomethingShowsIt() async throws {
         let preferences = Preferences(defaults: nil)
         preferences.values.compactOrder = []
+        preferences.values.countdownOptions.remindsDayBefore = false
         let model = make(preferences)
         model.start()
         #expect(!model.isFollowingDays && !model.isTicking)
@@ -345,6 +379,42 @@ private let today = day(2026, 10, 14)
         model.setVisible(true)
         model.stop()
         #expect(!model.isFollowingDays && !model.isTicking)
+    }
+
+    @Test func saysItOnceInTheMorning() async throws {
+        world.now = utc("2026-10-14T18:00:00Z") // 11:00 there
+        let model = make()
+        var heard: [HUDEvent] = []
+        model.warn = { heard.append($0) }
+        add("Lisbon tomorrow", "Rent tomorrow", "Later in 3 days", to: model)
+        model.start()
+        #expect(model.isFollowingDays && !model.isTicking)
+        model.remind()
+        #expect(heard.map(\.text) == ["Tomorrow +1"] && heard[0].leading == "Lisbon")
+        world.now += 86_400
+        model.remind()
+        #expect(heard.map(\.text) == ["Tomorrow +1", "Today +1"])
+        world.now += 86_400
+        model.remind()
+        #expect(heard.last?.text == "Tomorrow" && heard.last?.leading == "Later")
+        model.stop()
+        #expect(!model.isFollowingDays)
+    }
+
+    @Test func remindersWaitForNine() {
+        func next(_ now: String, said: String? = nil) -> Date {
+            CountdownReminder.next(after: utc(now), said: said.map { WallDay(utc($0), in: losAngeles).number }, in: losAngeles)
+        }
+        #expect(next("2026-10-14T10:00:00Z") == utc("2026-10-14T16:00:00Z"))
+        #expect(next("2026-10-14T19:00:00Z") == utc("2026-10-14T19:00:00Z"))
+        #expect(next("2026-10-14T19:00:00Z", said: "2026-10-14T16:00:00Z") == utc("2026-10-15T16:00:00Z"))
+        // The clocks go back in between.
+        #expect(next("2026-10-31T19:00:00Z", said: "2026-10-31T16:00:00Z") == utc("2026-11-01T17:00:00Z"))
+        let today = day(2026, 10, 14)
+        #expect(CountdownReminder.event(for: [], today: today) == nil)
+        #expect(CountdownReminder.event(for: [CountdownItem(title: "Run", day: today, added: today, countsUp: true)], today: today) == nil)
+        let birthday = CountdownItem(title: "Maya", day: day(1994, 10, 15), added: today, repeats: true, icon: "🎂")
+        #expect(CountdownReminder.event(for: [birthday], today: today)?.leading == "🎂 Maya")
     }
 
     @Test func aHalfTypedDateSurvivesClosing() {
@@ -380,6 +450,6 @@ private let today = day(2026, 10, 14)
         model.start()
         model.setVisible(true)
         model.delete(model.items[0].id)
-        #expect(!model.isTicking && !model.isFollowingDays && !FileManager.default.fileExists(atPath: model.fileURL.path))
+        #expect(!model.isTicking && !model.isFollowingDays && !FileManager.default.fileExists(atPath: CountdownStore(directory: world.folder).url.path))
     }
 }

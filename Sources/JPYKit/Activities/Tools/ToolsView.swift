@@ -14,12 +14,12 @@ struct ToolsView: View {
             column(tools.prefix(ToolsOptions.halfLimit))
         } else if tools.count > ToolsOptions.halfLimit {
             HStack(spacing: Theme.gap) {
-                column(tools.prefix((tools.count + 1) / 2))
-                column(tools.dropFirst((tools.count + 1) / 2))
+                column(tools.prefix((tools.count + 1) / 2)).focusSection()
+                column(tools.dropFirst((tools.count + 1) / 2)).focusSection()
             }
         } else {
             HStack(spacing: Theme.gap) {
-                ForEach(tools) { tool in Tile(glow: tool == .awake ? glow : nil) { tile(tool) } }
+                ForEach(tools) { tool in Tile(glow: tool == .awake ? glow : nil) { tile(tool) }.focusSection() }
             }
         }
     }
@@ -42,6 +42,7 @@ struct ToolsView: View {
         case .awake: AwakeTile(awake: model.awake, usual: model.options.awakeSpan)
         case .color: ColorTile(colors: model.colors, state: state)
         case .microphone: MicrophoneTile(microphone: model.microphone)
+        case .output: SoundOutputTile(output: model.output)
         case .disks: DisksTile(ejector: model.ejector)
         case .plainText: PlainTextTile(plain: model.plainText)
         }
@@ -53,6 +54,7 @@ struct ToolsView: View {
         case .awake: AwakeRow(awake: model.awake, usual: model.options.awakeSpan)
         case .color: ColorRow(colors: model.colors, state: state)
         case .microphone: MicrophoneRow(microphone: model.microphone)
+        case .output: SoundOutputRow(output: model.output)
         case .disks: DisksRow(ejector: model.ejector)
         case .plainText: PlainTextRow(plain: model.plainText)
         }

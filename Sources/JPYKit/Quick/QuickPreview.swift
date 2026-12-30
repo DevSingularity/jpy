@@ -13,7 +13,7 @@ struct QuickPreview: View {
             }
         case .command(.window(let action)):
             centred(title: item.title, note: action.summary) {
-                WindowDiagram(action: action, size: CGSize(width: 134, height: 84), fill: AnyShapeStyle(Theme.lit(ActivityID.windows.tint)))
+                WindowDiagram(action: action, size: CGSize(width: 134, height: 84), fill: AnyShapeStyle(Theme.lit(ActivityID.windows.tint))).accessibilityHidden(true)
             }
         case .command(let command):
             centred(title: command.title, note: command.summary) { QuickIcon(item: item, size: 72) }
@@ -27,6 +27,10 @@ struct QuickPreview: View {
             centred(title: item.title, note: note(link, query)) { QuickIcon(item: item, size: 72) }
         case .emoji(let emoji):
             centred(title: emoji.name, note: emoji.code) { QuickIcon(item: item, size: 96) }
+        case .event(let event):
+            centred(title: event.event.title, note: [event.when, event.event.meeting?.service].compactMap { $0 }.joined(separator: "\n")) { QuickIcon(item: item, size: 72) }
+        case .task(let task, let due):
+            centred(title: task.title, note: [due, task.source.title].compactMap { $0 }.joined(separator: "\n")) { QuickIcon(item: item, size: 72) }
         case .snippet(let snippet): text(snippet)
         case .answer(let answer): result(answer)
         }
@@ -51,12 +55,13 @@ struct QuickPreview: View {
     private func text(_ snippet: Snippet) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(snippet.name).font(.islandTitle)
-            Text(model.preview(snippet))
-                .font(.islandBody)
-                .foregroundStyle(Theme.secondary)
-                .lineSpacing(2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
+            FadingScroll {
+                Text(model.preview(snippet))
+                    .font(.islandBody)
+                    .foregroundStyle(Theme.secondary)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
         }
     }
 

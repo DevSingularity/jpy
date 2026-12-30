@@ -102,7 +102,9 @@ struct TimeAnswer {
         for lead in ["days until ", "days till ", "days to "] where text.hasPrefix(lead) {
             guard let target = date(String(text.dropFirst(lead.count))),
                   let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: target).day else { return nil }
-            return QuickAnswer(symbol: "calendar", question: "Until \(long(target))", result: days == 1 ? "1 day" : "\(days) days", copy: "\(days)", note: long(target))
+            let length = abs(days) == 1 ? "1 day" : "\(abs(days)) days"
+            return QuickAnswer(symbol: "calendar", question: "\(days < 0 ? "Since" : "Until") \(long(target))", result: days < 0 ? length + " ago" : length,
+                               copy: "\(abs(days))", note: long(target))
         }
         return nil
     }
@@ -129,25 +131,25 @@ struct TimeAnswer {
         let named = ["christmas": (12, 25), "new year": (1, 1)]
         let parts: (month: Int, day: Int, year: Int?)
         if let match = named[text] { parts = (match.0, match.1, nil) } else {
-            let iso = text.split(separator: "-").compactMap { Int($0) }
-            if iso.count == 3 { parts = (iso[1], iso[2], iso[0]) } else {
-                let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+            let texts = text.split(separator: "-"), iso = texts.compactMap { Int($0) }
+            if texts.count == 3, iso.count == 3, texts[0].count == 4 { parts = (iso[1], iso[2], iso[0]) } else {
+                let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
                 guard (2...3).contains(words.count),
-                      let month = words.prefix(2).compactMap({ word in months.firstIndex { word.hasPrefix($0) } }).first,
-                      let day = words.prefix(2).compactMap({ Int($0.prefix { $0.isNumber }) }).first,
-                      words.count == 2 || Int(words[2]) != nil else { return nil }
-                parts = (month + 1, day, words.count == 3 ? Int(words[2]) : nil)
+                      let month = words.prefix(2).compactMap({ word in months.firstIndex { word.count >= 3 && $0.hasPrefix(word) } }).first,
+                      let day = words.prefix(2).compactMap({ $0.wholeMatch(of: #/(\d{1,2})(?:st|nd|rd|th)?/#).flatMap { Int($0.1) } }).first,
+                      words.count == 2 || [2, 4].contains(words[2].count) && Int(words[2]) != nil else { return nil }
+                parts = (month + 1, day, words.count == 3 ? Int(words[2].count == 2 ? "20" + words[2] : words[2]) : nil)
             }
         }
         func make(_ year: Int) -> Date? {
             let components = DateComponents(year: year, month: parts.month, day: parts.day)
-            guard let date = calendar.date(from: components), calendar.component(.day, from: date) == parts.day,
+            guard year > 0, let date = calendar.date(from: components), calendar.component(.day, from: date) == parts.day,
                   calendar.component(.month, from: date) == parts.month else { return nil }
             return date
         }
         if let year = parts.year { return make(year) }
-        guard let date = make(year) else { return make(year + 1) }
-        return date < calendar.startOfDay(for: now) ? make(year + 1) : date
+        // 29 February can be eight years away.
+        return (year...year + 8).lazy.compactMap(make).first { $0 >= calendar.startOfDay(for: now) }
     }
 
     private func long(_ date: Date) -> String {

@@ -18,11 +18,12 @@ final class PlainText {
 
     private(set) var result: Result?
 
-    @ObservationIgnored private let pasteboard: NSPasteboard
+    @ObservationIgnored private let given: NSPasteboard?
+    @ObservationIgnored private lazy var pasteboard = given ?? Clipboard.general
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var confirmation: Task<Void, Never>?
 
-    init(pasteboard: NSPasteboard = .general) { self.pasteboard = pasteboard }
+    init(pasteboard: NSPasteboard? = nil) { given = pasteboard }
 
     func clean() {
         guard !isDemo else { return }
@@ -45,8 +46,7 @@ final class PlainText {
         let types = Set(pasteboard.types ?? [])
         guard !isUntouched(types), let text = pasteboard.string(forType: .string), !text.isEmpty else { return .noText }
         guard !types.isDisjoint(with: styled) else { return .alreadyPlain }
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        Clipboard.write(to: pasteboard) { $0.setString(text, forType: .string) }
         return .cleaned
     }
 

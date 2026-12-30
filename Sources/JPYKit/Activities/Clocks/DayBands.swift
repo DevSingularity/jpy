@@ -8,7 +8,6 @@ struct DayBands: View {
     let plan: DayPlan
     let them: ClockPlace
     let rowHeight: CGFloat
-    @State private var drawingFrom: Date?
 
     var body: some View {
         GeometryReader { proxy in
@@ -27,6 +26,7 @@ struct DayBands: View {
         }
         .accessibilityElement()
         .accessibilityLabel(plan.sentence(home: model.localTimeZone, format: model.format))
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityValue(blocks.isEmpty ? "Nothing marked as free" : "Free \(model.format.ranges(blocks, in: model.localTimeZone))")
     }
 

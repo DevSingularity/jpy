@@ -1,52 +1,64 @@
 import SwiftUI
 
 struct AgentsView: View {
+    private enum Pane: Hashable {
+        case tool(AgentTool), recent
+    }
+
     let model: AgentsModel
     let size: ActivitySize
-    @State private var selected: AgentTool?
+    @State private var selected: Pane?
 
     var body: some View {
         let options = model.options
         let tools = options.orderedTools
-        let tool = selected.flatMap { tools.contains($0) ? $0 : nil } ?? tools[0]
-        let snapshot = model.snapshots[tool] ?? AgentSnapshot()
-        let selection = Binding(get: { tool }, set: { selected = $0 })
+        let pane = selected ?? (options.hero == .sessions ? .recent : .tool(tools[0]))
 
         Tile {
             VStack(spacing: 8) {
-                header(snapshot, tools: tools, selection: selection)
-                switch snapshot.availability {
-                case .loading:
-                    Notice(symbol: "terminal", title: "Reading local activity")
-                case .missing:
-                    Notice(symbol: "terminal", title: "\(tool.title) not detected", message: "Install the CLI and start a session.")
-                case .unreadable:
-                    Notice(symbol: "exclamationmark.circle", title: "Can’t read activity", message: "Check access to the local session folder.")
-                case .ready:
-                    HStack(alignment: .top, spacing: size == .full ? 26 : 16) {
-                        AgentLimitPanel(snapshot: snapshot, options: options, size: size)
-                            .frame(width: size == .full ? 214 : 116)
-                        AgentUsageChart(days: snapshot.days, tokensLead: options.hero == .tokens)
-                            .id(tool)
-                    }
-                    .frame(maxHeight: .infinity)
+                header(pane, tools: tools)
+                switch pane {
+                case .recent:
+                    let now = tools.compactMap { model.snapshots[$0]?.now }.max() ?? .distantPast
+                    let runs = AgentRun.ordered(tools.flatMap { model.snapshots[$0]?.runs ?? [] }, at: now)
+                    if now == .distantPast { reading } else { AgentRunList(runs: runs, now: now, showsProject: options.showsProject) }
+                case .tool(let tool):
+                    usage(model.snapshots[tool] ?? AgentSnapshot(), of: tool)
                 }
             }
         }
         .onChange(of: tools) { _, _ in selected = nil }
+        .onChange(of: options.hero) { _, _ in selected = nil }
     }
 
-    private func header(_ snapshot: AgentSnapshot, tools: [AgentTool], selection: Binding<AgentTool>) -> some View {
-        HStack(spacing: 8) {
-            if tools.count == 1 {
-                Text(selection.wrappedValue.title)
-                    .font(.islandTitle)
-                    .foregroundStyle(Theme.primary)
-                    .frame(height: 28)
-            } else {
-                Segments(options: tools.map { ($0, $0.title) }, selection: selection, tint: Theme.violet)
-                    .fixedSize()
+    private var reading: some View { Notice(symbol: "terminal", title: "Reading activity") }
+
+    @ViewBuilder
+    private func usage(_ snapshot: AgentSnapshot, of tool: AgentTool) -> some View {
+        switch snapshot.availability {
+        case .loading:
+            reading
+        case .missing:
+            Notice(symbol: "terminal", title: "\(tool.title) not found", message: "Install it and start a session.")
+        case .unreadable:
+            Notice(symbol: "exclamationmark.circle", title: "Could not read activity", message: "Check that jpy may open its session folder.")
+        case .ready:
+            HStack(alignment: .top, spacing: size == .full ? 26 : 16) {
+                AgentLimitPanel(snapshot: snapshot, options: model.options, size: size, setUp: tool == .claude ? model.openSettings : nil)
+                    .frame(width: size == .full ? 214 : 116)
+                AgentUsageChart(days: snapshot.days, tokensLead: model.options.hero == .tokens)
+                    .id(tool)
             }
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func header(_ pane: Pane, tools: [AgentTool]) -> some View {
+        let snapshot = if case .tool(let tool) = pane { model.snapshots[tool] ?? AgentSnapshot() } else { AgentSnapshot() }
+        let panes: [(value: Pane, title: String)] = tools.map { (.tool($0), $0.title) } + [(.recent, "Recent")]
+        return HStack(spacing: 8) {
+            Segments(options: panes, selection: Binding { pane } set: { selected = $0 }, tint: Theme.violet)
+                .fixedSize()
             HStack(spacing: 6) {
                 if snapshot.incomplete, snapshot.availability == .ready {
                     Image(systemName: "exclamationmark.circle")
@@ -95,7 +107,7 @@ private struct AgentUsageChart: View {
     @State private var hovered: Date?
 
     var body: some View {
-        if days.contains(where: { $0.tokens != nil }) {
+        if days.contains(where: { $0.tokens != nil || !$0.isRead }) {
             chart
         } else {
             Notice(symbol: "chart.bar", title: "No usage in 14 days")
@@ -105,32 +117,24 @@ private struct AgentUsageChart: View {
     private var chart: some View {
         let peak = Double(max(1, days.compactMap(\.tokens).max() ?? 0))
         let current = days.first(where: { $0.date == hovered })
+        let isReading = days.contains { !$0.isRead }
         return VStack(alignment: .leading, spacing: 4) {
-            Text(current.map { "\(dateLabel($0.date)) · \($0.tokens?.shortAgentCount ?? "No data")" }
-                 ?? (tokensLead ? "Daily tokens" : "Tokens · 14 days"))
+            Text(current.map { "\(dateLabel($0.date)) · \($0.isRead ? $0.tokens?.shortAgentCount ?? "No data" : "Being read")" }
+                 ?? (isReading ? days.last?.isRead == true ? "Reading older days" : "Reading usage" : tokensLead ? "Daily tokens" : "Tokens · 14 days"))
                 .font(.islandCaption)
                 .foregroundStyle(current == nil ? Theme.secondary : Theme.primary)
                 .lineLimit(1)
                 .help("Input and output tokens, including cache writes and excluding cache reads.")
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(days) { day in
-                    GeometryReader { proxy in
-                        let height = Double(day.tokens ?? 0) / peak * proxy.size.height
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(height > 0 && day.date != hovered ? AnyShapeStyle(Theme.lit(Theme.violet))
-                                  : AnyShapeStyle(day.date == hovered ? Theme.primary : Theme.track))
-                            .frame(height: max(2, height))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    }
+                    column(day, peak: peak)
                     .contentShape(.rect)
                     .onHover { inside in
                         if inside { hovered = day.date }
                         else if hovered == day.date { hovered = nil }
                     }
                     .help("\(dateLabel(day.date)) · \(dayCount(day))")
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
-                    .accessibilityValue(dayCount(day))
+                    .spoken(day.date.formatted(date: .complete, time: .omitted), value: dayCount(day))
                 }
             }
             HStack {
@@ -144,8 +148,25 @@ private struct AgentUsageChart: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
+    @ViewBuilder
+    private func column(_ day: AgentDay, peak: Double) -> some View {
+        let isHovered = day.date == hovered
+        if day.isRead {
+            GeometryReader { proxy in
+                let height = Double(day.tokens ?? 0) / peak * proxy.size.height
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(height > 0 && !isHovered ? AnyShapeStyle(Theme.lit(Theme.violet)) : AnyShapeStyle(isHovered ? Theme.primary : Theme.track))
+                    .frame(height: max(2, height))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+        } else {
+            // An empty column cannot pass for a day without use.
+            RoundedRectangle(cornerRadius: 2).strokeBorder(isHovered ? Theme.primary : Theme.track, lineWidth: 1)
+        }
+    }
+
     private func dayCount(_ day: AgentDay) -> String {
-        day.tokens.map { "\($0.formatted()) tokens" } ?? "No usage recorded"
+        day.isRead ? day.tokens.map { "\($0.formatted()) tokens" } ?? "No usage recorded" : "Being read"
     }
 
     private func dateLabel(_ date: Date) -> String {

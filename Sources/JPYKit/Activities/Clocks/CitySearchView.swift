@@ -6,17 +6,28 @@ struct CitySearchView: View {
     let size: ActivitySize
     @FocusState private var isFocused: Bool
     @State private var isHolding = false
+    /// The keyboard stays in the field, as in Search.
+    @State private var picked = 0
+
+    private var options: [ClockZoneOption] { Array(model.searchResults.prefix(size == .full ? 6 : 3)) }
 
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
                 TextField("City, country or time zone", text: $model.searchQuery)
                     .textFieldStyle(.plain)
                     .font(.islandTitle)
                     .foregroundStyle(Theme.primary)
                     .focused($isFocused)
-                    .onSubmit { if let first = model.searchResults.first { model.add(first.place) } }
+                    .accessibilityLabel("City, country or time zone")
+                    .onSubmit { if options.indices.contains(picked) { model.add(options[picked].place) } }
+                    .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                        guard let next = ArrowStep.index(from: picked, by: press.key, count: options.count) else { return .ignored }
+                        picked = next
+                        AccessibilityNotification.Announcement(options[next].city).post()
+                        return .handled
+                    }
                 IconButton(symbol: "xmark", label: "Cancel", action: model.cancelAdding)
             }
             .padding(.leading, 12)
@@ -27,18 +38,17 @@ struct CitySearchView: View {
         .onAppear { isFocused = true }
         .onChange(of: isFocused) { _, focused in hold(focused) }
         .onDisappear { hold(false) }
-        .onKeyPress(.escape) { model.cancelAdding(); return .handled }
+        .onChange(of: model.searchQuery) { picked = 0 }
     }
 
     @ViewBuilder
     private var results: some View {
-        let options = model.searchResults
         if options.isEmpty {
-            Notice(symbol: "magnifyingglass", title: "No city found", message: "Try a bigger city nearby.\nYou can rename it in settings.")
+            Notice(symbol: "magnifyingglass", title: "No city found", message: "Try a bigger city nearby.\nYou can rename it in Settings.")
         } else {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: size == .full ? 2 : 1), spacing: 4) {
-                ForEach(options.prefix(size == .full ? 6 : 3)) { option in
-                    CityResultRow(option: option, timeText: model.previewTime(for: option)) { model.add(option.place) }
+                ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                    CityResultRow(option: option, isPicked: index == picked, timeText: model.previewTime(for: option)) { model.add(option.place) }
                 }
             }
         }
@@ -53,6 +63,7 @@ struct CitySearchView: View {
 
 private struct CityResultRow: View {
     let option: ClockZoneOption
+    let isPicked: Bool
     let timeText: String
     let action: () -> Void
     @State private var isHovering = false
@@ -67,11 +78,12 @@ private struct CityResultRow: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 26)
-            .background(isHovering ? Theme.raisedHover : Theme.raised, in: .rect(cornerRadius: 8, style: .continuous))
+            .background(isHovering || isPicked ? Theme.raisedHover : Theme.raised, in: .rect(cornerRadius: 8, style: .continuous))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .accessibilityLabel("Add \(option.city), \(option.region), \(timeText)")
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
     }
 }

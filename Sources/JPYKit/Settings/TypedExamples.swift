@@ -1,0 +1,33 @@
+import SwiftUI
+
+extension ActivityID {
+    /// What Search understands about this component, ready to type.
+    var typed: [String] {
+        switch self {
+        case .timer: ["timer 10", "focus"]
+        case .calendar: ["join call"]
+        case .prompter: ["play script"]
+        case .tasks: ["task call Sam tomorrow"]
+        case .notes: ["note buy milk"]
+        case .clocks: ["3pm london in tokyo", "time in tokyo"]
+        case .countdown: ["days until 25 december"]
+        case .tools: ["awake for 2 hours", "mute"]
+        case .capture: ["grab text", "screenshot"]
+        default: []
+        }
+    }
+}
+
+/// One line on a component's page, for people who never think of typing it.
+struct TypedExamples: View {
+    let activity: ActivityID
+    let shortcut: HotKey?
+
+    var body: some View {
+        if !activity.typed.isEmpty {
+            LabeledContent(shortcut.map { "Type in Search, \($0.label)" } ?? "Type in Search") {
+                Text(activity.typed.map { "“\($0)”" }.formatted(.list(type: .or))).textSelection(.enabled)
+            }
+        }
+    }
+}

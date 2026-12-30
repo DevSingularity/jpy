@@ -5,7 +5,7 @@ import Observation
 final class AgentsModel: ActivityModel {
     enum Sampling: Equatable {
         case visible([AgentTool])
-        case closed([AgentTool], includesLimits: Bool)
+        case closed([AgentTool], includesLimits: Bool, includesRuns: Bool)
     }
 
     let preferences: Preferences
@@ -22,7 +22,9 @@ final class AgentsModel: ActivityModel {
     @ObservationIgnored private var visible = false
     @ObservationIgnored private var demo = false
     @ObservationIgnored private var alerts = LimitAlerts()
-    @ObservationIgnored var warn: (LimitAlert) -> Void = { _ in }
+    @ObservationIgnored private var doneNotices = AgentDoneNotices()
+    @ObservationIgnored var openSettings: (() -> Void)?
+    @ObservationIgnored var warn: (AgentAlert) -> Void = { _ in }
 
     init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
 
@@ -39,25 +41,6 @@ final class AgentsModel: ActivityModel {
     var compact: CompactItem? {
         guard demo || samplingMode != nil, preferences.values.showsWhileClosed(.agents) else { return nil }
         return compactData.item(options: options, now: now)
-    }
-
-    var limitRunouts: [AgentTool: [AgentLimitWindow: Date]] {
-        guard demo || samplingMode != nil else { return [:] }
-        return options.orderedTools.reduce(into: [:]) { result, tool in
-            let limits = compactData.limits[tool]
-            let dates = AgentLimitWindow.allCases.reduce(into: [AgentLimitWindow: Date]()) { dates, window in
-                dates[window] = limits?[window]?.projectedRunout(at: now, in: window)
-            }
-            if !dates.isEmpty { result[tool] = dates }
-        }
-    }
-
-    var weeklyResetsWithUnusedLimit: [AgentTool: Date] {
-        guard demo || samplingMode != nil else { return [:] }
-        return options.orderedTools.reduce(into: [:]) { result, tool in
-            guard let week = compactData.limits[tool]?.weekly, week.resetsSoonWithMostUnused(at: now) else { return }
-            result[tool] = week.resetsAt
-        }
     }
 
     func start() {
@@ -86,7 +69,7 @@ final class AgentsModel: ActivityModel {
         snapshots = AgentDemo.snapshots()
         now = snapshots[.codex]?.now ?? .distantPast
         compactData = AgentCompactData(writes: snapshots.compactMapValues { $0.session?.modified },
-                                       limits: snapshots.mapValues(\.limits))
+                                       limits: snapshots.mapValues(\.limits), runs: snapshots.values.flatMap(\.runs))
     }
 
     private func observePreferences() {
@@ -110,7 +93,7 @@ final class AgentsModel: ActivityModel {
         let mode: Sampling? = if demo || tools.isEmpty { nil }
         else if visible { .visible(tools) }
         else if running, preferences.values.showsWhileClosed(.agents) {
-            .closed(tools, includesLimits: options.compact.needsLimits)
+            .closed(tools, includesLimits: options.compact.needsLimits, includesRuns: options.compact == .sessions || options.saysWhenDone)
         } else { nil }
 
         guard mode != samplingMode else { return }
@@ -118,7 +101,11 @@ final class AgentsModel: ActivityModel {
         compactExpiry?.cancel()
         samplingMode = mode
         guard let mode else {
-            if !demo { compactData.writes = [:] }
+            if !demo {
+                compactData.writes = [:]
+                compactData.runs = []
+                doneNotices = AgentDoneNotices()
+            }
             return
         }
 
@@ -134,13 +121,16 @@ final class AgentsModel: ActivityModel {
                 let measuredAt = Date()
                 switch mode {
                 case .visible(let tools):
-                    let snapshots = await reader.refresh(now: measuredAt, calendar: .autoupdatingCurrent, tools: tools)
+                    let snapshots = await reader.refresh(now: measuredAt, calendar: .autoupdatingCurrent, tools: tools) { @MainActor [weak self] known in
+                        guard !Task.isCancelled else { return }
+                        self?.snapshots.merge(known) { _, current in current }
+                    }
                     guard !Task.isCancelled, let self else { return }
                     self.snapshots.merge(snapshots) { _, current in current }
                     self.receive(AgentCompactData(writes: snapshots.compactMapValues { $0.session?.modified },
-                                                  limits: snapshots.mapValues(\.limits)))
-                case .closed(let tools, let includesLimits):
-                    let data = await reader.compactData(now: measuredAt, tools: tools, includesLimits: includesLimits)
+                                                  limits: snapshots.mapValues(\.limits), runs: snapshots.values.flatMap(\.runs)))
+                case .closed(let tools, let includesLimits, let includesRuns):
+                    let data = await reader.compactData(now: measuredAt, tools: tools, includesLimits: includesLimits, includesRuns: includesRuns)
                     guard !Task.isCancelled, let self else { return }
                     self.receive(data)
                 }
@@ -151,10 +141,21 @@ final class AgentsModel: ActivityModel {
 
     private func receive(_ data: AgentCompactData) {
         compactData.writes = data.writes
+        compactData.runs = data.runs
         compactData.limits.merge(data.limits) { _, current in current }
         now = Date()
-        if options.warnsAboutLimits, let alert = alerts.next(limits: compactData.limits, tools: options.orderedTools, now: now) { warn(alert) }
+        if options.warnsAboutLimits, let alert = alerts.next(limits: compactData.limits, tools: options.orderedTools, now: now) {
+            warn(.limit(alert))
+        } else {
+            sayWhenDone()
+        }
         scheduleCompactExpiry()
+    }
+
+    private func sayWhenDone() {
+        guard options.saysWhenDone else { return doneNotices = AgentDoneNotices() }
+        guard let run = doneNotices.next(compactData.runs, now: now) else { return }
+        warn(.done(run.tool, project: options.showsProject ? run.project : nil))
     }
 
     private func scheduleCompactExpiry() {

@@ -7,15 +7,11 @@ struct WallDay: Hashable, Comparable {
     var day: Int
 
     /// Counting in UTC keeps daylight saving out of the arithmetic.
-    private static let utc = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
-    }()
+    private static let utc = Calendar.gregorian(in: .gmt)
 
     /// nil for a day that does not exist, such as 30 February.
     init?(_ year: Int, _ month: Int, _ day: Int) {
-        guard (1...9999).contains(year), DateComponents(calendar: Self.utc, year: year, month: month, day: day).isValidDate else { return nil }
+        guard (1...9999).contains(year), (1...31).contains(day), DateComponents(calendar: Self.utc, year: year, month: month, day: day).isValidDate else { return nil }
         (self.year, self.month, self.day) = (year, month, day)
     }
 
@@ -53,6 +49,8 @@ struct WallDay: Hashable, Comparable {
         var style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
         if year != today.year { style = .dateTime.month(.abbreviated).day().year() }
         style.timeZone = .gmt
+        // Dates are typed in this calendar, so they are shown in it too.
+        style.calendar = Self.utc
         return noon.formatted(style.locale(locale))
     }
 

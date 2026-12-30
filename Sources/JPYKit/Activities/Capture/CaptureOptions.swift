@@ -12,8 +12,8 @@ struct CaptureOptions: Codable, Equatable {
     static let delays = [0, 3, 5, 10]
     static let keepChoices = [0, 5, 10, 20]
 
-    /// Left off the tile. Search and shortcuts still reach them.
-    var hidden: Set<CaptureAction> = []
+    /// On the tile. Search and shortcuts still reach the others.
+    var actions = CaptureAction.allCases
     /// Turns lines that were only broken to fit back into paragraphs.
     var joinsLines = false
     var hasSound = true
@@ -30,11 +30,10 @@ struct CaptureOptions: Codable, Equatable {
     /// Empty until someone records one.
     var shortcuts: [CaptureAction: HotKey] = [:]
 
-    var shown: [CaptureAction] { CaptureAction.allCases.filter { !hidden.contains($0) } }
-
     /// One always stays, so the tile has something to do.
-    mutating func set(_ action: CaptureAction, shown isShown: Bool) {
-        if isShown { hidden.remove(action) } else if shown.count > 1 { hidden.insert(action) }
+    mutating func set(_ action: CaptureAction, shown: Bool) {
+        let wanted = CaptureAction.allCases.filter { $0 == action ? shown : actions.contains($0) }
+        if !wanted.isEmpty { actions = wanted }
     }
 
     /// Off, then longer and longer, then off again.

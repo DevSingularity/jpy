@@ -3,14 +3,9 @@ import SwiftUI
 
 struct ShelfView: View {
     @Bindable var model: ShelfModel
+    @State private var isOverTitle = false
     let state: NotchState
     let size: ActivitySize
-
-    init(model: ShelfModel, state: NotchState, size: ActivitySize) {
-        self.model = model
-        self.state = state
-        self.size = size
-    }
 
     var body: some View {
         Tile(padding: 0) {
@@ -29,7 +24,7 @@ struct ShelfView: View {
                 }
             }
         }
-        .background { ShelfKeyboard(model: model) }
+        .background { ShelfKeyboard(model: model, state: state) }
         .overlay { ShelfDropTarget(model: model) }
         .animation(Theme.content, value: isDropping)
         .animation(Theme.content, value: model.items)
@@ -45,22 +40,26 @@ struct ShelfView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Text("Shelf").font(.islandTitle)
-            Text(count).font(.islandTitle).foregroundStyle(Theme.blue).contentTransition(.numericText())
+            title
             if model.saveFailed {
-                Text("Not saved").font(.islandCaption).foregroundStyle(Theme.red)
+                problem("Not saved")
                     .help("The shelf could not be written to disk and will be lost when jpy quits.")
             }
             if model.arriving > 0 {
                 Text("Adding \(model.arriving)").font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
             } else if let notice = model.notice {
-                Text(notice.text).font(.islandCaption).foregroundStyle(notice == .copiedPath ? Theme.secondary : Theme.red).lineLimit(1)
+                if !notice.isProblem {
+                    Text(notice.text).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+                } else {
+                    problem(notice.text)
+                }
             }
             Spacer(minLength: 0)
             if model.undoable != nil {
                 UndoButton(help: "Put back what you removed") { model.undoRemove() }
             }
             HStack(spacing: 2) {
+                pasteButton
                 IconButton(symbol: "plus", label: "Add files") { model.actions.addFiles() }
                 IconButton(symbol: "square.and.arrow.up", label: model.selection.isEmpty ? "Share all" : "Share selection") {
                     model.actions.share()
@@ -70,9 +69,46 @@ struct ShelfView: View {
             }
         }
         .frame(height: 28)
-        .padding(.leading, Theme.margin)
+        .padding(.leading, Theme.margin - 8)
         .padding(.trailing, 8)
         .padding(.top, 8)
+    }
+
+    private func problem(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true)
+            Text(text).lineLimit(1)
+        }
+        .font(.islandCaption)
+        .foregroundStyle(Theme.red)
+    }
+
+    /// Also the handle for everything on the shelf.
+    private var title: some View {
+        let takes = model.selection.isEmpty ? "everything" : "the selection"
+        return HStack(spacing: 6) {
+            Text("Shelf").foregroundStyle(Theme.primary)
+            Text(count).foregroundStyle(Theme.blue).contentTransition(.numericText())
+            Image(systemName: "square.stack.3d.up.fill").imageScale(.small).foregroundStyle(isOverTitle ? Theme.primary : Theme.tertiary)
+        }
+        .font(.islandTitle)
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+        .background(isOverTitle ? Theme.raisedHover : .clear, in: .capsule)
+        .overlay { ShelfHandle(model: model) }
+        .onHover { isOverTitle = $0 }
+        .help("Drag to take \(takes) with you. Click to select everything.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Shelf, \(count)")
+        .accessibilityHint("Selects everything")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { model.toggleAll() }
+    }
+
+    private var pasteButton: some View {
+        IconButton(symbol: "doc.on.clipboard", label: "Paste") { model.paste(from: Clipboard.general) }
     }
 
     private var count: String {
@@ -80,8 +116,8 @@ struct ShelfView: View {
     }
 
     private var grid: some View {
-        FadingScroll {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
+        ScrollViewReader { proxy in FadingScroll {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: ShelfGrid.smallest), spacing: ShelfGrid.gap)], spacing: ShelfGrid.gap) {
                 ForEach(model.items) { ShelfCard(item: $0, model: model) }
             }
             .padding(.horizontal, Theme.margin)
@@ -89,12 +125,13 @@ struct ShelfView: View {
             .contentShape(.rect)
             .onTapGesture { model.selectNone() }
         }
+        .onChange(of: model.selected?.id) { if let id = model.selected?.id { proxy.scrollTo(id) } } }
     }
 
     private var empty: some View {
         Notice(symbol: "tray.fill", title: "Nothing on the shelf",
-               message: "Drag files, links or text onto the island,\nthen drag them out where you need them.",
-               actionTitle: "Add files") { model.actions.addFiles() }
+               message: model.notice?.text ?? "Drag files, links or text onto the notch,\nthen drag them out where you need them.",
+               actionTitle: "Add files", action: { model.actions.addFiles() }, other: ("Paste", { model.paste(from: Clipboard.general) }))
     }
 
     private func cleared(_ count: Int) -> some View {

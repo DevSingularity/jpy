@@ -7,19 +7,13 @@ struct NotesView: View {
     /// Half tiles have no room for a list beside the text, so it takes its place.
     @State private var showsList = false
 
-    init(model: NotesModel, state: NotchState, size: ActivitySize) {
-        self.model = model
-        self.state = state
-        self.size = size
-    }
-
     private var hasSeveral: Bool { model.notes.count > 1 }
 
     var body: some View {
         Tile(padding: 0) {
             HStack(spacing: 0) {
                 if size == .full, hasSeveral {
-                    NoteList(model: model) {}.frame(width: 168)
+                    NoteList(model: model) {}.frame(width: 168).focusSection()
                     Rectangle().fill(Theme.raised).frame(width: 1)
                 }
                 VStack(spacing: 0) {
@@ -49,11 +43,12 @@ struct NotesView: View {
                 document: model.selectedID,
                 cursor: model.cursor,
                 fontSize: model.options.textSize.points(size),
-                placeholder: "Write a note, or - [ ] for a checklist",
+                placeholder: "Write a note, or a sum such as 12 * 3 =",
                 checksSpelling: model.options.checksSpelling,
                 onCursorChange: { model.cursor = $0 },
                 onSizeStep: model.stepTextSize,
-                onFocusChange: { model.setFocused($0, state: state) }
+                onFocusChange: { model.setFocused($0, state: state) },
+                onUse: { model.editor = $0 }
             )
         }
     }
@@ -62,6 +57,7 @@ struct NotesView: View {
 private struct NoteList: View {
     let model: NotesModel
     let onPick: () -> Void
+    @FocusState private var focused: Int?
 
     var body: some View {
         FadingScroll {
@@ -71,8 +67,10 @@ private struct NoteList: View {
                         model.select(note.id)
                         onPick()
                     }
+                    .focused($focused, equals: note.id)
                 }
             }
+            .arrowKeys(through: model.notes.map(\.id), focus: $focused)
             .padding(.vertical, 8)
             .padding(.horizontal, 6)
         }

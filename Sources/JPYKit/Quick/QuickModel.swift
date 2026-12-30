@@ -11,8 +11,8 @@ struct QuickEffects {
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// False when macOS does not offer it.
     var lockScreen: () -> Bool = ScreenLock.lock
-    var clipboard: () -> String? = { read(.general) }
-    var copy: (String) -> Void = { write($0, to: .general) }
+    var clipboard: () -> String? = { read(Clipboard.general) }
+    var copy: (String) -> Void = { write($0, to: Clipboard.general) }
 
     /// nil when a password manager or another app marked it as private.
     static func read(_ board: NSPasteboard) -> String? {
@@ -23,9 +23,7 @@ struct QuickEffects {
 
     /// Marked as jpy's own, so the clipboard history skips it.
     static func write(_ text: String, to board: NSPasteboard) {
-        board.clearContents()
-        board.setString(text, forType: .string)
-        board.setData(Data(), forType: Paster.ownType)
+        Clipboard.write(to: board, isOwn: true) { $0.setString(text, forType: .string) }
     }
 }
 
@@ -73,6 +71,8 @@ final class QuickModel {
     @ObservationIgnored var perform: ((QuickCommand) -> Void)? { didSet { refresh() } }
     /// Runs what was typed for a component, and closes the panel or shows its tile. Until it is set, Search leaves these out.
     @ObservationIgnored var act: ((QuickAction) -> Void)? { didSet { refresh() } }
+    /// Events and tasks. Until it is set, Search leaves them out.
+    @ObservationIgnored var agendaSource: QuickAgendaSource?
     /// Pauses the global shortcuts while a new one is recorded, or they would fire instead.
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
 
@@ -88,6 +88,8 @@ final class QuickModel {
     @ObservationIgnored private var apps: [AppCandidate] = []
     @ObservationIgnored private var scan: Task<Void, Never>?
     @ObservationIgnored private var files: [FileEntry] = []
+    @ObservationIgnored private var agenda = QuickAgenda()
+    @ObservationIgnored private var agendaLoad: Task<Void, Never>?
     @ObservationIgnored private var fileSearch: Task<Void, Never>?
     /// True once someone picks a row, so late results never move the highlight.
     @ObservationIgnored private var hasChosen = false
@@ -122,6 +124,7 @@ final class QuickModel {
         linkFile = nil
         perform = { _ in }
         act = { _ in }
+        agenda = QuickAgenda(events: QuickAgenda.demoEvents(at: now), tasks: QuickAgenda.demoTasks)
         files = ["Documents/Budget 2026.xlsx", "Documents/Clients/Budget review.pdf", "Desktop/Notes from Lisbon.md", "Pictures/Calendar cover.png"].map {
             FileEntry(path: NSHomeDirectory() + "/" + $0, lastUsed: now.addingTimeInterval(-86_400))
         }
@@ -135,7 +138,7 @@ final class QuickModel {
             Snippet(name: "Email sign-off", keyword: ";thanks", text: "Thanks for the quick reply. I will get back to you by tomorrow.\n\nBest,\nSam"),
         ]
         usage = QuickUsage()
-        let recent = ["command:\(QuickCommand.window(.leftHalf).id)", "snippet:\(snippets[0].id)", "app:/System/Applications/Notes.app", "app:/System/Applications/Mail.app"]
+        let recent = ["command:\(QuickCommand.open(.mirror).id)", "command:\(QuickCommand.open(.clocks).id)", "snippet:\(snippets[0].id)", "app:/System/Applications/Notes.app", "app:/System/Applications/Mail.app"]
         for (offset, id) in recent.enumerated() { usage.record(id, query: "", at: now.addingTimeInterval(Double(offset))) }
         refresh()
     }
@@ -147,6 +150,7 @@ final class QuickModel {
         query = ""
         refresh()
         rescan()
+        loadAgenda()
         // Ready before anyone types a colon.
         Task.detached(priority: .utility) { _ = EmojiIndex.shared }
     }
@@ -156,6 +160,8 @@ final class QuickModel {
         guard !isDemo else { return }
         fileSearch?.cancel()
         files = []
+        agendaLoad?.cancel()
+        agenda = QuickAgenda()
     }
 
     /// Returns false when there was nothing to clear, so the panel should close.
@@ -179,6 +185,17 @@ final class QuickModel {
                 setApps(found)
                 refresh(keepingSelection: true)
             }
+        }
+    }
+
+    private func loadAgenda() {
+        guard let agendaSource, matcher.shows(.agenda) else { return }
+        agendaLoad?.cancel()
+        agendaLoad = Task { [weak self] in
+            let found = await agendaSource.load()
+            guard let self, !Task.isCancelled else { return }
+            agenda = found
+            if !key.isEmpty { refresh(keepingSelection: hasChosen) }
         }
     }
 
@@ -210,6 +227,8 @@ final class QuickModel {
     // MARK: Results
 
     var items: [QuickItem] { sections.flatMap(\.items) }
+    /// Said aloud when the choice changes: the result, or why there is none.
+    var spokenSelection: String { selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
     var selected: QuickItem? { items.first { $0.id == selectedID } }
 
     func select(_ id: String) {
@@ -217,19 +236,24 @@ final class QuickModel {
         selectedID = id
     }
 
-    func move(by offset: Int) {
+    func move(_ direction: QuickMove) {
         let items = items
         guard !items.isEmpty else { return }
         let index = items.firstIndex { $0.id == selectedID } ?? 0
         hasChosen = true
-        selectedID = items[(index + offset + items.count) % items.count].id
+        selectedID = items[direction.target(from: index, grid: sections.first { $0.isGrid }?.items.count ?? 0, count: items.count)].id
     }
+
+    /// Rows that Command and a digit run. The grid shows no digits, so it has none.
+    var numbered: [QuickItem] { Array(sections.filter { !$0.isGrid }.flatMap(\.items).prefix(9)) }
 
     private var key: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
     private var matcher: QuickMatcher {
-        QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, usage: usage, options: options, hasCommands: perform != nil,
-                     acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse, now: now)
+        QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, agenda: agenda,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, usage: usage, options: options, hasCommands: perform != nil,
+                     acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse,
+                     place: preferences.values.place, now: now)
     }
 
     private func refresh(keepingSelection: Bool = false) {
@@ -244,6 +268,7 @@ final class QuickModel {
             switch failure {
             case .divisionByZero: return ("You cannot divide by zero", "Change the sum to see an answer.")
             case .tooLarge: return ("That number is too large", "Try a smaller power.")
+            case .tooSmall: return ("That number is too close to zero", "Try a smaller power.")
             case .notASum: break
             }
         }
@@ -285,8 +310,15 @@ final class QuickModel {
         case .command(.lockScreen):
             guard effects.lockScreen() else { return failure = "macOS did not lock the screen. Press Control Command Q." }
             paster.dismiss()
+        case .command(.open(let activity, let place)): perform?(.open(activity, secondary ? place.other : place))
         case .command(let command): perform?(command)
         case .action(let action): act?(action)
+        case .event(let event):
+            paster.dismiss()
+            event.joins != secondary ? agendaSource?.join(event.event) : agendaSource?.show(event.event)
+        case .task(let task, _):
+            paster.dismiss()
+            agendaSource?.open(task)
         case .file(let file):
             paster.dismiss()
             secondary || effects.isRisky(file.path) ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))
@@ -325,6 +357,23 @@ final class QuickModel {
     func save(_ snippet: Snippet) {
         if let index = snippets.firstIndex(where: { $0.id == snippet.id }) { snippets[index] = snippet } else { snippets.append(snippet) }
         saveSnippets()
+    }
+
+    /// For text saved from elsewhere, such as the clipboard. The same text is not added twice. False when it could not be saved.
+    func addSnippet(name: String, text: String) -> Bool {
+        let snippet = Snippet(name: name, text: text, keepsPlaceholders: Snippet.hasPlaceholder(text) ? true : nil)
+        if !snippets.contains(where: { $0.text == text && $0.keepsPlaceholders == snippet.keepsPlaceholders }) { save(snippet) }
+        return saveFailure == nil
+    }
+
+    func add(_ found: RaycastImport) {
+        if !found.snippets.isEmpty {
+            snippets += found.snippets
+            saveSnippets()
+            // Saving the links would clear the message about this.
+            guard saveFailure == nil else { return }
+        }
+        if !found.links.isEmpty { links += found.links }
     }
 
     func delete(_ snippet: Snippet) {

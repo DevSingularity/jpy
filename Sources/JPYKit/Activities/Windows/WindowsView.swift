@@ -5,6 +5,8 @@ struct WindowsView: View {
     let state: NotchState
     let size: ActivitySize
     @State private var hovered: WindowAction?
+    @FocusState private var focused: WindowAction?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Tile {
@@ -12,7 +14,17 @@ struct WindowsView: View {
         }
     }
 
+    @ViewBuilder
     private var permission: some View {
+        if AccessMemory.shared.isForgotten {
+            Notice(symbol: "lock.fill", title: "Accessibility access is off", message: AccessMemory.explanation,
+                   actionTitle: "Open System Settings") { openURL(AccessMemory.settingsPage) }
+        } else {
+            firstQuestion
+        }
+    }
+
+    private var firstQuestion: some View {
         Notice(symbol: ActivityID.windows.symbol, title: "Snap windows from here",
                message: "macOS asks for Accessibility before an app can move windows.",
                actionTitle: "Allow access", action: model.requestAccess)
@@ -31,11 +43,13 @@ struct WindowsView: View {
                                 model.perform(action)
                             }
                             .disabled(!model.isAvailable(action))
+                            .focused($focused, equals: action)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .arrowKeys(through: grid.flatMap { $0 }, columns: grid[0].count, focus: $focused)
         }
     }
 
@@ -118,7 +132,7 @@ private struct LayoutButton: View {
         let gap: Int
         let isHovered: Bool
         @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityDifferentiateWithoutColor) private var avoidsColor
 
         func makeBody(configuration: Configuration) -> some View {
             let isLit = isHovered && isEnabled
@@ -139,9 +153,9 @@ private struct LayoutButton: View {
             .padding(.horizontal, cell.label == .beside ? 6 : 0)
             .frame(width: cell.size.width, height: cell.size.height)
             .background(configuration.isPressed ? Theme.track : isLit ? Theme.raisedHover : Theme.raised, in: shape)
-            .overlay { if isFocused { shape.strokeBorder(Theme.primary, lineWidth: 1.5) } }
-            .contentShape(shape)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.35)
+            .overlay { if isCurrent, avoidsColor { shape.strokeBorder(Theme.primary, lineWidth: 1.5) } }
+            .contentShape([.interaction, .focusEffect], shape)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : Theme.disabled)
         }
     }
 }

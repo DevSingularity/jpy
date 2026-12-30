@@ -10,9 +10,15 @@ You need macOS 14 or later and the Command Line Tools with the macOS 26 SDK. Xco
 scripts/test.sh                       # all tests
 scripts/test.sh --filter NotesTests   # one suite
 scripts/render.sh                     # every screen as a PNG in evidence/
+JPY_SCENES="solo-notes" scripts/render.sh   # only the scenes that start that way
 scripts/package.sh                    # dist/jpy.app
 scripts/screenshots.sh                # the pictures in docs/images
+scripts/livecheck.sh                  # drives the real notch off screen, about 100 seconds
+scripts/measure.sh                    # launch time and memory, best of ten
 ```
+
+After a macOS update, or a change in `Notch`, `Standalone` or `Quick`, run `scripts/livecheck.sh`. It drives the real windows far outside your displays.
+`scripts/livecheck.sh --measure` prints what jpy costs: processor, memory, and the time it takes to open.
 
 For a plain `swift build`, run `source scripts/env.sh` first. It picks an SDK that works with the Command Line Tools.
 
@@ -32,7 +38,10 @@ swift run jpy --demo
 | `Design` | Colours, type and shared controls |
 | `Notch` | The panel itself: opening, closing, pages |
 | `Quick` | Search |
-| `Settings`, `Welcome`, `App` | The windows around it |
+| `Standalone` | A component in a window of its own |
+| `HUD` | Volume, brightness and charging alerts |
+| `Settings` | The Settings window, and setups |
+| `Welcome`, `Updates`, `App` | First start, looking for a new version, and the app around it |
 
 ## How a component is built
 
@@ -83,7 +92,9 @@ Toggle("Check spelling", isOn: $preferences.values.notesOptions.checksSpelling)
 - `Core/Activity.swift`: a case in `ActivityID`, with its title, symbol, colour, category and one line summary. Add it to `closedChoices` if it has something to show while closed.
 - `Core/Preferences.swift`: its options.
 - `Core/Services.swift`: the model, and its view.
-- `Settings/ComponentSettings.swift`: its settings.
+- `Settings/ComponentSettings.swift`: its settings. Rarer options go in a `MoreSettings` group.
+- `Settings/SettingsIndex.swift`: every row, so people can find it. A test fails if one is missing.
+- `Settings/SetupFile.swift`: a rule for each option that may go into a shared setup. Leave out anything personal.
 - `Welcome/Welcome.swift`: the need it serves, if it fits one.
 - `Support/Info.plist`: a plain sentence for each new permission.
 
@@ -100,7 +111,7 @@ Toggle("Check spelling", isOn: $preferences.values.notesOptions.checksSpelling)
 - One big fact on a tile, readable in under a second.
 - Ready, loading, empty, permission needed and failed each get a proper state. Never show a made up number.
 - An option has to earn its place. Offer one only when people really differ.
-- Plain words, sentence case. A button with only an icon needs an accessibility label.
+- Plain words, sentence case. The ten words jpy always uses the same way are in [docs/DESIGN.md](docs/DESIGN.md#words). A button with only an icon needs an accessibility label.
 
 ## Look at it
 

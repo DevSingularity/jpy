@@ -24,10 +24,5 @@ struct CountdownStore: Sendable {
         }
     }
 
-    func save(_ items: [CountdownItem]) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encoder.encode(items).write(to: url, options: .atomic)
-    }
+    func save(_ items: [CountdownItem]) throws { try JSONFile(url: url).save(items) }
 }
