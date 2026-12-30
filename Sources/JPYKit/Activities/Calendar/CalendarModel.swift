@@ -41,7 +41,7 @@ final class CalendarModel: ActivityModel {
 
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let reader: any EventReading
-    @ObservationIgnored private let openCall: @MainActor (MeetingLink) -> Void
+    @ObservationIgnored private let openCall: @MainActor (MeetingLink, _ browser: String?) -> Void
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var isVisible = false
@@ -62,7 +62,7 @@ final class CalendarModel: ActivityModel {
     }
 
     init(preferences: Preferences, reader: any EventReading = EventReader(),
-         openCall: @escaping @MainActor (MeetingLink) -> Void = { CalendarLinks.join($0) }) {
+         openCall: @escaping @MainActor (MeetingLink, _ browser: String?) -> Void = { CalendarLinks.join($0, in: $1) }) {
         self.preferences = preferences
         self.reader = reader
         self.openCall = openCall
@@ -108,13 +108,15 @@ final class CalendarModel: ActivityModel {
         joinedID = event.id
         // A look into tomorrow's call must not silence everything until then.
         if NextEvent.isLive(event, at: now, notice: options.notice) { joined = max(joined, event.start) }
-        openCall(meeting)
+        openCall(meeting, options.callBrowser)
     }
 
     /// The tile glows while something is about to start, whatever the closed notch shows.
     var isDueSoon: Bool {
         schedule(for: today).map { NextEvent.due(in: $0.events, at: now, notice: options.notice) != nil } ?? false
     }
+
+    var browsers: [CallBrowser] { isDemo ? CallBrowser.samples : CallBrowser.installed() }
 
     var options: CalendarOptions { preferences.values.calendarOptions }
 

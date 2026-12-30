@@ -85,6 +85,43 @@ import Testing
         #expect(windows.open.isEmpty, "Escape still reaches it")
     }
 
+    /// Everything a person does with the script window, and once more after jpy was quit.
+    @Test func theScriptWindowKeepsItsPlacePinAndText() async throws {
+        defer { clean(); try? FileManager.default.removeItem(at: folder) }
+        services.preferences.values.prompterOptions.hidesFromScreenSharing = true
+        windows.show(.prompter)
+        let first = try panel(.prompter), start = first.frame
+        #expect(windows.open[.prompter]?.isPinned == true && start.maxY == desk.areas[0].maxY)
+        services.prompter.isEditing = true
+        try await eventually("the editor") { first.contentView?.layoutSubtreeIfNeeded(); return editor(in: first.contentView) != nil }
+        first.makeFirstResponder(try #require(editor(in: first.contentView)))
+        for (code, letter) in [(4, "h"), (34, "i")] as [(UInt16, String)] { first.sendEvent(try key(code, letter)) }
+        #expect(services.prompter.text == "hi")
+
+        windows.drag(.prompter)
+        desk.pointer = CGPoint(x: 430, y: 380)
+        windows.drag(.prompter)
+        windows.drop(.prompter)
+        let moved = start.offsetBy(dx: -70, dy: -120)
+        #expect(first.frame == moved)
+        windows.togglePin(.prompter)
+        windows.close(.prompter)
+        windows.show(.prompter)
+        let second = try panel(.prompter)
+        #expect(second !== first && second.frame == moved && second.sharingType == .none && windows.open[.prompter]?.isPinned == false)
+        windows.togglePin(.prompter)
+        windows.close(.prompter)
+
+        let preferences = Preferences(defaults: nil)
+        let later = Services(preferences: preferences, timer: TimerModel(preferences: preferences, defaults: defaults),
+                             prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil))
+        let again = Self.make(later, defaults, desk)
+        again.show(.prompter)
+        #expect(again.open[.prompter]?.panel.frame == moved && again.open[.prompter]?.isPinned == true)
+        try await eventually("the text is back") { later.prompter.text == "hi" }
+        again.close(.prompter)
+    }
+
     private func editor(in view: NSView?) -> NSTextView? {
         guard let view else { return nil }
         return view as? NSTextView ?? view.subviews.lazy.compactMap { editor(in: $0) }.first

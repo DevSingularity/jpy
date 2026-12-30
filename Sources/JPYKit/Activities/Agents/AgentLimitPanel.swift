@@ -72,7 +72,7 @@ struct AgentLimitPanel: View {
             .lineLimit(1)
             .help(fiveHourDetail(limit, warning: warning))
         return VStack(alignment: .leading, spacing: 5) {
-            Text(warning == nil ? "5-hour limit left" : (limit.remaining == 0 ? "5-hour limit reached" : "5h limit at risk"))
+            Text(warning == nil ? "5-hour limit left" : (limit.remaining == 0 ? "5-hour limit reached" : "5h left · At risk"))
                 .font(.islandCaption)
                 .foregroundStyle(warning == nil ? Theme.secondary : Theme.primary)
                 .help(fiveHourDetail(limit, warning: warning))

@@ -387,6 +387,16 @@ import UniformTypeIdentifiers
         #expect(try ShelfMade.save(Data(), named: long + long, type: "png", in: self.made) != made)
     }
 
+    @Test func aFileThatIsAlreadyThereIsNeverReplaced() throws {
+        try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
+        let source = folder.appending(path: "notes.txt")
+        for name in ["notes.zip", "notes.png"] { try Data("mine".utf8).write(to: made.appending(path: name)) }
+        try Data("text".utf8).write(to: source)
+        #expect(try ShelfZip.archive([source], in: made).lastPathComponent == "notes 2.zip")
+        #expect(try ShelfMade.save(Data("new".utf8), named: "notes", type: "png", in: made).lastPathComponent == "notes 2.png")
+        for name in ["notes.zip", "notes.png"] { #expect(try Data(contentsOf: made.appending(path: name)) == Data("mine".utf8)) }
+    }
+
     @Test func aFolderKeepsItsWholeNameWhenZipped() throws {
         let release = folder.appending(path: "jpy v1.2")
         try FileManager.default.createDirectory(at: release, withIntermediateDirectories: true)
@@ -591,6 +601,18 @@ import UniformTypeIdentifiers
         services.state.solo = nil
         services.viewDisappeared(.mirror)
         #expect(!camera.isRunning && services.mirror.phase == .off)
+    }
+
+    @Test func openingMirrorNeverAsksForTheCamera() async throws {
+        var questions = 0
+        let preferences = Preferences(defaults: nil)
+        let services = Services(preferences: preferences, mirror: model(.notDetermined, request: { questions += 1; return true }, preferences: preferences))
+        services.state.solo = .mirror
+        services.viewAppeared(.mirror)
+        #expect(services.mirror.phase == .off && services.mirror.asksFirst)
+        services.mirror.turnOn()
+        try await eventually("the camera starts") { camera.starts.count == 1 }
+        #expect(questions == 1)
     }
 
     @Test func aStopBeatsALateStart() {

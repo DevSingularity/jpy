@@ -14,7 +14,7 @@ struct DayBands: View {
             let scale = DayScale(window: plan.window, width: proxy.size.width)
             ZStack(alignment: .topLeading) {
                 BandPair(plan: plan, scale: scale, zone: them.timeZone, blocks: blocks, format: model.format,
-                         home: model.localTimeZone, rowHeight: rowHeight)
+                         home: model.localTimeZone, rowHeight: rowHeight, needle: needleX(scale))
                 needle(scale)
                 VStack(spacing: 0) {
                     Color.clear.contentShape(.rect).gesture(drawing(scale))
@@ -36,9 +36,11 @@ struct DayBands: View {
         Rectangle()
             .fill(Theme.primary)
             .frame(width: 2, height: rowHeight * 2 + 6)
-            .offset(x: min(max(scale.x(model.targetDate) - 1, 3), scale.width - 5), y: -6)
+            .offset(x: needleX(scale), y: -6)
             .allowsHitTesting(false)
     }
+
+    private func needleX(_ scale: DayScale) -> CGFloat { min(max(scale.x(model.targetDate) - 1, 3), scale.width - 5) }
 
     private func drawing(_ scale: DayScale) -> some Gesture {
         DragGesture(minimumDistance: 0)
@@ -62,6 +64,8 @@ struct BandPair: View {
     let format: ClockFormat
     let home: TimeZone
     let rowHeight: CGFloat
+    /// Where the line for the chosen moment stands, which the name of a day steps aside for.
+    var needle: CGFloat?
 
     private var inset: CGFloat { (rowHeight - DayBands.bandHeight) / 2 }
 
@@ -109,9 +113,11 @@ struct BandPair: View {
 
     @ViewBuilder
     private func newDay(_ midnight: Date) -> some View {
-        HStack(spacing: 4) {
+        let start = scale.x(midnight), passed = (needle ?? -.infinity) - start
+        let gap: CGFloat = -4..<32 ~= passed ? passed + 6 : 4
+        HStack(spacing: gap) {
             Rectangle().fill(Theme.tertiary).frame(width: 1)
-            if scale.width - scale.x(midnight) > 32 {
+            if scale.width - start > 28 + gap {
                 Text(format.weekday(midnight, in: zone)).font(.islandCaption).foregroundStyle(Theme.primary.opacity(0.8)).fixedSize()
             }
         }

@@ -15,6 +15,8 @@ struct ClipboardGroup: Codable, Equatable, Identifiable {
 struct ClipboardOptions: Codable, Equatable {
     enum Rows: String, Codable { case comfortable, compact }
     enum Shows: String, Codable { case recent, pinned }
+    /// Due after the first copy that had to be pasted by hand, settled by any answer.
+    enum PasteOffer: String, Codable { case waiting, due, settled }
 
     var keepsHistory = true
     /// How many copies to keep, not counting pinned ones. 0 keeps them all.
@@ -28,6 +30,7 @@ struct ClipboardOptions: Codable, Equatable {
     var movesUsed = false
     /// Pastes one copy after another. Off until one is recorded.
     var pasteNextShortcut: HotKey?
+    var pasteOffer = PasteOffer.waiting
 
     /// Pictures and files have no plain version people expect, so only text follows the setting.
     func isPlain(_ kind: ClipboardItem.Kind, isShiftDown: Bool = false) -> Bool {

@@ -52,10 +52,22 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored var isAllowed: (NSPasteboard) -> Bool = ClipboardReader.isAllowed
     /// macOS began to refuse copies, which nobody would notice until one is missing.
     @ObservationIgnored var warnBlocked: () -> Void = {}
-    @ObservationIgnored private var isPasting = false
+    /// Replaceable in tests, which must neither ask macOS nor depend on its answer.
+    @ObservationIgnored var isTrusted: () -> Bool = { Paster.canPaste }
+    @ObservationIgnored var askForAccess: () -> Void = {
+        AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    }
+    /// Shows a notice beside the camera.
+    @ObservationIgnored var say: (HUDEvent) -> Void = { _ in }
+    /// Goes up when macOS changes its answer, so what is on screen follows.
+    var accessChanges = 0
+    @ObservationIgnored var isAwaitingAccess = false
+    @ObservationIgnored var accessObserver: NSObjectProtocol?
+    @ObservationIgnored var picturesFolder = ShelfMade.folder
+    @ObservationIgnored var isPasting = false
     @ObservationIgnored private var isStarted = false
     /// The notch and a window can both show the history.
-    @ObservationIgnored private var openBrowsers = 0
+    @ObservationIgnored var openBrowsers = 0
     @ObservationIgnored private let playSound: () -> Void
     @ObservationIgnored private var watch: ChoiceWatch<ClipboardOptions>?
 
@@ -86,6 +98,7 @@ final class ClipboardModel: ActivityModel {
         status = .loading
         Clipboard.beforeWrite[pasteboard.name] = { [weak self] in self?.catchUp() }
         refreshAccess()
+        watchAccess()
         loading = Task {
             do {
                 let loaded = try await store.load()
@@ -124,6 +137,8 @@ final class ClipboardModel: ActivityModel {
         dayChange = nil
         quitting.map(NotificationCenter.default.removeObserver)
         quitting = nil
+        accessObserver.map(DistributedNotificationCenter.default().removeObserver)
+        accessObserver = nil
         watcher?.stop()
         watcher = nil
         if isStarted { Clipboard.beforeWrite[pasteboard.name] = nil }
@@ -170,6 +185,7 @@ final class ClipboardModel: ActivityModel {
 
     func loadDemo() {
         isDemo = true
+        isTrusted = { true }
         store = nil
         status = .ready
         saveSnippet = { _, _ in true }
@@ -380,9 +396,6 @@ final class ClipboardModel: ActivityModel {
 
     // MARK: Using copies
 
-    /// What Return does. Without Accessibility it can only copy.
-    var pastesDirectly: Bool { isDemo || preferences.values.pastesDirectly && Paster.canPaste }
-
     func imageURL(for item: ClipboardItem) -> URL? { item.image.flatMap { store?.imageURL($0) } }
 
     func payload(for item: ClipboardItem) async -> ClipboardPayload {
@@ -392,7 +405,12 @@ final class ClipboardModel: ActivityModel {
     /// Pass the content for a copy that is not in the history.
     func paste(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, isShiftDown: Bool = false, with paster: Paster) {
         let plain = options.isPlain(item.kind, isShiftDown: isShiftDown)
-        guard pastesDirectly else { return copy(item, payload, plain: plain, dismiss: paster.dismiss) }
+        guard pastesDirectly else {
+            return copy(item, payload, plain: plain) { [weak self] in
+                self?.onlyCopied()
+                paster.dismiss()
+            }
+        }
         press(item, payload, plain: plain, with: paster)
     }
 
@@ -419,7 +437,7 @@ final class ClipboardModel: ActivityModel {
     }
 
     /// Marked as jpy's own, so the history does not take it for a new copy.
-    private func put(_ write: (NSPasteboard) -> Void) {
+    func put(_ write: (NSPasteboard) -> Void) {
         Clipboard.write(to: pasteboard, isOwn: true, write)
     }
 

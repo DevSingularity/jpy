@@ -37,7 +37,7 @@ extension ClipboardItem {
 extension ClipboardModel {
     /// What Return does, and what Command Return does instead. The second is nil when macOS does not let jpy paste.
     var verbs: (use: String, other: String?) {
-        pastesDirectly ? ("Paste", "Copy") : ("Copy", Paster.canPaste ? "Paste" : nil)
+        pastesDirectly ? ("Paste", "Copy") : ("Copy", canPaste ? "Paste" : nil)
     }
 
     /// Groups in the order they are shown.
@@ -65,6 +65,8 @@ extension ClipboardModel {
         if item.isEditable { changing.append(.init(command: .edit, title: "Edit, then \(verbs.use.lowercased())", keys: "⌘E")) }
         changing.append(.init(command: .name, title: item.name == nil ? "Name" : "Change name", keys: "⌘N"))
         if item.isEditable, saveSnippet != nil { changing.append(.init(command: .snippet, title: "Save as snippet", keys: "⌘S")) }
+
+        if item.kind == .image { changing.append(.init(command: .savePicture, title: "Save in Pictures", keys: "⌘S")) }
 
         var keeping = [ClipboardAction(command: .pin, title: item.isPinned ? "Unpin" : "Pin", keys: "⌘P")]
         if !options.groups.isEmpty { keeping.append(.init(command: .group, title: "Pin to the next group", keys: "⌘G")) }
@@ -100,8 +102,21 @@ extension ClipboardModel {
     }
 
     private func browse(_ command: ClipboardCommand, _ paster: Paster) {
+        if finder.chosen.count > 1 {
+            switch command {
+            case .use, .usePlain: return useChosen(presses: pastesDirectly, with: paster)
+            case .useOther: return useChosen(presses: !pastesDirectly && canPaste, with: paster)
+            case .copy, .copyPlain: return useChosen(presses: false, with: paster)
+            case .delete: return delete(finder.chosen)
+            case .escape: return finder.chooseNone()
+            // These are for one copy.
+            case .actions, .name, .snippet, .savePicture, .edit, .pin, .group, .open, .copyCode: return
+            case .move, .extend, .pick, .filter, .undo, .deleteRecent: break
+            }
+        }
         switch command {
         case .move(let offset): finder.move(by: offset)
+        case .extend(let offset): finder.choose(to: finder.index + offset)
         case .filter(let offset): finder.stepFilter(by: offset)
         case .escape: if !finder.escape() { paster.dismiss() }
         case .undo: undoDelete()
@@ -118,7 +133,7 @@ extension ClipboardModel {
         guard let item = finder.subject else { return finder.showPreview() }
         let actions = actions(for: item).flatMap { $0 } + recentDeletes.map(\.action)
         switch command {
-        case .move(let offset): finder.actionIndex = min(max(finder.actionIndex + offset, 0), actions.count - 1)
+        case .move(let offset), .extend(let offset): finder.actionIndex = min(max(finder.actionIndex + offset, 0), actions.count - 1)
         case .actions, .escape: finder.showPreview()
         default:
             let picked = command == .use && actions.indices.contains(finder.actionIndex) ? actions[finder.actionIndex].command : command
@@ -138,17 +153,18 @@ extension ClipboardModel {
         case .open: open(item, paster)
         case .actions: finder.show(.actions, for: item)
         case .name: finder.show(.name, for: item, draft: item.name ?? "")
+        case .snippet where item.kind == .image, .savePicture: Task { await savePicture(item) }
         case .snippet: if item.isEditable, saveSnippet != nil { finder.show(.snippet, for: item, draft: item.shortTitle) }
         case .edit: edit(item)
         case .pin: togglePin(item)
         case .group: stepGroup(item)
         case .delete: delete(item)
-        case .move, .pick, .filter, .escape, .undo, .deleteRecent: break
+        case .move, .extend, .pick, .filter, .escape, .undo, .deleteRecent: break
         }
     }
 
     private func useOther(_ item: ClipboardItem, _ payload: ClipboardPayload?, _ paster: Paster) {
-        guard !pastesDirectly, Paster.canPaste else { return copy(item, payload, dismiss: paster.dismiss) }
+        guard !pastesDirectly, canPaste else { return copy(item, payload, dismiss: paster.dismiss) }
         press(item, payload, plain: options.isPlain(item.kind), with: paster)
     }
 
@@ -206,6 +222,6 @@ extension Paster {
     var pressingPaste: Paster {
         let preferences = Preferences(defaults: nil)
         preferences.values.pastesDirectly = true
-        return Paster(preferences: preferences, dismiss: dismiss)
+        return Paster(preferences: preferences, front: front, dismiss: dismiss)
     }
 }

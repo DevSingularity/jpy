@@ -8,6 +8,25 @@ enum ClipboardWriter {
         pasteboard.writeObjects(objects(for: item, payload, plain: plain))
     }
 
+    /// Pictures and files stay files. As soon as text is among them all of it becomes text, one copy per line.
+    static func objects(together entries: [ClipboardEntry], pictures: (ClipboardItem) -> URL?) -> [any NSPasteboardWriting] {
+        if entries.map(\.item).areFiles {
+            return entries.flatMap { entry in
+                entry.item.kind == .image ? [pictures(entry.item)].compactMap { $0 as NSURL? } : entry.item.files.map { URL(fileURLWithPath: $0) as NSURL }
+            }
+        }
+        let content = NSPasteboardItem()
+        content.setString(entries.compactMap { entry in
+            switch entry.item.kind {
+            case .image: entry.item.found.flatMap { $0.isEmpty ? nil : $0 }
+            case .file: entry.item.files.joined(separator: "\n")
+            case .link: entry.item.text
+            case .text, .color: entry.payload.text
+            }
+        }.joined(separator: "\n"), forType: .string)
+        return [content]
+    }
+
     static func objects(for item: ClipboardItem, _ payload: ClipboardPayload, plain: Bool = false) -> [any NSPasteboardWriting] {
         let content = NSPasteboardItem()
         switch item.kind {
@@ -44,4 +63,8 @@ private final class ClipboardPictureConverter: NSObject, NSPasteboardItemDataPro
               let converted = ClipboardReader.convert(source, to: wanted) else { return }
         item.setData(converted, forType: type)
     }
+}
+
+extension [ClipboardItem] {
+    var areFiles: Bool { allSatisfy { $0.kind == .image || $0.kind == .file } }
 }

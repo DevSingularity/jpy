@@ -143,6 +143,12 @@ private struct TakeNotice: View {
     }
 }
 
+extension PrompterModel {
+    func breakLines(isFull: Bool) {
+        use(width: options.columnWidth.points(isFull: isFull), fontSize: options.textSize.points(isFull: isFull))
+    }
+}
+
 extension PrompterOptions.TextSize {
     func points(isFull: Bool) -> CGFloat {
         switch self {

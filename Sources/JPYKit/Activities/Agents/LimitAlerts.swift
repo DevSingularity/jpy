@@ -10,7 +10,7 @@ struct LimitAlert: Equatable {
         let percent = "\(Int((remaining * 100).rounded()))%"
         return HUDEvent(kind: .limit, symbol: reason == .runsOut ? "gauge.with.dots.needle.0percent" : "clock.arrow.circlepath",
                         tint: reason == .runsOut ? Theme.orange : Theme.violet, level: nil,
-                        text: reason == .runsOut ? "\(tool.title) \(percent) left" : "\(tool.title) \(percent) unused")
+                        text: "\(percent) \(reason == .runsOut ? "left" : "unused")", leading: tool.title)
     }
 }
 

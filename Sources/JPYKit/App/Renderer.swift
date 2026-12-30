@@ -31,6 +31,17 @@ enum Renderer {
         }
         island("quick", height: 440) { $0.state.phase = .open; $0.state.tall = .quick }
         island("clipboard", height: 440) { $0.state.phase = .open; $0.state.tall = .clipboard }
+        island("clipboard-chosen", height: 440) { services in
+            (services.state.phase, services.state.tall) = (.open, .clipboard)
+            // The browser starts afresh when it appears.
+            Task { services.clipboard.finder.choose(to: services.clipboard.finder.index + 2) }
+        }
+        island("clipboard-offer", height: 440) { services in
+            (services.state.phase, services.state.tall) = (.open, .clipboard)
+            services.clipboard.isTrusted = { false }
+            services.preferences.values.clipboardOptions.pasteOffer = .due
+        }
+        island("hud-copied", height: 60) { $0.hud.show(.onlyCopied, for: 60) }
         island("many-pages") { services in
             services.state.phase = .open
             [ActivityID.tasks, .notes, .clocks, .clipboard, .tools, .pulls, .script, .prompter].forEach { services.preferences.values.add($0) }
@@ -161,6 +172,13 @@ enum Renderer {
             island("closed-join\(side)", height: 60) {
                 ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
                 $0.calendar.showDemoCall(minutesLate: 4)
+            }
+            for isCall in [true, false] {
+                let services = demoServices(), place = IslandPlace(display: 1, metrics: services.state.metrics)
+                (place.showsOnlyAlerts, services.preferences.values.keepsRightSideFree) = (true, isOneSided)
+                if isCall { services.calendar.showDemoCall(minutesLate: 0) } else { services.timer.showDemoEnd(of: .focus(minutes: 25)) }
+                write(NotchRootView(services: services, place: place).frame(width: 760, height: 60).background { Color.gray },
+                      size: CGSize(width: 760, height: 60), to: folder.appending(path: "closed-fullscreen-\(isCall ? "call" : "timer")\(side).png"))
             }
             for session in [FocusSession.focus(minutes: 25), .rest(minutes: 5)] {
                 island("closed-\(session.isFocus ? "break" : "focus")\(side)", height: 60) {

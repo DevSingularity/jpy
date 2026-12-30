@@ -10,7 +10,7 @@ import Testing
         services.preferences.values.appearanceOptions.letters = letters
         for (size, width) in [(ActivitySize.half, Theme.halfWidth), (.full, Theme.fullWidth)] {
             // The script lays its lines out for the tile once it is on screen.
-            services.prompter.use(width: PrompterOptions.ColumnWidth.medium.points(isFull: size == .full), fontSize: PrompterOptions.TextSize.medium.points(isFull: size == .full))
+            services.prompter.breakLines(isFull: size == .full)
             let view = services.view(for: activity, size: size), tile = CGSize(width: width, height: Theme.contentHeight)
             let taken = NSHostingController(rootView: view).sizeThatFits(in: tile)
             let height = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: true)).sizeThatFits(in: tile).height

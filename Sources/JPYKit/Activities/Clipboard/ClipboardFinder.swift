@@ -61,6 +61,10 @@ final class ClipboardFinder {
     private(set) var slots: [Row] = []
     private static let screenful = 7
     private(set) var index = 0
+    /// Copies to use or delete together. Empty until a second one is chosen.
+    private(set) var chosenIDs: Set<String> = []
+    /// Where a range started.
+    @ObservationIgnored private var anchor: String?
     private(set) var pane = Pane.preview
     /// The copy being changed. It stays the same when new copies arrive.
     private(set) var subject: ClipboardItem?
@@ -76,6 +80,9 @@ final class ClipboardFinder {
     @ObservationIgnored private var ordered: [ClipboardFilter: [ClipboardItem]] = [:]
     /// A search on its way. The last answer stays until it is there.
     @ObservationIgnored private var search: (rank: @Sendable () -> [ClipboardItem], keepsSelection: Bool, task: Task<Void, Never>)?
+
+    /// In the order they were copied, which is how they are pasted.
+    var chosen: [ClipboardItem] { chosenIDs.isEmpty ? [] : results.filter { chosenIDs.contains($0.id) }.sorted { $0.date < $1.date } }
 
     var isTyping: Bool { [.edit, .name, .snippet].contains(pane) }
     var selected: ClipboardItem? { results.indices.contains(index) ? results[index] : nil }
@@ -121,7 +128,31 @@ final class ClipboardFinder {
 
     func move(by offset: Int) { select(at: index + offset) }
 
+    func chooseNone() { (chosenIDs, anchor) = ([], nil) }
+
+    /// Everything from where it started up to here.
+    func choose(to position: Int) {
+        guard let start = anchor ?? selected?.id, let first = results.firstIndex(where: { $0.id == start }) else { return }
+        select(at: position)
+        chosenIDs = first == index ? [] : Set(results[min(first, index)...max(first, index)].map(\.id))
+        anchor = start
+    }
+
+    /// Adds one or takes it out again.
+    func toggle(at position: Int) {
+        guard results.indices.contains(position) else { return }
+        var ids = chosenIDs
+        if ids.isEmpty, let selected { ids.insert(selected.id) }
+        let id = results[position].id
+        if ids.remove(id) == nil { ids.insert(id) }
+        // At least one stays chosen.
+        guard let rest = ids.contains(id) ? id : results.first(where: { ids.contains($0.id) })?.id else { return }
+        select(at: results.firstIndex { $0.id == rest } ?? position)
+        (chosenIDs, anchor) = (ids.count > 1 ? ids : [], rest)
+    }
+
     func select(at position: Int) {
+        chooseNone()
         guard !results.isEmpty else { return }
         index = min(max(position, 0), results.count - 1)
         if index >= limit - 1 { showMore() }
@@ -177,6 +208,8 @@ final class ClipboardFinder {
     private func show(_ items: [ClipboardItem], isSearching: Bool, _ keepsSelection: Bool) {
         let previous = keepsSelection ? selected?.id : nil
         found.items = items
+        if keepsSelection { chosenIDs.formIntersection(items.map(\.id)) } else { chooseNone() }
+        if chosenIDs.count < 2 { chooseNone() }
         index = previous.flatMap { id in items.firstIndex { $0.id == id } } ?? (keepsSelection ? min(index, max(items.count - 1, 0)) : 0)
         limit = max(Self.pageSize, index + Self.pageSize / 2)
         rows = Self.rows(for: Array(items.prefix(limit)), groups: groups, isSearching: isSearching, now: .now)

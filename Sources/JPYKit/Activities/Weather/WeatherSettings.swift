@@ -172,13 +172,14 @@ private struct WeatherPlaceName: View {
     init(model: WeatherModel, place: Place) {
         self.model = model
         self.place = place
-        _name = State(initialValue: model.options.placeNames[place.id] ?? "")
+        _name = State(initialValue: model.displayName(for: place))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            TextField("", text: $name, prompt: Text(place.name))
-                .accessibilityLabel("Edit \(place.name)")
+            TextField("Edit \(place.name)", text: $name, prompt: Text(place.name))
+                // A form puts a field's label on the left and its text on the right.
+                .labelsHidden()
                 .multilineTextAlignment(.leading)
                 .textFieldStyle(.plain)
                 .onChange(of: name) { _, value in model.setName(value, for: place) }

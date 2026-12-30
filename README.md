@@ -1,6 +1,6 @@
 # jpy
 
-jpy turns the notch of your Mac into a small panel with your day, your clipboard and your tools in it. It is free and open source.
+jpy turns the notch of your Mac into a small panel with your day, your clipboard and your tools in it. It is free and open source. It does not control music.
 
 ![The open panel with a calendar and the weather side by side](docs/images/open.jpg)
 
