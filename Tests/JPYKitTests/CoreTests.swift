@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Security
 import Testing
@@ -32,6 +33,28 @@ import Testing
         #expect(Preferences(defaults: defaults).values.hoverDelay == 0.4)
         preferences.values.hoverDelay = 0.7
         try await eventually("saved by itself") { Preferences(defaults: defaults).values.hoverDelay == 0.7 }
+    }
+
+    /// Every option that is a switch, a number or a list, changed the moment before jpy quits. Words are checked where they belong.
+    @MainActor @Test func everyChoiceSurvivesARestart() {
+        let defaults = MemoryDefaults(), preferences = Preferences(defaults: defaults), usual = PreferenceValues()
+        let services = Services(preferences: preferences, isDemo: true), app = AppDelegate(isDemo: true, services: services)
+        for (path, value) in usual.fields where !["setups", "activeSetup"].contains(path) {
+            let changed: Any? = switch value {
+            case _ where path == "systemOptions.refresh": SystemRefresh.relaxed.rawValue
+            case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID(): !number.boolValue
+            case let number as NSNumber: number.doubleValue + 1
+            case let list as [Any] where !list.isEmpty: Array(list.dropLast())
+            default: nil
+            }
+            let before = preferences.values
+            guard let changed else { continue }
+            preferences.values = before.setting([path: changed])
+            #expect(preferences.values != before, "\(path) took no other value")
+        }
+        let chosen = preferences.values
+        app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        #expect(chosen != usual && Preferences(defaults: defaults).values == chosen)
     }
 
     @Test func oneUnreadablePreferenceOnlyLosesItself() {

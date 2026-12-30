@@ -69,9 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var relay: LinkRelay?
     private let quitWait = QuitWait()
 
-    init(isDemo: Bool, report: LaunchReport? = nil) {
+    init(isDemo: Bool, report: LaunchReport? = nil, services: Services? = nil) {
         self.report = report
-        services = Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
+        self.services = services ?? Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
         report?.mark("models made")
     }
 
