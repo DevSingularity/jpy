@@ -73,6 +73,8 @@ final class QuickModel {
     private(set) var saveFailure: String?
     /// Shortcuts another app holds. Set by whoever owns `HotKeyCenter`.
     var unavailableShortcuts: Set<HotKeyCenter.Action> = []
+    /// What each of those could use instead.
+    var freeShortcuts: [HotKeyCenter.Action: [HotKey]] = [:]
 
     /// Runs jpy's own commands. Until it is set, Search leaves them out.
     @ObservationIgnored var perform: ((QuickCommand) -> Void)? { didSet { refresh() } }

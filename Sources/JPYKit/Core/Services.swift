@@ -141,7 +141,7 @@ final class Services {
             model(for: activity).setVisible(true)
         }
         // Asked for by name. A page with its tile waits for Start.
-        if activity == .mirror, state.solo == .mirror { mirror.turnOn() }
+        if activity == .mirror, state.solo == .mirror { mirror.opened() }
         onAppear.removeValue(forKey: activity)?()
     }
 

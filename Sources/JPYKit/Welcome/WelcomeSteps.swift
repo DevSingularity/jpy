@@ -108,6 +108,7 @@ private struct Chip: View {
                 configuration.title
             }
             .font(.callout)
+            .fixedSize()
         }
     }
 
@@ -203,14 +204,16 @@ struct WelcomeGestures: View {
 
     private func note(_ text: String) -> some View { Text(text).font(.callout).foregroundStyle(.secondary).padding(.leading, 20) }
 
-    private func isTaken(_ gesture: WelcomeGesture) -> Bool {
-        let taken = model.services.quick.unavailableShortcuts
-        return gesture == .search && taken.contains(.quick) || gesture == .clipboard && taken.contains(.clipboard)
+    /// The shortcut of a gesture, when another app has it.
+    private func taken(_ gesture: WelcomeGesture) -> (action: HotKeyCenter.Action, key: HotKey)? {
+        let action: HotKeyCenter.Action? = gesture == .search ? .quick : gesture == .clipboard ? .clipboard : nil
+        guard let action, model.services.quick.unavailableShortcuts.contains(action), let key = values[shortcut: action] else { return nil }
+        return (action, key)
     }
 
     private var gestures: some View {
         WelcomeRows(items: WelcomeGesture.available(in: values), height: 48) { gesture in
-            let isDone = model.done.contains(gesture)
+            let isDone = model.done.contains(gesture), taken = taken(gesture)
             Image(systemName: isDone ? "checkmark.circle.fill" : symbol(gesture))
                 .font(.title3)
                 .foregroundStyle(isDone ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
@@ -219,11 +222,13 @@ struct WelcomeGestures: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title(gesture)).fontWeight(.medium)
-                Text(detail(gesture)).font(.callout).foregroundStyle(.secondary)
+                Text(detail(gesture)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .spoken("\(title(gesture)). \(detail(gesture))", value: isDone ? "Done" : "Not tried yet")
             Spacer(minLength: 12)
-            if let keys = keys(gesture) {
+            if let taken, let free = model.services.quick.freeShortcuts[taken.action], !free.isEmpty {
+                ShortcutOffers(title: title(gesture), free: free) { model.services.preferences.values[shortcut: taken.action] = $0 }
+            } else if let keys = keys(gesture) {
                 Text(keys).font(.body).padding(.horizontal, 8).frame(height: 24).background(.quaternary, in: .rect(cornerRadius: 6))
             }
         }
@@ -252,7 +257,7 @@ struct WelcomeGestures: View {
     }
 
     private func detail(_ gesture: WelcomeGesture) -> String {
-        if isTaken(gesture) { return "Another app uses these keys. Choose others in Settings, Search." }
+        if let key = taken(gesture)?.key { return "\(ShortcutOffers.problem(key)) Pick a free one.\n\(ShortcutOffers.wayBack(key))" }
         return switch gesture {
         case .open: values.opensOnHover ? "Or click it, or swipe down on it with two fingers." : "Or swipe down on it with two fingers."
         case .pages: "Two fingers on the open notch change the page."
@@ -283,6 +288,7 @@ private struct WelcomeRows<Item: Identifiable, Row: View>: View {
                 if index > 0 { Divider().padding(.leading, 12) }
                 HStack(spacing: 8) { row(item) }
                     .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
                     .frame(minHeight: height)
             }
         }
