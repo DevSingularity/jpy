@@ -73,7 +73,7 @@ actor AccessibilityWindows: WindowControl {
             }
         }.first
         guard let other, let otherFrame = other.frame else {
-            let isRefused = behind.prefix(5).contains { AXUIElement.focusError(of: $0.pid) == .apiDisabled }
+            let isRefused = behind.prefix(5).contains { AppAccess.system.isRefusal(AXUIElement.focusError(of: $0.pid)) }
             throw isRefused ? WindowFailure.otherRefused : .noOther
         }
         let sides = WindowGeometry.sides(front: frame, other: otherFrame, on: area.displays[display], gap: area.gap)
