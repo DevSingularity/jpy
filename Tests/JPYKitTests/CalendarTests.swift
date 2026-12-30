@@ -516,14 +516,6 @@ import Testing
         model.stop()
     }
 
-    @MainActor @Test func lateTextGoesToThePasteboard() {
-        let board = NSPasteboard.withUniqueName(), review = event("Review", at(10, 9), at(10, 10))
-        CalendarModel(preferences: Preferences(defaults: nil), reader: SlowReader()).copyLate(review, minutes: 10, to: board)
-        #expect(board.string(forType: .string) == "I am running about 10 minutes late for Review. Sorry!")
-        #expect([at(10, 7), at(10, 8), at(10, 9, 30), at(10, 10)].map(review.canBeLate) == [false, true, true, false])
-        board.releaseGlobally()
-    }
-
     @Test func guestsAndNotesReadWell() {
         let guests = [EventGuest(name: "You", answer: .yes), .init(name: "Leo", answer: .no), .init(name: "Ana", answer: .yes), .init(name: "Sam", answer: .yes)]
         #expect(EventGuest.lines(guests, limit: 2) == ["Going: You, Ana and 1 more", "Not going: Leo"])
@@ -706,7 +698,7 @@ import Testing
         #expect(EventReader.answer(.pending, isOrganizer: false) == EventGuest.Answer.none && EventReader.answer(.unknown, isOrganizer: true) == nil)
         #expect(EventReader.answer(nil, isOrganizer: false) == nil && EventReader.answer(.tentative, isOrganizer: false) == .maybe)
         let open = invitation("Open", EventGuest.Answer.none, at(10, 10))
-        #expect(open.openAnswer == "Not answered" && !open.canBeLate(at: at(10, 10)) && invitation("Yes", .yes, at(10, 10)).openAnswer == nil)
+        #expect(open.openAnswer == "Not answered" && invitation("Yes", .yes, at(10, 10)).openAnswer == nil)
     }
 
     @Test func googlesOwnBlockStaysOutOfTheNotes() {

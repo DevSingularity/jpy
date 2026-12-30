@@ -287,11 +287,6 @@ final class CalendarModel: ActivityModel {
 
     func open(_ event: CalendarEvent?) { openedID = event?.id }
 
-    /// For the person to paste where they like. Nothing is sent.
-    func copyLate(_ event: CalendarEvent, minutes: Int, to pasteboard: NSPasteboard = Clipboard.general) {
-        Clipboard.write(to: pasteboard) { $0.setString(event.lateText(minutes: minutes), forType: .string) }
-    }
-
     func copyLink(_ meeting: MeetingLink, to pasteboard: NSPasteboard = Clipboard.general) {
         Clipboard.write(to: pasteboard) { $0.setString(meeting.url.absoluteString, forType: .string) }
     }
