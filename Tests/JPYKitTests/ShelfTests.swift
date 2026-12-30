@@ -264,7 +264,7 @@ import Testing
 
     // MARK: Pictures and pasting
 
-    private var pictures: URL { folder.appending(path: "Pictures/jpy") }
+    private var made: URL { folder.appending(path: "Pictures/jpy") }
 
     /// Red on the left, see-through on the right.
     private func makePicture(_ name: String, _ width: Int, _ height: Int, as type: NSBitmapImageRep.FileType = .png) throws -> URL {
@@ -282,7 +282,7 @@ import Testing
 
     @Test func newPicturesLeaveTheOriginalAlone() throws {
         let original = try makePicture("Plan.png", 2000, 1000), before = try Data(contentsOf: original)
-        let jpeg = try ShelfPicture.make(.jpeg, from: original, in: pictures), small = try ShelfPicture.make(.smaller, from: original, in: pictures)
+        let jpeg = try ShelfPicture.make(.jpeg, from: original, in: self.made), small = try ShelfPicture.make(.smaller, from: original, in: self.made)
         #expect(jpeg.lastPathComponent == "Plan.jpg" && small.lastPathComponent == "Plan small.png")
         let flat = try #require(NSBitmapImageRep(data: Data(contentsOf: jpeg))), little = try #require(NSBitmapImageRep(data: Data(contentsOf: small)))
         #expect(flat.pixelsWide == 2000 && little.pixelsWide == 1600 && little.pixelsHigh == 800 && little.hasAlpha)
@@ -290,10 +290,10 @@ import Testing
         #expect(corner.redComponent > 0.95 && corner.blueComponent > 0.95, "See-through turns white, not black")
         #expect(try Data(contentsOf: original) == before)
         // A second one never replaces the first, and a small picture is never blown up.
-        #expect(try ShelfPicture.make(.jpeg, from: original, in: pictures).lastPathComponent == "Plan 2.jpg")
-        let icon = try ShelfPicture.make(.smaller, from: makePicture("Icon.png", 40, 20), in: pictures)
+        #expect(try ShelfPicture.make(.jpeg, from: original, in: self.made).lastPathComponent == "Plan 2.jpg")
+        let icon = try ShelfPicture.make(.smaller, from: makePicture("Icon.png", 40, 20), in: self.made)
         #expect(NSBitmapImageRep(data: try Data(contentsOf: icon))?.pixelsWide == 40)
-        #expect(throws: (any Error).self) { try ShelfPicture.make(.png, from: self.makeFile("Broken.jpg"), in: self.pictures) }
+        #expect(throws: (any Error).self) { try ShelfPicture.make(.png, from: self.makeFile("Broken.jpg"), in: self.made) }
     }
 
     @Test func onlyPicturesThatKeepTheirLookAreOffered() {
@@ -302,20 +302,20 @@ import Testing
     }
 
     @Test func newPicturesStayAfterLeavingTheShelf() async throws {
-        let model = ShelfModel(store: store, inbox: inbox, pictures: pictures), original = try makePicture("Plan.png", 20, 20)
+        let model = ShelfModel(store: store, inbox: inbox, made: self.made), original = try makePicture("Plan.png", 20, 20)
         model.setVisible(true)
         model.add(files: [original])
         model.makePictures(.jpeg, from: [original])
         try await eventually("makes it") { model.items.count == 2 }
         let made = try #require(model.items.first?.file?.url)
-        #expect(made.lastPathComponent == "Plan.jpg" && model.notice == .savedPictures && model.arriving == 0)
+        #expect(made.lastPathComponent == "Plan.jpg" && model.notice == .saved && model.arriving == 0)
         model.clear()
         model.setVisible(false)
         #expect(FileManager.default.fileExists(atPath: made.path) && FileManager.default.fileExists(atPath: original.path))
     }
 
     @Test func aScreenshotOnTheClipboardBecomesAPicture() async throws {
-        let model = ShelfModel(store: store, inbox: inbox, pictures: pictures), picture = try Data(contentsOf: makePicture("Shot.png", 20, 20))
+        let model = ShelfModel(store: store, inbox: inbox, made: self.made), picture = try Data(contentsOf: makePicture("Shot.png", 20, 20))
         pasteboard.clearContents()
         pasteboard.setData(picture, forType: .png)
         model.paste(from: pasteboard)
@@ -347,7 +347,7 @@ import Testing
     }
 
     @Test func zipsWithoutTouchingTheOriginals() async throws {
-        let model = ShelfModel(store: store, inbox: inbox)
+        let model = ShelfModel(store: store, inbox: inbox, made: self.made)
         let sub = folder.appending(path: "sub")
         try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
         let a = try makeFile("a.txt"), b = sub.appending(path: "a.txt")
@@ -360,14 +360,20 @@ import Testing
         #expect(model.items.count == 1 && zip.name == "Archive.zip")
         #expect([a, b].allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
         #expect(ShelfZip.uniqueNames(["a.txt", "A.txt", "a.txt", "b"]) == ["a.txt", "A 2.txt", "a 3.txt", "b"])
-        let slot = zip.url.deletingLastPathComponent()
-        #expect(try FileManager.default.contentsOfDirectory(atPath: slot.path) == ["Archive.zip"])
+        #expect(model.notice == .saved)
+        model.zip([a, b])
+        try await eventually("the second zip arrives") { model.arriving == 0 }
+        #expect(Set(model.items.compactMap(\.file?.name)) == ["Archive.zip", "Archive 2.zip"])
+        // The person's own now, so they outlive the shelf.
+        model.remove(Set(model.items.map(\.id)))
+        model.setVisible(false)
+        #expect(try Set(FileManager.default.contentsOfDirectory(atPath: made.path)) == ["Archive.zip", "Archive 2.zip"])
     }
 
     @Test func zipLeavesOutWhereFilesCameFrom() throws {
         let file = try makeFile("report.txt"), slot = file.deletingLastPathComponent().appending(path: "slot-\(UUID().uuidString)")
         #expect(setxattr(file.path, "com.apple.metadata:kMDItemWhereFroms", "private", 7, 0, 0) == 0)
-        let zip = try ShelfZip.archive([file], into: slot), out = slot.appending(path: "out")
+        let zip = try ShelfZip.archive([file], in: slot), out = slot.appending(path: "out")
         let unzip = Process()
         unzip.executableURL = URL(filePath: "/usr/bin/ditto")
         unzip.arguments = ["-x", "-k", zip.path, out.path]

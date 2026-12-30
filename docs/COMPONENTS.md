@@ -23,6 +23,8 @@ Right-click a component to change it, show it while closed, or remove it. One th
 
 Your week, the next event, and a button to join its call, beside the camera from a minute before it starts until you join, for up to ten minutes. Type "Lunch 1pm tomorrow" to add an event.
 
+Click the month to see all of it and jump to a day. Click an event for its place, people and notes, with links you can open. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
+
 **Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which calendars to show, and where new events go.
 
 **Needs:** Calendar permission. jpy reads the calendars you have in macOS, so add a Google or other account in System Settings.
@@ -52,6 +54,8 @@ A timer you set by dragging a tape, a stopwatch, and focus sessions with breaks.
 ![Tasks](images/tasks.jpg)
 
 Today's tasks from Reminders, Todoist and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
+
+Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Repeating tasks keep their own dates. A task with a note has a small button that shows it.
 
 **Options:** which lists to show, group by time or list, sort by due date or priority, overdue first, show what you finished today, where new tasks go and when they are due, and how many are left or what is next while closed.
 
@@ -121,7 +125,7 @@ Your script right under the camera. It scrolls at a steady speed, or follows you
 
 Drop files, links or text on the notch and drag them out later. Files stay where they are. Only copies jpy had to make itself, such as a photo dragged out of Photos, are deleted when you remove them.
 
-Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. New and pasted pictures are saved in a folder named jpy in Pictures, and stay there until you delete them.
+Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. Zips, new pictures and pasted ones are saved in a folder named jpy in Pictures, and stay there until you delete them.
 
 **Options:** clear after a day, a week, a month or never, keep things after you drag them out, open when you start dragging a file, and extra places to drop on: AirDrop, Copy path and Zip.
 
