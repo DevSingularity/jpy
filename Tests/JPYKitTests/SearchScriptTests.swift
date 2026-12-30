@@ -273,7 +273,7 @@ import Testing
     @Test func quittingEndsWhatRuns() async throws {
         let started = bench.folder.appending(path: "started"), late = bench.folder.appending(path: "late"), runner = ScriptRunner(timeout: .seconds(60))
         try FileManager.default.createDirectory(at: bench.folder, withIntermediateDirectories: true)
-        let run = Task { await runner.run("touch '\(started.path)'; sleep 1; touch '\(late.path)'") }
+        let run = Task { await runner.run("touch '\(started.path)'; sleep 30; touch '\(late.path)'") }
         try await eventually("started") { FileManager.default.fileExists(atPath: started.path) }
         runner.endAll()
         #expect(await run.value?.status.succeeded == false)
