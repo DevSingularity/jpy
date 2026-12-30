@@ -116,6 +116,22 @@ import Testing
         #expect(found.count <= Self.nameless[screen.name, default: 0], "\(found.map { "\($0.role) \($0.value) at \($0.frame)" })")
     }
 
+    @Test func timerLooksTheSameEverywhere() {
+        #expect(ActivityID.timer.symbol == "timer" && ActivityID.timer.outline == "timer" && GlobalAction.focus.symbol == ActivityID.timer.symbol)
+    }
+
+    @Test func oneThingHasOneName() {
+        let services = Screen.demoServices()
+        func labels(_ activity: ActivityID, _ size: ActivitySize) -> [String] {
+            AccessibilityTree.read(services.view(for: activity, size: size), size: CGSize(width: size == .half ? Theme.halfWidth : Theme.fullWidth, height: Theme.contentHeight)).map(\.label)
+        }
+        services.calendar.showDemoEvent()
+        #expect(labels(.calendar, .full).contains("Write a note"))
+        #expect(labels(.clocks, .half).contains("Show planner"))
+        services.clocks.fullViewForNow = .list
+        #expect(labels(.clocks, .full).contains("Show planner"))
+    }
+
     @Test func theCheckNoticesAMissingName() {
         let view = HStack {
             Button {} label: { Image(systemName: "curlybraces") }

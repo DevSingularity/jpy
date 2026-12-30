@@ -231,6 +231,7 @@ final class Services {
         Paster.onlyCopied = { [hud] in hud.show(.onlyCopied, for: 3) }
         pulls.warn = { [alerts] in alerts.say($0, for: 6) }
         countdown.warn = { [alerts] in alerts.say($0, for: 6) }
+        timer.warn = { [alerts] in alerts.say($0, for: 6) }
         connectComponents()
         syncRunning()
         quick.start()
