@@ -336,7 +336,7 @@ enum Renderer {
         for name in ["Laptop", "Desk", "Work"] { services.preferences.values.addSetup(named: name) }
         services.preferences.values.setups[1].moment = SetupMoment(kind: .display)
         services.preferences.values.setups[2].moment = SetupMoment(kind: .hours)
-        for (name, form) in [("timer", AnyView(TimerSettings(model: services.timer, preferences: services.preferences))), ("calendar", AnyView(CalendarSettings(model: services.calendar, preferences: services.preferences))), ("search", AnyView(QuickSettings(model: services.quick)))] {
+        for (name, form) in [("timer", AnyView(TimerSettings(model: services.timer, preferences: services.preferences))), ("calendar", AnyView(CalendarSettings(model: services.calendar, preferences: services.preferences))), ("search", AnyView(QuickSettings(model: services.quick))), ("tools", AnyView(ToolsSettings(model: services.tools, preferences: services.preferences)))] {
             write(Form { form }.formStyle(.grouped).frame(width: 540, height: 1500).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 540, height: 1500), to: folder.appending(path: "options-\(name).png"))
         }
