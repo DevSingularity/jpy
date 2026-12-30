@@ -2,7 +2,7 @@ import Foundation
 
 /// Does something at once instead of opening something. The same ones are Search commands and optional global shortcuts.
 enum GlobalAction: String, Codable, CaseIterable, Identifiable {
-    case join, microphone, script, focus, darkMode, desktopIcons, today
+    case join, microphone, script, focus, darkMode, desktopIcons, today, lockKeyboard, speedTest
 
     var id: String { rawValue }
 
@@ -14,6 +14,8 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .focus: "Start or stop a focus round"
         case .darkMode: "Switch dark mode"
         case .desktopIcons: "Hide or show desktop icons"
+        case .lockKeyboard: "Lock the keyboard to clean it"
+        case .speedTest: "Test the internet speed"
         case .today: "Open today's note"
         }
     }
@@ -27,13 +29,16 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .darkMode: "From light to dark for the whole Mac, or back."
         case .today: "Starts it when there is none yet. You choose how it is named in the settings of Notes."
         case .desktopIcons: "For a clean desktop before you share your screen. Your files stay where they are."
+        case .speedTest: "Download, upload and response. \(SpeedTest.notice)"
+        case .lockKeyboard: "For a minute. The mouse still works, and a click on Unlock beside the camera ends it."
         }
     }
 
     var activity: ActivityID {
         switch self {
         case .join: .calendar
-        case .microphone, .darkMode, .desktopIcons: .tools
+        case .microphone, .darkMode, .desktopIcons, .lockKeyboard: .tools
+        case .speedTest: .system
         case .script: .prompter
         case .focus: .timer
         case .today: .notes
@@ -48,6 +53,8 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .focus: "timer"
         case .darkMode: SwitchLabels.darkMode.symbol
         case .desktopIcons: SwitchLabels.desktopIcons.symbol
+        case .lockKeyboard: "keyboard.fill"
+        case .speedTest: SpeedView.symbol
         case .today: "calendar"
         }
     }
@@ -61,6 +68,8 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .darkMode: ["Dark mode", "Light mode", "Dark", "Appearance"]
         case .today: ["Today's note", "Daily note", "Todays note", "Journal"]
         case .desktopIcons: ["Hide desktop", "Hide desktop icons", "Show desktop icons", "Clean desktop"]
+        case .speedTest: ["Speed test", "Speedtest", "Network test", "Connection speed", "Bandwidth"]
+        case .lockKeyboard: ["Lock keyboard", "Clean keyboard", "Clean the keyboard", "Keyboard lock", "Disable keyboard"]
         }
     }
 }

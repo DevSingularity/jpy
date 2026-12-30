@@ -368,12 +368,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showWindowsAccess()
         case .act(let action):
             // The notch shows what happened once it is closed.
-            if action != .script, action != .today { notch?.close() }
+            if ![.script, .today, .speedTest].contains(action) { notch?.close() }
             run(action)
         case .setup(let id, _):
             services.preferences.values.switchTo(id)
             notch?.close()
-        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart, .end, .ejectDisks, .volume, .output:
+        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart, .end, .ejectDisks, .volume, .output, .connect:
             // Search does these itself.
             break
         }

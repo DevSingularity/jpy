@@ -25,6 +25,13 @@ import Testing
         #expect(try await redirect(ReleaseFeed.session, from: github, to: "https://api.github.com/repositories/1") != nil)
     }
 
+    /// It is a tool of macOS, so its address is in none of jpy's own files.
+    @Test func theReadmeSaysThatTheSpeedTestAsksApple() throws {
+        let readme = try String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../README.md"), encoding: .utf8)
+        #expect(readme.contains("| `mensura.cdn-apple.com` | You press **Start** or **Test again** in System's speed test"))
+        #expect(SpeedTest.notice.contains("uses data") && SpeedTest.notice.contains("a server of Apple"))
+    }
+
     @Test func weatherDoesNotTellThePersonsLanguages() {
         #expect(OpenMeteo.session.configuration.httpAdditionalHeaders?["Accept-Language"] as? String == "en")
     }

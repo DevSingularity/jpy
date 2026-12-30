@@ -38,6 +38,7 @@ enum Renderer {
             island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
         }
         island("quick", height: 440) { $0.state.phase = .open; $0.state.tall = .quick }
+        island("quick-connect", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "connect" }
         island("clipboard", height: 440) { $0.state.phase = .open; $0.state.tall = .clipboard }
         island("clipboard-chosen", height: 440) { services in
             (services.state.phase, services.state.tall) = (.open, .clipboard)
@@ -168,6 +169,24 @@ enum Renderer {
             desk("tools-switches", .tools) { $0.preferences.values.toolsOptions.tools = [.darkMode, .desktopIcons, .awake] }
             desk("tools-six", .tools) { $0.preferences.values.toolsOptions.tools = [.awake, .darkMode, .desktopIcons, .microphone, .output, .color] }
             desk("windows-first", .windows) { _ in }
+            for (name, state) in [("first", SpeedTest.DemoState.first), ("running", .running), ("failed", .failed), ("done", .done)] {
+                desk("speed-\(name)", .system) { $0.system.speed.isShown = true; $0.system.speed.loadDemo(state) }
+            }
+            for (name, state) in [("away", DevicesModel.DemoState.away), ("connecting", .connecting), ("failed", .failed)] { desk("devices-\(name)", .devices) { $0.devices.showDemo(state) } }
+            desk("devices-now", .devices) { _ in }
+            for (name, state) in [("rows", DevicesModel.DemoState.connecting), ("failed", .failed)] {
+                desk("devices-long-\(name)", .devices) {
+                    let names = ["Kopfhörer von Annegret Schwarzenberger", "Schreibtischmaus im Arbeitszimmer", "Bildschirmtastatur für unterwegs", "Küchenlautsprecher mit Unterhaltungselektronik"]
+                    for (device, name) in zip($0.devices.devices, names) { $0.preferences.values.devicesOptions.names[device.id] = name }
+                    $0.devices.showDemo(state)
+                }
+            }
+            desk("tools-new", .tools) { $0.preferences.values.toolsOptions.tools = [.keyboard, .microphone, .awake] }
+            desk("tools-keyboard-row", .tools) { $0.preferences.values.toolsOptions.tools = [.keyboard, .microphone, .output, .awake, .color, .disks] }
+            desk("tools-locked", .tools) { $0.tools.keyboard.showDemo(secondsLeft: 45) }
+            desk("tools-lock-access", .tools) { $0.tools.keyboard.showDemo(trouble: .needsAccess) }
+            desk("tools-lock-password", .tools) { $0.tools.keyboard.showDemo(trouble: .passwordField) }
+            desk("speed-button", .system) { $0.system.resource = .network }
         }
         renderScript(to: folder)
         for shape in [MirrorOptions.Shape.tile, .whole, .circle] {
@@ -363,6 +382,10 @@ enum Renderer {
                     $0.preferences.values.appearanceOptions = look.options
                     $0.calendar.showDemoCall(minutesLate: -2)
                 }
+            }
+            island("closed-keyboard\(side)", height: 60) {
+                $0.preferences.values.keepsRightSideFree = isOneSided
+                $0.tools.keyboard.showDemo(secondsLeft: 45)
             }
             for isCall in [true, false] {
                 let services = demoServices(), place = IslandPlace(display: 1, metrics: services.state.metrics)

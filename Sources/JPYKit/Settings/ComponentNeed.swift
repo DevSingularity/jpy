@@ -21,7 +21,10 @@ extension ActivityID {
         case .agents: ComponentNeed(text: "Needs Codex or Claude Code on this Mac.")
         case .script: ComponentNeed(text: "Needs a command of your own.")
         case .clipboard: ComponentNeed(text: "Needs \(AppAccess.system.name) only to paste for you.")
-        case .timer, .shelf, .system, .notes, .clocks, .tools, .devices, .countdown: nil
+        case .tools: ComponentNeed(text: "Needs \(AppAccess.system.name) only to lock the keyboard.", question: "macOS asks when you press Allow access.")
+        case .devices: ComponentNeed(text: "Needs Bluetooth access only to connect headphones.", question: "macOS asks when you press Connect.")
+        case .system: ComponentNeed(text: "Needs the internet only for the speed test.")
+        case .timer, .shelf, .notes, .clocks, .countdown: nil
         }
     }
 }

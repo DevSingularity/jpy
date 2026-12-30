@@ -50,11 +50,11 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Your Mac** | |
 | **Shelf** | Park files, links and text, then drag them out |
 | **Clipboard** | What you copied, ready to paste again |
-| **System** | What uses your CPU, memory, energy, disk and network |
+| **System** | What uses your CPU, memory, energy, disk and network, and how fast your connection is |
 | **Mirror** | A quick look at yourself before a call |
-| **Tools** | Keep awake, dark mode, pick a colour, mute the microphone, switch the sound output and more |
+| **Tools** | Keep awake, dark mode, pick a colour, mute or choose the microphone, switch the sound output, lock the keyboard to clean it and more |
 | **Windows** | Snap windows into place, one or two at a time |
-| **Devices** | The battery of your headphones, mouse and keyboard |
+| **Devices** | The battery of your headphones, mouse and keyboard, and headphones connected with one click |
 
 jpy can also show volume and brightness in the notch instead of the macOS display. Turn on **Show volume and brightness in the notch** in Settings, **Alerts**. It needs Accessibility, the permission for pasting, to handle those keys.
 
@@ -110,6 +110,7 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 | `api.todoist.com` | You connected Todoist | Your token, filters, and the tasks you add, complete or move |
 | `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add, complete or move |
 | `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token, and searches for your pull requests, with the owners and repositories you named |
+| `mensura.cdn-apple.com` | You press **Start** or **Test again** in System's speed test, or run "speed test" from Search or a shortcut | Data without a meaning, back and forth for up to a minute, by a tool that macOS brings along. It is a server of Apple, and it can send the test to another one nearby |
 | `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
 | `www.ecb.europa.eu` | The first time each day you ask Search for a currency, and again if that failed | Nothing about you or your question, only a request for the exchange rates of the day |
 
@@ -120,7 +121,7 @@ These are all the places it keeps something:
 | Where | What |
 |---|---|
 | `~/Library/Application Support/jpy` | Notes, unless you choose a folder for them, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, drafts of both, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
-| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, and small things such as the last update check |
+| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, the result of your last speed test, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
@@ -137,7 +138,8 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 | Reminders | Showing, adding, moving and completing tasks |
 | Camera | Mirror, only while it is on |
 | Microphone, Speech Recognition | Teleprompter, only when it follows your voice, on this Mac |
-| Accessibility | Moving windows, pasting into the app in front, and replacing the system volume and brightness display. macOS 27 calls it Device Control and Data Access, and macOS 27.3 System & App Protection Override |
+| Bluetooth | Connecting headphones and speakers. macOS asks when you first press **Connect** in Devices, not before |
+| Accessibility | Moving windows, pasting into the app in front, replacing the system volume and brightness display, and locking the keyboard while you clean it. macOS 27 calls it Device Control and Data Access, and macOS 27.3 System & App Protection Override |
 | Paste from Other Apps | Clipboard. Newer versions of macOS may ask at your first copy. Set jpy to **Allow** in System Settings, because a yes in the question covers one copy only |
 | Downloads folder | Showing downloads on the shelf, once you turn them on |
 

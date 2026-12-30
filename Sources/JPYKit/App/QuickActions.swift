@@ -31,6 +31,9 @@ extension Services {
         case .awake(let span):
             tools.awake.turnOn(span)
             return true
+        case .awakeUntil(let end):
+            tools.awake.turnOn(until: end)
+            return true
         }
     }
 }

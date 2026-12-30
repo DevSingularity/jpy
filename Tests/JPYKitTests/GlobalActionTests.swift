@@ -27,7 +27,8 @@ import Testing
             preferences: preferences, calendar: CalendarModel(preferences: preferences, reader: events) { link, _ in log.joined.append(link.url.lastPathComponent) },
             timer: TimerModel(preferences: preferences, defaults: nil),
             tools: ToolsModel(microphone: Microphone(inputs: mic, defaults: nil), darkMode: dark, desktopIcons: icons, preferences: preferences),
-            prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil, beat: .milliseconds(5)))
+            prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil, beat: .milliseconds(5)),
+            system: SystemModel(preferences: preferences, speed: SpeedTest(defaults: nil) { SpeedTestTests.answer }))
     }
 
     private func run(_ action: GlobalAction) async { await services.run(action) { log.revealed.append($0) } }
@@ -62,6 +63,17 @@ import Testing
         icons.isOn = nil
         await run(.desktopIcons)
         #expect(notice == "Desktop icons not available")
+    }
+
+    @Test func theSpeedTestShowsItselfOrSaysTheResultBesideTheCamera() async throws {
+        services.system.speed.ended = { [unowned services] in services.speedTestEnded($0) }
+        await run(.speedTest)
+        #expect(log.revealed == [.system] && services.system.speed.isShown)
+        // Nobody has it on screen here.
+        try await eventually("said") { services.hud.current?.leading == "Down 243 Mb/s" }
+        #expect(notice == "Up 38 Mb/s" && services.system.speed.last?.pace == .fair)
+        services.speedTestEnded(nil)
+        #expect(notice == "No connection" && services.hud.current?.leading == nil)
     }
 
     // MARK: Join
@@ -305,7 +317,7 @@ import Testing
         #expect(!model.items.contains { $0.title == "Use Travel" }, "Already in use")
     }
 
-    @Test(arguments: [("mute", GlobalAction.microphone), ("focus", .focus), ("join", .join), ("play", .script), ("pause", .script), ("stop focus", .focus), ("dark mode", .darkMode), ("light mode", .darkMode), ("hide desktop", .desktopIcons), ("daily note", .today), ("today's note", .today)])
+    @Test(arguments: [("mute", GlobalAction.microphone), ("focus", .focus), ("join", .join), ("play", .script), ("pause", .script), ("stop focus", .focus), ("clean keyboard", .lockKeyboard), ("dark mode", .darkMode), ("light mode", .darkMode), ("hide desktop", .desktopIcons), ("daily note", .today), ("today's note", .today)])
     func theyAreCommandsToo(query: String, action: GlobalAction) {
         let model = search()
         model.query = query
@@ -329,6 +341,8 @@ private final class Mic: AudioInputs, InputDevice {
     var listens = 0
     nonisolated init() {}
     var current: (any InputDevice)? { isThere ? self : nil }
+    var all: [any InputDevice] { isThere ? [self] : [] }
+    func select(_ id: String) -> Bool { false }
     func listen(_ onChange: @escaping @MainActor () -> Void) { listens += 1 }
     func stopListening() {}
     nonisolated var id: String { "mic" }

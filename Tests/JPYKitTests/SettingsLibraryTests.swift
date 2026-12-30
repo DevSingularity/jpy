@@ -8,7 +8,8 @@ import Testing
 
     @Test(arguments: [("pomodoro", .timer), ("color picker", .tools), ("caffeine", .tools), ("webcam", .mirror), ("stickies", .notes), ("batteries", .devices), ("github", .pulls),
                       ("todoist", .tasks), ("google calendar", .calendar), ("zoom", .calendar), ("world clock", .clocks), ("airdrop", .shelf), ("terminal", .script), ("autocue", .prompter),
-                      ("  Weather ", .weather), ("snap windows", .windows), ("claude", .agents), ("birthday", .countdown)] as [(String, ActivityID)])
+                      ("  Weather ", .weather), ("snap windows", .windows), ("claude", .agents), ("birthday", .countdown),
+                      ("speed test", .system), ("clean keyboard", .tools), ("microphone", .tools), ("connect headphones", .devices)] as [(String, ActivityID)])
     func whatPeopleCallItLeadsToIt(query: String, activity: ActivityID) {
         #expect(LibrarySearch.found(query).first == activity, "\(LibrarySearch.found(query))")
     }
@@ -40,7 +41,7 @@ import Testing
             }
             #expect(activity.need?.question != nil, "\(activity)")
         }
-        #expect(ActivityID.prompter.need?.question != nil)
+        #expect([ActivityID.prompter, .devices, .tools].allSatisfy { $0.need?.question != nil })
         #expect(ActivityID.allCases.filter { $0.need == nil }.allSatisfy { $0.connectors.isEmpty })
         #expect(ActivityID.pulls.need?.text.contains("GitHub") == true && ActivityID.timer.need == nil)
     }

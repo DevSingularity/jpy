@@ -9,7 +9,9 @@ struct ToolsView: View {
     private var tools: [ToolsOptions.Tool] { model.options.shown }
 
     var body: some View {
-        if size == .half {
+        if model.keyboard.isLocked || model.keyboard.trouble != nil {
+            Tile { KeyboardLockNotice(keyboard: model.keyboard) }
+        } else if size == .half {
             column(tools.prefix(ToolsOptions.halfLimit))
         } else if tools.count > ToolsOptions.halfLimit {
             HStack(spacing: Theme.gap) {
@@ -46,6 +48,7 @@ struct ToolsView: View {
         case .plainText: PlainTextTile(plain: model.plainText)
         case .darkMode: SwitchTile(model: model.darkMode, labels: .darkMode)
         case .desktopIcons: SwitchTile(model: model.desktopIcons, labels: .desktopIcons)
+        case .keyboard: KeyboardLockTile(keyboard: model.keyboard)
         }
     }
 
@@ -60,6 +63,7 @@ struct ToolsView: View {
         case .plainText: PlainTextRow(plain: model.plainText)
         case .darkMode: SwitchRow(model: model.darkMode, labels: .darkMode)
         case .desktopIcons: SwitchRow(model: model.desktopIcons, labels: .desktopIcons)
+        case .keyboard: KeyboardLockRow(keyboard: model.keyboard)
         }
     }
 }

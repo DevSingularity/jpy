@@ -180,8 +180,27 @@ private let german = Locale(identifier: "de_DE")
         #expect(QuickAction.parse("awake for 2 hours") == .awake(.twoHours))
     }
 
+    @Test(arguments: [
+        ("awake until 18:00", 18, 0), ("keep awake until 6pm", 18, 0), ("Awake until 6:30 PM", 18, 30), ("awake till 6", 18, 0), ("awake until 18", 18, 0),
+        ("awake until 9am", 9, 0), ("awake until 2", 2, 0), ("stay awake until midnight", 0, 0), ("awake until 12 am", 0, 0),
+    ])
+    func staysAwakeUntilTheNextTimeAClockSaysSo(_ text: String, _ hour: Int, _ minute: Int) throws {
+        let calendar = Calendar.current, now = try #require(calendar.date(from: DateComponents(year: 2026, month: 7, day: 8, hour: 14, minute: 20)))
+        guard case .awakeUntil(let end) = QuickAction.parse(text, now: now) else { return _ = Issue.record("\(text)") }
+        #expect(calendar.dateComponents([.hour, .minute], from: end) == DateComponents(hour: hour, minute: minute))
+        #expect(end > now && end <= now + 86_400)
+    }
+
+    @Test func aTimeWithoutAmOrPmFollowsTheClockOfTheMac() throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-07-08T14:20:00Z"))
+        func next(_ text: String, _ locale: String) -> String? { TimeAnswer(now: now, zone: .gmt, locale: Locale(identifier: locale)).next(text).map { $0.ISO8601Format() } }
+        #expect(next("6:30", "en_US") == "2026-07-08T18:30:00Z" && next("6:30", "de_DE") == "2026-07-09T06:30:00Z")
+        #expect(next("12", "de_DE") == "2026-07-09T00:00:00Z" && next("noon", "en_US") == "2026-07-09T12:00:00Z")
+        #expect(["", "24:00", "25", "6:75", "13pm", "tomorrow", "-6", "100"].allSatisfy { next($0, "en_US") == nil })
+    }
+
     @Test func leavesOtherWordsAlone() {
-        for text in ["", "timer", "timer 0", "timer 99h", "timer ten", "timer .", "egg timer", "task", "note ", "notes", "awake 7m", "focus mode", "focus"] {
+        for text in ["", "timer", "timer 0", "timer 99h", "timer ten", "timer .", "egg timer", "task", "note ", "notes", "awake 7m", "awake until", "awake until later", "focus mode", "focus"] {
             #expect(QuickAction.parse(text) == nil, "\(text)")
         }
     }
@@ -453,6 +472,40 @@ private actor SlowFiles: FileFinder {
         model.query = "mute sound"
         model.run(model.selected!, paster: paster)
         #expect(volumes.last == .mute && model.failure != nil && dismissals == 1)
+    }
+
+    @Test func connectsHeadphonesOnlyWhenAsked() async throws {
+        let model = makeModel(), buds = Device(id: "a00000000001", name: "Maya's earbuds", kind: .headphones, isConnected: false)
+        var looks = 0, asked: [String] = [], outcome: ConnectOutcome? = .notReached
+        model.devices = QuickDevices { looks += 1; return [buds, Device(id: "a00000000004", name: "Kitchen", kind: .speaker, isConnected: false)] } connect: { asked.append($0.name); return outcome }
+        model.opened()
+        model.query = "maya"
+        #expect(looks == 0 && !model.sections.flatMap(\.items).contains { $0.title.hasPrefix("Connect") }, "Its name alone connects nothing")
+        model.query = "connect"
+        try await eventually("found") { model.selected?.title.hasPrefix("Connect ") == true }
+        for text in ["connect maya", "connect to maya", "connect headphones", "connect my"] {
+            model.query = text
+            #expect((model.selected?.title == "Connect Maya's earbuds") == (text != "connect my"), "\(text)")
+        }
+        model.query = "connect speaker"
+        #expect(model.selected?.title == "Connect Kitchen" && looks == 1 && asked.isEmpty)
+        model.query = "connect maya"
+        let item = try #require(model.selected)
+        #expect(!item.isRemembered)
+        model.run(item, paster: paster)
+        #expect(model.result == "Connecting" && dismissals == 0)
+        try await eventually("failed") { model.failure == "Could not connect Maya's earbuds. Check that it is on and near this Mac." }
+        outcome = .connected
+        model.run(item, paster: paster)
+        try await eventually("connected") { model.result == "Connected Maya's earbuds" }
+        // Closed meanwhile, the notch says it.
+        var said: [String] = []
+        model.say = { text, _ in said.append(text) }
+        model.query = "connect kitchen"
+        model.run(try #require(model.selected), paster: paster)
+        model.closed()
+        try await eventually("said") { said == ["Connected"] }
+        #expect(asked == ["Maya's earbuds", "Maya's earbuds", "Kitchen"] && dismissals == 0)
     }
 
     @Test func switchesTheSoundOutput() async throws {

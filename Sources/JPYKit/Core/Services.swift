@@ -49,7 +49,7 @@ final class Services {
     var openFeedback: ((_ failure: String?) -> Void)?
 
     init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil, shelf: ShelfModel? = nil,
-         tools: ToolsModel? = nil, prompter: PrompterModel? = nil, clipboard: ClipboardModel? = nil) {
+         tools: ToolsModel? = nil, prompter: PrompterModel? = nil, clipboard: ClipboardModel? = nil, system: SystemModel? = nil) {
         self.preferences = preferences
         self.isDemo = isDemo
         self.calendar = calendar ?? CalendarModel(preferences: preferences)
@@ -57,7 +57,7 @@ final class Services {
         self.timer = timer ?? TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard)
         self.shelf = shelf ?? ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
-        system = SystemModel(preferences: preferences)
+        self.system = system ?? SystemModel(preferences: preferences, speed: SpeedTest(defaults: isDemo ? nil : .standard))
         self.mirror = mirror ?? MirrorModel(preferences: preferences)
         connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
         tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
@@ -209,7 +209,8 @@ final class Services {
     private func hasUnfinishedWork(_ activity: ActivityID) -> Bool {
         switch activity {
         case .timer: timer.countdown.isRunning || timer.announcesEnd
-        case .tools: tools.awake.session != nil
+        case .tools: tools.awake.session != nil || tools.keyboard.isLocked
+        case .system: system.speed.isRunning
         default: false
         }
     }
@@ -234,6 +235,7 @@ final class Services {
         agents.warn = { [alerts] in alerts.say($0.event, for: 6) }
         // Headphones that connect answer what the person just did.
         devices.warn = { [hud, alerts] in $0.reason == .low ? alerts.say($0.event, for: 4) : hud.show($0.event, for: 4) }
+        devices.missed = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: $0.device.symbol, tint: Theme.orange, level: nil, text: "Could not connect"), for: 4) }
         clipboard.warnBlocked = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: "lock.fill", tint: Theme.orange, level: nil, text: "Copies blocked"), for: 6) }
         clipboard.say = { [hud] in hud.show($0, for: 3) }
         Paster.onlyCopied = { [hud] in hud.show(.onlyCopied, for: 3) }
@@ -242,6 +244,8 @@ final class Services {
         calendar.warn = { [weak self, hud] in if self?.holdsAlerts == false { hud.show($0, for: 6) } }
         countdown.warn = { [alerts] in alerts.say($0, for: 6) }
         timer.warn = { [alerts] in alerts.say($0, for: 6) }
+        system.speed.ended = { [weak self] in self?.speedTestEnded($0) }
+        tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
         connectComponents()
         meetingAlerts.start()
         syncRunning()

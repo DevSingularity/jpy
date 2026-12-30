@@ -28,6 +28,8 @@ struct QuickMatcher {
     var running: () -> [AppEntry] = { [] }
     /// Where sound can go instead.
     var outputs: [OutputDevice] = []
+    /// Headphones and speakers to connect, asked for only when somebody types "connect".
+    var away: () -> [Device] = { [] }
     /// Copied images with words in them, newest first.
     var pictures: [ClipboardItem] = []
     /// With the words in the title first.
@@ -236,8 +238,11 @@ struct QuickMatcher {
         let quitting: [(QuickItem, Double?)] = !hasCommands ? [] : QuickCommand.forApps(search.key, running).map { command, app, rest in
             (.init(content: .command(command)), rest.isEmpty ? 1.2 : SearchText(app.name).score(SearchText(rest)).map { $0 + 1 })
         }
+        let connecting: [(QuickItem, Double?)] = !hasCommands ? [] : QuickDevices.wanted(search.key).map { wanted in
+            away().map { (.init(content: .command(.connect($0))), QuickDevices.score($0, wanted)) }
+        } ?? []
         let level: [(QuickItem, Double?)] = hasCommands ? VolumeChange(typed: search.text).map { [(.init(content: .command(.volume($0))), 1.4)] } ?? [] : []
-        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + level + quitting + commands.map { command in
+        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + level + quitting + connecting + commands.map { command in
             // "Report" alone is far more often a file than a bug.
             if command.item.content == .command(.feedback), "report".hasPrefix(search.key) { return (command.item, nil) }
             // Loose matches on words the row does not show would look like mistakes.

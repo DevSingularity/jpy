@@ -14,6 +14,21 @@ private actor FakeReader: DeviceReading {
     }
 }
 
+/// Answers when the test says so. Nothing here talks to Bluetooth.
+private actor FakeConnector: DeviceConnecting {
+    private(set) var asked: [String] = []
+    private var waiting: CheckedContinuation<ConnectOutcome, Never>?
+    func connect(_ id: String) async -> ConnectOutcome {
+        asked.append(id)
+        return await withCheckedContinuation { waiting = $0 }
+    }
+    func answer(_ outcome: ConnectOutcome) async throws {
+        while waiting == nil { try await Task.sleep(for: .milliseconds(5)) }
+        waiting?.resume(returning: outcome)
+        waiting = nil
+    }
+}
+
 @MainActor private final class FakeWatcher: DeviceWatching {
     var onChange: (@MainActor () -> Void)?
     nonisolated init() {}
@@ -99,6 +114,22 @@ private func device(_ name: String, _ level: Int? = nil, _ kind: Device.Kind = .
         #expect(options.shown(devices + [device("New", 1)]).last?.id == "New")
         options.hidden = ["Keys"]
         #expect(options.shown(devices).map(\.id) == ["Pad", "Mouse"])
+    }
+
+    @Test func onlyHeadphonesAndSpeakersThatAreAwayCanConnect() {
+        let devices = [device("Mouse", connected: false), device("Buds", nil, .headphones, connected: false), device("On", 50, .headphones), device("Box", nil, .speaker, connected: false),
+                       device("Phone", nil, .phone, connected: false)]
+        var options = DevicesOptions()
+        #expect(options.away(devices).map(\.id) == ["Box", "Buds"])
+        (options.order, options.hidden) = (["Buds"], ["Box"])
+        #expect(options.away(devices).map(\.id) == ["Buds"])
+        #expect(BluetoothConnector.address("a00000000001") == "a0-00-00-00-00-01")
+    }
+
+    @Test func aNameFromOutsideIsOneShortLine() throws {
+        let json = #"{"SPBluetoothDataType":[{"device_not_connected":[{"Buds\n\u202eevil \u0007\#(String(repeating: "x", count: 5000))":{"device_address":"A0:00:00:00:00:01","device_minorType":"Headphones"}}]}]}"#
+        let name = try #require(DeviceProfile.parse(Data(json.utf8))?.devices.first?.name)
+        #expect(name.count <= 80 && name.hasPrefix("Buds evil") && !name.contains("\n") && !name.unicodeScalars.contains("\u{202e}"))
     }
 
     @Test func ownNamesComeAndGo() {
@@ -225,6 +256,65 @@ private func device(_ name: String, _ level: Int? = nil, _ kind: Device.Kind = .
         let preferences = Preferences(defaults: nil), watcher = FakeWatcher()
         edit(&preferences.values)
         return (DevicesModel(preferences: preferences, reader: reader, watcher: watcher, settling: [.zero, .zero, .zero]), watcher)
+    }
+
+    private static let away = device("Buds", nil, .headphones, connected: false), there = device("Buds", 70, .headphones)
+
+    private func connectable() -> (DevicesModel, FakeReader, FakeConnector) {
+        let reader = FakeReader(DeviceReport(devices: [Self.away])), connector = FakeConnector()
+        return (DevicesModel(preferences: Preferences(defaults: nil), reader: reader, watcher: FakeWatcher(), settling: [.zero], connector: connector), reader, connector)
+    }
+
+    @Test func connectsWithOnePress() async throws {
+        let (model, reader, connector) = connectable()
+        model.start()
+        model.setVisible(true)
+        try await eventually("looks") { model.away == [Self.away] }
+        #expect(await connector.asked.isEmpty, "nothing asks for Bluetooth by itself")
+        model.press(Self.away)
+        try await eventually("connecting") { model.connecting == "Buds" }
+        // A second press does not start it again.
+        #expect(await model.connect(Self.away) == nil)
+        await reader.set(DeviceReport(devices: [Self.there]))
+        try await connector.answer(.connected)
+        try await eventually("done") { model.connecting == nil }
+        #expect(model.shown == [Self.there] && model.away.isEmpty && model.failure == nil)
+        #expect(await connector.asked == ["Buds"])
+    }
+
+    @Test(arguments: [ConnectOutcome.notReached, .notAllowed]) func saysWhyItDidNotConnect(_ outcome: ConnectOutcome) async throws {
+        let (model, _, connector) = connectable()
+        var missed: [DevicesModel.ConnectFailure] = []
+        model.missed = { missed.append($0) }
+        model.start()
+        model.setVisible(true)
+        model.press(Self.away)
+        try await connector.answer(outcome)
+        try await eventually("says it") { model.failure != nil }
+        #expect(model.failure?.outcome == outcome && outcome.advice?.isEmpty == false && missed.isEmpty)
+        #expect(model.escape() && !model.escape() && model.failure == nil)
+        // Closed by then, the notch says it instead.
+        model.press(Self.away)
+        try await eventually("connecting") { model.connecting != nil }
+        model.setVisible(false)
+        try await connector.answer(outcome)
+        try await eventually("missed") { missed.count == 1 }
+        #expect(model.failure == nil)
+    }
+
+    @Test func searchFindsAwayOnesWithoutTheComponent() async {
+        let (model, _, connector) = connectable()
+        model.preferences.values.devicesOptions.names = ["Buds": "Running"]
+        #expect(await model.lookForAway().map(\.name) == ["Running"])
+        #expect(await connector.asked.isEmpty && !model.isWorking)
+    }
+
+    @Test func theDemoConnectsNothing() async {
+        let connector = FakeConnector(), model = DevicesModel(preferences: Preferences(defaults: nil), reader: FakeReader(nil), watcher: FakeWatcher(), connector: connector)
+        model.loadDemo()
+        #expect(model.away.map(\.name) == ["Kitchen speaker"])
+        #expect(await model.connect(model.away[0]) == nil)
+        #expect(await connector.asked.isEmpty)
     }
 
     @Test func announcesAnArrivalWithItsBattery() async throws {

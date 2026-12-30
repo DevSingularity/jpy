@@ -14,6 +14,7 @@ enum QuickAction: Equatable {
     case eventDraft(String)
     /// nil keeps the Mac awake until turned off.
     case awake(KeepAwake.Span)
+    case awakeUntil(Date)
 
     var activity: ActivityID {
         switch self {
@@ -21,7 +22,7 @@ enum QuickAction: Equatable {
         case .task: .tasks
         case .note: .notes
         case .event, .eventDraft: .calendar
-        case .awake: .tools
+        case .awake, .awakeUntil: .tools
         }
     }
 
@@ -35,6 +36,7 @@ enum QuickAction: Equatable {
         case .eventDraft(let text): "Add “\(text)” as an event"
         case .awake(.endless): "Keep this Mac awake"
         case .awake(let span): "Keep this Mac awake for \(span.spoken)"
+        case .awakeUntil(let end): "Keep this Mac awake until \(KeepAwake.time(end))\(Calendar.current.isDateInToday(end) ? "" : " tomorrow")"
         }
     }
 
@@ -47,7 +49,7 @@ enum QuickAction: Equatable {
         case .event(_, let event): Self.when(event)
         case .eventDraft: "Opens Calendar with it filled in. Nothing is saved until you press Return there."
         case .awake(.endless): "Until you turn it off in Tools."
-        case .awake: "Then it sleeps as usual."
+        case .awake, .awakeUntil: "Then it sleeps as usual."
         }
     }
 
@@ -57,7 +59,7 @@ enum QuickAction: Equatable {
         case .stopTimer: "Stop"
         case .task, .note, .event: "Add"
         case .eventDraft: "Fill in"
-        case .awake: "Keep awake"
+        case .awake, .awakeUntil: "Keep awake"
         }
     }
 
@@ -76,6 +78,7 @@ enum QuickAction: Equatable {
         if let words = rest(["add event", "new event", "create event", "event", "schedule"]), let event = QuickAdd.parse(words, on: now, now: now, calendar: .current) {
             return .event(words, event)
         }
+        if let words = rest(["keep awake until", "keep awake till", "stay awake until", "awake until", "awake till"]) { return TimeAnswer(now: now).next(words).map(QuickAction.awakeUntil) }
         if let words = rest(["keep awake for", "keep awake", "awake for", "awake"]), let seconds = seconds(words) {
             return KeepAwake.Span.allCases.first { $0.seconds == TimeInterval(seconds) }.map(QuickAction.awake)
         }

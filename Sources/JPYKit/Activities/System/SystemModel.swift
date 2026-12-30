@@ -32,6 +32,7 @@ struct SystemSeries {
 @MainActor @Observable
 final class SystemModel: ActivityModel {
     let preferences: Preferences
+    let speed: SpeedTest
     var options: SystemOptions { preferences.values.systemOptions }
     var resource: SystemResource {
         get { selection.flatMap { options.readings.contains($0) ? $0 : nil } ?? options.first }
@@ -55,7 +56,10 @@ final class SystemModel: ActivityModel {
         return current
     }
 
-    init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
+    init(preferences: Preferences? = nil, speed: SpeedTest? = nil) {
+        self.preferences = preferences ?? Preferences(defaults: nil)
+        self.speed = speed ?? SpeedTest(defaults: nil)
+    }
 
     var compact: CompactItem? {
         guard preferences.values.showsWhileClosed(.system) else { return nil }
@@ -135,6 +139,7 @@ final class SystemModel: ActivityModel {
         observationID += 1
         updateSampling()
         compactReadings = [:]
+        speed.stop()
     }
 
     func setVisible(_ visible: Bool) {
@@ -144,7 +149,7 @@ final class SystemModel: ActivityModel {
             selection = nil
             keepRecentReadings()
             start()
-        }
+        } else { speed.leave() }
         updateSampling()
     }
 
@@ -280,5 +285,6 @@ final class SystemModel: ActivityModel {
         isDemo = true
         selection = nil
         series = SystemDemo.series
+        speed.loadDemo()
     }
 }
