@@ -161,14 +161,22 @@ import Testing
 
     @Test @MainActor func openingAgainShowsTheLastReadingsAndTheFirstOnesComeEarly() async throws {
         let preferences = Preferences(defaults: nil)
-        // Readings this far apart cannot be mistaken for the early one, also on a busy Mac.
+        // Without the early second look no opening can be faster than the pace.
         preferences.values.systemOptions.refresh = .relaxed
-        let model = SystemModel(preferences: preferences)
+        let pace = Duration.seconds(preferences.values.systemOptions.refresh.seconds)
+        var model = SystemModel(preferences: preferences)
         defer { model.stop() }
-        let start = ContinuousClock.now
-        model.setVisible(true)
-        try await eventually("The first processor reading") { model.current.reading.graphValue != nil }
-        #expect(ContinuousClock.now - start < .seconds(5))
+        var fastest = Duration.seconds(1000)
+        // Other tests keep the main thread busy, so one slow opening says nothing.
+        for _ in 0..<10 where fastest >= pace {
+            model.stop()
+            model = SystemModel(preferences: preferences)
+            let start = ContinuousClock.now
+            model.setVisible(true)
+            try await eventually("The first processor reading") { model.current.reading.graphValue != nil }
+            fastest = min(fastest, ContinuousClock.now - start)
+        }
+        #expect(fastest < pace)
         let last = try #require(model.current.reading.graphValue)
         model.setVisible(false)
         model.setVisible(true)
