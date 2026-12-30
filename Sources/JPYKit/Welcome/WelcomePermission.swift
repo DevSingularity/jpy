@@ -15,7 +15,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
             switch $0 {
             case .calendar: used.contains(.calendar)
             case .reminders: used.contains(.tasks)
-            case .accessibility: used.contains(.windows) || pastes(values)
+            case .accessibility: used.contains(.windows) || pastes(values) || values.replacesSystemAlerts
             case .camera: used.contains(.mirror)
             }
         }
@@ -51,7 +51,8 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
             switch (values.inUse.contains(.windows), Self.pastes(values)) {
             case (true, true): "Moves windows, and pastes a copy where you are typing. Without it, jpy only copies."
             case (true, false): "Moves and resizes the window in front. Windows cannot work without it."
-            default: "Pastes a copy right where you are typing. Without it, jpy copies and you paste."
+            case (false, false): "Lets jpy show volume and brightness instead of macOS. Without it, macOS shows them."
+            case (false, true): "Pastes a copy right where you are typing. Without it, jpy copies and you paste."
             }
         }
     }

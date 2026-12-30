@@ -190,7 +190,7 @@ final class Preferences {
 
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var saving: Task<Void, Never>?
-    static let key = "preferences"
+    nonisolated static let key = "preferences"
 
     /// Pass nil to keep everything in memory.
     init(defaults: UserDefaults?) {
