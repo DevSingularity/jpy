@@ -24,7 +24,7 @@ private struct CalendarAccessNotice: View {
         switch model.access {
         case .restricted:
             Notice(symbol: "lock.fill", title: "Calendar access is restricted", message: "A rule on this Mac blocks it.",
-                   actionTitle: "Open settings", action: CalendarLinks.openPrivacySettings)
+                   actionTitle: "Open System Settings", action: CalendarLinks.openPrivacySettings)
         case .writeOnly where !model.requestFailed:
             Notice(symbol: "lock.fill", title: "jpy can only add events", message: "Allow full access to see your day.",
                    actionTitle: "Allow full access", action: model.requestAccess)
@@ -32,8 +32,8 @@ private struct CalendarAccessNotice: View {
             Notice(symbol: "calendar", title: "See your day here", message: "Events are read on this Mac only.",
                    actionTitle: "Allow calendar access", action: model.requestAccess)
         default:
-            Notice(symbol: "lock.fill", title: "Calendar access is off", message: "Allow full access for jpy in privacy settings.",
-                   actionTitle: "Open settings", action: CalendarLinks.openPrivacySettings)
+            Notice(symbol: "lock.fill", title: "Calendar access is off", message: "Allow full access for jpy in System Settings.",
+                   actionTitle: "Open System Settings", action: CalendarLinks.openPrivacySettings)
         }
     }
 }

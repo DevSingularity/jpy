@@ -132,7 +132,7 @@ struct CalendarSettings: View {
         case .notAsked where !model.requestFailed, .writeOnly where !model.requestFailed:
             Button("Allow full access", action: model.requestAccess)
         case .granted: EmptyView()
-        default: Button("Open privacy settings", action: CalendarLinks.openPrivacySettings)
+        default: Button("Open System Settings", action: CalendarLinks.openPrivacySettings)
         }
     }
 

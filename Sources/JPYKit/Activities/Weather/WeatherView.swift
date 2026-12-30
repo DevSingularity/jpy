@@ -32,8 +32,8 @@ struct WeatherView: View {
                         }
                     }
                 } else if model.refreshFailed {
-                    Notice(symbol: "cloud.slash", title: "Weather unavailable",
-                           message: "Couldn’t load the forecast.", actionTitle: "Try again", action: model.refresh)
+                    Notice(symbol: "cloud.slash", title: "No weather",
+                           message: "Could not load the forecast.", actionTitle: "Try again", action: model.refresh)
                 } else {
                     Notice(symbol: "cloud", title: "Loading forecast…")
                 }
@@ -68,7 +68,7 @@ struct WeatherView: View {
                     .font(.islandCaption)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize()
-                    .help("Couldn’t update the forecast. Showing the last available data.")
+                    .help("Could not update. This is the last forecast.")
             }
 
             Button(action: model.refresh) {

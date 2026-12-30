@@ -45,7 +45,7 @@ struct WeatherTests {
         #expect(WeatherCondition(code: 66, isDay: true).title == "Freezing rain")
         #expect(WeatherCondition(code: 73, isDay: true).symbol == "cloud.snow.fill")
         #expect(WeatherCondition(code: 99, isDay: false).title == "Thunderstorms with hail")
-        #expect(WeatherCondition(code: nil, isDay: true).title == "Conditions unavailable")
+        #expect(WeatherCondition(code: nil, isDay: true).title == "Unknown weather")
     }
 
     @Test func formatsThePreferredTemperatureUnit() {

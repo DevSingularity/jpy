@@ -34,7 +34,7 @@ struct CitySearchView: View {
     private var results: some View {
         let options = model.searchResults
         if options.isEmpty {
-            Notice(symbol: "magnifyingglass", title: "No city found", message: "Try a bigger city nearby.\nYou can rename it in settings.")
+            Notice(symbol: "magnifyingglass", title: "No city found", message: "Try a bigger city nearby.\nYou can rename it in Settings.")
         } else {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: size == .full ? 2 : 1), spacing: 4) {
                 ForEach(options.prefix(size == .full ? 6 : 3)) { option in

@@ -122,7 +122,7 @@ struct ShelfView: View {
 
     private var empty: some View {
         Notice(symbol: "tray.fill", title: "Nothing on the shelf",
-               message: model.notice?.text ?? "Drag files, links or text onto the island,\nthen drag them out where you need them.",
+               message: model.notice?.text ?? "Drag files, links or text onto the notch,\nthen drag them out where you need them.",
                actionTitle: "Add files", action: { model.actions.addFiles() }, other: ("Paste", { model.paste(from: Clipboard.general) }))
     }
 

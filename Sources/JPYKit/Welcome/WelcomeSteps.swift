@@ -156,9 +156,9 @@ struct WelcomePermissions: View {
                 .disabled(model.asking != nil)
                 .accessibilityLabel("Allow \(permission.title)")
         case .denied:
-            Button("Open settings") { openURL(permission.settingsPage) }
+            Button("Open System Settings") { openURL(permission.settingsPage) }
                 .help("macOS asks only once. Turn it on in System Settings.")
-                .accessibilityLabel("Open settings for \(permission.title)")
+                .accessibilityLabel("Open System Settings for \(permission.title)")
         }
     }
 }
@@ -227,7 +227,7 @@ struct WelcomeGestures: View {
     private func detail(_ gesture: WelcomeGesture) -> String {
         switch gesture {
         case .open: values.opensOnHover ? "Or click it, or swipe down on it with two fingers." : "Or swipe down on it with two fingers."
-        case .pages: "Two fingers on the open island change the page."
+        case .pages: "Two fingers on the open notch change the page."
         case .customize: "Change what it shows, or remove it."
         case .search: "Apps, sums, files and commands, from any app."
         case .clipboard: "Everything you copied lately, from any app."
