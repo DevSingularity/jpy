@@ -57,7 +57,7 @@ struct SetupFile {
         "clipboardOptions.rows": .any, "clipboardOptions.tile": .any, "clipboardOptions.playsSound": .any, "clipboardOptions.pastesPlain": .any, "clipboardOptions.movesUsed": .any,
         "notesOptions.textSize": .any, "notesOptions.counter": .any, "notesOptions.checksSpelling": .any,
         "clocksOptions.timeFormat": .any, "clocksOptions.fullView": .any, "clocksOptions.closedShowsPeriod": .any,
-        "toolsOptions.tools": .list, "toolsOptions.awakeSpan": .any, "toolsOptions.batteryFloor": .oneOf(ToolsOptions.batteryFloors),
+        "toolsOptions.tools": .list, "toolsOptions.awakeSpan": .any, "toolsOptions.batteryFloor": .oneOf(ToolsOptions.batteryFloors), "toolsOptions.sleepsWhileLocked": .any,
         "windowsOptions.layouts": .list, "windowsOptions.gap": .within(0...32), "windowsOptions.cyclesSizes": .any,
         "prompterOptions.textSize": .any, "prompterOptions.columnWidth": .any, "prompterOptions.lineSpacing": .any, "prompterOptions.highlight": .any,
         "prompterOptions.isMirrored": .any, "prompterOptions.countdown": .oneOf(PrompterOptions.countdowns), "prompterOptions.pausesOnHover": .any, "prompterOptions.usesClicker": .any, "prompterOptions.stopsAfterParts": .any,

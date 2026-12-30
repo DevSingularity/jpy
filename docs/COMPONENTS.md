@@ -204,7 +204,7 @@ A quick look at yourself before a call. The first time, press Start and macOS as
 
 Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone, switch the sound output, eject disks, remove the formatting from copied text, switch dark mode, and hide the desktop icons before you share your screen. The first three are there to start with. A whole page fits six, half a page three. Search knows "dark mode" and "hide desktop" too, and both can have a shortcut. Hidden icons stay hidden when jpy quits. To get them back without jpy, turn on the items on the desktop in System Settings, **Desktop & Dock**.
 
-**Options:** which tools and in what order, how long to stay awake, keep the display on, stop when the battery is low, and how colours are copied (HEX, RGB, HSL or SwiftUI).
+**Options:** which tools and in what order, how long to stay awake, keep the display on, stop when the battery is low, pause while the Mac is locked, and how colours are copied (HEX, RGB, HSL or SwiftUI).
 
 **Needs:** nothing.
 

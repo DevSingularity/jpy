@@ -69,6 +69,7 @@ final class ToolsModel: ActivityModel {
         darkMode.setVisible(tools.contains(.darkMode))
         desktopIcons.setVisible(tools.contains(.desktopIcons))
         awake.batteryFloor = options.batteryFloor
+        awake.sleepsWhileLocked = options.sleepsWhileLocked
         awake.showsTime = isVisible || watch != nil && preferences.values.showsWhileClosed(.tools)
         // Without its row there would be no way to turn it off.
         if !options.shown.contains(.awake) { awake.turnOff() }
