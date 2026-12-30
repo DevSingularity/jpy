@@ -26,20 +26,23 @@ struct MeetingLink: Equatable, Sendable {
     ]
     private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
-    init?(_ url: URL) {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: true), parts.scheme?.lowercased() == "https",
+    init?(_ url: URL) { self.init(url, wrapped: 0) }
+
+    /// A real link is wrapped once or twice. An invitation can hold thousands, and each needs its own place on the stack.
+    private init?(_ url: URL, wrapped: Int) {
+        guard wrapped < 5, let parts = URLComponents(url: url, resolvingAgainstBaseURL: true), parts.scheme?.lowercased() == "https",
               parts.user == nil, parts.password == nil, parts.port == nil, let host = parts.host?.lowercased() else { return nil }
         // Outlook wraps links in its own redirect. The target must pass the same checks.
         if Self.host(host, isIn: "safelinks.protection.outlook.com") {
             guard let target = parts.queryItems?.first(where: { $0.name == "url" })?.value.flatMap(URL.init(string:)),
-                  target.host()?.hasSuffix("outlook.com") == false, let link = MeetingLink(target) else { return nil }
+                  target.host()?.hasSuffix("outlook.com") == false, let link = MeetingLink(target, wrapped: wrapped + 1) else { return nil }
             self = link
             return
         }
         // Gmail and Google Docs do the same.
         if ["google.com", "www.google.com"].contains(host), parts.path == "/url" {
             guard let target = parts.queryItems?.first(where: { $0.name == "q" || $0.name == "url" })?.value.flatMap(URL.init(string:)),
-                  target.host()?.hasSuffix("google.com") == false || target.host() == "meet.google.com", let link = MeetingLink(target) else { return nil }
+                  target.host()?.hasSuffix("google.com") == false || target.host() == "meet.google.com", let link = MeetingLink(target, wrapped: wrapped + 1) else { return nil }
             self = link
             return
         }
