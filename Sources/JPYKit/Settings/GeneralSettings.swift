@@ -28,25 +28,3 @@ struct GeneralSettings: View {
         }
     }
 }
-
-struct GeneralMoreSettings: View {
-    @Bindable var preferences: Preferences
-
-    var body: some View {
-        Section {
-            Toggle(isOn: $preferences.values.calmMotion) {
-                Text("Calm motion")
-                Text("Opens faster and plainer.")
-            }
-            LabeledContent {
-                Stepper("\(Int(preferences.values.notchHeightAdjustment)) pt", value: $preferences.values.notchHeightAdjustment, in: -6...12)
-            } label: {
-                Text("Extra height")
-                Text("Below the camera, on displays with a notch.")
-            }
-            LabeledContent("Height without a notch") {
-                Stepper("\(Int(preferences.values.flatHeight)) pt", value: $preferences.values.flatHeight, in: 22...44)
-            }
-        }
-    }
-}

@@ -24,11 +24,8 @@ struct ClipboardEditor: NSViewRepresentable {
         view.isVerticallyResizable = true
         view.autoresizingMask = [.width]
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        let base = NSFont.systemFont(ofSize: 13, weight: .medium)
-        view.font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 13) } ?? base
+        view.font = context.environment.letters.font(size: 13)
         view.textColor = .white
-        view.insertionPointColor = NSColor(Theme.cyan)
-        view.selectedTextAttributes = [.backgroundColor: NSColor(Theme.cyan).withAlphaComponent(0.28), .foregroundColor: NSColor.white]
         view.setAccessibilityLabel("Text to edit")
         view.string = text
 
@@ -43,7 +40,9 @@ struct ClipboardEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
-        (scroll.documentView as? EditorView)?.perform = perform
+        guard let view = scroll.documentView as? EditorView else { return }
+        view.perform = perform
+        view.setSignal(Theme.cyan, in: context.environment)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

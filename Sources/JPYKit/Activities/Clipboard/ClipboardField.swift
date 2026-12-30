@@ -18,7 +18,7 @@ struct ClipboardField: NSViewRepresentable {
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true
-        field.font = Self.font
+        field.font = context.environment.letters.font(size: 17)
         field.textColor = .white
         // VoiceOver reads the cell, not the field.
         field.cell?.setAccessibilityLabel(prompt)
@@ -36,16 +36,11 @@ struct ClipboardField: NSViewRepresentable {
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = alignment
             field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [
-                .font: Self.font, .foregroundColor: NSColor(Theme.tertiary), .paragraphStyle: paragraph,
+                .font: context.environment.letters.font(size: 17), .foregroundColor: Strength.tertiary.nsColor, .paragraphStyle: paragraph,
             ])
         }
         if field.stringValue != text { field.stringValue = text }
     }
-
-    private static let font: NSFont = {
-        let base = NSFont.systemFont(ofSize: 17, weight: .medium)
-        return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 17) } ?? base
-    }()
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: ClipboardField
