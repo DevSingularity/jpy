@@ -130,7 +130,9 @@ import Testing
     @Test func rowsOfAppsKeepOnlySmallIcons() async throws {
         let source = AppIcons.Source.type(.folder)
         let small = try #require(await AppIcons.load(source, .row)), large = try #require(await AppIcons.load(source, .preview))
-        #expect(small.representations.first?.pixelsWide == 48 && large.representations.first?.pixelsWide == 192)
+        func width(_ icon: NSImage) -> Int? { icon.cgImage(forProposedRect: nil, context: nil, hints: nil)?.width }
+        #expect(width(small) == 48)
+        #expect(width(large) == 192)
         #expect(AppIcons.cached(source, .row) === small)
     }
 }
