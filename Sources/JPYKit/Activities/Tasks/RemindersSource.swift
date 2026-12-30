@@ -63,6 +63,26 @@ actor RemindersSource: RemindersProvider {
         try store.save(reminder, commit: true)
     }
 
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) throws {
+        guard let reminder = store.calendarItem(withIdentifier: item.key) as? EKReminder else { throw TaskFailure.notFound }
+        let before = reminder.dueDateComponents.flatMap { Self.due($0, calendar: calendar) }
+        reminder.dueDateComponents = Self.components(due, timeZone: calendar.timeZone)
+        // Its alerts are on dates of their own and would still go off on the old day.
+        for alarm in reminder.alarms ?? [] {
+            if let before, let date = alarm.absoluteDate { alarm.absoluteDate = Self.moved(date, from: before, to: due, calendar: calendar) }
+        }
+        do { try store.save(reminder, commit: true) } catch {
+            reminder.reset()
+            throw error
+        }
+    }
+
+    /// Later or earlier by as many days as the task, at the same time.
+    static func moved(_ alarm: Date, from old: TaskDue, to new: TaskDue, calendar: Calendar) -> Date {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: old.date), to: calendar.startOfDay(for: new.date)).day ?? 0
+        return calendar.date(byAdding: .day, value: days, to: alarm) ?? alarm
+    }
+
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) throws {
         guard let list = store.calendar(withIdentifier: place.key) else { throw TaskFailure.noList }
         let reminder = EKReminder(eventStore: store)
@@ -81,7 +101,8 @@ actor RemindersSource: RemindersProvider {
         let link = reminder.calendarItemExternalIdentifier.flatMap { URL(string: "x-apple-reminderkit://REMCDReminder/\($0)") }
         return TaskItem(source: .reminders, key: reminder.calendarItemIdentifier, title: title.isEmpty ? "Untitled reminder" : title,
                         due: reminder.dueDateComponents.flatMap { due($0, calendar: calendar) }, priority: priority(reminder.priority), isRepeating: reminder.hasRecurrenceRules,
-                        links: [link].compactMap { $0 }, place: reminder.calendar.map { TaskPlace.id(.reminders, $0.calendarIdentifier) })
+                        links: [link].compactMap { $0 }, place: reminder.calendar.map { TaskPlace.id(.reminders, $0.calendarIdentifier) },
+                        note: TaskItem.note(reminder.notes))
     }
 
     static func due(_ parts: DateComponents, calendar: Calendar) -> TaskDue? {

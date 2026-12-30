@@ -10,6 +10,13 @@ final class TasksModel: ActivityModel {
     struct Note: Equatable {
         var text: String
         var isFailure: Bool
+        /// Set while a move can be taken back.
+        var move: Move?
+    }
+
+    struct Move: Equatable {
+        var before: TaskItem
+        var after: TaskItem
     }
 
     struct Problem: Identifiable, Equatable {
@@ -47,6 +54,8 @@ final class TasksModel: ActivityModel {
     /// Refreshed on the minute while visible.
     private(set) var now: Date
     private(set) var note: Note?
+    /// The task whose note is shown.
+    private(set) var expanded: TaskItem.ID?
     /// Kept here so closing the panel does not lose what was typed.
     var entryText = ""
     /// Opens the Connections page in Settings. The app sets it.
@@ -194,7 +203,7 @@ final class TasksModel: ActivityModel {
         if visible {
             if let note { show(note) }
         } else {
-            note = nil
+            (note, expanded) = (nil, nil)
             completions.keys.forEach(finish)
             keepUnsent()
         }
@@ -353,6 +362,8 @@ final class TasksModel: ActivityModel {
         if let last = completions.values.max(by: { $0.order < $1.order }) { undo(last.item.id) }
     }
 
+    func toggleNote(of item: TaskItem) { expanded = expanded == item.id ? nil : item.id }
+
     /// Repeating tasks move to their next date when completed, which cannot be undone, so those wait until undo is over.
     private func complete(_ item: TaskItem) {
         completionCount += 1
@@ -453,6 +464,71 @@ final class TasksModel: ActivityModel {
         }
     }
 
+    // MARK: Another day
+
+    /// Today, tomorrow and the rest of the week ahead, without the day it is on.
+    func days(for item: TaskItem) -> [(name: String, date: Date)] {
+        (0...7).compactMap { count in
+            guard let day = DayStrip.shift(now, by: count, calendar: calendar), !(item.due.map { calendar.isDate($0.date, inSameDayAs: day) } ?? false) else { return nil }
+            return (count == 7 ? "In a week" : count < 2 ? TaskDue.day(day).label(at: now, calendar: calendar) : day.formatted(.dateTime.weekday(.wide)), day)
+        }
+    }
+
+    func move(_ item: TaskItem, to day: Date) {
+        if demoSources == nil { now = clock() }
+        guard item.canMove, !isTicked(item), let due = item.due?.moved(to: day, now: now, calendar: calendar) else { return }
+        var after = item
+        after.due = due
+        let name = Self.inSentence(TaskDue.day(due.date).label(at: now, calendar: calendar))
+        // Only said when the time it had is gone, which people would not expect.
+        let losesTime = if case .time = item.due, case .day = due { true } else { false }
+        send(Move(before: item, after: after), says: "Moved to \(name)" + (losesTime ? ", at any time" : ""), canUndo: true)
+    }
+
+    func undoMove() {
+        guard let move = note?.move else { return }
+        send(Move(before: move.after, after: move.before), says: "Moved back", canUndo: false)
+    }
+
+    private func send(_ move: Move, says text: String, canUndo: Bool) {
+        let item = move.after, source = item.source
+        guard let due = item.due else { return }
+        note = nil
+        showMoved(item)
+        guard demoSources == nil else { return }
+        // A read on its way still has the old date.
+        loads.removeValue(forKey: source)?.cancel()
+        loading.remove(source)
+        let previous = writes[item.id]
+        let write = Task {
+            _ = await previous?.value
+            let failure = await perform(source) { try await $0.move(move.before, to: due, calendar: calendar) }
+            if let failure {
+                showMoved(move.before)
+                show(Note(text: "Could not move it. \(failure.text(for: source, calendar: calendar))", isFailure: true))
+            } else {
+                show(Note(text: text, isFailure: false, move: canUndo ? move : nil))
+            }
+            return failure == nil
+        }
+        writes[item.id] = write
+        Task {
+            _ = await write.value
+            if writes[item.id] == write { writes[item.id] = nil }
+            reload(source)
+        }
+    }
+
+    /// Only what is due by the end of today is on the list.
+    private func showMoved(_ item: TaskItem) {
+        lists[item.source]?.items.removeAll { $0.id == item.id }
+        if let due = item.due, due.date < TaskQuery(now: now, calendar: calendar).day.end { lists[item.source]?.items.append(item) }
+    }
+
+    private static func inSentence(_ label: String) -> String {
+        label.replacingOccurrences(of: "Tod", with: "tod").replacingOccurrences(of: "Tom", with: "tom")
+    }
+
     // MARK: Adding
 
     /// Hidden lists are left out, as a task added there would vanish.
@@ -509,7 +585,7 @@ final class TasksModel: ActivityModel {
         var task = UnsentTask(text: text, place: destination.id, day: draft.due.map { Stamp.day($0.date, calendar) })
         if let again, again.isSame(as: task) { task = again }
         draft.id = task.id
-        let date = draft.due?.label(at: now, calendar: calendar).replacingOccurrences(of: "Tod", with: "tod").replacingOccurrences(of: "Tom", with: "tom")
+        let date = (draft.due?.label(at: now, calendar: calendar)).map(Self.inSentence)
         sending.append(task)
         sends[task.id] = Task { [task, draft] in
             let failure = await perform(destination.source) { try await $0.add(draft, to: destination, calendar: calendar) }
