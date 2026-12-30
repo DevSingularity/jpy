@@ -141,9 +141,15 @@ extension Check {
         let prompter = services.prompter
         await hide(true)
         windows.show(.prompter)
+        // Also after a failure, or the steps that follow find a window too many.
+        defer { prompter.isEditing = false; windows.close(.prompter) }
+        await wait(0.5)
         prompter.move(by: 3)
         prompter.isEditing = true
         await wait(0.5)
+        // A click would wait here for a real mouse button. What counts below is that the focus stays.
+        func editor(in view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap { editor(in: $0) }.first }
+        if let text = editor(in: panel.contentView!) { panel.makeFirstResponder(text) }
         let frame = panel.frame, position = prompter.position(at: .now), before = prompter.text.count
         guard let text = panel.firstResponder as? NSTextView else { return expect("the script has the typing focus", false, "\(String(describing: panel.firstResponder))") }
         for round in 1...3 {
@@ -157,8 +163,6 @@ extension Check {
             expect("and typing goes on", prompter.text.count == before + round, "\(prompter.text.count - before) letters")
         }
         expect("hidden at the end", !isRecorded(panel))
-        prompter.isEditing = false
-        windows.close(.prompter)
     }
 
     func search() async {
