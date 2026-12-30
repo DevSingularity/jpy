@@ -4,11 +4,14 @@ import SwiftUI
 /// Pictures of every component with sample data. The real ones would start the camera and read your calendar.
 @MainActor
 enum Showroom {
-    private static let services: Services = {
+    private static var kept: Services?
+    private static var services: Services {
+        if let kept { return kept }
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()
+        kept = services
         return services
-    }()
+    }
     private static var pictures: [Key: NSImage] = [:]
 
     private struct Key: Hashable {
@@ -16,6 +19,11 @@ enum Showroom {
         let size: ActivitySize
         let appearance: AppearanceOptions
     }
+
+    /// A second set of every component and up to 60 MB of pictures, which only Settings needs.
+    static func close() { (kept, pictures) = (nil, [:]) }
+
+    static var isOpen: Bool { kept != nil || !pictures.isEmpty }
 
     /// What it shows beside the camera.
     static func compact(_ activity: ActivityID) -> CompactItem? { services.model(for: activity).compact }

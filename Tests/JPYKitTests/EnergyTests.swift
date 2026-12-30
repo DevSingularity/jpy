@@ -81,6 +81,15 @@ import Testing
 }
 
 @MainActor @Suite struct MemoryTests {
+    /// Every look somebody tries makes a picture of a component.
+    @Test func settingsTakesItsPicturesAlong() {
+        let window = SettingsWindow(services: Services(preferences: Preferences(defaults: nil), isDemo: true), navigation: SettingsNavigation())
+        _ = Showroom.picture(.timer, .half, AppearanceOptions())
+        #expect(Showroom.isOpen)
+        window.close()
+        #expect(!Showroom.isOpen)
+    }
+
     @Test func rowsOfAppsKeepOnlySmallIcons() async throws {
         let source = AppIcons.Source.type(.folder)
         let small = try #require(await AppIcons.load(source, .row)), large = try #require(await AppIcons.load(source, .preview))
