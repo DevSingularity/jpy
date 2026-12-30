@@ -73,7 +73,7 @@ extension Check {
         windows?.open.keys.forEach { windows?.close($0) }
     }
 
-    func cost(_ mode: String, seconds: Double) async {
+    func cost(_ mode: String, seconds: Double, isSecondLook: Bool = false) async {
         let before = Usage.now(), start = CACurrentMediaTime()
         await wait(seconds)
         // A busy Mac wakes this check late.
@@ -81,7 +81,13 @@ extension Check {
         let line = String(format: "%@: %.3f%% CPU, %.2f wake-ups a second, %.2f mW, %.1f KB written, %.1f MB, shows \"%@\"", mode.padding(toLength: 24, withPad: " ", startingAt: 0),
                           used.cpu, used.wakeups, used.milliwatts, used.kilobytesWritten, after.megabytes, services.compactItems.map(\.text).joined(separator: " "))
         guard let budget = Self.costs[mode] else { return print("  cost  " + line) }
-        expect(line, used.wakeups <= budget.wakeups && used.cpu <= budget.cpu, "may take \(budget.cpu)% and \(budget.wakeups)")
+        let isWithin = used.wakeups <= budget.wakeups && used.cpu <= budget.cpu
+        // A busy Mac wakes every app now and then. A forgotten timer is still there the second time.
+        guard isWithin || isSecondLook else {
+            print("  again " + line)
+            return await cost(mode, seconds: seconds, isSecondLook: true)
+        }
+        expect(line, isWithin, "may take \(budget.cpu)% and \(budget.wakeups), twice in a row")
     }
 }
 
