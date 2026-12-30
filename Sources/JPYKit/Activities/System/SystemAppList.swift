@@ -1,11 +1,9 @@
-import AppKit
 import SwiftUI
 
 struct SystemAppList: View {
     let resource: SystemResource
     let options: SystemOptions
     let ranking: SystemRanking
-    let incomplete: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -22,16 +20,9 @@ struct SystemAppList: View {
                     status("No app activity")
                 } else {
                     ForEach(apps.prefix(options.topApps)) { app in
-                        SystemAppRow(app: app, value: options.value(for: resource, amount: app.value).label,
-                                     rowHeight: incomplete ? 16 : 18)
+                        SystemAppRow(app: app, value: options.value(for: resource, amount: app.value).label)
                     }
                 }
-            }
-            if incomplete {
-                Text("Some apps skipped")
-                    .font(.islandCaption)
-                    .foregroundStyle(Theme.secondary)
-                    .help("macOS did not allow access to some apps’ usage data.")
             }
         }
         .accessibilityElement(children: .contain)
@@ -48,22 +39,21 @@ struct SystemAppList: View {
 private struct SystemAppRow: View {
     let app: SystemAppValue
     let value: String
-    let rowHeight: CGFloat
-    @State private var details: SystemAppDetails?
+    @State private var bundleName: String?
 
     private var name: String {
-        app.demoName ?? details?.name ?? URL(fileURLWithPath: app.id).deletingPathExtension().lastPathComponent
+        app.demoName ?? bundleName ?? URL(fileURLWithPath: app.id).deletingPathExtension().lastPathComponent
     }
 
     var body: some View {
         HStack(spacing: 4) {
             Group {
-                if let icon = details?.icon {
-                    Image(nsImage: icon).resizable().scaledToFit()
-                } else {
-                    Image(systemName: app.demoSymbol ?? "app")
+                if let symbol = app.demoSymbol {
+                    Image(systemName: symbol)
                         .font(.islandCaption)
                         .foregroundStyle(Theme.secondary)
+                } else {
+                    AppIconImage(source: .app(app.id))
                 }
             }
             .frame(width: 16, height: 16)
@@ -77,29 +67,20 @@ private struct SystemAppRow: View {
                 .fixedSize()
         }
         .font(.islandCaption)
-        .frame(height: rowHeight)
+        .frame(height: 18)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(value)")
         .task(id: app.id) {
             guard app.demoName == nil else { return }
             let path = app.id
-            let details = await Task.detached(priority: .utility) {
-                SystemAppDetails(path: path)
-            }.value
-            if !Task.isCancelled { self.details = details }
+            let name = await Task.detached(priority: .utility) { Self.bundleName(at: path) }.value
+            if !Task.isCancelled { bundleName = name }
         }
     }
-}
 
-private struct SystemAppDetails {
-    let name: String
-    let icon: NSImage
-
-    init(path: String) {
-        let bundle = Bundle(path: path)
+    private nonisolated static func bundleName(at path: String) -> String {
         let fileName = FileManager.default.displayName(atPath: path)
-        name = bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+        return Bundle(path: path)?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             ?? (fileName.lowercased().hasSuffix(".app") ? String(fileName.dropLast(4)) : fileName)
-        icon = NSWorkspace.shared.icon(forFile: path)
     }
 }

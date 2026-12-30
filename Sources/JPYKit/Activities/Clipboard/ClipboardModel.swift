@@ -392,6 +392,7 @@ final class ClipboardModel: ActivityModel {
     func browserClosed() {
         openBrowsers = max(0, openBrowsers - 1)
         guard openBrowsers == 0 else { return }
+        pictures.forgetPreviews()
         deleted = []
         message = nil
         finder.reset()

@@ -181,7 +181,7 @@ It reads your Mac only while you look at it. While closed, it reads just the one
 
 **Options:** which readings and in what order, which one it opens to, a new reading every 2, 4 or 6 seconds, bytes or bits for the network, how many top apps, what sits left and right of the camera, and a level for each reading above which it takes a warning colour.
 
-**Needs:** nothing. Only apps macOS lets jpy read are counted. A Mac without a battery shows no power draw.
+**Needs:** nothing. Top apps are your own, not the parts of macOS that run by themselves. A Mac without a battery shows no power draw.
 
 ## Mirror
 

@@ -104,5 +104,8 @@ struct SystemSamplingPlan: Equatable, Sendable {
                     expanded: false, includeApps: false)
     }
 
+    /// Between the first two looks after opening. Much less and the processor's own counters are too coarse.
+    static let firstPause = Duration.milliseconds(400)
+
     var maximumInterval: Double { Double(seconds * 2) + 0.5 }
 }
