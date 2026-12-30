@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if !services.isDemo {
             AppFolder.makePrivate()
+            AppFolder.keepBeforeOlder(than: .current, preferences: UserDefaults.standard.data(forKey: Preferences.key))
             services.updates.followChoice(in: services.preferences)
         }
         // Asked first, because starting a component can save preferences.

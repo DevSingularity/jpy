@@ -19,6 +19,14 @@ struct ShelfFolder {
         return file.dropFirst(root.count).split(separator: "/").first.map(String.init)
     }
 
+    /// Where a received file is now, when this folder was somewhere else as its path was noted. nil when nothing changed.
+    func current(_ path: String) -> String? {
+        guard slot(of: path) == nil, let folder = path.range(of: "/\(url.lastPathComponent)/", options: .backwards) else { return nil }
+        let file = url.appending(path: path[folder.upperBound...])
+        guard slot(of: file.path).flatMap(UUID.init) != nil, FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return file.path
+    }
+
     /// Deletes every slot nothing refers to.
     func sweep(keeping slots: Set<String>) {
         for name in (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
