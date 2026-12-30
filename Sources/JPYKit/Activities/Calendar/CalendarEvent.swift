@@ -15,8 +15,29 @@ struct CalendarEvent: Identifiable, Equatable, Sendable {
     var place: String?
     var notes: String?
     var guests: [EventGuest] = []
+    /// What the person said to an invitation. nil for their own events.
+    var answer: EventGuest.Answer?
+    /// Shown as free, like a working location or somebody else's holiday.
+    var isFree = false
+    /// The zone it was planned in, when that is not this Mac's.
+    var zone: TimeZone?
+    /// When this one of a series was planned at first. It stays the same once it is moved.
+    var occurrence: Date?
+    /// The same for every copy of one event, such as in a shared calendar and in one's own.
+    var uid: String?
 
-    var id: String { "\(item)/\(start.timeIntervalSinceReferenceDate)" }
+    private var planned: TimeInterval { (occurrence ?? start).timeIntervalSinceReferenceDate }
+    var id: String { "\(item)/\(planned)" }
+    fileprivate var copyKey: String? { uid.map { "\($0)/\(planned)" } }
+    var isUnanswered: Bool { answer == EventGuest.Answer.none }
+}
+
+extension [CalendarEvent] {
+    /// Each event once. The copy that knows what the person answered is the one to keep.
+    func withoutCopies() -> [CalendarEvent] {
+        let best = Dictionary(compactMap { event in event.copyKey.map { ($0, event) } }, uniquingKeysWith: { $0.answer == nil && $1.answer != nil ? $1 : $0 })
+        return filter { event in event.copyKey.map { best[$0]?.id == event.id } ?? true }
+    }
 }
 
 struct CalendarAccount: Hashable, Sendable {

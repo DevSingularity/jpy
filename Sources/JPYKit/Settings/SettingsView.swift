@@ -40,7 +40,7 @@ struct SettingsPage: View {
             .formStyle(.grouped)
         case .appearance: AppearanceSettings(preferences: preferences, navigation: navigation)
         case .library: LibraryView(preferences: preferences, navigation: navigation)
-        case .connections: Form { ConnectionsSettings(connections: services.connections) }.formStyle(.grouped)
+        case .connections: Form { ConnectionsSettings(services: services) }.formStyle(.grouped)
         case .search: Form { QuickSettings(model: services.quick, preferences: preferences) }.formStyle(.grouped)
         case .pages: PagesView(preferences: preferences, navigation: navigation)
         case .setups: SetupsView(preferences: preferences, navigation: navigation)
