@@ -22,7 +22,7 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
-        case .answers: "Sums, units, times and dates"
+        case .answers: "Sums, units, times, dates and define with a word"
         case .apps: "Everything in your Applications folders"
         case .commands: "Windows, components, timer 10, task call Sam"
         case .agenda: "Calendar for today and tomorrow, and tasks due today"

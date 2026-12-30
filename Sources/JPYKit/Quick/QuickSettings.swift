@@ -131,7 +131,7 @@ struct QuickSettings: View {
             }
             if model.preferences.values.searchHandles.isEmpty { Text("None yet").foregroundStyle(.secondary) }
         } header: { Text("Keywords and shortcuts") } footer: {
-            SectionNote("Press Command K on any result in Search, then add a keyword or record a shortcut that works in every app. Snippets and links keep their keyword above.")
+            SectionNote("Press Command K on any result in Search, then add a keyword or record a shortcut that works in every app. Snippets and links keep their keyword below.")
         }
         Section {
             Toggle(isOn: $model.options.showsRecent) {

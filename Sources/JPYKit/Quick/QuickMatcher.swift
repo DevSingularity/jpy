@@ -21,6 +21,8 @@ struct QuickMatcher {
     var agenda = QuickAgenda()
     /// The ones to switch to, so without the one in use.
     var setups: [Setup] = []
+    /// From the dictionary of macOS, once it was asked for.
+    var definition: QuickAnswer?
     /// What to do with the last copy, before anything is typed.
     var copied: QuickItem?
     var running: () -> [AppEntry] = { [] }
@@ -165,7 +167,7 @@ struct QuickMatcher {
     private func group(_ kind: QuickKind, _ search: Search) -> Group? {
         switch kind {
         // An answer is exact, so it beats any match.
-        case .answers: answer(to: search.text).map { (QuickSection(title: "Answer", items: [.init(content: .answer($0))]), .infinity) }
+        case .answers: (answer(to: search.text) ?? definition).map { (QuickSection(title: "Answer", items: [.init(content: .answer($0))]), .infinity) }
         case .apps: ranked(kind, apps.map { (.init(content: .app($0.app)), search.score($0.text)) }, search, limit: 8)
         case .commands: ranked(kind, commandMatches(search), search, limit: 6)
         case .snippets: ranked(kind, snippets.map { (.init(content: .snippet($0)), Self.best($0.name, $0.keyword, search)) }, search, limit: 5)

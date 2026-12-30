@@ -27,6 +27,7 @@ struct QuickEffects {
     var clipboard: () -> String? = { read(Clipboard.general) }
     var copy: (String) -> Void = { write($0, to: Clipboard.general) }
     var runScript: (String) async -> ScriptOutput? = { await ScriptRunner.commands.run($0) }
+    var define: (String) async -> String? = DictionaryLookup.definition
     var copyFile: (String) -> Void = { path in Clipboard.write { _ = $0.writeObjects([URL(fileURLWithPath: path) as NSURL]) } }
 
     /// nil when a password manager or another app marked it as private.
@@ -54,6 +55,7 @@ final class QuickModel {
             asked = nil
             outcome = nil
             hasChosen = false
+            define()
             refresh()
             findFiles()
         }
@@ -147,6 +149,8 @@ final class QuickModel {
     @ObservationIgnored private var outputs: [OutputDevice] = []
     @ObservationIgnored private var pictures: [ClipboardItem] = []
     @ObservationIgnored private var fileSearch: Task<Void, Never>?
+    @ObservationIgnored private var definition: QuickAnswer?
+    @ObservationIgnored private var lookup: Task<Void, Never>?
     /// Looked up when somebody first types "quit", once per visit.
     @ObservationIgnored private var running: [AppEntry]?
     /// True once someone picks a row, so late results never move the highlight.
@@ -323,6 +327,21 @@ final class QuickModel {
         }
     }
 
+    // MARK: Dictionary
+
+    private func define() {
+        lookup?.cancel()
+        definition = nil
+        guard matcher.shows(.answers), let word = DictionaryLookup.word(in: query) else { return }
+        lookup = Task { [weak self, look = effects.define] in
+            // Every letter on the way is not a word to look for.
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled, let entry = await look(word), let self, !Task.isCancelled else { return }
+            definition = DictionaryLookup.answer(word, entry)
+            refresh(keepingSelection: hasChosen)
+        }
+    }
+
     // MARK: Files
 
     /// Waits for a pause in the typing. Files already found stay while they still match, so the list does not flicker.
@@ -386,7 +405,7 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, scripts: scripts, files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, definition: definition, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures,
                      keywords: Dictionary(preferences.values.searchHandles.filter { !$0.keyword.isEmpty }.map { ($0.id, $0.keyword) }) { first, _ in first }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
                      place: preferences.values.place, now: now)

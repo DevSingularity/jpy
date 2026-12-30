@@ -192,6 +192,8 @@ struct QuickAnswer: Equatable {
     /// Plain form for the pasteboard, without grouping.
     var copy: String
     var note: String?
+    /// The preview then shows all of `copy` as text to read.
+    var isLong = false
 }
 
 struct QuickItem: Identifiable, Equatable {

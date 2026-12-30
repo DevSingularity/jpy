@@ -256,6 +256,12 @@ enum Renderer {
                     SearchScript(path: "/Scripts/branches.sh", text: header).map { services.quick.showDemo($0, printing: printed) }
                 }
             }
+            island("quick-define-\(look.rawValue)", height: 440) { services in
+                services.preferences.values.appearanceOptions = look.options
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.quick.query = "define serendipity"
+                RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            }
             for name in ["actions", "keyword", "record", "close"] {
                 island("quick-\(name)-\(look.rawValue)", height: 440) { services in
                     services.preferences.values.appearanceOptions = look.options
@@ -335,6 +341,11 @@ enum Renderer {
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
         renderSetups(to: folder)
+        let search = demoServices()
+        search.preferences.values.searchHandles = [QuickHandle(id: "app:/System/Applications/Mail.app", name: "Mail", keyword: "m", shortcut: HotKey(keyCode: 46, modifiers: [.control, .option]))]
+        search.quick.options.scriptFolders = ["/Users/sam/Scripts"]
+        write(Form { QuickSettings(model: search.quick) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 2100), to: folder.appending(path: "settings-search-whole.png"))
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()

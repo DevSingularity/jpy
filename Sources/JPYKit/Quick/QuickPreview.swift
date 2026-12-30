@@ -64,20 +64,23 @@ struct QuickPreview: View {
         return "Type \(link.keyword) and what to look for."
     }
 
-    private func text(_ snippet: Snippet) -> some View {
+    private func text(_ snippet: Snippet) -> some View { reading(snippet.name, model.preview(snippet)) }
+
+    @ViewBuilder
+    private func result(_ answer: QuickAnswer) -> some View {
+        if answer.isLong { reading(answer.question, answer.copy) } else { number(answer) }
+    }
+
+    private func reading(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(snippet.name).font(.islandTitle)
+            Text(title).font(.islandTitle)
             FadingScroll {
-                Text(model.preview(snippet))
-                    .font(.islandBody)
-                    .foregroundStyle(Theme.secondary)
-                    .lineSpacing(2)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                Text(text).font(.islandBody).foregroundStyle(Theme.secondary).lineSpacing(2).frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
     }
 
-    private func result(_ answer: QuickAnswer) -> some View {
+    private func number(_ answer: QuickAnswer) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(answer.question).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(3)
             Text(answer.result).font(.islandHero).lineLimit(2).minimumScaleFactor(0.5)

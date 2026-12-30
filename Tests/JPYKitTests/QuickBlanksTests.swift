@@ -7,7 +7,7 @@ import Testing
 final class QuickBench {
     let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-bench-\(UUID().uuidString)")
     let preferences = Preferences(defaults: nil), pasteboard = NSPasteboard.withUniqueName()
-    var opened: [String] = [], shown: [String] = [], copied: [String] = [], dismissals = 0, steps: [Int] = [], quits: [String] = [], missing: Set<String> = []
+    var opened: [String] = [], shown: [String] = [], copied: [String] = [], dismissals = 0, steps: [Int] = [], quits: [String] = [], missing: Set<String> = [], definitions: [String: String] = [:]
     var clipboard: String? = "copied"
 
     private(set) lazy var model: QuickModel = {
@@ -21,6 +21,7 @@ final class QuickBench {
         effects.runningApps = { [AppEntry(name: "Safari", path: "/Apps/Safari.app")] }
         effects.quit = { [unowned self] in quits.append("\($0.name) \($1)") }
         effects.clipboard = { [unowned self] in clipboard }
+        effects.define = { [weak self] in self?.definitions[$0] }
         effects.copy = { [unowned self] in copied.append($0) }
         let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: StubFiles())
         model.links = []
