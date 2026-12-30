@@ -72,12 +72,9 @@ final class Services {
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
         updates = UpdateModel(defaults: isDemo ? nil : .standard)
         wireAgenda()
-<<<<<<< HEAD
         quick.clipboard = clipboard
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
-=======
         self.calendar.writeNote = { [weak self] in self?.writeNote($0) }
->>>>>>> jpy-tasks
         guard !isDemo else { return }
         timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd] } onChange: { [weak self] _ in self?.timerChanged() }
     }
