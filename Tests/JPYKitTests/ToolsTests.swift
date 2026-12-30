@@ -383,6 +383,13 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
         #expect(HiddenDesktopIcons.key(stageManager: true) != HiddenDesktopIcons.key(stageManager: false))
     }
 
+    /// Writing it would do nothing, and the button would look broken.
+    @Test func aSettingTheCompanyManagesIsNotOffered() {
+        #expect(HiddenDesktopIcons(isManaged: { _ in true }).isOn == nil)
+        #expect(HiddenDesktopIcons(isManaged: { _ in false }).isOn != nil)
+        #expect(MacSwitch(HiddenDesktopIcons(isManaged: { _ in true })).toggle() == nil)
+    }
+
     @Test func noMoreToolsThanFit() {
         var options = ToolsOptions()
         ToolsOptions.Tool.allCases.forEach { options.set($0, shown: true) }
