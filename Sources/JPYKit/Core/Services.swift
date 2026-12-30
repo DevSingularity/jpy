@@ -48,7 +48,7 @@ final class Services {
     var openFeedback: ((_ failure: String?) -> Void)?
 
     init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil, shelf: ShelfModel? = nil,
-         tools: ToolsModel? = nil, prompter: PrompterModel? = nil) {
+         tools: ToolsModel? = nil, prompter: PrompterModel? = nil, clipboard: ClipboardModel? = nil) {
         self.preferences = preferences
         self.isDemo = isDemo
         self.calendar = calendar ?? CalendarModel(preferences: preferences)
@@ -61,7 +61,7 @@ final class Services {
         connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
         tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
         pulls = PullsModel(connections: connections, preferences: preferences)
-        clipboard = ClipboardModel(preferences: preferences)
+        self.clipboard = clipboard ?? ClipboardModel(preferences: preferences)
         clocks = ClocksModel(preferences: preferences)
         self.prompter = prompter ?? PrompterModel(preferences: preferences)
         quick = QuickModel(preferences: preferences)
@@ -74,7 +74,7 @@ final class Services {
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
         updates = UpdateModel(defaults: isDemo ? nil : .standard)
         wireAgenda()
-        quick.clipboard = clipboard
+        quick.clipboard = self.clipboard
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
         self.calendar.writeNote = { [weak self] in self?.writeNote($0) }
         guard !isDemo else { return }

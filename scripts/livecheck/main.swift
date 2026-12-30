@@ -8,10 +8,10 @@ let folder = URL(fileURLWithPath: arguments[1]), mode = arguments[2]
 NSApplication.shared.setActivationPolicy(.accessory)
 keepLinksInside()
 // Quits whatever happens, also with a stuck main thread.
-DispatchQueue.global().asyncAfter(deadline: .now() + (isRunner ? 600 : 150)) { print("STOP: took too long"); exit(4) }
+DispatchQueue.global().asyncAfter(deadline: .now() + (isRunner ? 600 : arguments.count > 3 ? 150 + Double(arguments[3])! : mode == "real-day" ? 400 : 150)) { print("STOP: took too long"); exit(4) }
 setvbuf(stdout, nil, _IOLBF, 0)
 MainActor.assumeIsolated {
-    let check = Check()
+    let check = Check(isReal: mode.hasPrefix("real-"))
     Task { @MainActor in
         switch mode {
         case "behave": await check.behave()
@@ -36,6 +36,9 @@ MainActor.assumeIsolated {
         case "opening": await check.opening()
         case "launch": await check.launch()
         case "system": await check.system()
+        case "real-day": await check.day()
+        case _ where mode.hasPrefix("real-use-"): await check.one(String(mode.dropFirst(9)))
+        case _ where mode.hasPrefix("real-"): await check.real(mode)
         case _ where mode.hasPrefix("quit-"): await check.quit(mode)
         default: await check.idle(mode)
         }

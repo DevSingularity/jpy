@@ -2,16 +2,18 @@
 # Drives the real notch, component windows and Search without a person, far outside every display. Not part of the tests.
 # Usage: scripts/livecheck.sh            what it does, about 100 seconds
 #        scripts/livecheck.sh --measure  processor, memory and opening, in a release build
+#        scripts/livecheck.sh --energy   processor, wake-ups, energy and disk of every component, closed, open, in a window and with the display off
 #        scripts/livecheck.sh --keys     what each key costs in Search and the clipboard, in a release build
 # Keyboard checks run only while the screen is locked or on GitHub, when no typing can be taken from you.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
 out=$(mktemp -d "${TMPDIR:-/tmp}/jpy-livecheck.XXXXXX")
-trap 'pkill -f "$out/livecheck" || true' EXIT
-modes=(behave windows search); build=.build/debug
-if [[ "${1:-}" == --measure || "${1:-}" == --keys ]]; then
-  modes=(nothing clocks timer open system rounds memory); [[ "$1" == --keys ]] && modes=(keys)
+# What real components keep in the settings of this program.
+trap 'pkill -f "$out/livecheck" || true; defaults delete livecheck 2>/dev/null || true; rm -f ~/Library/Preferences/livecheck.plist' EXIT
+modes=(behave windows search real-nothing real-default real-typing real-away real-day); build=.build/debug
+if [[ "${1:-}" == --measure || "${1:-}" == --keys || "${1:-}" == --energy ]]; then
+  modes=(open system rounds memory real-nothing real-default real-typing real-away real-day); [[ "$1" == --keys ]] && modes=(keys)
   build=.build/live/release
   swift build -c release -Xswiftc -enable-testing --scratch-path .build/live 2>&1 | tail -1
 else
@@ -23,6 +25,18 @@ swiftc -suppress-warnings -swift-version 5 -target "$(uname -m)-apple-macos14.0"
 # In a home of its own, so nothing real can be read or written.
 run() { mkdir -p "$out/$1/home"; HOME="$out/$1/home" CFFIXED_USER_HOME="$out/$1/home" "$out/livecheck" "$out/$1" "$1"; }
 pids=(); status=0
+# Every state in a process of its own, a few at a time so they do not fill the Mac.
+if [[ "${1:-}" == --energy ]]; then
+  states=(real-nothing real-default real-typing real-away)
+  for one in timer clocks calendar agents system script tasks devices countdown tools; do states+=("real-closed-$one" "real-away-$one"); done
+  for one in timer clocks calendar agents system script tasks devices countdown tools shelf notes clipboard prompter windows mirror; do states+=("real-open-$one" "real-window-$one"); done
+  for state in ${ONLY:-"${states[@]}"}; do
+    run "$state" & pids+=($!)
+    (( ${#pids[@]} % 8 )) || wait "${pids[@]: -8}" || true
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
+  exit $status
+fi
 # Alone, because the others would slow it down.
 if [[ "${1:-}" == --measure ]]; then
   for _ in 1 2 3; do run launch || status=$?; done
