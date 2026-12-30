@@ -104,6 +104,14 @@ enum SettingsIndex {
             ("Warn about limits", "Notification, Alert"), ("Say when a session is done", "Notification, Finished"), ("Beside the camera", "While closed"),
             ("Codex", "Show, Hide"), ("Claude Code", "Show, Hide"), ("Set up in Terminal", "Claude Code limits, Status line, Command"),
         ]),
+        (.component(.system), [
+            ("CPU", "Show, Hide, Order, Processor"), ("Memory", "Show, Hide, Order, RAM"), ("Energy", "Show, Hide, Order, Battery"),
+            ("Disk", "Show, Hide, Order, Storage"), ("Network", "Show, Hide, Order, Bandwidth"),
+            ("Open to", "First reading, Default"), ("Refresh every", "Sampling, Update rate, Seconds"),
+            ("Network units", "Bits, Bytes, Bandwidth"), ("Top apps", "App count, Processes"),
+            ("Left of the camera", "While closed"), ("Right of the camera", "While closed"),
+            ("Reading to highlight", "Warning"), ("Highlight high readings", "Warning, Threshold"), ("Warning level", "Limit, Threshold"),
+        ]),
         (.component(.prompter), [
             ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),
             ("Line spacing", ""), ("Highlight", "Word, Line"), ("Mirror the text", "Glass"), ("Hide from screen sharing", "Privacy, Recording"),

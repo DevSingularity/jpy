@@ -6,6 +6,9 @@ struct ScriptRunner: Sendable {
     var byteLimit = 16_384
     var environment: [String: String]?
 
+    /// Without a shell profile nothing else adds Homebrew, and an app opened from Finder does not have it either.
+    private static let homebrew = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin"
+
     private static let queue = DispatchQueue(label: "dev.devsingularity.jpy.script", qos: .utility)
 
     func run(_ command: String) async -> ScriptOutput? {
@@ -140,7 +143,9 @@ struct ScriptRunner: Sendable {
         var arguments = [strdup("/bin/zsh"), strdup("-f"), strdup("-lc"), strdup(command), nil]
         defer { arguments.forEach { free($0) } }
         guard arguments.dropLast().allSatisfy({ $0 != nil }) else { return nil }
-        var entries = (environment ?? ProcessInfo.processInfo.environment).map { strdup("\($0.key)=\($0.value)") } + [nil]
+        var environment = environment ?? ProcessInfo.processInfo.environment
+        environment["PATH"] = "\(Self.homebrew):\(environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")"
+        var entries = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { entries.forEach { free($0) } }
         guard entries.dropLast().allSatisfy({ $0 != nil }) else { return nil }
 
