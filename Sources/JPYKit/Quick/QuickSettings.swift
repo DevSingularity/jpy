@@ -41,6 +41,34 @@ struct QuickSettings: View {
             SectionNote("Type a snippet's name or keyword in Search, then press Return to paste it.")
         }
         .sheet(item: $draft) { SnippetEditor(model: model, snippet: $0.snippet, isNew: $0.isNew) }
+        scriptSection
+    }
+
+    private var scriptSection: some View {
+        Section {
+            ForEach(model.options.scriptFolders, id: \.self) { folder in
+                let count = model.scripts.filter { $0.path.hasPrefix(folder + "/") }.count
+                LabeledContent {
+                    Button("Remove") { model.options.scriptFolders.removeAll { $0 == folder } }.accessibilityLabel("Remove \((folder as NSString).lastPathComponent)")
+                } label: {
+                    Text((folder as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+                    Text(count == 0 ? "No script with a header" : count == 1 ? "1 script" : "\(count) scripts")
+                }
+            }
+            Button("Add folder…", action: addFolder)
+        } header: { Text("Scripts") } footer: {
+            SectionNote("Search lists the scripts in these folders that start with the header Raycast uses, such as # @raycast.title. A script runs only when you choose it, and can do whatever you can do on this Mac, so add only folders you trust. The files stay as they are.")
+        }
+    }
+
+    private func addFolder() {
+        let panel = NSOpenPanel()
+        (panel.canChooseFiles, panel.canChooseDirectories, panel.allowsMultipleSelection) = (false, true, true)
+        panel.prompt = "Add"
+        panel.begin { response in
+            guard response == .OK else { return }
+            MainActor.assumeIsolated { model.options.scriptFolders += panel.urls.map(\.path).filter { !model.options.scriptFolders.contains($0) } }
+        }
     }
 
     @ViewBuilder

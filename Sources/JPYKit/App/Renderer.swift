@@ -248,6 +248,14 @@ enum Renderer {
             }
         }
         for look in Look.allCases {
+            for (name, printed) in [("script", nil), ("output", "Branch   Ahead  Behind\nmain     0      0\nsearch   7      2\nnotes    1      0\n\n3 branches, 1 to merge")] as [(String, String?)] {
+                island("quick-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    let header = "# @raycast.schemaVersion 1\n# @raycast.title Branch report\n# @raycast.mode fullOutput\n# @raycast.icon 🌿\n# @raycast.packageName Git\n# @raycast.description Which branches are ahead of the server."
+                    SearchScript(path: "/Scripts/branches.sh", text: header).map { services.quick.showDemo($0, printing: printed) }
+                }
+            }
             for name in ["actions", "keyword", "record", "close"] {
                 island("quick-\(name)-\(look.rawValue)", height: 440) { services in
                     services.preferences.values.appearanceOptions = look.options

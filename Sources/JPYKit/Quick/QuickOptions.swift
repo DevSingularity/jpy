@@ -2,7 +2,7 @@ import Foundation
 
 /// A kind of result in Search.
 enum QuickKind: String, Codable, CaseIterable, Identifiable {
-    case answers, apps, commands, agenda, files, pictures, links, snippets
+    case answers, apps, commands, agenda, files, pictures, links, snippets, scripts
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
         case .pictures: "Copied images"
         case .links: "Links"
         case .snippets: "Snippets"
+        case .scripts: "Scripts"
         }
     }
 
@@ -29,6 +30,7 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
         case .pictures: "By the words in them, from your clipboard history"
         case .links: "Web searches and addresses you saved below"
         case .snippets: "Text you saved below"
+        case .scripts: "From the folders you add below"
         }
     }
 
@@ -42,6 +44,7 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
         case .pictures: "photo"
         case .links: "link"
         case .snippets: "text.quote"
+        case .scripts: "terminal"
         }
     }
 }
@@ -57,6 +60,8 @@ struct QuickOptions: Codable, Equatable {
     var showsRecent = true
     /// A date or an address copied just now gets a row of its own.
     var offersCopied = true
+    /// Nothing is looked for until somebody adds one.
+    var scriptFolders: [String] = []
 
     var shown: [QuickKind] { order.filter { !hidden.contains($0) } }
 
@@ -78,6 +83,7 @@ extension QuickOptions {
         if hidden.count == QuickKind.allCases.count { hidden = [] }
         keepsOrder = (try? values.decode(Bool.self, forKey: .keepsOrder)) ?? false
         offersCopied = (try? values.decode(Bool.self, forKey: .offersCopied)) ?? true
+        scriptFolders = (try? values.decode([String].self, forKey: .scriptFolders)) ?? []
         showsRecent = (try? values.decode(Bool.self, forKey: .showsRecent)) ?? true
     }
 }

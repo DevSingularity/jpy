@@ -51,6 +51,8 @@ extension QuickItem {
             self.init(content: .app(AppEntry(name: handle.name, path: String(handle.id.dropFirst(Self.appPrefix.count)))))
         } else if handle.id.hasPrefix(Self.filePrefix) {
             self.init(content: .file(FileEntry(path: String(handle.id.dropFirst(Self.filePrefix.count)))))
+        } else if handle.id.hasPrefix(Self.scriptPrefix), let script = SearchScript(file: String(handle.id.dropFirst(Self.scriptPrefix.count))) {
+            self.init(content: .script(script))
         } else { return nil }
     }
 }

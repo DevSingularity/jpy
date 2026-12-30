@@ -564,7 +564,7 @@ actor StubFiles: FileFinder {
         let file = JSONFile<QuickOptions>(url: folder.appending(path: "search-options.json"))
         #expect(file.load() == model.options)
         let old = try JSONDecoder().decode(QuickOptions.self, from: Data(#"{"order":["snippets","gone","snippets"],"hidden":["gone"]}"#.utf8))
-        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .pictures, .links] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
+        #expect(old.order == [.snippets, .answers, .apps, .commands, .agenda, .files, .pictures, .links, .scripts] && old.hidden.isEmpty && old.showsRecent && !old.keepsOrder)
         #expect(try JSONDecoder().decode(QuickOptions.self, from: Data("{}".utf8)) == QuickOptions())
     }
 

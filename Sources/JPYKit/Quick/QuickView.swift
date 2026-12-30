@@ -56,6 +56,7 @@ struct QuickView: View {
             case .recording(let item, let action):
                 Tile { QuickPreview(item: item, model: model) }.filled()
                 QuickRecorder(item: item, action: action, model: model).frame(width: 330)
+            case .output(let item, let line): QuickOutput(item: item, line: line, output: model.output)
             }
         }
     }
@@ -64,7 +65,8 @@ struct QuickView: View {
         HStack(spacing: 10) {
             Image(systemName: model.filling == nil ? "magnifyingglass" : "pencil").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
             let title = model.filling?.blank.title
-            QuickSearchField(text: $model.typed, placeholder: title.map { "\($0)\(model.filling?.blank.usual.map { $0.isEmpty ? "" : ", or \($0)" } ?? "")" } ?? "Search apps, files, sums and more", label: title ?? "Search", onKey: handle)
+            QuickSearchField(text: $model.typed, placeholder: title.map { "\($0)\(model.filling?.blank.usual.map { $0.isEmpty ? "" : ", or \($0)" } ?? "")" } ?? "Search apps, files, sums and more", label: title ?? "Search", isSecret: model.filling?.blank.isSecret == true, onKey: handle)
+                .id(model.filling?.blank.isSecret == true)
         }
         .padding(.horizontal, Theme.margin)
         .frame(height: 44)
@@ -162,6 +164,9 @@ struct QuickView: View {
             } else if model.pane != .preview {
                 if case .actions = model.pane {
                     KeyHint(keys: ["↩"], title: "Choose") { model.runAction(paster: paster) }
+                } else if case .output(_, let line) = model.pane, model.output != nil {
+                    KeyHint(keys: ["⌘↩"], title: "Copy") { model.copyOutput(paster) }
+                    if model.output.map({ $0.text.count { $0.isNewline } > 13 }) == true { KeyHint(keys: ["↓"], title: "More") { model.scrollOutput(from: line, by: 8) } }
                 }
             } else if let item = model.selected {
                 KeyHint(keys: ["↩"], title: model.primaryTitle(item, pastes: pastes)) { model.run(item, paster: paster) }
@@ -173,7 +178,7 @@ struct QuickView: View {
             }
             Spacer(minLength: 0)
             if model.filling == nil ? model.pane == .preview && model.items.count > 1 : model.filling?.blank.choices.isEmpty == false { KeyHint(keys: model.filling == nil && model.sections.contains(where: \.isGrid) ? ["↑↓←→"] : ["↑↓"], title: "Choose").accessibilityHidden(true) }
-            KeyHint(keys: ["esc"], title: model.filling != nil || model.pane != .preview ? "Back" : model.query.isEmpty ? "Close" : "Clear") { if !model.escape() { paster.dismiss() } }
+            KeyHint(keys: ["esc"], title: model.isRunningScript ? "Stop" : model.filling != nil || model.pane != .preview ? "Back" : model.query.isEmpty ? "Close" : "Clear") { if !model.escape() { paster.dismiss() } }
         }
         .padding(.horizontal, 5)
         .frame(height: 24)
@@ -189,6 +194,15 @@ struct QuickView: View {
             case .next: if model.filling?.isLast == false { model.fill(paster: paster) }
             case .run: model.fill(paster: paster)
             case .second: model.fill(secondary: true, paster: paster)
+            default: break
+            }
+            return
+        }
+        if case .output(_, let line) = model.pane {
+            switch key {
+            case .move(.up), .previous: model.scrollOutput(from: line, by: -8)
+            case .move(.down), .next: model.scrollOutput(from: line, by: 8)
+            case .second: model.copyOutput(paster)
             default: break
             }
             return

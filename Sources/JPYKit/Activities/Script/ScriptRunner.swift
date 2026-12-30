@@ -9,13 +9,15 @@ struct ScriptRunner: Sendable {
     /// Without a shell profile nothing else adds Homebrew, and an app opened from Finder does not have it either.
     private static let homebrew = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin"
 
+    /// One after another.
     private static let queue = DispatchQueue(label: "dev.devsingularity.jpy.script", qos: .utility)
+    var queue = Self.queue
 
     func run(_ command: String) async -> ScriptOutput? {
         let cancellation = RunCancellation()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                Self.queue.async {
+                queue.async {
                     continuation.resume(returning: execute(command, cancellation: cancellation))
                 }
             }

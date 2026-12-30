@@ -52,6 +52,8 @@ struct QuickIcon: View {
             case .task: symbol(ActivityID.tasks.symbol, ActivityID.tasks.tint)
             case .snippet: symbol("text.quote", Theme.yellow)
             case .answer(let answer): symbol(answer.symbol, Theme.green)
+            case .script(let script):
+                if let emoji = script.emoji { Text(emoji).font(.system(size: size * 0.75)).fixedSize() } else { symbol(QuickKind.scripts.symbol, Theme.green) }
             case .action(let action): symbol(action.activity.symbol, action.activity.tint)
             case .file(let file): AppIconImage(source: AppIcons.source(for: file))
             case .picture: symbol(QuickKind.pictures.symbol, ActivityID.clipboard.tint)

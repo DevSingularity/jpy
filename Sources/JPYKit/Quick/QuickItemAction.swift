@@ -15,6 +15,8 @@ struct QuickItemAction: Equatable {
 enum QuickPane: Equatable {
     /// With the chosen place in the list.
     case preview, actions(QuickItem, Int), recording(QuickItem, HotKeyCenter.Action)
+    /// What a script printed, from this line on.
+    case output(QuickItem, Int)
 }
 
 extension QuickModel {
@@ -89,6 +91,7 @@ extension QuickItem {
         switch content {
         case .app(let app): app.path
         case .file(let file): file.path
+        case .script(let script): script.path
         default: nil
         }
     }

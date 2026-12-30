@@ -15,6 +15,7 @@ struct QuickMatcher {
     var apps: [AppCandidate]
     var snippets: [Snippet]
     var links: [QuickLink]
+    var scripts: [SearchScript] = []
     /// What Spotlight has found so far.
     var files: [FileEntry]
     var agenda = QuickAgenda()
@@ -88,7 +89,7 @@ struct QuickMatcher {
     private var everything: [QuickItem] {
         (shows(.apps) ? apps : []).map { .init(content: .app($0.app)) } + (listsCommands ? commands : []).map(\.item)
             + (shows(.snippets) ? snippets : []).map { .init(content: .snippet($0)) }
-            + (shows(.links) ? links : []).map { .init(content: .link($0, query: "")) }
+            + (shows(.links) ? links : []).map { .init(content: .link($0, query: "")) } + (shows(.scripts) ? scripts : []).map { .init(content: .script($0)) }
     }
 
     /// Only the path is remembered, which is all it takes to show a file again.
@@ -173,6 +174,7 @@ struct QuickMatcher {
             if link.takesQuery, let query = link.query(in: search.text) { return (.init(content: .link(link, query: query)), 1.6) }
             return (.init(content: .link(link, query: "")), Self.best(link.name, link.keyword, search))
         }, search, limit: 4)
+        case .scripts: ranked(kind, scripts.map { (.init(content: .script($0)), search.score(SearchText($0.title))) }, search, limit: 5)
         case .agenda: ranked(kind, agendaMatches(search), search, limit: 5)
         case .files: fileGroup(search)
         case .pictures: ranked(kind, pictureMatches(search), search, limit: 3)

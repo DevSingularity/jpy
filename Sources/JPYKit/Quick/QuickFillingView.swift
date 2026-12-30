@@ -82,6 +82,7 @@ struct QuickFillingView: View {
         return switch filling.item.content {
         case .snippet(let snippet): model.preview(snippet)
         case .link(let link, _): model.preview(link)
+        case .script(let script): script.summary ?? "Search passes this to the script."
         default: ""
         }
     }

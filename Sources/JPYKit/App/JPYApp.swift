@@ -133,6 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         services.reveal = { [weak self] in self?.reveal($0) }
         services.quick.pauseShortcuts = pause
+        services.quick.say = { [hud = services.hud] in hud.show(HUDEvent(kind: .paste, symbol: "checkmark.circle.fill", tint: Theme.green, text: $0), for: 3) }
         services.quick.editInSettings = { [weak self] in
             self?.notch?.close()
             self?.showSettings(.search)
@@ -284,7 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch services.quick.runShortcut(id, paster: paster) {
             case .done: break
             case .asks: if services.state.phase == .open, services.state.tall == .quick { services.quick.askWaiting() } else { notch?.toggle(.quick) }
-            case .says(let text): services.hud.show(HUDEvent(kind: .paste, symbol: "magnifyingglass", tint: Theme.primary, text: text), for: 3)
+            case .says(let text): services.quick.say(text)
             }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
         case .component(let activity): services.standalone.toggle(activity)

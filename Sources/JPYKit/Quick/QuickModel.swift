@@ -26,6 +26,7 @@ struct QuickEffects {
     var useOutput: (OutputDevice) -> Bool = { CoreAudioOutputs().select($0.id) }
     var clipboard: () -> String? = { read(Clipboard.general) }
     var copy: (String) -> Void = { write($0, to: Clipboard.general) }
+    var runScript: (String) async -> ScriptOutput? = { await ScriptRunner.commands.run($0) }
     var copyFile: (String) -> Void = { path in Clipboard.write { _ = $0.writeObjects([URL(fileURLWithPath: path) as NSURL]) } }
 
     /// nil when a password manager or another app marked it as private.
@@ -71,6 +72,12 @@ final class QuickModel {
     /// Set while the blanks of a result are asked. The field then belongs to them.
     private(set) var filling: QuickFilling?
     var pane = QuickPane.preview
+    /// Scripts with a header in the folders people added.
+    private(set) var scripts: [SearchScript] = []
+    /// What the last script with a full output printed. nil while it runs.
+    private(set) var output: ScriptOutput?
+    /// Set while Search waits for a script.
+    private(set) var isRunningScript = false
     private(set) var snippets: [Snippet] = []
     /// The first one that takes a query also ends every search.
     var links = QuickLink.standard {
@@ -85,6 +92,7 @@ final class QuickModel {
         didSet {
             guard options != oldValue else { return }
             try? optionsFile?.save(options)
+            if options.scriptFolders != oldValue.scriptFolders { loadScripts() }
             refresh()
         }
     }
@@ -113,6 +121,11 @@ final class QuickModel {
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
     /// Opens Settings where snippets and links are.
     @ObservationIgnored var editInSettings: () -> Void = {}
+    /// Shows a line beside the camera, for a script that ends after Search closed.
+    @ObservationIgnored var say: (String) -> Void = { _ in }
+    @ObservationIgnored private var scriptRun: Task<Void, Never>?
+    @ObservationIgnored private var scriptScan: Task<Void, Never>?
+    @ObservationIgnored private var isOpen = false
     /// Its shortcut was pressed, and it has something to ask or to say first.
     @ObservationIgnored private var waiting: (title: String, item: QuickItem?, problem: String?)?
 
@@ -159,6 +172,7 @@ final class QuickModel {
         options = optionsFile?.load() ?? QuickOptions()
         links = linkFile?.load() ?? QuickLink.standard
         rescan()
+        loadScripts()
     }
 
     func loadDemo() {
@@ -200,6 +214,7 @@ final class QuickModel {
     /// Each visit starts blank, with a fresh look at what is installed.
     func opened() {
         guard !isDemo else { return }
+        isOpen = true
         failure = nil
         asked = nil
         outcome = nil
@@ -212,6 +227,7 @@ final class QuickModel {
         loadPictures()
         refresh()
         rescan()
+        loadScripts()
         loadAgenda()
         Task { outputs = await effects.outputs() }
         // Ready before anyone types a colon.
@@ -230,6 +246,8 @@ final class QuickModel {
     /// Nothing may search once the panel is gone.
     func closed() {
         guard !isDemo else { return }
+        // A script that runs goes on, and says how it ended in the notch.
+        (isOpen, isRunningScript, output) = (false, false, nil)
         fileSearch?.cancel()
         files = []
         pictures = []
@@ -245,8 +263,12 @@ final class QuickModel {
             (filling, failure) = (nil, nil)
             return true
         }
+        if isRunningScript {
+            stopScript()
+            if pane == .preview { return true }
+        }
         guard pane == .preview else {
-            pane = .preview
+            (pane, output) = (.preview, nil)
             return true
         }
         guard !query.isEmpty else { return false }
@@ -289,6 +311,18 @@ final class QuickModel {
     /// To open a link with.
     var appNames: [String] { apps.map(\.app.name) }
 
+    private func loadScripts() {
+        let folders = options.scriptFolders
+        guard !isDemo, !folders.isEmpty || !scripts.isEmpty else { return }
+        scriptScan?.cancel()
+        scriptScan = Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) { SearchScript.all(in: folders) }.value
+            guard let self, !Task.isCancelled, found != scripts else { return }
+            scripts = found
+            refresh(keepingSelection: true)
+        }
+    }
+
     // MARK: Files
 
     /// Waits for a pause in the typing. Files already found stay while they still match, so the list does not flicker.
@@ -321,8 +355,8 @@ final class QuickModel {
 
     /// Set while the selected result waits for a second Return.
     var question: String? {
-        guard let asked, asked.id == selectedID, case .command(let command)? = selected?.content else { return nil }
-        return command.question
+        guard let asked, asked.id == selectedID else { return nil }
+        return selected?.question
     }
 
     /// What the selected command just did.
@@ -351,7 +385,7 @@ final class QuickModel {
     private var key: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
     private var matcher: QuickMatcher {
-        QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, agenda: agenda,
+        QuickMatcher(apps: apps, snippets: snippets, links: links, scripts: scripts, files: files, agenda: agenda,
                      setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures,
                      keywords: Dictionary(preferences.values.searchHandles.filter { !$0.keyword.isEmpty }.map { ($0.id, $0.keyword) }) { first, _ in first }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
@@ -446,7 +480,7 @@ final class QuickModel {
     /// `filled` are the answers once everything was asked.
     func run(_ item: QuickItem, secondary: Bool = false, filled: [String: String]? = nil, paster: Paster) {
         guard !secondary || secondaryTitle(item, pastes: true) != nil else { return }
-        if case .command(let command) = item.content, command.question != nil {
+        if filled == nil, item.question != nil {
             // The second click of a double click is not an answer.
             guard let asked, asked.id == item.id else {
                 // Command and a digit can run a row that is not chosen, and the question shows on the chosen one.
@@ -466,6 +500,9 @@ final class QuickModel {
             return rescan()
         case .file(let file) where !effects.exists(file.path):
             return failure = "\(file.name) is no longer there."
+        case .script(let script) where !effects.exists(script.path):
+            failure = "\(script.title) is no longer there."
+            return loadScripts()
         case .link(let link, let query):
             guard let url = address(link, query, values) else { return failure = "The address of \(link.name) does not work. Check it in Settings." }
             guard !link.isFile || effects.exists(url.path(percentEncoded: false)) else { return failure = "\(url.lastPathComponent) is no longer there." }
@@ -525,6 +562,9 @@ final class QuickModel {
             paster.dismiss()
             if link.isFile, secondary || link.app == nil && effects.isRisky(path) { return effects.showInFinder(path) }
             if let app = appPath(link) { effects.openWith(url, app) } else { effects.open(url) }
+        case .script(let script):
+            if secondary || script.mode == .silent { paster.dismiss() }
+            secondary ? effects.showInFinder(script.path) : start(script, item, values)
         case .snippet(let snippet):
             let (text, stepsBack) = snippet.expanded(values, from: source)
             if secondary { copy(text, paster) } else { paster.paste(stepsBack: stepsBack) { $0.setString(text, forType: .string) } }
@@ -539,6 +579,7 @@ final class QuickModel {
         switch item.content {
         case .link(let link, _): link.isOnlyQuery ? [] : link.blanks
         case .snippet(let snippet): snippet.blanks
+        case .script(let script): script.arguments.map(\.blank)
         default: []
         }
     }
@@ -548,6 +589,55 @@ final class QuickModel {
     }
 
     private func appPath(_ link: QuickLink) -> String? { link.app.flatMap { name in apps.first { $0.app.name == name }?.app.path } }
+
+    // MARK: Scripts
+
+    private func start(_ script: SearchScript, _ item: QuickItem, _ values: [String: String]) {
+        filling = nil
+        let waits = script.mode != .silent && isOpen
+        (failure, output, isRunningScript) = (nil, nil, waits)
+        if waits { script.mode == .full ? pane = .output(item, 0) : (outcome = (item.id, "Running")) }
+        // The next one takes the place on screen. This one still ends by itself.
+        scriptRun = Task { [run = effects.runScript, line = script.line(values)] in
+            guard let output = await run(line), !Task.isCancelled else { return }
+            finished(script, item, output)
+        }
+    }
+
+    private func finished(_ script: SearchScript, _ item: QuickItem, _ output: ScriptOutput) {
+        let works = output.status.succeeded, line = output.lastLine
+        let text = line.isEmpty ? (works ? "Done" : output.status.title) : line
+        isRunningScript = false
+        if case .output(let shown, _) = pane, shown.id == item.id {
+            self.output = output
+        } else if isOpen, outcome?.id == item.id {
+            (outcome, failure) = (works ? (item.id, text) : nil, works ? nil : text)
+        } else { say(works ? text : "\(script.title): \(text)") }
+    }
+
+    private func stopScript() {
+        scriptRun?.cancel()
+        (scriptRun, isRunningScript, outcome) = (nil, false, nil)
+    }
+
+    func copyOutput(_ paster: Paster) {
+        guard let output else { return }
+        if isDemo { return paster.dismiss() }
+        copy(output.text, paster)
+    }
+
+    func scrollOutput(from line: Int, by offset: Int) {
+        guard case .output(let item, _) = pane, let output else { return }
+        pane = .output(item, min(max(line + offset, 0), max(output.text.components(separatedBy: "\n").count - 1, 0)))
+    }
+
+    /// As if it had printed this, for renders.
+    func showDemo(_ script: SearchScript, printing text: String?) {
+        scripts = [script]
+        query = script.title
+        guard let text, let selected else { return }
+        (output, pane) = (ScriptOutput(text: text, status: .exited(0)), .output(selected, 0))
+    }
 
     private func ejectDisks(_ id: String) {
         guard outcome?.text != Self.ejecting else { return }
@@ -660,7 +750,8 @@ final class QuickModel {
     }
 
     private func needsAnswer(_ item: QuickItem) -> Bool {
-        if case .command(let command) = item.content, command.question != nil { return true }
+        if item.question != nil { return true }
+        if case .script(let script) = item.content, script.mode == .full { return true }
         return QuickFilling(item, blanks(item), isSecondary: false) != nil
     }
 
@@ -673,6 +764,7 @@ final class QuickModel {
         guard let item else { return }
         if let next = QuickFilling(item, blanks(item), isSecondary: false) { return filling = next }
         select(item.id)
+        if case .script(let script) = item.content, item.question == nil { return start(script, item, [:]) }
         asked = (item.id, .now)
     }
 

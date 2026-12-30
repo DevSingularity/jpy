@@ -10,12 +10,14 @@ struct QuickSearchField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     var label = "Search"
+    /// Shows dots. Decided when the field is made.
+    var isSecret = false
     let onKey: (QuickKey) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeNSView(context: Context) -> Field {
-        let field = Field()
+    func makeNSView(context: Context) -> NSTextField {
+        let field: NSTextField = isSecret ? SecretField() : Field()
         field.delegate = context.coordinator
         field.isBordered = false
         field.drawsBackground = false
@@ -28,9 +30,10 @@ struct QuickSearchField: NSViewRepresentable {
         return field
     }
 
-    func updateNSView(_ field: Field, context: Context) {
+    func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
-        field.onKey = onKey
+        (field as? Field)?.onKey = onKey
+        (field as? SecretField)?.onKey = onKey
         let alignment: NSTextAlignment = context.environment.layoutDirection == .rightToLeft ? .right : .left
         let font = context.environment.letters.font(size: 17)
         if field.alignment != alignment || field.font != font || field.placeholderAttributedString?.string != placeholder {
@@ -57,20 +60,23 @@ struct QuickSearchField: NSViewRepresentable {
 
         override func becomeFirstResponder() -> Bool {
             let accepted = super.becomeFirstResponder()
-            if let editor = currentEditor() as? NSTextView {
+            Self.prepare(currentEditor())
+            return accepted
+        }
+
+        fileprivate static func prepare(_ editor: NSText?) {
+            if let editor = editor as? NSTextView {
                 editor.insertionPointColor = .white
                 editor.selectedTextAttributes = [.backgroundColor: NSColor.white.withAlphaComponent(0.24)]
                 editor.isContinuousSpellCheckingEnabled = false
                 // The pointer is often resting where the panel opens, so start with the caret at the end.
                 editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
             }
-            return accepted
         }
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             guard currentEditor() != nil, let key = Self.key(for: event) else { return super.performKeyEquivalent(with: event) }
-            guard !event.isARepeat else { return true }
-            onKey(key)
+            if !event.isARepeat { onKey(key) }
             return true
         }
 
@@ -84,6 +90,28 @@ struct QuickSearchField: NSViewRepresentable {
             if event.keyCode == 36 || event.keyCode == 76 { return .second }
             guard let digit = event.charactersIgnoringModifiers.flatMap({ Int($0) }), (1...9).contains(digit) else { return nil }
             return .number(digit)
+        }
+    }
+
+    /// The same for a password. AppKit shows dots and keeps it out of undo and dictation.
+    final class SecretField: NSSecureTextField {
+        var onKey: (QuickKey) -> Void = { _ in }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.makeFirstResponder(self)
+        }
+
+        override func becomeFirstResponder() -> Bool {
+            let accepted = super.becomeFirstResponder()
+            Field.prepare(currentEditor())
+            return accepted
+        }
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            guard currentEditor() != nil, let key = Field.key(for: event) else { return super.performKeyEquivalent(with: event) }
+            if !event.isARepeat { onKey(key) }
+            return true
         }
     }
 

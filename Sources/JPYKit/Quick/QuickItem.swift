@@ -201,6 +201,7 @@ struct QuickItem: Identifiable, Equatable {
         case event(QuickEvent), task(TaskItem, due: String?)
         /// A copied image, by the line in it that was looked for.
         case picture(ClipboardItem, line: String)
+        case script(SearchScript)
     }
 
     /// What VoiceOver says for a result.
@@ -208,6 +209,7 @@ struct QuickItem: Identifiable, Equatable {
 
     static let appPrefix = "app:"
     static let filePrefix = "file:"
+    static let scriptPrefix = "script:"
     static let emojiPrefix = "emoji:"
 
     var content: Content
@@ -227,6 +229,7 @@ struct QuickItem: Identifiable, Equatable {
         case .picture(let item, _): "picture:\(item.id)"
         case .link(let link, _): isFallback ? "web" : "link:\(link.id.uuidString)"
         case .emoji(let emoji): Self.emojiPrefix + emoji.text
+        case .script(let script): Self.scriptPrefix + script.path
         }
     }
 
@@ -241,6 +244,7 @@ struct QuickItem: Identifiable, Equatable {
         case .picture(_, let line): line
         case .link(let link, let query): query.isEmpty ? link.name : link.isSearch ? "Search \(link.name) for “\(query)”" : "\(link.name) with “\(query)”"
         case .emoji(let emoji): emoji.name
+        case .script(let script): script.title
         case .event(let event): event.title
         case .task(let task, _): task.title
         }
@@ -257,6 +261,7 @@ struct QuickItem: Identifiable, Equatable {
         case .picture(let item, _): "\(item.source.name), \(item.shortTime)"
         case .link(let link, let query): query.isEmpty && !link.keyword.isEmpty ? link.keyword : nil
         case .emoji: nil
+        case .script(let script): script.package ?? URL(fileURLWithPath: script.path).deletingLastPathComponent().lastPathComponent
         case .event(let event): event.when
         case .task(let task, let due): due ?? task.source.title
         }
@@ -269,6 +274,7 @@ struct QuickItem: Identifiable, Equatable {
         case .app: "Open"
         case .snippet, .emoji, .picture: pastes ? "Paste" : "Copy"
         case .answer: "Copy"
+        case .script: "Run"
         case .action(let action): action.verb
         case .file, .link: "Open"
         case .event(let event): event.joins ? "Join" : "Show in Calendar"
@@ -278,7 +284,7 @@ struct QuickItem: Identifiable, Equatable {
 
     func secondaryTitle(pastes: Bool) -> String? {
         switch content {
-        case .app, .file: "Show in Finder"
+        case .app, .file, .script: "Show in Finder"
         // What was copied is on the clipboard already.
         case .link(let link, _): link == .maps ? nil : link.isFile ? "Show in Finder" : "Copy address"
         case .command(.open(_, let place)): "Open \(place.other.phrase)"
@@ -292,6 +298,15 @@ struct QuickItem: Identifiable, Equatable {
     var component: ActivityID? { if case .command(.open(let activity, _)) = content { activity } else { nil } }
 
     var file: FileEntry? { if case .file(let file) = content { file } else { nil } }
+
+    /// What to confirm before it runs. nil for the rest.
+    var question: String? {
+        switch content {
+        case .command(let command): command.question
+        case .script(let script): script.needsConfirmation ? "Run \(script.title)?" : nil
+        default: nil
+        }
+    }
 
     var isLink: Bool { if case .link = content { true } else { false } }
 
