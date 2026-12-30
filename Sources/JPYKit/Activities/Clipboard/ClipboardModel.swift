@@ -69,15 +69,17 @@ final class ClipboardModel: ActivityModel {
     /// The notch and a window can both show the history.
     @ObservationIgnored var openBrowsers = 0
     @ObservationIgnored private let playSound: () -> Void
+    @ObservationIgnored private let quiet: () -> TimeInterval
     @ObservationIgnored private var watch: ChoiceWatch<ClipboardOptions>?
 
     /// Nothing is opened or created before `start`.
     init(preferences: Preferences, folder: URL = ClipboardStore.standardFolder, pasteboard: NSPasteboard? = nil, readingLimit: DispatchTimeInterval = .seconds(120),
-         playSound: @escaping () -> Void = { NSSound(named: "Pop")?.play() }) {
+         quiet: @escaping () -> TimeInterval = ClipboardWatcher.sinceKeyOrClick, playSound: @escaping () -> Void = { NSSound(named: "Pop")?.play() }) {
         self.preferences = preferences
         given = pasteboard
         self.readingLimit = readingLimit
         self.playSound = playSound
+        self.quiet = quiet
         store = ClipboardStore(folder: folder)
         store?.onSaving = { [weak self] works in Task { @MainActor in self?.saveFailed = !works } }
         watch = ChoiceWatch { preferences.values.clipboardOptions } onChange: { [weak self] _ in self?.optionsChanged() }
@@ -160,7 +162,7 @@ final class ClipboardModel: ActivityModel {
     }
 
     private func makeWatcher() -> ClipboardWatcher {
-        ClipboardWatcher(pasteboard: pasteboard) { [weak self] in self?.copied($0, from: $1) ?? true }
+        ClipboardWatcher(pasteboard: pasteboard, quiet: quiet) { [weak self] in self?.copied($0, from: $1) ?? true }
     }
 
     private func optionsChanged() {
