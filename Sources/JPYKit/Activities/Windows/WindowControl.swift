@@ -8,7 +8,7 @@ struct FrontWindow: Equatable, Sendable {
 }
 
 enum WindowFailure: Error, Equatable {
-    case noAccess, noWindow, fullScreen, fixed, oneDisplay, nothingToRestore
+    case noAccess, noWindow, fullScreen, fixed, oneDisplay, nothingToRestore, noOther
 
     var message: String {
         switch self {
@@ -18,6 +18,7 @@ enum WindowFailure: Error, Equatable {
         case .fixed: "This window cannot move"
         case .oneDisplay: "Only one display"
         case .nothingToRestore: "Nothing to restore"
+        case .noOther: "No other window here"
         }
     }
 }
@@ -53,7 +54,25 @@ actor AccessibilityWindows: WindowControl {
     }
 
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) throws -> FrontWindow {
-        try perform(action, on: window(of: pid), area: area, cycles: cycles)
+        let window = try window(of: pid)
+        return try action == .sideBySide ? pair(window, of: pid, area: area) : perform(action, on: window, area: area, cycles: cycles)
+    }
+
+    private func pair(_ front: AXUIElement, of pid: pid_t, area: SnapArea) throws -> FrontWindow {
+        guard let frame = front.frame, let display = WindowGeometry.display(for: frame, in: area.displays) else { throw WindowFailure.noWindow }
+        if front.isFullScreen { throw WindowFailure.fullScreen }
+        guard front.canSet(kAXPositionAttribute) else { throw WindowFailure.fixed }
+        let behind = ListedWindow.behind(ListedWindow(pid: pid, frame: frame), in: ListedWindow.onScreen(), display: display, of: area.displays)
+        // Some windows cannot move, and asking an app that hangs takes a second.
+        let other = behind.prefix(5).lazy.compactMap { listed in
+            AXUIElement.windows(of: listed.pid).first { window in
+                window != front && window.frame.map { WindowGeometry.isClose($0, listed.frame, tolerance: 2) } == true && window.canSet(kAXPositionAttribute)
+            }
+        }.first
+        guard let other, let otherFrame = other.frame else { throw WindowFailure.noOther }
+        let sides = WindowGeometry.sides(front: frame, other: otherFrame, on: area.displays[display], gap: area.gap)
+        _ = try perform(sides.other, on: other, area: area, cycles: false)
+        return try perform(sides.front, on: front, area: area, cycles: false)
     }
 
     private func perform(_ action: WindowAction, on window: AXUIElement, area: SnapArea, cycles: Bool) throws -> FrontWindow {
