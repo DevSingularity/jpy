@@ -14,6 +14,7 @@ import Testing
     private let controller: NotchController
 
     init() {
+        TestWindows.refusesOtherProcesses
         services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.preferences.values.display = .every
         controller = NotchController(services: services, connected: { [desk] in desk.displays }) { _ in }
