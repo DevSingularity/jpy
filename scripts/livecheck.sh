@@ -3,15 +3,17 @@
 # Usage: scripts/livecheck.sh            what it does, about 100 seconds
 #        scripts/livecheck.sh --measure  processor, memory and opening, in a release build
 #        scripts/livecheck.sh --keys     what each key costs in Search and the clipboard, in a release build
+#        scripts/livecheck.sh --speed    every frame of opening, closing and turning pages, and long lists, in a release build
 # Keyboard checks run only while the screen is locked or on GitHub, when no typing can be taken from you.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
 out=$(mktemp -d "${TMPDIR:-/tmp}/jpy-livecheck.XXXXXX")
 trap 'pkill -f "$out/livecheck" || true' EXIT
-modes=(behave windows search); build=.build/debug
-if [[ "${1:-}" == --measure || "${1:-}" == --keys ]]; then
-  modes=(nothing clocks timer open system rounds memory); [[ "$1" == --keys ]] && modes=(keys)
+modes=(behave windows search letters); build=.build/debug
+if [[ "${1:-}" == --measure || "${1:-}" == --keys || "${1:-}" == --speed ]]; then
+  modes=(nothing clocks timer open system rounds memory)
+  if [[ "$1" == --keys ]]; then modes=(keys); elif [[ "$1" == --speed ]]; then modes=(speed-notch speed-motion speed-views speed-search); fi
   build=.build/live/release
   swift build -c release -Xswiftc -enable-testing --scratch-path .build/live 2>&1 | tail -1
 else

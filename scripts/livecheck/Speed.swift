@@ -152,9 +152,14 @@ extension Check {
             services.preferences.values.pages = [Page(left: activity), Page(left: activity == .timer ? .notes : .timer)]
             services.state.pageIndex = 0
             await wait(0.2)
-            for _ in 0..<rounds {
+            for round in 0..<rounds {
                 pointer = CGPoint(x: Self.laptop.axis, y: 900)
                 opens.append(await frames.measure(for: 0.5, self) { controller.openShown(on: laptop) })
+                if round == 0 {
+                    await wait(0.5)
+                    let rest = await frames.measure(for: 1, self) {}
+                    report("a second of rest on \(activity.title), \(rest.passes.filter { $0.instructions > 2 }.count) redraws", rest.total)
+                }
                 services.select(page: 1)
                 await wait(0.35)
                 turns.append(await frames.measure(for: 0.35, self) { services.select(page: 0) })
@@ -331,27 +336,29 @@ extension Check {
 
     /// The four of the five budgets that need a running notch, for `scripts/speed.sh`. Launch is the fifth.
     func budgets(rounds: Int = 3) async {
+        print(String(format: "rate | %.2f", Self.instructionsPerMillisecond()))
         _ = await ManyFiles().files(named: ["zz"], opened: false)
         fill()
         pretendKeyboard()
         controller.start()
-        await wait(2)
+        // By then the first page was drawn once where nobody sees it.
+        await wait(3)
         let frames = Frames()
-        func opening(_ act: () -> Void) async -> Work {
+        func opening(_ name: String, _ act: () -> Void) async {
             var longest: [Work] = []
             // The first round also loads fonts and symbols, once for each launch.
             for round in 0...rounds {
                 pointer = CGPoint(x: Self.laptop.axis, y: 900)
                 let opened = await frames.measure(for: 0.6, self, act)
-                if round > 0 { longest.append(opened.longest) }
+                if round > 0 { longest.append(opened.longest) } else { report("the first time, \(name)", opened.longest) }
                 controller.close()
                 // Until it has faded, the old panel is taken again, which costs nothing.
                 await wait(1)
             }
-            return middle(longest)
+            budget(name, middle(longest))
         }
-        budget("open", await opening { controller.openShown(on: laptop, at: CGPoint(x: Self.laptop.axis, y: 940)) })
-        budget("search", await opening { controller.toggle(.quick) })
+        await opening("open") { controller.openShown(on: laptop, at: CGPoint(x: Self.laptop.axis, y: 940)) }
+        await opening("search") { controller.toggle(.quick) }
 
         let (quick, host, window) = await fullSearch()
         var keys: [Work] = []
@@ -379,11 +386,10 @@ extension Check {
     /// Printed as "budget | name | millions of instructions". Without a counter, as on a virtual Mac, the time is compared with work whose size is known.
     private func budget(_ name: String, _ work: Work) {
         let counts = work.instructions > 0 && arguments.count < 4
-        if arguments.count > 3 { print("  reference: \(Self.referenceWork())") }
         print(String(format: "budget | %@ | %.1f | %@", name, counts ? work.instructions : work.ms * Self.instructionsPerMillisecond(), counts ? "counted" : "timed"))
     }
 
-    /// The best of a few, in millions. The work is what drawing mostly does: small objects, strings and dictionaries.
+    /// The best of a few, in millions.
     private static func instructionsPerMillisecond() -> Double {
         reference / (0..<9).map { _ in referenceWork().ms }.min()!
     }
@@ -393,7 +399,8 @@ extension Check {
         for number in 0..<4000 { words["word \(number % 700)", default: 0] += number }
         return withExtendedLifetime(words) { .now - start }
     }
-    private static let reference = 6.0
+    /// What drawing gets done in the time this takes, in millions. Fewer than the 20 it is made of, because drawing waits for memory more often.
+    private static let reference = 7.5
 
     /// Letters that arrive before Search has drawn once. All of them have to end up in the field.
     func earlyLetters() async {
