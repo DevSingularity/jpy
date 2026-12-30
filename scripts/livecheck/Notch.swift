@@ -78,6 +78,8 @@ extension Check {
         await swipe(dx: 0, dy: 60)
         await wait(0.6)
         expect("a second swipe down changes nothing", isOpen && state.pageIndex == page)
+        await swipe(dx: 0, dy: -80)
+        expect("a swipe up closes", !isOpen)
         await closed()
         (services.preferences.values.opensOnHover, services.preferences.values.hoverDelay) = (true, 1)
         enter(camera)

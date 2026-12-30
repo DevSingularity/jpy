@@ -1,6 +1,21 @@
 import AppKit
 import SwiftUI
 
+private extension NSView {
+    /// A list longer than its tile, or a script, that takes a vertical scroll at this point of the window.
+    func scrolls(at point: CGPoint) -> Bool {
+        guard !isHiddenOrHasHiddenAncestor, convert(bounds, to: nil).contains(point) else { return false }
+        if self is ScriptPointer.Catcher { return true }
+        if let scroll = self as? NSScrollView, let document = scroll.documentView, document.frame.height > scroll.contentSize.height + 1 { return true }
+        return subviews.contains { $0.scrolls(at: point) }
+    }
+}
+
+extension Services {
+    /// With the other option of the shelf, it is open before the file gets here.
+    var growsForFiles: Bool { preferences.values.growsForFiles && !preferences.values.shelfOptions.opensOnDrag }
+}
+
 /// Decides where the island hangs, when it opens and when it closes. One display at a time shows the open panel.
 @MainActor
 final class NotchController {
@@ -15,7 +30,10 @@ final class NotchController {
 
     private let hover = HoverDelay()
     private let outside = OutsideWatch()
-    private var pointerHasEntered = false
+    private var leaving = Leaving()
+    private var landing: LandingWatch?
+    private var landingWatch: ChoiceWatch<Bool>?
+    private let feel: @MainActor () -> Void
     private var holds = HoldCount()
     private var isMenuOpen = false
     /// By a click, a swipe, a shortcut or the menu. The pointer resting on the camera is no reason to take a key from the app in front.
@@ -57,11 +75,12 @@ final class NotchController {
     }
 
     init(services: Services, connected: @escaping @MainActor () -> [NotchDisplay] = NotchDisplay.connected, pointer: Pointer = Pointer(),
-         escapeKey: EscapeKey = EscapeKey(), openSettings: @escaping (SettingsSection) -> Void) {
+         escapeKey: EscapeKey = EscapeKey(), feel: @escaping @MainActor () -> Void = NotchController.tapTrackpad, openSettings: @escaping (SettingsSection) -> Void) {
         self.services = services
         self.connected = connected
         self.pointer = pointer
         self.escapeKey = escapeKey
+        self.feel = feel
         self.openSettings = openSettings
         placeIslands()
         escapeKey.press = { [weak self] in self?.escape() }
@@ -74,6 +93,7 @@ final class NotchController {
         alerts.start()
         followTheMac()
         rehearse()
+        landingWatch = ChoiceWatch { [services] in services.growsForFiles } onChange: { [weak self] in self?.watchFiles($0) }
         services.shelf.onDrag = { [weak self] drag in
             guard let self else { return }
             switch drag {
@@ -273,10 +293,11 @@ final class NotchController {
         // A view still fading out gives its hold back in a moment, so that one is not forgotten.
         if ProcessInfo.processInfo.systemUptime - closedAt > Theme.settle { holds.open(with: state.holds) }
         let layout = NotchLayout.open(island.place.metrics, isTall: state.tall != nil)
-        pointerHasEntered = island.contains(pointer.location(), layout)
+        leaving = Leaving(hasEntered: island.contains(pointer.location(), layout))
         island.fit(layout)
         state.openDisplay = island.display.id
         state.phase = .open
+        state.landing = nil
         hideTasks[island.display.id]?.cancel()
         arrange(island)
         outside.start(onClick: { [weak self] in self?.closeIfPointerOutside() }, onTick: { [weak self] in self?.watchPointer() })
@@ -348,6 +369,7 @@ final class NotchController {
                    delay: services.preferences.values.hoverDelay) { [weak self] in
             guard let self, state.phase == .closed, !pointer.isPressed(), isReaching(for: island) else { return }
             openShown(on: island, at: pointer.location(), onPurpose: false)
+            tap()
         }
     }
 
@@ -375,13 +397,11 @@ final class NotchController {
         isMenuOpen || holds.isHeld(state.holds) || services.mirror.phase == .starting
     }
 
-    private func watchPointer() {
+    func watchPointer() {
         guard let island = openIsland else { return close() }
-        if island.contains(pointer.location(), services.layout(at: island.place), tolerance: 10) {
-            pointerHasEntered = true
-        } else if pointerHasEntered, !isHeldOpen(), !pointer.isPressed(), !island.panel.isTyping, state.tall == nil || !island.panel.isKeyWindow {
-            close()
-        }
+        let isInside = island.contains(pointer.location(), services.layout(at: island.place), tolerance: 10)
+        let mayClose = !isHeldOpen() && !pointer.isPressed() && !island.panel.isTyping && (state.tall == nil || !island.panel.isKeyWindow)
+        if leaving.look(isInside: isInside, mayClose: mayClose) { close() }
     }
 
     /// Somebody clicked elsewhere or went to another app.
@@ -414,7 +434,10 @@ final class NotchController {
         switch direction {
         case .left where hasPages: services.step(by: 1)
         case .right where hasPages: services.step(by: -1)
-        case .down where !isOpen: openShown(on: island, at: pointer.location())
+        case .down where !isOpen:
+            openShown(on: island, at: pointer.location())
+            tap()
+        case .up where hasPages: swipeUp(on: island, over: window.contentView, at: event.locationInWindow)
         default: break
         }
         return swipe.isHorizontal && hasPages
@@ -423,8 +446,47 @@ final class NotchController {
     func dragEntered(on island: Island? = nil) {
         // Search and the clipboard cover the shelf.
         state.tall = nil
+        let isNew = state.phase == .closed
         show(on: island ?? self.island(for: nil), solo: .shelf)
         state.isDropTarget = true
+        if isNew { tap() }
+    }
+
+    /// The counterpart of the swipe down. What scrolls under the fingers keeps the gesture.
+    func swipeUp(on island: Island, over content: NSView?, at point: CGPoint) {
+        guard !isHeldOpen(), !island.panel.isTyping, content?.scrolls(at: point) != true else { return }
+        close()
+    }
+
+    /// A finger is on the trackpad while it hovers, swipes or drags. After a click it would be lost in the click.
+    private func tap() {
+        if services.preferences.values.tapsTrackpad { feel() }
+    }
+
+    nonisolated static let tapTrackpad: @MainActor () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+
+    // MARK: Files on their way
+
+    private func watchFiles(_ wants: Bool) {
+        landing?.stop()
+        landing = nil
+        fileMoved(isNear: false)
+        guard wants else { return }
+        landing = LandingWatch { [weak self] in self.map { $0.islandNear($0.pointer.location()) != nil } ?? false } onChange: { [weak self] in self?.fileMoved(isNear: $0) }
+    }
+
+    /// Close enough to mean the notch, and a little further before it shrinks again.
+    private func islandNear(_ point: CGPoint) -> Island? {
+        islands.values.first { island in
+            let reach: CGFloat = state.landing == island.display.id ? 60 : 40
+            return !filled.contains(island.display.id) && NotchLayout.landing(island.place.metrics).islandFrame(on: island.display)
+                .insetBy(dx: -reach, dy: -reach).contains(CGPoint(x: point.x, y: min(point.y, island.display.frame.maxY - 1)))
+        }
+    }
+
+    func fileMoved(isNear: Bool) {
+        let near = isNear && state.phase == .closed ? islandNear(pointer.location())?.display.id : nil
+        if state.landing != near { state.landing = near }
     }
 
     func dragExited() { state.isDropTarget = false }

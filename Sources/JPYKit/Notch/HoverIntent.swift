@@ -67,6 +67,21 @@ final class HoverDelay {
     }
 }
 
+/// The panel closes on the second look outside, so cutting a corner on the way to a button does not close it.
+struct Leaving {
+    private var hasEntered: Bool
+    private var looks = 0
+
+    init(hasEntered: Bool = false) { self.hasEntered = hasEntered }
+
+    /// Returns true when the pointer has really left. Where the panel must stay, leaving starts again.
+    mutating func look(isInside: Bool, mayClose: Bool) -> Bool {
+        if isInside { hasEntered = true }
+        looks = hasEntered && !isInside && mayClose ? looks + 1 : 0
+        return looks > 1
+    }
+}
+
 /// Follows clicks in other apps and the pointer, only while the panel is open.
 @MainActor
 final class OutsideWatch {

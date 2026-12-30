@@ -26,6 +26,8 @@ final class NotchState {
     var solo: ActivityID?
     var tall: Tall?
     var isDropTarget = false
+    /// The display whose closed island has grown for a file that is near.
+    var landing: CGDirectDisplayID?
     /// The display that shows the open panel. The others keep the closed island.
     var openDisplay: CGDirectDisplayID?
     var metrics = NotchMetrics.sample
@@ -103,6 +105,13 @@ struct NotchLayout: Equatable {
         return withWings(wing, metrics, radius, hasBubble: items.count > 1, hasJoin: hasJoin, joinWidth: joinWidth)
     }
 
+    /// Room to drop a file, below the camera if there is one and a little to its sides. Lower, it would cover the tabs of the window under it.
+    static func landing(_ metrics: NotchMetrics) -> NotchLayout {
+        let flare: CGFloat = metrics.isFloating ? 0 : 8
+        return NotchLayout(size: CGSize(width: metrics.notchWidth + 64 + flare * 2, height: metrics.height + (metrics.hasNotch ? 30 : 20)), flare: flare, radius: 18, wing: 0, hasBubble: false,
+                           lift: metrics.isFloating ? floatingLift : 0)
+    }
+
     private static func withWings(_ wing: CGFloat, _ metrics: NotchMetrics, _ radius: CGFloat,
                                   hasBubble: Bool = false, isOneSided: Bool = false, hasJoin: Bool = false, joinWidth: CGFloat = 60) -> NotchLayout {
         let flare: CGFloat = 6
@@ -150,9 +159,15 @@ extension Services {
         state.phase == .open && (place == nil || place?.display == state.openDisplay)
     }
 
+    func isLanding(at place: IslandPlace?) -> Bool {
+        guard state.phase == .closed, let landing = state.landing else { return false }
+        return place == nil || place?.display == landing
+    }
+
     func layout(at place: IslandPlace? = nil) -> NotchLayout {
         let metrics = place?.metrics ?? state.metrics
         guard !isOpen(at: place) else { return .open(metrics, isTall: state.tall != nil) }
+        guard !isLanding(at: place) else { return .landing(metrics) }
         let closed = whileClosed(at: place)
         return .closed(metrics, items: closed.items, hud: closed.hud, isOneSided: preferences.values.keepsRightSideFree,
                        hasJoin: closed.offer != nil, joinWidth: (closed.offer?.width ?? 48) + 12)
