@@ -78,6 +78,15 @@ final class AgentsModel: ActivityModel {
                                        limits: snapshots.mapValues(\.limits), runs: snapshots.values.flatMap(\.runs))
     }
 
+    /// Two sessions that report live, one of them with a question.
+    func showDemoWaiting() {
+        for (kind, folder, minutes) in [(AgentEvent.Kind.prompt, "sample-project", 12.0), (.permission, "sample-site", 3)] {
+            var event = AgentEvent(tool: kind == .prompt ? .codex : .claude, kind: kind, session: folder)
+            event.folder = "/work/\(folder)"
+            live.receive(event, now: now.addingTimeInterval(-minutes * 60))
+        }
+    }
+
     private func observePreferences() {
         guard !watchingPreferences, !demo, running || visible else { return }
         watchingPreferences = true

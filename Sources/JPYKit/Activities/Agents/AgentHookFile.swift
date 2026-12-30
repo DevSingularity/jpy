@@ -4,12 +4,13 @@ import Foundation
 /// The settings file of one tool. Written only after a backup, and only when nobody changed it meanwhile.
 struct AgentHookFile: Sendable {
     enum Problem: Error, Equatable {
-        case noTool, unreadable, changed, notWritten
+        case noTool, unreadable, locked, changed, notWritten
 
         var text: String {
             switch self {
             case .noTool: "Not found on this Mac. Start it once, then come back."
             case .unreadable: "jpy can’t read this file safely, so it leaves it alone. You can still copy the lines."
+            case .locked: "This file is read-only or has a second name, so jpy leaves it alone. You can still copy the lines."
             case .changed: "The file changed at the same moment. Try again."
             case .notWritten: "The file could not be saved. Nothing was changed."
             }
@@ -91,6 +92,9 @@ struct AgentHookFile: Sendable {
     private func save(_ new: Data?, over old: Data?, now: Date) throws -> URL? {
         var copy: URL?
         if let old {
+            // Swapping the file would unlock it, or cut it off from its other name.
+            var info = stat()
+            guard stat(target.path, &info) == 0, info.st_nlink == 1, access(target.path, W_OK) == 0 else { throw Problem.locked }
             // Two changes can fall into the same second, and a copy never replaces another one.
             let places = (0..<5).map { URL(fileURLWithPath: "\(url.path).before-jpy-\(Self.stamp(now + Double($0)))") }
             // Settings can hold keys, so nobody else may read the copy.

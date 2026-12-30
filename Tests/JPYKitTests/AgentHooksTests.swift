@@ -237,6 +237,43 @@ struct AgentHooksTests {
         }
     }
 
+    /// Swapping such a file would unlock it, or cut it off from its other name.
+    @Test func lockedAndSharedFilesAreLeftAlone() throws {
+        try inFolder { folder in
+            let file = AgentHookFile(url: folder.appending(path: "settings.json"), hooks: hooks), other = folder.appending(path: "dotfile.json")
+            try Data(settings.utf8).write(to: file.url)
+            for (mode, isShared) in [(0o444, false), (0o600, true)] {
+                #expect(chmod(file.url.path, mode_t(mode)) == 0)
+                if isShared { try FileManager.default.linkItem(at: file.url, to: other) }
+                #expect(throws: AgentHookFile.Problem.locked) { try file.add() }
+                #expect(try file.state() == .absent && Data(contentsOf: file.url) == Data(settings.utf8))
+                #expect(try names(folder) == (isShared ? ["dotfile.json", "settings.json"] : ["settings.json"]))
+            }
+        }
+    }
+
+    /// The tools and other installers write the whole file again, in their own style and with their own hooks behind jpy's.
+    @Test func linesStillComeOutAfterAnotherProgramRewroteTheFile() throws {
+        func object(_ data: Data) throws -> NSMutableDictionary {
+            try #require(try JSONSerialization.jsonObject(with: data, options: .mutableContainers) as? NSMutableDictionary)
+        }
+        for style: JSONSerialization.WritingOptions in [[], [.prettyPrinted, .sortedKeys]] {
+            func theirs(_ root: NSMutableDictionary) throws -> NSMutableDictionary {
+                let events = try #require(root["hooks"] as? NSMutableDictionary)
+                let list = events["SessionStart"] as? NSMutableArray ?? []
+                list.add(["hooks": [["type": "command", "command": "theirs"]]])
+                events["SessionStart"] = list
+                return root
+            }
+            let written = try JSONSerialization.data(withJSONObject: theirs(object(hooks.adding(to: Data(settings.utf8)))), options: style)
+            #expect(try hooks.state(of: written) == .installed)
+            let left = try object(#require(try hooks.removing(from: written)))
+            let events = try #require(left["hooks"] as? NSMutableDictionary)
+            for (name, list) in events where (list as? NSArray)?.count == 0 { events.removeObject(forKey: name) }
+            #expect(try left == theirs(object(Data(settings.utf8))))
+        }
+    }
+
     @Test func theScriptGoesOnceNothingCallsIt() throws {
         try inFolder { folder in
             let helper = AgentHelper(folder: folder.appending(path: "agents")), tool = folder.appending(path: "tool")

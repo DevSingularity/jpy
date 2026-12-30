@@ -282,7 +282,7 @@ extension ActivityID {
         case .weather: ["Forecast", "Temperature", "Rain"]
         case .timer: ["Stopwatch", "Pomodoro", "Focus session", "Alarm"]
         case .shelf: ["Files", "Drop zone", "Tray"]
-        case .agents: ["Claude", "Codex", "Tokens", "Usage limits"]
+        case .agents: ["Claude", "Codex", "Tokens", "Usage limits", "Coding sessions"]
         case .system: ["CPU", "Memory", "RAM", "Network", "Activity"]
         case .mirror: ["Camera", "Webcam"]
         case .tasks: ["To do", "Todo", "Reminders", "Todoist", "Linear"]

@@ -232,7 +232,7 @@ struct AgentLiveTests {
     }
 
     @Test func olderSavedOptionsKeepTheirValuesAndGetSafeDefaults() throws {
-        let defaults = try #require(UserDefaults(suiteName: "jpy-agents-\(UUID().uuidString)"))
+        let defaults = MemoryDefaults()
         let saved = #"{"agentsOptions":{"tools":["claude"],"compact":"both","hero":"tokens","showsPace":false,"lowLimitPercent":5,"showsProject":false,"warnsAboutLimits":false}}"#
         defaults.set(Data(saved.utf8), forKey: Preferences.key)
         let options = Preferences(defaults: defaults).values.agentsOptions

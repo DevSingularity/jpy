@@ -65,6 +65,7 @@ import Testing
         },
         panel("completed task") { $0.state.solo = .tasks; $0.tasks.toggle($0.tasks.items[0]) },
         panel("five tools") { $0.state.solo = .tools; $0.preferences.values.toolsOptions.tools = [.awake, .color, .microphone, .disks, .plainText] },
+        panel("waiting session") { $0.state.solo = .agents; $0.agents.showDemoWaiting() },
         panel("selected files") { $0.state.solo = .shelf; $0.shelf.selectAll() },
         panel("cleared shelf") { $0.state.solo = .shelf; $0.shelf.clear() },
         panel("no script") { $0.state.solo = .prompter; $0.prompter.text = "" },

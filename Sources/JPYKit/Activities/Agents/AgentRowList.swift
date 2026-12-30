@@ -6,15 +6,23 @@ struct AgentRowList: View {
     let now: Date
     let showsProject: Bool
     let show: (AgentSessionID) -> Void
+    @FocusState private var focused: AgentSessionID?
 
     var body: some View {
         if rows.isEmpty {
             Notice(symbol: "terminal", title: "No sessions in the last hour")
         } else {
-            FadingScroll {
-                VStack(spacing: 2) {
-                    ForEach(rows) { AgentRowView(row: $0, now: now, showsProject: showsProject, show: show) }
+            ScrollViewReader { proxy in
+                FadingScroll {
+                    VStack(spacing: 2) {
+                        ForEach(rows) { row in
+                            AgentRowView(row: row, now: now, showsProject: showsProject, show: show)
+                                .focused($focused, equals: row.id)
+                        }
+                    }
                 }
+                .arrowKeys(through: rows.filter(\.isLive).map(\.id), focus: $focused)
+                .onChange(of: focused) { if let focused { proxy.scrollTo(focused) } }
             }
         }
     }
@@ -35,8 +43,9 @@ private struct AgentRowView: View {
             Button { show(row.id) } label: {
                 line.background(hovering ? Theme.raisedHover : .clear, in: .rect(cornerRadius: 10, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BareButtonStyle())
             .onHover { hovering = $0 }
+            .onKeyPress(.return) { show(row.id); return .handled }
             .help("\(row.state.help) Click to go to its terminal.")
             .accessibilityLabel(name)
             .accessibilityValue(row.status(at: now))

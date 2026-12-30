@@ -82,6 +82,14 @@ enum Renderer {
             }
         }
         for isHalf in [true, false] {
+            island("agents-waiting\(isHalf ? "-half" : "")") { services in
+                services.preferences.values.pages = [Page(left: .agents, right: isHalf ? .calendar : nil)]
+                services.agents.showDemoWaiting()
+                services.state.phase = .open
+            }
+        }
+        island("agents-waiting-closed", height: 60) { $0.agents.showDemoWaiting() }
+        for isHalf in [true, false] {
             func script(_ name: String, _ show: (PrompterModel) -> Void) {
                 island("prompter-\(name)\(isHalf ? "-half" : "")") { services in
                     services.state.phase = .open
@@ -170,6 +178,10 @@ enum Renderer {
             }
         }
         renderShortcuts(to: folder)
+        let following = demoServices()
+        following.preferences.values.agentsOptions.followsSessions = true
+        write(Form { AgentLiveSettings(model: following.agents) }.formStyle(.grouped).frame(width: 560, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 560, height: 900), to: folder.appending(path: "settings-agents-following.png"))
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
             let navigation = SettingsNavigation()

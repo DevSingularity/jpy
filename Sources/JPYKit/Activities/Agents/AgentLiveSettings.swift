@@ -61,7 +61,7 @@ private struct AgentHookSetup: View {
                 LabeledContent("File") { Text(verbatim: file.url.path).textSelection(.enabled) }
                 switch state {
                 case .success(.absent): Text("Not added yet.")
-                case .success(.partial): Text("The lines are from another version of jpy.")
+                case .success(.partial): Text(isWanted ? "The lines are from another version of jpy." : "jpy’s lines are still in the file.")
                 case .success(.installed): Label("Added", systemImage: "checkmark")
                 case .failure(let problem): Caution(problem.text)
                 }
@@ -131,7 +131,10 @@ private struct AgentHookSetup: View {
                 if adds { try helper.install() }
                 let copy = try adds ? file.add() : file.remove()
                 let kept = copy.map { " A copy of the file as it was is \($0.lastPathComponent)." } ?? ""
-                if adds { return "New sessions use the lines.\(kept)" }
+                if adds {
+                    let start = file.hooks.tool == .claude ? "Claude Code uses the lines from now on, also in open sessions." : "New sessions use the lines once you trust them."
+                    return start + kept
+                }
                 let rest = try file.mentionsScript() ? " Another line still runs jpy’s hook.pl. Somebody changed it, so jpy leaves it to you." : ""
                 if !isWanted { Self.cleanUp(helper) }
                 return "jpy’s lines are gone.\(kept)\(rest)"
