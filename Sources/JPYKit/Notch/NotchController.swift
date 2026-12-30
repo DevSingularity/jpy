@@ -12,8 +12,10 @@ private extension NSView {
 }
 
 extension Services {
-    /// With the other option of the shelf, it is open before the file gets here.
-    var growsForFiles: Bool { preferences.values.growsForFiles && preferences.values.shelfOptions.opensOnDrag != .always }
+    /// With the other option of the shelf, it is open before the file gets here. Not in use, it opens nothing.
+    var growsForFiles: Bool {
+        preferences.values.growsForFiles && !(preferences.values.shelfOptions.opensOnDrag == .always && preferences.values.running.contains(.shelf))
+    }
 }
 
 /// Decides where the island hangs, when it opens and when it closes. One display at a time shows the open panel.
@@ -40,6 +42,7 @@ final class NotchController {
     private var isWanted = false
     private let escapeKey: EscapeKey
     private var swipe = SwipeTracker()
+    private var isOpeningClick = false
     private var eventMonitor: Any?
     private var choiceWatch: ChoiceWatch<Choices>?
     private var fullscreen: FullscreenWatch?
@@ -92,6 +95,7 @@ final class NotchController {
         privacy = ChoiceWatch { [services] in services.hidesFromCapture } onChange: { [weak self] in self?.scriptIsShown($0) }
         alerts.start()
         services.devices.canBeSeen = { [weak self] in self?.isInSight ?? true }
+        services.hardware.canBeSeen = { [weak self] in self?.isInSight ?? true }
         followTheMac()
         rehearse()
         landingWatch = ChoiceWatch { [services] in services.growsForFiles } onChange: { [weak self] in self?.watchFiles($0) }
@@ -135,6 +139,8 @@ final class NotchController {
         displays = found.showing(values.display)
         if state.phase == .open, !displays.contains(where: { $0.id == state.openDisplay }) { close() }
         for (id, island) in islands where !displays.contains(where: { $0.id == id }) {
+            // Closing over a full screen app looks again a moment later, and would bring it back.
+            hideTasks.removeValue(forKey: id)?.cancel()
             island.remove()
             islands[id] = nil
         }
@@ -194,10 +200,13 @@ final class NotchController {
         islands.values.forEach(arrange)
     }
 
-    /// False while every island is hidden behind a full screen app, and while the Mac is locked or its display is off.
+    /// Alerts show on a closed island, and not behind a full screen app.
+    var alertDisplays: [NotchDisplay] { displays.filter { !filled.contains($0.id) && openIsland?.display.id != $0.id } }
+
+    /// False while no island can show an alert, and while the Mac is locked or its display is off.
     var isInSight: Bool {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return session?["CGSSessionScreenIsLocked"] as? Bool != true && displays.contains { !filled.contains($0.id) && CGDisplayIsAsleep($0.id) == 0 }
+        return session?["CGSSessionScreenIsLocked"] as? Bool != true && alertDisplays.contains { CGDisplayIsAsleep($0.id) == 0 }
     }
 
     private var primary: Island? { displays.first.flatMap { islands[$0.id] } }
@@ -224,7 +233,12 @@ final class NotchController {
             controller.syncEscape()
         }
         // Until the next turn the old window still counts as the one with the keyboard.
-        observe(NotificationCenter.default, [NSWindow.didResignKeyNotification]) { controller in Task { controller.syncEscape() } }
+        observe(NotificationCenter.default, [NSWindow.didResignKeyNotification]) { controller in
+            Task {
+                controller.keyboardLeft()
+                controller.syncEscape()
+            }
+        }
         observe(NSWorkspace.shared.notificationCenter, [NSWorkspace.didActivateApplicationNotification]) { $0.closeIfPointerOutside() }
         observe(NSWorkspace.shared.notificationCenter, [NSWorkspace.activeSpaceDidChangeNotification]) { $0.islands.values.forEach($0.arrange) }
         closeWhenNobodyIsThere()
@@ -411,6 +425,13 @@ final class NotchController {
         if leaving.look(isInside: isInside, mayClose: mayClose) { close() }
     }
 
+    /// A text view keeps the focus after the keyboard went to another app, and a note holds the panel for as long as it has it.
+    func keyboardLeft() {
+        guard state.tall == nil, let panel = openIsland?.panel, !panel.isKeyWindow, NSApplication.shared.keyWindow == nil, panel.firstResponder is NSTextView else { return }
+        panel.makeFirstResponder(nil)
+        leaving = Leaving(hasEntered: true)
+    }
+
     /// Somebody clicked elsewhere or went to another app.
     private func closeIfPointerOutside() {
         guard let island = openIsland, !isHeldOpen(), !island.contains(pointer.location(), services.layout(at: island.place)) else { return }
@@ -419,14 +440,21 @@ final class NotchController {
 
     // MARK: Events
 
+    func clicked(on island: Island, at point: CGPoint) {
+        openShown(on: island, at: point)
+        isOpeningClick = true
+    }
+
     /// Returns true when the event was used.
-    private func handle(_ event: NSEvent) -> Bool {
+    func handle(_ event: NSEvent) -> Bool {
         guard let window = event.window, let island = island(for: window) else { return false }
         let isOpen = isOpen(on: island)
         // Hovering opens before the click arrives, so a click on the panel says the same as one on the closed island.
         if event.type == .leftMouseDown {
             if isOpen { want() }
-            return false
+            if event.clickCount < 2 { isOpeningClick = false }
+            // The second click of two is not for the button that is under it by now.
+            return isOpen && isOpeningClick
         }
         if event.type == .keyDown {
             // Escape belongs to the input method while it composes a word.
@@ -484,11 +512,10 @@ final class NotchController {
 
     /// Close enough to mean the notch, and a little further before it shrinks again.
     private func islandNear(_ point: CGPoint) -> Island? {
-        islands.values.first { island in
-            let reach: CGFloat = state.landing == island.display.id ? 60 : 40
-            return !filled.contains(island.display.id) && NotchLayout.landing(island.place.metrics).islandFrame(on: island.display)
-                .insetBy(dx: -reach, dy: -reach).contains(CGPoint(x: point.x, y: min(point.y, island.display.frame.maxY - 1)))
-        }
+        // A display above this one is near too, but a file there is on its way elsewhere.
+        guard let display = displays.under(point), !filled.contains(display.id), let island = islands[display.id] else { return nil }
+        let reach: CGFloat = state.landing == display.id ? 60 : 40
+        return NotchLayout.landing(island.place.metrics).islandFrame(on: display).insetBy(dx: -reach, dy: -reach).contains(point) ? island : nil
     }
 
     func fileMoved(isNear: Bool) {

@@ -243,7 +243,7 @@ Press ⌥Space in any app. If another app already has it, Welcome and Settings, 
 
 ![The volume shown in the notch](images/alert.jpg)
 
-Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Replace system alerts**, because macOS shows its own. Agents, Devices and Countdowns show their warnings there too, each with its own option.
+Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Replace system alerts**, because macOS shows its own. In full screen and while jpy is open the keys still get the display of macOS, because the closed notch is not there to show it. Agents, Devices and Countdowns show their warnings there too, each with its own option.
 
 **Options:** each alert on or off (volume, brightness, keyboard light, headphones, power connected or disconnected, low battery and at what level), a bar or only the number, how long they stay, and whether they replace the ones macOS shows.
 

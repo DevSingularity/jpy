@@ -30,7 +30,8 @@ struct NotchRootView: View {
             // Reduce Motion swaps one shape for the other in a fade, and nothing travels.
             .id(reduceMotion && isOpen)
             .transition(.opacity)
-            .animation(reduceMotion ? Theme.content : nil, value: isOpen)
+            // `Theme.content` is instant then, which is right for numbers and a flash for the panel.
+            .animation(reduceMotion ? .easeOut(duration: 0.18) : nil, value: isOpen)
             .appearance(services.preferences.values.appearanceOptions, hasCamera: metrics.hasNotch)
             .environment(\.colorScheme, .dark)
             .ignoresSafeArea()

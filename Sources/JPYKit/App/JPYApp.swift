@@ -52,7 +52,7 @@ public enum JPYApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let services: Services
-    private var notch: NotchController?
+    var notch: NotchController?
     private var hotKeys: HotKeyCenter?
     private var clicker: ClickerKeys?
     private var statusItem: NSStatusItem?
@@ -221,6 +221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// A task on its way gets a moment to arrive. Out of sight, because for the person jpy has quit.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Left open out of sight, it would keep Escape from every other app until the end.
+        notch?.close()
         guard services.tasks.prepareToQuit() else { return .terminateNow }
         let panels: [NSWindow] = (notch?.islands.values.map(\.panel) ?? []) + services.standalone.open.values.map(\.panel)
         let shown = (panels + [settingsWindow, welcomeWindow].compactMap { $0 }).filter(\.isVisible)
