@@ -30,13 +30,14 @@ enum UpdateFailure: Error, Equatable {
 struct ReleaseFeed: Sendable {
     var send: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
-    static let live: ReleaseFeed = {
+    static let live = ReleaseFeed { try await session.data(for: $0) }
+
+    private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = 15
-        let session = URLSession(configuration: configuration)
-        return ReleaseFeed { try await session.data(for: $0) }
+        return URLSession(configuration: configuration)
     }()
 
     static let request: URLRequest = {

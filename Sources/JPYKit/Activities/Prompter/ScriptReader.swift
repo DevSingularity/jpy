@@ -118,6 +118,8 @@ struct ScriptReader: View {
                 let distance = lines[index].top + 0.5 - position
                 Text(Self.styled(lines[index], word: index == current ? word : nil))
                     .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                    // `ScriptLayout` measured the lines in these letters.
+                    .fontDesign(.rounded)
                     .fixedSize()
                     .frame(height: lineHeight)
                     .opacity(Self.brightness(distance))

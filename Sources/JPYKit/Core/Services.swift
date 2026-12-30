@@ -96,6 +96,7 @@ final class Services {
     func view(for activity: ActivityID, size: ActivitySize, state window: NotchState? = nil) -> some View {
         tile(for: activity, size: size, state: window ?? state)
             .modifier(TileFocus(isFirst: window != nil || (state.solo ?? currentPage.left) == activity))
+            .environment(\.component, activity).appearance(preferences.values.appearanceOptions)
     }
 
     @ViewBuilder
