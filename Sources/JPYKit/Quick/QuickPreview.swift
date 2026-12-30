@@ -42,6 +42,8 @@ struct QuickPreview: View {
         case .script(let script):
             centred(title: model.question ?? script.title, note: model.question == nil ? model.result ?? script.summary ?? script.package ?? (script.path as NSString).abbreviatingWithTildeInPath : "Press Return again to run it.") { QuickIcon(item: item, size: 72) }
         case .snippet(let snippet): text(snippet)
+        case .answer(let answer) where !answer.isResult:
+            centred(title: answer.result, note: answer.note ?? answer.question) { QuickIcon(item: item, size: 72) }
         case .answer(let answer): result(answer)
         }
     }
@@ -69,7 +71,13 @@ struct QuickPreview: View {
 
     @ViewBuilder
     private func result(_ answer: QuickAnswer) -> some View {
-        if answer.isLong { reading(answer.question, answer.copy) } else { number(answer) }
+        if let picture = answer.picture.flatMap(NSImage.init(data:)) {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(nsImage: picture).resizable().interpolation(.none).scaledToFit().clipShape(.rect(cornerRadius: 6, style: .continuous)).accessibilityLabel("QR code")
+                Text(answer.question).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(3).truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if answer.isLong { reading(answer.question, answer.copy) } else { number(answer) }
     }
 
     private func reading(_ title: String, _ text: String) -> some View {
@@ -85,7 +93,7 @@ struct QuickPreview: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(answer.question).font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(3)
             Text(answer.result).font(.islandHero).lineLimit(2).minimumScaleFactor(0.5)
-            if let note = answer.note { Text(note).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(2) }
+            if let note = answer.note { Text(note).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(5) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }

@@ -22,7 +22,7 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
-        case .answers: "Sums, units, times, dates and define with a word"
+        case .answers: if #available(macOS 15, *) { "Sums, units, currencies, times, dates, and words after define, translate or qr" } else { "Sums, units, currencies, times, dates, and words after define or qr" }
         case .apps: "Everything in your Applications folders"
         case .commands: "Windows, components, timer 10, task call Sam"
         case .agenda: "Calendar for today and tomorrow, and tasks due today"
@@ -62,6 +62,8 @@ struct QuickOptions: Codable, Equatable {
     var offersCopied = true
     /// Nothing is looked for until somebody adds one.
     var scriptFolders: [String] = []
+    /// A language of macOS, such as "de". nil is the other language of this Mac.
+    var translatesInto: String?
 
     var shown: [QuickKind] { order.filter { !hidden.contains($0) } }
 
@@ -84,6 +86,7 @@ extension QuickOptions {
         keepsOrder = (try? values.decode(Bool.self, forKey: .keepsOrder)) ?? false
         offersCopied = (try? values.decode(Bool.self, forKey: .offersCopied)) ?? true
         scriptFolders = (try? values.decode([String].self, forKey: .scriptFolders)) ?? []
+        translatesInto = try? values.decode(String.self, forKey: .translatesInto)
         showsRecent = (try? values.decode(Bool.self, forKey: .showsRecent)) ?? true
     }
 }

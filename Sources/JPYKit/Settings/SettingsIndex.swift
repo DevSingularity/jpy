@@ -46,6 +46,12 @@ enum SettingsIndex {
         .about: ["Version", "License", "Source code"],
     ]
 
+    /// Not there before macOS 15.
+    private static var translations: [(String, String)] {
+        guard #available(macOS 15, *) else { return [] }
+        return [("Translate into", "Language, Translation, Translator"), ("Languages on this Mac", "Download, Translation, Offline")]
+    }
+
     private static let options: [(SettingsSection, [(String, String)])] = [
         (.general, [
             ("Open at login", "Start, Launch, Startup"), ("Open on hover", "Pointer, Mouse"), ("Hover delay", "Speed, Wait"),
@@ -63,8 +69,8 @@ enum SettingsIndex {
         ]),
         (.pages, [("Leave room for menu bar icons", "Right side, Status icons, Bubble")]),
         (.connections, [("A shared calendar is missing", "Google, Sync, Team calendar")]),
-        (.search, [
-            ("Answers", "Calculator, Units, Dictionary, Define"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
+        (.search, translations + [
+            ("Answers", "Calculator, Units, Currencies, Exchange rates, Dictionary, Define, Password, QR code, Port"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Keywords and shortcuts", "Alias, Hotkey, Abbreviation"), ("Recent things before you type", "Privacy, History"), ("Offer what fits a copy", "Clipboard, Date, Address, Suggestion"), ("What you use", "Forget, Privacy, Habits"),
             ("Import from Raycast", "Choose file, Snippets, Quicklinks"), ("Add folder…", "Scripts"), ("Scripts", "Raycast, Script commands, Folder, Shell, Python"),
         ]),

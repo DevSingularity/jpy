@@ -21,8 +21,8 @@ struct QuickMatcher {
     var agenda = QuickAgenda()
     /// The ones to switch to, so without the one in use.
     var setups: [Setup] = []
-    /// From the dictionary of macOS, once it was asked for.
-    var definition: QuickAnswer?
+    /// What took a moment to find out.
+    var late: LateAnswer?
     /// What to do with the last copy, before anything is typed.
     var copied: QuickItem?
     var running: () -> [AppEntry] = { [] }
@@ -134,7 +134,8 @@ struct QuickMatcher {
         }
         // What really matches always stands above what was probably meant.
         let sections = [groups, guesses].flatMap { options.keepsOrder ? $0 : $0.sorted { $0.best > $1.best } }.map(\.section)
-        return sections + (sections.isEmpty ? fallback(text) : webSearch(text, unless: sections))
+        let aside = shows(.answers) && late?.isAside == true ? [QuickSection(title: "Answer", items: late?.items ?? [])] : []
+        return sections + (sections.isEmpty ? fallback(text) : webSearch(text, unless: sections)) + aside
     }
 
     /// Snippet keywords can start with ":" too.
@@ -175,7 +176,7 @@ struct QuickMatcher {
     private func group(_ kind: QuickKind, _ search: Search) -> Group? {
         switch kind {
         // An answer is exact, so it beats any match.
-        case .answers: (answer(to: search.text) ?? definition).map { (QuickSection(title: "Answer", items: [.init(content: .answer($0))]), .infinity) }
+        case .answers: answerGroup(search.text)
         case .apps: ranked(kind, apps.map { (.init(content: .app($0.app)), search.score($0.text)) }, search, limit: 8)
         case .commands: ranked(kind, commandMatches(search), search, limit: 6)
         case .snippets: ranked(kind, snippets.map { (.init(content: .snippet($0)), Self.best($0.name, $0.keyword, search)) }, search, limit: 5)
@@ -189,6 +190,14 @@ struct QuickMatcher {
         case .files: fileGroup(search)
         case .pictures: ranked(kind, pictureMatches(search), search, limit: 3)
         }
+    }
+
+    private func answerGroup(_ text: String) -> Group? {
+        if let answer = answer(to: text) { return (QuickSection(title: "Answer", items: [.init(content: .answer(answer))]), .infinity) }
+        guard let late, !late.isAside else { return nil }
+        // Somebody's own keyword means their link.
+        let isOwn = links.contains { $0.takesQuery && $0.query(in: text) != nil }
+        return (QuickSection(title: "Answer", items: late.items), late.isLoose || isOwn ? 0.01 : .infinity)
     }
 
     private func guess(_ kind: QuickKind, _ search: Search) -> Group? {
