@@ -250,6 +250,44 @@ private func device(_ name: String, _ level: Int? = nil, _ kind: Device.Kind = .
         model.setVisible(false)
     }
 
+    @Test func tellsHowLongItLasts() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var use = BatteryUse(level: 60, at: start), now = start
+        func pass(_ minutes: Double, _ level: Int) { now += minutes * 60; use.see(level, at: now) }
+        pass(15, 60)
+        pass(15, 50)
+        #expect(use.left == nil)
+        for _ in 0..<7 { pass(15, 50) }
+        #expect(use.text == nil)
+        pass(15, 40)
+        // Ten percent took two hours.
+        #expect(use.left == 28_800.0 && use.text == "About 8h of use left")
+        // A night asleep is no use.
+        pass(600, 40)
+        #expect(use.left == 28_800.0)
+        for _ in 0..<4 { pass(15, 40) }
+        #expect(use.left == 25_200.0)
+        // Charged, so it starts over.
+        pass(5, 90)
+        #expect(use.left == nil)
+        pass(-60, 80)
+        #expect(use.left == nil && use.level == 80)
+    }
+
+    @Test func useSurvivesARestartAndForgetsWhatIsGone() throws {
+        let defaults = try #require(UserDefaults(suiteName: "jpy-test-\(UUID().uuidString)"))
+        defer { defaults.removeObject(forKey: DevicesModel.useKey) }
+        func make() -> DevicesModel { DevicesModel(preferences: Preferences(defaults: nil), reader: FakeReader(nil), watcher: FakeWatcher(), defaults: defaults) }
+        let first = make(), start = Date(timeIntervalSinceReferenceDate: 0)
+        for step in 0...20 { first.follow([device("Mouse", 90 - step), device("Away", nil, connected: false)], at: start + Double(step) * 600) }
+        #expect(first.timeLeft(device("Mouse", 70)) == "About 12h of use left")
+        #expect(first.timeLeft(device("Mouse", 65)) == nil)
+        let later = make()
+        #expect(later.use == first.use && later.use.count == 1)
+        later.follow([], at: start + 13_000)
+        #expect(later.use.isEmpty && make().use.isEmpty)
+    }
+
     @Test func demoAsksNothing() async {
         let reader = FakeReader(DeviceReport())
         let (model, watcher) = make(reader)

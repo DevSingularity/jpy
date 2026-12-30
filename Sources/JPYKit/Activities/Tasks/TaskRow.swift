@@ -8,12 +8,30 @@ struct TaskRow: View {
     let showsSource: Bool
     let isWide: Bool
     @State private var isHovering = false
+    @FocusState private var isChoosingDay: Bool
 
+    private var canMove: Bool { !isDone && model.canMove(item) }
+    private var isExpanded: Bool { model.expanded == item.id && item.note != nil }
     private var isLocked: Bool { isDone && !model.isTicked(item) && !item.canReopen }
     private var isOverdue: Bool { !isDone && model.isOverdue(item) }
     private var due: String? { item.due?.label(at: model.now, calendar: model.calendar) }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row
+            if isExpanded, let note = item.note {
+                Text(EventNotes.linked(note))
+                    .font(.islandBody).foregroundStyle(Theme.secondary).tint(Theme.blue).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(EdgeInsets(top: 0, leading: 28, bottom: 6, trailing: 8))
+            }
+        }
+        .background(isHovering || isExpanded ? Theme.raised : .clear, in: .rect(cornerRadius: 8, style: .continuous))
+        .onHover { isHovering = $0 }
+        .contextMenu { if canMove { Section("Move to") { days } } }
+    }
+
+    private var row: some View {
         HStack(spacing: 2) {
             CheckButton(isDone: isDone, isRaised: item.priority.isRaised, title: item.title) { model.toggle(item) }
                 .disabled(isLocked)
@@ -27,11 +45,50 @@ struct TaskRow: View {
             .help([item.title, item.code].compactMap { $0 }.joined(separator: "  "))
             .accessibilityLabel(spoken)
             .accessibilityHint("Opens in \(item.source.title)")
+            .accessibilityActions {
+                if canMove { ForEach(model.days(for: item), id: \.date) { day in Button("Move to \(day.name)") { model.move(item, to: day.date) } } }
+            }
+            if item.note != nil {
+                Button { model.toggleNote(of: item) } label: {
+                    Image(systemName: "text.alignleft").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isExpanded ? ActivityID.tasks.tint : Theme.secondary).frame(width: 20, height: 22).contentShape(.rect)
+                }
+                .buttonStyle(TaskPressStyle(fill: .clear, shape: .rect(cornerRadius: 6, style: .continuous)))
+                .help(isExpanded ? "Hide the note" : "Show the note")
+                .accessibilityLabel("\(isExpanded ? "Hide" : "Show") the note of \(item.title)")
+            }
+            trailing
         }
         .padding(.trailing, 6)
         .frame(height: isWide ? 26 : 34)
-        .background(isHovering ? Theme.raised : .clear, in: .rect(cornerRadius: 8, style: .continuous))
-        .onHover { isHovering = $0 }
+    }
+
+    /// The service it comes from, until the pointer is on the row.
+    @ViewBuilder
+    private var trailing: some View {
+        if canMove || showsSource {
+            let showsDays = canMove && (isHovering || isChoosingDay)
+            ZStack {
+                if showsSource { SourceMark(source: item.source).opacity(showsDays ? 0 : 1) }
+                if canMove {
+                    Menu { days } label: {
+                        Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 20, height: 22).contentShape(.rect)
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .focused($isChoosingDay)
+                    .help("Move to another day")
+                    .accessibilityLabel("Move \(item.title) to another day")
+                    .opacity(showsDays ? 1 : 0)
+                }
+            }
+            .frame(width: 20)
+        }
+    }
+
+    private var days: some View {
+        ForEach(model.days(for: item), id: \.date) { day in Button(day.name) { model.move(item, to: day.date) } }
     }
 
     private var wide: some View {
@@ -46,7 +103,6 @@ struct TaskRow: View {
             }
             Spacer(minLength: 4)
             if let due { Text(due).font(.islandCaption).foregroundStyle(isOverdue ? Theme.red : Theme.secondary).fixedSize() }
-            if showsSource { SourceMark(source: item.source) }
         }
     }
 
@@ -58,7 +114,6 @@ struct TaskRow: View {
                     .font(.islandCaption).foregroundStyle(isOverdue ? Theme.red : Theme.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if showsSource { SourceMark(source: item.source) }
         }
     }
 

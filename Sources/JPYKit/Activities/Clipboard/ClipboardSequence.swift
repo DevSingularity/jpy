@@ -44,7 +44,7 @@ extension ClipboardSequence.Step {
 extension HUDEvent {
     /// `limit` is the kind for plain words, and shows even with the volume overlay turned off.
     static func clipboard(_ text: String, leading: String? = nil, symbol: String = "doc.on.clipboard.fill", tint: Color = Theme.cyan) -> HUDEvent {
-        HUDEvent(kind: .limit, symbol: symbol, tint: tint, text: text, leading: leading)
+        HUDEvent(kind: .paste, symbol: symbol, tint: tint, text: text, leading: leading)
     }
 }
 

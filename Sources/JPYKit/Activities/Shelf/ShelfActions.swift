@@ -14,7 +14,8 @@ final class ShelfActions: NSObject {
     private var shareAnchor: NSView? { inUse(shareAnchors) }
     private unowned let model: ShelfModel
     /// With whom each hold was taken, so the same one gets it back.
-    private var holds: [Hold: NotchState] = [:]
+    private var holds: [Hold: Holder] = [:]
+    private struct Holder { weak var state: NotchState? }
     private var picker: NSSharingServicePicker?
     private var draggedOut: Set<UUID> = []
 
@@ -22,15 +23,15 @@ final class ShelfActions: NSObject {
 
     // MARK: Holds
 
-    /// Safe to call twice, so the count can never drift.
+    /// Safe to call twice, so the count can never drift. A window that closed no longer counts as holding.
     func hold(_ reason: Hold) {
-        guard holds[reason] == nil, let state = (keyboard as? ShelfKeyboard.KeyView)?.state ?? state else { return }
-        holds[reason] = state
+        guard holds[reason]?.state == nil, let state = (keyboard as? ShelfKeyboard.KeyView)?.state ?? state else { return }
+        holds[reason] = Holder(state: state)
         state.holds += 1
     }
 
     func release(_ reason: Hold) {
-        holds.removeValue(forKey: reason)?.holds -= 1
+        holds.removeValue(forKey: reason)?.state?.holds -= 1
     }
 
     /// The one in the window that was just used.

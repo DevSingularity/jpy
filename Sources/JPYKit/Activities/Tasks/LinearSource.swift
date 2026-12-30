@@ -41,6 +41,12 @@ struct LinearSource: TaskSource {
         try await change(query, ["id": item.key, "state": state])
     }
 
+    /// Linear due dates have no time.
+    func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws {
+        let query = "mutation($id: String!, $due: TimelessDate) { change: issueUpdate(id: $id, input: { dueDate: $due }) { success } }"
+        try await change(query, ["id": item.key, "due": Stamp.day(due.date, calendar)])
+    }
+
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async throws {
         guard let assignee = place.assignee else { throw TaskFailure.unreadable }
         let query = """
@@ -84,7 +90,7 @@ struct LinearSource: TaskSource {
       }
     }
     fragment issue on Issue {
-      id identifier title url dueDate priority
+      id identifier title description url dueDate priority
       state { id }
       team { id states(first: 5, filter: { type: { eq: "completed" } }) { nodes { id position } } }
     }
@@ -187,7 +193,7 @@ private struct Issue: Decodable {
         var states: ViewerData.Nodes<DoneState>
     }
     var id, identifier, title, url: String
-    var dueDate: String?
+    var description, dueDate: String?
     var priority: Double
     var state: Reference
     var team: Team
@@ -198,7 +204,7 @@ private struct Issue: Decodable {
         return TaskItem(source: .linear, key: id, title: title, due: dueDate.flatMap { Stamp.due($0, calendar) },
                         priority: [1: .urgent, 2: .high, 3: .medium, 4: .low][priority] ?? .none,
                         code: identifier, links: links,
-                        workflow: done.map { .init(open: state.id, done: $0.id) }, place: TaskPlace.id(.linear, team.id))
+                        workflow: done.map { .init(open: state.id, done: $0.id) }, place: TaskPlace.id(.linear, team.id), note: TaskItem.note(description))
     }
 
     /// The address comes from the server, so only Linear's own site is opened.

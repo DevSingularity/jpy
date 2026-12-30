@@ -5,22 +5,14 @@ struct CalendarSettings: View {
     let model: CalendarModel
     @Bindable var preferences: Preferences
 
+    private var hasAccess: Bool { model.access == .granted }
+
     var body: some View {
-        Section {
-            LabeledContent("Calendar access") {
-                HStack {
-                    Text(status).foregroundStyle(.secondary)
-                    accessAction
-                }
-            }
-        } footer: {
-            SectionNote("jpy reads and adds events through macOS and never sends them anywhere itself.")
-        }
-        .onAppear(perform: model.refresh)
-        closed
+        if !hasAccess { access }
+        closed.onAppear(perform: model.refresh)
         tile
-        if model.access == .granted, let list = model.list {
-            newEvents(list)
+        if hasAccess, let list = model.list {
+            Section { destination(list) }
             if list.sources.isEmpty {
                 Section("Calendars") { Text("No calendars yet. Add one in Calendar.").foregroundStyle(.secondary) }
             }
@@ -32,34 +24,62 @@ struct CalendarSettings: View {
                 }
             }
         }
+        MoreSettings {
+            quiet
+            if hasAccess {
+                access
+                Section {
+                    LabeledContent("Sync accounts") { Button("Refresh now", action: model.syncAccounts) }
+                } footer: {
+                    SectionNote("New events sync to their calendar's account. Google changes can arrive late, even after a refresh.")
+                }
+            }
+        }
+    }
+
+    private var access: some View {
+        Section {
+            LabeledContent("Calendar access") {
+                HStack {
+                    Text(status).foregroundStyle(.secondary)
+                    accessAction
+                }
+            }
+        } footer: {
+            SectionNote("Events go through macOS. jpy sends them nowhere.")
+        }
     }
 
     private var options: Binding<CalendarOptions> { $preferences.values.calendarOptions }
 
     private var closed: some View {
-        Section {
+        Section("While closed") {
             Picker("Beside the camera", selection: options.closedText) {
                 ForEach(CalendarOptions.ClosedText.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             Picker("Appears", selection: options.notice) {
                 ForEach(CalendarOptions.notices, id: \.self) { Text($0 == 60 ? "1 hour before" : "\($0) minutes before").tag($0) }
             }
+        }
+        .disabled(!preferences.values.showsWhileClosed(.calendar))
+    }
+
+    private var quiet: some View {
+        Section {
             Toggle(isOn: options.announcesCalls) {
                 Text("Widen for calls")
-                Text("Shows the title and a Join button from one minute before a call until you join, for up to ten minutes.")
+                Text("Shows the title and Join from a minute before until you join, for ten minutes at most.")
             }
-            Toggle("Only in working hours", isOn: options.keepsWorkingHours)
+            Toggle(isOn: options.keepsWorkingHours) {
+                Text("Only in working hours")
+                Text("Not at weekends either. The tile still shows everything.")
+            }
             if options.wrappedValue.keepsWorkingHours {
                 Picker("From", selection: options.workStart) { hours(0..<options.wrappedValue.workEnd) }
                 Picker("Until", selection: options.workEnd) { hours(options.wrappedValue.workStart + 1..<25) }
             }
-        } header: { Text("While closed") } footer: {
-            if !preferences.values.showsWhileClosed(.calendar) {
-                SectionNote("Turn on While closed above to use these.")
-            } else if options.wrappedValue.keepsWorkingHours {
-                SectionNote("Weekends stay quiet too. The tile still shows the whole day.")
-            }
         }
+        .disabled(!preferences.values.showsWhileClosed(.calendar))
     }
 
     private var tile: some View {
@@ -112,27 +132,21 @@ struct CalendarSettings: View {
         case .notAsked where !model.requestFailed, .writeOnly where !model.requestFailed:
             Button("Allow full access", action: model.requestAccess)
         case .granted: EmptyView()
-        default: Button("Open privacy settings", action: CalendarLinks.openPrivacySettings)
+        default: Button("Open System Settings", action: CalendarLinks.openPrivacySettings)
         }
     }
 
-    private func newEvents(_ list: CalendarList) -> some View {
-        Section {
-            Picker("Add new events to", selection: $preferences.values.newEventCalendar) {
-                Text(list.defaultSource.map { "System default (\($0.title))" } ?? "System default").tag(String?.none)
-                ForEach(list.accounts, id: \.self) { account in
-                    let writable = list.sources(in: account).filter(\.isWritable)
-                    if !writable.isEmpty {
-                        Section(account.title) {
-                            ForEach(writable) { Text($0.title).tag(Optional($0.id)) }
-                        }
+    private func destination(_ list: CalendarList) -> some View {
+        Picker("Add new events to", selection: $preferences.values.newEventCalendar) {
+            Text(list.defaultSource.map { "System default (\($0.title))" } ?? "System default").tag(String?.none)
+            ForEach(list.accounts, id: \.self) { account in
+                let writable = list.sources(in: account).filter(\.isWritable)
+                if !writable.isEmpty {
+                    Section(account.title) {
+                        ForEach(writable) { Text($0.title).tag(Optional($0.id)) }
                     }
                 }
             }
-            LabeledContent("Sync accounts") { Button("Refresh now", action: model.syncAccounts) }
-        } footer: {
-            SectionNote("Events you add sync to the account that owns the calendar, Google included. macOS decides how fast changes from Google arrive. Refresh asks it to check now, but they can still take a while.")
-                .multilineTextAlignment(.leading)
         }
     }
 

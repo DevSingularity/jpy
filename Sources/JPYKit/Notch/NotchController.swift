@@ -63,6 +63,7 @@ final class NotchController {
         choiceWatch = ChoiceWatch { [services] in Choices(services.preferences.values) } onChange: { [weak self] in self?.apply($0) }
         trackPrivacy()
         followTheMac()
+        rehearse()
         services.shelf.onDrag = { [weak self] started in
             guard let self else { return }
             guard started else { return closeIfPointerOutside() }
@@ -71,6 +72,19 @@ final class NotchController {
         }
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
+        }
+    }
+
+    /// The first drawing of the panel has much to set up. Done once ahead, out of sight, nobody waits for it.
+    private func rehearse() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, state.phase == .closed, closedAt == -.infinity, let primary else { return }
+            let panel = PanelView(services: services, metrics: primary.place.metrics, openSettings: { _ in }, close: {}, isRehearsal: true)
+            let renderer = ImageRenderer(content: panel.environment(\.colorScheme, .dark))
+            // Symbols and letters are prepared for one sharpness only.
+            renderer.scale = primary.panel.backingScaleFactor
+            _ = renderer.cgImage
         }
     }
 

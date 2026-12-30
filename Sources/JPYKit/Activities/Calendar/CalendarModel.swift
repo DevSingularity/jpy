@@ -12,6 +12,10 @@ final class CalendarModel: ActivityModel {
     }
 
     var access = CalendarAccess.notAsked
+    /// The event whose place, people and notes are shown.
+    private var openedID: CalendarEvent.ID?
+    /// The month to pick a day from, while it is shown.
+    private(set) var month: Date?
     var draft: Draft?
     /// nil until the first read finishes.
     private(set) var list: CalendarList?
@@ -25,8 +29,9 @@ final class CalendarModel: ActivityModel {
     private var nearby: Window?
     /// Today and tomorrow, for the closed notch.
     private var soon: [CalendarEvent] = []
-    /// When the last joined call starts. Nothing up to then is worth announcing any more.
+    /// When the last call joined on time starts. Nothing up to then is worth announcing any more.
     private var joined = Date.distantPast
+    private var joinedID: CalendarEvent.ID?
 
     private struct Window {
         var interval: DateInterval
@@ -95,7 +100,9 @@ final class CalendarModel: ActivityModel {
 
     func join(_ event: CalendarEvent) {
         guard let meeting = event.meeting else { return }
-        joined = event.start
+        joinedID = event.id
+        // A look into tomorrow's call must not silence everything until then.
+        if NextEvent.isLive(event, at: now, notice: options.notice) { joined = max(joined, event.start) }
         openCall(meeting)
     }
 
@@ -106,11 +113,12 @@ final class CalendarModel: ActivityModel {
 
     var options: CalendarOptions { preferences.values.calendarOptions }
 
-    private var announced: [CalendarEvent] { shown(soon).filter { $0.start > joined && options.announces($0, calendar: calendar) } }
+    private var announced: [CalendarEvent] { shown(soon).filter { $0.start > joined && $0.id != joinedID && options.announces($0, calendar: calendar) } }
 
     /// nil while that day is still loading.
     func schedule(for day: Date) -> DaySchedule? {
-        guard let nearby, nearby.interval.contains(day) else { return nil }
+        // The end of the interval is a day that was not read.
+        guard let nearby, nearby.interval.contains(day), day < nearby.interval.end else { return nil }
         return DaySchedule(day: day, events: shown(nearby.events), calendar: calendar)
     }
 
@@ -173,21 +181,66 @@ final class CalendarModel: ActivityModel {
             }
             refresh()
         } else {
-            nearby = nil
+            (nearby, openedID, month) = (nil, nil, nil)
             planTick()
         }
     }
 
     func select(_ day: Date) {
         selectedDay = calendar.startOfDay(for: day)
+        (openedID, month) = (nil, nil)
+        loadIfNeeded()
+    }
+
+    private func loadIfNeeded() {
         guard !isDemo, isVisible else { return }
-        if let nearby, let needed = span(from: selectedDay, before: 6, after: 6),
-           nearby.interval.contains(needed.start), nearby.interval.contains(needed.end) { return }
+        if let nearby, let needed = window(margin: 7), nearby.interval.contains(needed.start), nearby.interval.contains(needed.end) { return }
         load()
+    }
+
+    /// What the view needs: the shown month, or the days around the chosen one.
+    private func window(margin: Int) -> DateInterval? {
+        guard month != nil else { return span(from: selectedDay, before: margin, after: margin) }
+        let days = weeks.joined()
+        guard let first = days.first, let last = days.last else { return nil }
+        return span(from: first, before: 0, after: 0).flatMap { start in span(from: last, before: 0, after: 1).map { DateInterval(start: start.start, end: $0.end) } }
     }
 
     func move(by days: Int) {
         if let day = DayStrip.shift(selectedDay, by: days, calendar: calendar) { select(day) }
+    }
+
+    // MARK: Month
+
+    var weeks: [[Date]] {
+        month.map { DayStrip.month(of: $0, firstWeekday: options.strip.firstWeekday ?? calendar.firstWeekday, calendar: calendar) } ?? []
+    }
+
+    func toggleMonth() {
+        month = month == nil ? calendar.dateInterval(of: .month, for: selectedDay)?.start : nil
+        openedID = nil
+        loadIfNeeded()
+    }
+
+    func moveMonth(by count: Int) {
+        guard let shown = month, let next = calendar.date(byAdding: .month, value: count, to: shown) else { return }
+        month = calendar.dateInterval(of: .month, for: next)?.start
+        loadIfNeeded()
+    }
+
+    // MARK: One event
+
+    /// nil once it is gone from the calendar.
+    var opened: CalendarEvent? {
+        guard let openedID, let nearby else { return nil }
+        return shown(nearby.events).first { $0.id == openedID }
+    }
+
+    func open(_ event: CalendarEvent?) { openedID = event?.id }
+
+    /// For the person to paste where they like. Nothing is sent.
+    func copyLate(_ event: CalendarEvent, minutes: Int, to pasteboard: NSPasteboard = Clipboard.general) {
+        Clipboard.write(to: pasteboard) { $0.setString(event.lateText(minutes: minutes), forType: .string) }
     }
 
     func requestAccess() {
@@ -269,7 +322,7 @@ final class CalendarModel: ActivityModel {
 
     private func loadOnce() async {
         isStale = false
-        let around = isVisible ? span(from: selectedDay, before: 14, after: 15) : nil
+        let around = isVisible ? window(margin: 15) : nil
         let next = showsClosed ? span(from: today, before: 0, after: 2) : nil
         let list = await reader.calendars()
         let soon = if let next { await reader.events(in: next) } else { [CalendarEvent]() }
@@ -322,9 +375,10 @@ extension CalendarModel {
             let date = DayStrip.shift(day, by: days, calendar: calendar) ?? day
             return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date) ?? date
         }
-        func event(_ title: String, _ start: Date, _ end: Date, _ source: CalendarSource, allDay: Bool = false, declined: Bool = false, call: String? = nil) -> CalendarEvent {
+        func event(_ title: String, _ start: Date, _ end: Date, _ source: CalendarSource, allDay: Bool = false, declined: Bool = false, call: String? = nil,
+                   place: String? = nil, notes: String? = nil, guests: [EventGuest] = []) -> CalendarEvent {
             CalendarEvent(item: title, title: title, start: start, end: end, isAllDay: allDay, isDeclined: declined, calendarID: source.id, color: source.color,
-                          meeting: MeetingLink.find(in: [call]))
+                          meeting: MeetingLink.find(in: [call]), place: place, notes: notes, guests: guests)
         }
         let google = CalendarAccount(id: "google", kind: .google, title: "Google (maya@gmail.com)")
         let iCloud = CalendarAccount(id: "icloud", kind: .iCloud, title: "iCloud")
@@ -336,7 +390,9 @@ extension CalendarModel {
         let events = [
             event("Leo's birthday", at(0), at(23, 59), birthdays, allDay: true),
             event("Team standup", at(9, 30), at(9, 45), work, call: "https://meet.google.com/abc-defg-hij"),
-            event("Design review", at(10, 17), at(11), work, call: "https://meet.google.com/abc-defg-hij"),
+            event("Design review", at(10, 17), at(11), work, call: "https://meet.google.com/abc-defg-hij",
+                  place: "Studio 2, Harbour Street 14", notes: "Bring the new tiles.\nDrafts: https://example.com/drafts",
+                  guests: [.init(name: "You", answer: .yes), .init(name: "Ana", answer: .yes), .init(name: "Sam", answer: .maybe), .init(name: "Leo", answer: .none)]),
             event("Lunch with Sam", at(12, 30), at(13, 30), home),
             event("Vendor demo", at(14), at(14, 30), work, declined: true, call: "https://zoom.us/j/123456789"),
             event("Write release notes", at(15), at(16), work),
@@ -355,5 +411,7 @@ extension CalendarModel {
     }
 
     /// The day of the sample events, some minutes into the call at 10:17.
+    func showDemoEvent() { openedID = nearby?.events.first { !$0.guests.isEmpty }?.id }
+
     func showDemoCall(minutesLate: Int) { now += TimeInterval((5 + minutesLate) * 60) }
 }

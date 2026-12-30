@@ -397,6 +397,18 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         #expect(quick.snippets.map(\.name) == ["Hi"])
     }
 
+    @Test func aSavedCopyPastesAsItWasCopied() throws {
+        let quick = QuickModel(preferences: preferences, folder: folder), text = "{date} is {clipboard} at {time}"
+        quick.save(Snippet(name: "Typed", text: text))
+        #expect(quick.addSnippet(name: "Copied", text: text) && quick.addSnippet(name: "Again", text: text))
+        #expect(quick.snippets.map(\.name) == ["Typed", "Copied"])
+        let saved = try JSONDecoder().decode([Snippet].self, from: Data(contentsOf: folder.appending(path: "snippets.json")))
+        #expect(saved[1].expanded { Issue.record("read"); return "secret" } == text)
+        #expect(saved[0].expanded { "x" }.contains(" is x at "))
+        let older = #"[{"id":"6F9619FF-8B86-D011-B42D-00CF4FC964FF","name":"n","keyword":"","text":"{clipboard}"}]"#
+        #expect(try JSONDecoder().decode([Snippet].self, from: Data(older.utf8))[0].expanded { "x" } == "x")
+    }
+
     @Test func usedCopiesMoveUpOnlyWhenAskedFor() async throws {
         let model = await started()
         for (text, minutes) in [("new", 1.0), ("old", 200)] { model.keep(entry(text, minutesAgo: minutes)) }

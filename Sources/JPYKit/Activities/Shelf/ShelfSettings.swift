@@ -12,21 +12,23 @@ struct ShelfSettings: View {
                              selection: $preferences.values.shelfOptions.clearsAfterDays,
                              removals: { model.items.expired(afterDays: $0, now: .now).count }, noun: ("older item", "older items"))
             Toggle("Keep items after dragging them out", isOn: $preferences.values.shelfOptions.keepsAfterDragOut)
-        } header: { Text("Keeping") } footer: {
-            SectionNote("Your own files stay where they are. Only copies jpy made, such as a photo from Photos, are deleted when they leave the shelf. New and pasted pictures stay in Pictures, in the folder jpy.")
-        }
-        Section {
             if model.onDrag != nil {
                 Toggle(isOn: $preferences.values.shelfOptions.opensOnDrag) {
                     Text("Open when a drag starts")
                     Text("Files and links, from any app.")
                 }
             }
-            ForEach(ShelfDropAction.allCases) { action in
-                Toggle(action.title, systemImage: action.symbol, isOn: shows(action))
+        } footer: {
+            SectionNote("Your files stay where they are. Only copies jpy keeps for itself are deleted, never zips or pictures in the jpy folder in Pictures.")
+        }
+        MoreSettings {
+            Section {
+                ForEach(ShelfDropAction.allCases) { action in
+                    Toggle(action.title, systemImage: action.symbol, isOn: shows(action))
+                }
+            } header: { Text("Places to drop") } footer: {
+                SectionNote("They appear while you drag. Anywhere else keeps the item on the shelf.")
             }
-        } header: { Text("Places to drop") } footer: {
-            SectionNote("These appear along the bottom while you drag. Dropping anywhere else keeps the item on the shelf.")
         }
     }
 

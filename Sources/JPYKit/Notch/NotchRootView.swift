@@ -190,6 +190,8 @@ struct PanelView: View {
     let metrics: NotchMetrics
     let openSettings: (SettingsSection) -> Void
     let close: () -> Void
+    /// Drawn where nobody sees it, so no component may wake up.
+    var isRehearsal = false
 
     private var state: NotchState { services.state }
 
@@ -284,8 +286,8 @@ struct PanelView: View {
                     Button("Remove from jpy") { services.preferences.values.remove(activity) }
                 }
             }
-            .onAppear { services.viewAppeared(activity) }
-            .onDisappear { services.viewDisappeared(activity) }
+            .onAppear { if !isRehearsal { services.viewAppeared(activity) } }
+            .onDisappear { if !isRehearsal { services.viewDisappeared(activity) } }
     }
 }
 
