@@ -4,6 +4,8 @@ enum NextEvent {
     static let grace: TimeInterval = 5 * 60
     /// A call is offered from a minute before it starts, and to people who are late for ten more.
     static let headsUp: TimeInterval = 60
+    /// Time for a look in the mirror.
+    static let lookAhead: TimeInterval = 3 * 60
     static let lateness: TimeInterval = 10 * 60
 
     /// The event worth announcing: about to start, or just started.

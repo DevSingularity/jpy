@@ -16,6 +16,12 @@ extension Services {
             // The tile shows whether the service took it.
             tasks.add(text)
             return false
+        case .event(let text):
+            // Filled in for the person to check. One that is on its way is left alone.
+            guard calendar.draft?.isSaving != true else { return false }
+            calendar.select(calendar.now)
+            calendar.draft = CalendarModel.Draft(text: text)
+            return false
         case .note(let text):
             guard notes.loadState == .loaded else { return false }
             notes.text += (notes.text.isEmpty || notes.text.hasSuffix("\n") ? "" : "\n") + text

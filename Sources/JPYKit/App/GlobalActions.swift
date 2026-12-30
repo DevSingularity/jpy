@@ -41,6 +41,7 @@ extension Services {
 
     func wireAgenda() {
         guard !isDemo else { return }
+        quick.lastCopy = { [clipboard] in clipboard.items.prefix(9).max { $0.date < $1.date } }
         quick.agendaSource = QuickAgendaSource(
             load: { [calendar, tasks] in
                 async let events = calendar.soonEvents(), items = tasks.knownItems()

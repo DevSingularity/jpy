@@ -31,6 +31,10 @@ struct TimerSettings: View {
                 }
                 if options.longBreakEvery > 0 { minutes("Long break length", $preferences.values.timerOptions.longBreakMinutes) }
                 Toggle("Start breaks by themselves", isOn: $preferences.values.timerOptions.startsBreaks)
+                Toggle(isOn: $preferences.values.timerOptions.holdsAlerts) {
+                    Text("Hold alerts during focus")
+                    Text("Agents, Countdowns and low device batteries wait until the round is over. Calls still come through.")
+                }
             }
             Section {
                 ForEach($preferences.values.timerOptions.presets) { $preset in

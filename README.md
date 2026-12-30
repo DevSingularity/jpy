@@ -58,7 +58,7 @@ These two can take the place of a few other apps.
 
 ![Search](docs/images/search.jpg)
 
-**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, times and dates, pastes your snippets and opens your web links. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "join call". It can take over your snippets and quicklinks from Raycast.
+**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, times and dates, pastes your snippets and opens your web links. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "event lunch 1pm tomorrow", "join call". It can take over your snippets and quicklinks from Raycast.
 
 ![Clipboard history](docs/images/clipboard.jpg)
 
@@ -68,7 +68,7 @@ With Tools and Windows, that covers the everyday part of a launcher, a clipboard
 
 ## Setups
 
-A setup keeps your pages, header, closed notch and options under a name, such as Work, Recording or Travel. Change something and the setup in use follows. Switch from the menu bar icon or in Settings.
+A setup keeps your pages, header, closed notch and options under a name, such as Work, Recording or Travel. Change something and the setup in use follows. Switch from the menu bar icon or in Settings, or let a setup come by itself with an external display or at set hours on weekdays. The one before comes back after that.
 
 You can export one as a file to share. Names, places, commands, shortcuts, tokens, notes, copies and device names stay out of it.
 
@@ -101,7 +101,7 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 | `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token, and searches for your pull requests, with the owners and repositories you named |
 | `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
 
-Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A command you save in Script may contact whatever you tell it to. A web search, a link or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
+Each of them also sees your IP address, as any server does. Weather is on the first page to begin with, and asks when you open that page. Remove it and jpy stops asking for it. A command you save in Script may contact whatever you tell it to. A web search, a link, a copied address or a meeting opens in your browser or its own app, only when you choose it. macOS syncs Calendar and Reminders itself.
 
 These are all the places it keeps something:
 

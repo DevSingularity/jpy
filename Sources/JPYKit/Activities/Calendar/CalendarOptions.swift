@@ -44,6 +44,8 @@ struct CalendarOptions: Codable, Equatable {
     /// Minutes before an event that it shows up.
     var notice = 15
     var announcesCalls = true
+    /// Beside the camera, a few minutes before a call.
+    var offersMirror = true
     var keepsWorkingHours = false
     var workStart = 9
     var workEnd = 18

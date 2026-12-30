@@ -20,6 +20,8 @@ struct QuickMatcher {
     var agenda = QuickAgenda()
     /// The ones to switch to, so without the one in use.
     var setups: [Setup] = []
+    /// What to do with the last copy, before anything is typed.
+    var copied: QuickItem?
     var running: () -> [AppEntry] = { [] }
     var usage: QuickUsage
     var options: QuickOptions
@@ -63,14 +65,17 @@ struct QuickMatcher {
         let used = usage.recent(40).compactMap { known[$0] ?? recentFile($0) }
         if listsCommands {
             // What fits under the grid without scrolling.
-            let recent = Array(used.filter { $0.component == nil }.prefix(2))
-            return [launcher] + (recent.isEmpty ? [] : [QuickSection(title: "Recent", items: recent)])
+            let recent = Array(used.filter { $0.component == nil }.prefix(copied == nil ? 2 : 1))
+            return [launcher] + offered + (recent.isEmpty ? [] : [QuickSection(title: "Recent", items: recent)])
         }
         let recent = used.prefix(4)
         let useful: [QuickItem] = (shows(.snippets) ? snippets : []).prefix(2).map { .init(content: .snippet($0)) }
         let rest = useful.filter { !recent.contains($0) }.prefix(recent.isEmpty ? 7 : 4)
-        return [QuickSection(title: "Recent", items: Array(recent)), QuickSection(title: "Useful", items: Array(rest))].filter { !$0.items.isEmpty }
+        return [QuickSection(title: "Recent", items: Array(recent)), QuickSection(title: "Useful", items: Array(rest))].filter { !$0.items.isEmpty } + offered
     }
+
+    /// Never first, so Return keeps doing what it always does.
+    private var offered: [QuickSection] { copied.map { [QuickSection(title: "Just copied", items: [$0])] } ?? [] }
 
     private var listsCommands: Bool { hasCommands && shows(.commands) }
 
