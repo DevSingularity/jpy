@@ -558,6 +558,21 @@ private let query = TaskQuery(now: noon, calendar: newYork)
                    clock: { [clock] in clock.now }, pause: { [gate] _ in await gate.wait() }, preferences: preferences, folder: folder)
     }
 
+    @Test func oneSyncOfRemindersIsReadOnce() async throws {
+        let reminders = FakeReminders([reminder("Milk")])
+        let model = model(connections(), reminders)
+        model.start()
+        model.setVisible(true)
+        try await eventually("first read") { model.items.count == 1 }
+        for _ in 1...5 {
+            model.remindersChanged()
+            for _ in 1...5 { await Task.yield() }
+        }
+        gate.release()
+        try await eventually("read again") { reminders.all.count > 1 && model.loading.isEmpty }
+        #expect(reminders.all == ["today", "today"])
+    }
+
     @Test func nothingHappensUntilShown() async throws {
         let transport = FakeTransport(todoist())
         let connections = connections(.todoist)
