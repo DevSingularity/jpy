@@ -36,6 +36,11 @@ MainActor.assumeIsolated {
         case "opening": await check.opening()
         case "launch": await check.launch()
         case "system": await check.system()
+        case "speed-notch": await check.speedOfTheNotch()
+        case "speed-views": await check.speedOfTheViews()
+        case "speed-search": await check.speedOfSearch()
+        case "budgets": await check.budgets()
+        case "letters": await check.earlyLetters()
         case _ where mode.hasPrefix("quit-"): await check.quit(mode)
         default: await check.idle(mode)
         }
