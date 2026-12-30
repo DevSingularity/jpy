@@ -121,8 +121,10 @@ extension PreferenceValues {
         Set(pages.flatMap { [$0.left, $0.right].compactMap { $0 } } + pinned + compactOrder)
     }
 
-    /// The clipboard shortcut works without the component on a page.
-    var running: Set<ActivityID> { clipboardShortcut == nil ? inUse : inUse.union([.clipboard]) }
+    /// The clipboard shortcuts work without the component on a page.
+    var running: Set<ActivityID> {
+        clipboardShortcut == nil && clipboardOptions.pasteNextShortcut == nil ? inUse : inUse.union([.clipboard])
+    }
 
     func isOnPage(_ activity: ActivityID) -> Bool {
         pages.contains { $0.left == activity || $0.right == activity }
@@ -255,7 +257,18 @@ final class Preferences {
     }
 
     private nonisolated static func values(from object: [String: Any]) -> PreferenceValues? {
-        (try? JSONSerialization.data(withJSONObject: object)).flatMap { try? JSONDecoder().decode(PreferenceValues.self, from: $0) }
+        guard isReasonable(object) else { return nil }
+        return (try? JSONSerialization.data(withJSONObject: object)).flatMap { try? JSONDecoder().decode(PreferenceValues.self, from: $0) }
+    }
+
+    /// Minutes become seconds in many places, and a number near the largest one would stop the app at every start.
+    private nonisolated static func isReasonable(_ value: Any) -> Bool {
+        switch value {
+        case let number as NSNumber: abs(number.doubleValue) <= 1e12
+        case let object as [String: Any]: object.values.allSatisfy(isReasonable)
+        case let list as [Any]: list.allSatisfy(isReasonable)
+        default: true
+        }
     }
 
     private nonisolated static func overlay(_ saved: [String: Any], on base: [String: Any]) -> [String: Any] {

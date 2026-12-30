@@ -11,6 +11,11 @@ final class DevicesModel: ActivityModel {
     /// Headphones that connected, or a battery running low.
     @ObservationIgnored var warn: (DeviceAlert) -> Void = { _ in }
 
+    /// By address.
+    private(set) var use: [String: BatteryUse] = [:]
+    @ObservationIgnored private let defaults: UserDefaults?
+    static let useKey = "devices.use"
+
     @ObservationIgnored private let reader: any DeviceReading
     @ObservationIgnored private let watcher: any DeviceWatching
     /// How long a new device gets to settle, then to tell its battery.
@@ -45,14 +50,17 @@ final class DevicesModel: ActivityModel {
     }
 
     convenience init(preferences: Preferences? = nil) {
-        self.init(preferences: preferences ?? Preferences(defaults: nil), reader: SystemDevices(), watcher: SystemDeviceWatcher())
+        self.init(preferences: preferences ?? Preferences(defaults: nil), reader: SystemDevices(), watcher: SystemDeviceWatcher(), defaults: .standard)
     }
 
-    init(preferences: Preferences, reader: any DeviceReading, watcher: any DeviceWatching, settling: [Duration] = [.seconds(1.5), .seconds(3), .seconds(5)]) {
+    init(preferences: Preferences, reader: any DeviceReading, watcher: any DeviceWatching, settling: [Duration] = [.seconds(1.5), .seconds(3), .seconds(5)],
+         defaults: UserDefaults? = nil) {
         self.preferences = preferences
         self.reader = reader
         self.watcher = watcher
         self.settling = settling
+        self.defaults = defaults
+        use = defaults?.data(forKey: Self.useKey).flatMap { try? JSONDecoder().decode([String: BatteryUse].self, from: $0) } ?? [:]
     }
 
     var options: DevicesOptions { preferences.values.devicesOptions }
@@ -157,7 +165,27 @@ final class DevicesModel: ActivityModel {
         hasFailed = report == nil
         guard let report else { return }
         self.report = report
+        if report.state == .on { follow(report.devices, at: Date()) }
         if let alert = alerts.next(report.devices, options: options, isPatient: isPatient) { warn(alert) }
+    }
+
+    /// Split out so tests can choose the time.
+    func follow(_ devices: [Device], at date: Date) {
+        // Forgets what is no longer paired.
+        var next = use.filter { id, _ in devices.contains { $0.id == id } }
+        for device in devices where device.isConnected {
+            guard let level = device.battery.lowest else { continue }
+            if next[device.id] == nil { next[device.id] = BatteryUse(level: level, at: date) } else { next[device.id]?.see(level, at: date) }
+        }
+        guard next != use else { return }
+        use = next
+        if let data = try? JSONEncoder().encode(next) { defaults?.set(data, forKey: Self.useKey) }
+    }
+
+    /// "About 5h of use left", once that is known.
+    func timeLeft(_ device: Device) -> String? {
+        guard device.battery.lowest == use[device.id]?.level else { return nil }
+        return use[device.id]?.text
     }
 
     // MARK: Demo

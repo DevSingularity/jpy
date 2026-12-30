@@ -33,7 +33,7 @@ struct DevicesView: View {
 
     @ViewBuilder
     private func devices(_ hero: Device, _ level: Int, _ others: [Device]) -> some View {
-        let heroView = DeviceHero(device: hero, level: level, name: model.options.name(of: hero), warnBelow: warnBelow)
+        let heroView = DeviceHero(device: hero, level: level, name: model.options.name(of: hero), warnBelow: warnBelow, timeLeft: model.timeLeft(hero))
         if others.isEmpty {
             heroView
         } else if size == .half {

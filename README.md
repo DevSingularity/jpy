@@ -51,7 +51,7 @@ Because jpy is not notarized, macOS also forgets some permissions after an updat
 
 ## Uninstall
 
-1. In Settings, under **General**, click **Erase everything**. This removes your settings, notes, scripts, countdowns, shelf, clipboard history and tokens, and stops jpy from opening at login. jpy then quits.
+1. In Settings, under **General**, click **Erase everything**. This removes your settings, focus times, notes, scripts, countdowns, shelf, clipboard history and tokens, and stops jpy from opening at login. jpy then quits.
 2. Drag jpy from Applications to the Trash.
 
 If you added the command for Claude Code limits, take it out of your Claude Code settings too. It writes a small file to the same folder.
@@ -105,7 +105,7 @@ Like any server, each of them also sees your IP address. Weather is on the first
 - **Other apps.** A web search, a link or a meeting opens in your browser or its own app, only when you choose it. The search site gets what you typed. macOS syncs Calendar and Reminders itself.
 - **Tokens** are kept in the macOS Keychain.
 - **Clipboard history** is in a folder only your account can open, and is left out of backups. Copies that password managers mark as private are skipped, and you can name apps to ignore.
-- **Notes, scripts, countdowns and the shelf** are plain files in `~/Library/Application Support/jpy`. jpy never uploads them, but your backups include them.
+- **Notes, scripts, countdowns, snippets, search links, what you pick in Search, tasks not sent yet and the shelf** are plain files in `~/Library/Application Support/jpy`. jpy never uploads them, but your backups include them.
 - **Agents** reads the logs of Codex and Claude Code on this Mac and sends nothing.
 
 ## Build it yourself

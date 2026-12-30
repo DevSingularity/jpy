@@ -33,20 +33,23 @@ struct ComponentSettings: View {
                         if let replaced = preferences.values.replacedWhileClosed(by: activity) { Text("Takes the place of \(replaced.title).") }
                     }
                 }
-            } header: { Text("Where it shows") } footer: { SectionNote("\(activity.summary)") }
+                TypedExamples(activity: activity, shortcut: preferences.values.quickShortcut)
+            } header: { Text("Where it shows") }
             services.options(for: activity)
             StandaloneSettings(activity: activity, quick: services.quick, preferences: preferences)
-            Section {
-                Button("Reset \(activity.title) to its defaults", action: reset).disabled(preferences.values.customized(activity).isEmpty)
-            } footer: {
-                SectionNote("Keeps where it shows and everything you added yourself, such as names, places and presets. You can undo it.")
+            Section {} footer: {
+                Button("Reset to defaults", action: reset)
+                    .disabled(preferences.values.customized(activity).isEmpty)
+                    .help("What you added yourself stays, such as names and places.")
+                    .accessibilityLabel("Reset \(activity.title) to its defaults")
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .formStyle(.grouped)
     }
 
     private func reset() {
-        navigation.perform("\(activity.title) is back to its defaults.", on: preferences, touching: activity.owns) { $0.reset(activity) }
+        navigation.perform("\(activity.title) is back to its defaults. What you added is still here.", on: preferences, touching: activity.owns) { $0.reset(activity) }
     }
 
     private var isOnPage: Binding<Bool> {
@@ -72,7 +75,8 @@ private struct ComponentPreview: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.margin)
-        .background(Theme.ink, in: .rect(cornerRadius: 10, style: .continuous))
+        // Forms keep a margin around rows, which would frame the picture twice.
+        .background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.ink).padding(-10) }
         .onAppear { services.viewAppeared(activity) }
         .onDisappear { services.viewDisappeared(activity) }
     }

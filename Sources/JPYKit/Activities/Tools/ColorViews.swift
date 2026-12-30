@@ -25,14 +25,37 @@ struct ColorTile: View {
                 Text("Nothing yet").font(.islandBody).foregroundStyle(Theme.secondary)
             }
         } controls: {
-            if !colors.saved.colors.isEmpty { Swatches(colors: colors, count: ColorPicker.limit, side: 22) }
+            if let contrast = colors.contrast { ContrastLine(text: colors.saved.colors[0], back: colors.saved.colors[1], grade: contrast) }
+            if !colors.saved.colors.isEmpty { Swatches(colors: colors, count: ColorPicker.limit, side: 22).frame(height: 24) }
             HStack(spacing: 6) {
                 PickButton(colors: colors, state: state)
                 Spacer(minLength: 0)
                 FormatChip(colors: colors)
             }
-            .padding(.top, 6)
+            .padding(.top, 4)
         }
+    }
+}
+
+/// The last colour written on the one before.
+private struct ContrastLine: View {
+    let text: PickedColor
+    let back: PickedColor
+    let grade: ContrastGrade
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Aa")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(text.color)
+                .frame(width: 26, height: 16)
+                .background(back.color, in: .rect(cornerRadius: 5))
+                .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.track, lineWidth: 1) }
+            Text("\(grade.number) · \(grade.verdict)").font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
+        }
+        .padding(.bottom, 2)
+        .help("Contrast between the last two colours. Text needs 4.5, large text 3.")
+        .spoken("Contrast of the last two colours", value: "\(grade.number), \(grade.verdict)")
     }
 }
 

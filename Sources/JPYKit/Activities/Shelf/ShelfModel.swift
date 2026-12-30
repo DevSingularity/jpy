@@ -6,14 +6,24 @@ import SwiftUI
 final class ShelfModel: ActivityModel {
     /// Short feedback in the header.
     enum Notice: Equatable {
-        case copiedPath, zipFailed
+        case copiedPath, zipFailed, nothingToPaste, savedPictures, pictureFailed
         case missed(Int)
 
         var text: String {
             switch self {
             case .copiedPath: "Copied"
             case .zipFailed: "Could not zip"
+            case .nothingToPaste: "Nothing to paste"
+            case .savedPictures: "Saved in Pictures, jpy"
+            case .pictureFailed: "Could not make the picture"
             case .missed(let count): count == 1 ? "1 file did not arrive" : "\(count) files did not arrive"
+            }
+        }
+
+        var isProblem: Bool {
+            switch self {
+            case .copiedPath, .nothingToPaste, .savedPictures: false
+            case .zipFailed, .pictureFailed, .missed: true
             }
         }
     }
@@ -39,6 +49,8 @@ final class ShelfModel: ActivityModel {
     @ObservationIgnored private(set) lazy var actions = ShelfActions(model: self)
     /// nil keeps everything in memory.
     @ObservationIgnored private var store: ShelfStore?
+    /// Where new pictures go.
+    @ObservationIgnored private let pictures: URL
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isLoaded = false
     @ObservationIgnored private var isStarted = false
@@ -51,7 +63,8 @@ final class ShelfModel: ActivityModel {
     /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
 
-    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default) {
+    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, pictures: URL = ShelfPicture.folder) {
+        self.pictures = pictures
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = store
         inbox.addObserver(forName: ShelfInbox.name, object: nil, queue: .main) { [weak self] note in
@@ -316,6 +329,36 @@ final class ShelfModel: ActivityModel {
         }
     }
 
+    // MARK: Pasting and pictures
+
+    func paste(from pasteboard: NSPasteboard) {
+        guard !isDemo else { return }
+        guard let picture = ShelfPasteboard.picture(on: pasteboard) else {
+            if !accept(pasteboard) { show(.nothingToPaste) }
+            return
+        }
+        let name = "Pasted picture \(Date.now.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) at \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)", timeZone: .current, calendar: .init(identifier: .gregorian))))"
+        makePictures { [try ShelfPicture.write(picture, named: name, type: "png", in: $0)] }
+    }
+
+    func makePictures(_ kind: ShelfPicture.Kind, from files: [URL]) {
+        makePictures { folder in try files.map { try ShelfPicture.make(kind, from: $0, in: folder) } }
+    }
+
+    private func makePictures(_ make: @escaping @Sendable (URL) throws -> [URL]) {
+        guard !isDemo else { return }
+        loadIfNeeded()
+        arriving += 1
+        let folder = pictures
+        Task {
+            let made = await Task.detached(priority: .userInitiated) { try? make(folder) }.value
+            arriving = max(0, arriving - 1)
+            guard let made else { return show(.pictureFailed) }
+            add(files: made)
+            show(.savedPictures)
+        }
+    }
+
     // MARK: Feedback
 
     func dragMoved(to zone: ShelfDropZone?) { if dropZone != zone { dropZone = zone } }
@@ -366,7 +409,10 @@ final class ShelfModel: ActivityModel {
 
     func select(_ id: UUID) { selection = [id] }
     func toggle(_ id: UUID) { selection.formSymmetricDifference([id]) }
+    /// What the handle in the header carries: the selection, or everything.
+    var carried: [ShelfItem] { selection.isEmpty ? usable : usableSelection }
     func selectAll() { selection = Set(items.map(\.id)) }
+    func toggleAll() { selection.count == items.count ? selectNone() : selectAll() }
     func selectNone() { selection = [] }
 
     /// The one selected item. nil when there are none or several.

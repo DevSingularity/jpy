@@ -23,6 +23,7 @@ import Testing
         Screen(name: "settings of \(section.title)", size: CGSize(width: 760, height: 1400)) {
             let navigation = SettingsNavigation()
             navigation.section = section
+            navigation.showsMore = true
             return AnyView(SettingsView(services: demoServices(), navigation: navigation))
         }
     }

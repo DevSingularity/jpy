@@ -168,6 +168,7 @@ final class Services {
     func start() {
         agents.warn = { [hud] in hud.show($0.event, for: 6) }
         devices.warn = { [hud] in hud.show($0.event, for: 4) }
+        countdown.warn = { [hud] in hud.show($0, for: 6) }
         syncRunning()
         quick.start()
         // Slow to set up, so the island is drawn first.
@@ -181,9 +182,9 @@ final class Services {
         }
         wanted.subtracting(running).subtracting(visiting).forEach { model(for: $0).start() }
         visiting.subtract(wanted)
-        // Taken out of the notch while still on screen, it runs until it leaves.
+        // Taken out of the notch while still on screen, it runs until it leaves. Another setup must not silence a timer.
         for activity in running.subtracting(wanted) {
-            if viewCounts[activity, default: 0] > 0 { visiting.insert(activity) } else { model(for: activity).stop() }
+            if viewCounts[activity, default: 0] > 0 || activity == .timer && timer.countdown.isRunning { visiting.insert(activity) } else { model(for: activity).stop() }
         }
         running = wanted
     }

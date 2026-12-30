@@ -12,6 +12,7 @@ struct CountdownOptions: Codable, Equatable {
     var keepsPast = false
     var page = Page.dates
     var closed = ClosedCountdown.next
+    var remindsDayBefore = true
 }
 
 /// What the closed notch says. Stored as plain text.

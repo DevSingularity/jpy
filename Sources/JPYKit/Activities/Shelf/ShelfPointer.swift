@@ -66,6 +66,45 @@ enum ShelfGrid {
     static func columns(in width: CGFloat) -> Int { max(1, Int((width - Theme.margin * 2 + gap) / (smallest + gap))) }
 }
 
+/// Lies over the title. Dragging it takes everything along, a click selects everything.
+struct ShelfHandle: NSViewRepresentable {
+    let model: ShelfModel
+
+    func makeNSView(context: Context) -> HandleView { HandleView(model: model) }
+    func updateNSView(_ view: HandleView, context: Context) {}
+
+    final class HandleView: NSView {
+        private let model: ShelfModel
+        private var pressed: NSEvent?
+
+        init(model: ShelfModel) {
+            self.model = model
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            model.actions.focus()
+            pressed = event
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let start = pressed, hypot(event.locationInWindow.x - start.locationInWindow.x, event.locationInWindow.y - start.locationInWindow.y) > 3 else { return }
+            pressed = nil
+            model.actions.beginDragOfAll(from: self, event: start)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            if pressed != nil { model.toggleAll() }
+            pressed = nil
+        }
+    }
+}
+
 /// Holds keyboard focus for the whole shelf, so it survives a card being removed.
 struct ShelfKeyboard: NSViewRepresentable {
     let model: ShelfModel
@@ -92,7 +131,7 @@ struct ShelfKeyboard: NSViewRepresentable {
             setAccessibilityElement(true)
             setAccessibilityRole(.group)
             setAccessibilityLabel("Shelf items")
-            setAccessibilityHelp("Choose with the arrow keys. Space previews, Return opens, Delete removes.")
+            setAccessibilityHelp("Choose with the arrow keys. Space previews, Return opens, Delete removes, Command A selects everything.")
         }
 
         @available(*, unavailable) required init?(coder: NSCoder) { nil }
@@ -136,6 +175,7 @@ struct ShelfKeyboard: NSViewRepresentable {
         }
 
         @objc func copy(_ sender: Any?) { model.actions.copySelection() }
+        @objc func paste(_ sender: Any?) { model.paste(from: Clipboard.general) }
         override func selectAll(_ sender: Any?) { model.selectAll() }
     }
 }

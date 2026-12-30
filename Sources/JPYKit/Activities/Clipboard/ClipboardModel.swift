@@ -22,7 +22,8 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored let preferences: Preferences
     @ObservationIgnored let pictures = ClipboardPictures()
     @ObservationIgnored private var store: ClipboardStore?
-    @ObservationIgnored private let pasteboard: NSPasteboard
+    @ObservationIgnored private let given: NSPasteboard?
+    @ObservationIgnored private lazy var pasteboard = given ?? Clipboard.general
     @ObservationIgnored private var watcher: ClipboardWatcher?
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// Large copies still being converted, one after another.
@@ -37,14 +38,16 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored var saveSnippet: ((_ name: String, _ text: String) -> Bool)?
     @ObservationIgnored private var isPasting = false
     @ObservationIgnored private var isStarted = false
+    /// The notch and a window can both show the history.
+    @ObservationIgnored private var openBrowsers = 0
     @ObservationIgnored private let playSound: () -> Void
     @ObservationIgnored private var watch: ChoiceWatch<ClipboardOptions>?
 
     /// Nothing is opened or created before `start`.
-    init(preferences: Preferences, folder: URL = ClipboardStore.standardFolder, pasteboard: NSPasteboard = .general,
+    init(preferences: Preferences, folder: URL = ClipboardStore.standardFolder, pasteboard: NSPasteboard? = nil,
          playSound: @escaping () -> Void = { NSSound(named: "Pop")?.play() }) {
         self.preferences = preferences
-        self.pasteboard = pasteboard
+        given = pasteboard
         self.playSound = playSound
         store = ClipboardStore(folder: folder)
         store?.onSaving = { [weak self] works in Task { @MainActor in self?.saveFailed = !works } }
@@ -63,6 +66,7 @@ final class ClipboardModel: ActivityModel {
         // Made now, so a copy during loading still counts as new.
         watcher = options.keepsHistory ? makeWatcher() : nil
         status = .loading
+        Clipboard.beforeWrite[pasteboard.name] = { [weak self] in self?.catchUp() }
         refreshAccess()
         loading = Task {
             do {
@@ -84,6 +88,7 @@ final class ClipboardModel: ActivityModel {
             } catch {
                 guard !Task.isCancelled else { return }
                 watcher = nil
+                Clipboard.beforeWrite[pasteboard.name] = nil
                 isStarted = false
                 status = .failed
             }
@@ -100,6 +105,7 @@ final class ClipboardModel: ActivityModel {
         quitting = nil
         watcher?.stop()
         watcher = nil
+        if isStarted { Clipboard.beforeWrite[pasteboard.name] = nil }
         items = []
         deleted = []
         wasTooLarge = false
@@ -170,11 +176,13 @@ final class ClipboardModel: ActivityModel {
     private func copied(_ pasteboard: NSPasteboard, from frontApp: ClipboardSource) -> Bool {
         let types = pasteboard.types ?? []
         guard !types.isEmpty else { return false }
-        let source = ClipboardReader.source(frontApp, types: types)
+        let source = ClipboardReader.source(frontApp, types: types), isRemote = source == .otherDevice
+        // Reading a file from another device fetches all of it, into a folder macOS empties later.
+        if isRemote, types.contains(.fileURL) { return true }
         guard !ClipboardReader.shouldSkip(types: types, source: source, ignored: preferences.values.clipboardIgnoredApps) else { return true }
         refreshAccess()
         guard !isBlocked else { return true }
-        guard let content = ClipboardReader.content(of: pasteboard) else { return false }
+        guard let content = ClipboardReader.content(of: pasteboard, within: isRemote ? ClipboardWatcher.longestWait : nil) else { return false }
         sequence.reset()
         wasTooLarge = content == .tooLarge
         let date = Date.now
@@ -315,14 +323,18 @@ final class ClipboardModel: ActivityModel {
     }
 
     func browserOpened() {
+        openBrowsers += 1
         catchUp()
         message = nil
         prune()
         refreshAccess()
-        finder.reset()
+        // A second one must not throw away what is being typed in the first.
+        if openBrowsers == 1 || !finder.isTyping { finder.reset() }
     }
 
     func browserClosed() {
+        openBrowsers = max(0, openBrowsers - 1)
+        guard openBrowsers == 0 else { return }
         deleted = []
         message = nil
         finder.reset()
@@ -372,10 +384,7 @@ final class ClipboardModel: ActivityModel {
 
     /// Marked as jpy's own, so the history does not take it for a new copy.
     private func put(_ write: (NSPasteboard) -> Void) {
-        pasteboard.clearContents()
-        write(pasteboard)
-        pasteboard.addTypes([Paster.ownType], owner: nil)
-        pasteboard.setData(Data(), forType: Paster.ownType)
+        Clipboard.write(to: pasteboard, isOwn: true, write)
     }
 
     private func use(_ item: ClipboardItem, _ payload: ClipboardPayload? = nil, _ action: @escaping (ClipboardPayload) -> Void) {

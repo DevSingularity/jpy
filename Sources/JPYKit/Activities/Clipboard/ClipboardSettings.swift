@@ -25,19 +25,16 @@ struct ClipboardSettings: View {
                     Link("Open settings", destination: ClipboardAccess.settings)
                 } label: {
                     Label("macOS blocks clipboard access", systemImage: "lock.fill")
-                    Text("Allow jpy under Paste from Other Apps in privacy settings.")
+                    Text("Allow jpy under Paste from Other Apps.")
                 }
             }
-            Toggle("Play a sound when something is copied", isOn: $preferences.values.clipboardOptions.playsSound)
-                .disabled(!preferences.values.clipboardOptions.keepsHistory)
-        } header: { Text("Clipboard history") } footer: {
+        } footer: {
             if preferences.values.running.contains(.clipboard) {
-                SectionNote("Under Search you can change the shortcut that opens it, and record one that pastes your copies one after another.")
+                SectionNote("Its shortcuts are under Search, also one that pastes copies one after another.")
             } else {
-                SectionNote("Copies are kept once Clipboard is on a page or has a shortcut under Search.")
+                SectionNote("Starts once Clipboard is on a page or has a shortcut under Search.")
             }
         }
-        look
         pasting
         keeping
         Section {
@@ -48,17 +45,19 @@ struct ClipboardSettings: View {
             }
             addMenu
         } header: { Text("Ignored apps") } footer: {
-            SectionNote("Nothing copied in these apps is kept. Passwords that apps mark as private are always skipped.")
+            SectionNote("Nothing copied there is kept. Marked passwords never are, in any app.")
         }
-        Section("Privacy") {
-            Text("Your history stays on this Mac, in a folder only your account can open. jpy does not encrypt it, leaves it out of backups and never sends it anywhere.")
-                .foregroundStyle(.secondary)
+        MoreSettings {
+            look
+            Section {} footer: {
+                SectionNote("Never sent or backed up. Not encrypted, but only your account can open the folder.")
+            }
         }
     }
 
     private var look: some View {
         Group {
-            Section("Look") {
+            Section {
                 Picker("On the tile", selection: $preferences.values.clipboardOptions.tile) {
                     Text("Recent copies").tag(ClipboardOptions.Shows.recent)
                     Text("Pinned copies").tag(ClipboardOptions.Shows.pinned)
@@ -67,6 +66,16 @@ struct ClipboardSettings: View {
                     Text("Comfortable").tag(ClipboardOptions.Rows.comfortable)
                     Text("Compact").tag(ClipboardOptions.Rows.compact)
                 }
+                Toggle(isOn: $preferences.values.clipboardOptions.movesUsed) {
+                    Text("Move used copies to the top")
+                    Text("Otherwise they keep the order you copied.")
+                }
+                Toggle(isOn: $preferences.values.clipboardOptions.pastesPlain) {
+                    Text("Paste without styling")
+                    Text("Shift does the opposite.")
+                }
+                Toggle("Play a sound when something is copied", isOn: $preferences.values.clipboardOptions.playsSound)
+                    .disabled(!preferences.values.clipboardOptions.keepsHistory)
             }
             Section {
                 ForEach($preferences.values.clipboardOptions.groups) { $group in
@@ -80,7 +89,7 @@ struct ClipboardSettings: View {
                 }
                 Button("Add group") { preferences.values.clipboardOptions.groups.append(ClipboardGroup(name: "")) }
             } header: { Text("Pinned groups") } footer: {
-                SectionNote("Sort pinned copies under names such as Work or Replies. Right-click a copy, or press Command G in the history. Removing a group keeps its copies pinned.")
+                SectionNote("Right-click a pinned copy, or press Command G in the history. Removing a group keeps its copies pinned.")
             }
         }
     }
@@ -94,27 +103,19 @@ struct ClipboardSettings: View {
                 Text("Return")
                 Text("Command Return does the other one.")
             }
-            Toggle(isOn: $preferences.values.clipboardOptions.movesUsed) {
-                Text("Move used copies to the top")
-                Text("Otherwise the history stays in the order you copied.")
-            }
-            Toggle(isOn: $preferences.values.clipboardOptions.pastesPlain) {
-                Text("Paste without styling")
-                Text("Hold Shift to do the opposite.")
-            }
             if preferences.values.pastesDirectly || preferences.values.clipboardOptions.pasteNextShortcut != nil {
                 LabeledContent {
                     if !canPaste { Button("Allow") { requestAccessibility() } }
                 } label: {
                     Label {
-                        Text(canPaste ? "Accessibility is allowed" : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "Needs Accessibility to press the keys for you")
+                        Text(canPaste ? "Accessibility is allowed" : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "Pasting needs Accessibility")
                     } icon: {
                         Image(systemName: canPaste ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .foregroundStyle(canPaste ? .green : .orange)
                     }
                 }
             }
-        } header: { Text("Pasting") }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in canPaste = Paster.canPaste }
     }
 
@@ -144,8 +145,8 @@ struct ClipboardSettings: View {
                 }
                 Button("Clear everything", role: .destructive) { model.clear(keepsPinned: false) }
             } message: { Text("You cannot undo this.") }
-        } header: { Text("Keeping") } footer: {
-            SectionNote("Pinned copies always stay, and do not count towards the limit.")
+        } footer: {
+            SectionNote("Pinned copies always stay and never count.")
         }
     }
 

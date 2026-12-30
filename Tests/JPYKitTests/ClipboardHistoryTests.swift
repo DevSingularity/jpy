@@ -2,6 +2,7 @@ import AppKit
 import CoreImage
 import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 @testable import JPYKit
 
 private let app = ClipboardSource(bundleID: "com.example.editor", name: "Editor")
@@ -42,8 +43,9 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
 
     @Test func noticeNamesBothAndStaysShort() {
         let long = entry("Thanks for the quick turnaround").item
-        #expect(ClipboardSequence.Step(item: long, next: items[1]).notice.text == "Thanks for… → two")
-        #expect(ClipboardSequence.Step(item: items[1], next: nil).notice.text == "two, last one")
+        let first = ClipboardSequence.Step(item: long, next: items[1]).notice, last = ClipboardSequence.Step(item: items[1], next: nil).notice
+        #expect([first.leading, first.text] == ["Thanks for the…", "Next: two"])
+        #expect([last.leading, last.text] == ["two", "Last one"])
     }
 }
 
@@ -186,6 +188,44 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         model.stop()
     }
 
+    @Test func aLongBlankCopyDoesNotHoldUpTheApp() async {
+        let model = await started()
+        put(String(repeating: " \n", count: 4_000_000))
+        #expect(ContinuousClock().measure { for _ in 0..<5 { model.checkNow() } } < .seconds(2))
+        #expect(model.items.isEmpty && !model.wasTooLarge)
+        copy("\n\u{A0} ", "after it", on: model)
+        #expect(model.items.map(\.text) == ["after it"])
+        model.stop()
+    }
+
+    /// One flat colour, so the file is tiny and only unpacking it is not.
+    private func huge(_ side: Int, _ type: UTType) throws -> Data {
+        let context = try #require(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+        let data = NSMutableData()
+        let file = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil))
+        let packed = [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFCompression: 5]] as CFDictionary
+        CGImageDestinationAddImage(file, try #require(context.makeImage()), packed)
+        #expect(CGImageDestinationFinalize(file))
+        return data as Data
+    }
+
+    @Test func aSmallFileWithAHugePictureIsReadSmaller() throws {
+        let file = folder.appending(path: "huge.png")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try huge(11_000, .png).write(to: file)
+        let smaller = try #require(ClipboardImageReader.shrunk(file))
+        #expect(smaller.width <= 10_000 && smaller.width > 9_000)
+        try picture(.png).write(to: file)
+        #expect(ClipboardImageReader.shrunk(file) == nil)
+    }
+
+    @Test func aHugePictureIsKeptAsItCame() throws {
+        let data = try huge(14_500, .tiff)
+        let entry = try #require(ClipboardReader.entry(for: .image(data, type: UTType.tiff.identifier), source: .unknown, date: .now))
+        #expect(entry.payload.image == data && entry.item.image?.hasSuffix(".tiff") == true)
+        #expect(entry.item.width == 14_500)
+    }
+
     @Test func aCopyWithManyTypesKeepsEveryStyledVersion() async throws {
         let model = await started()
         let rtf = try NSAttributedString(string: "Total 12").data(from: NSRange(location: 0, length: 8), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
@@ -250,6 +290,14 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         model.checkNow()
         #expect(model.items.count == 1)
         model.stop()
+    }
+
+    @Test func aCodeNamesTheSiteItLeadsTo() throws {
+        var item = ClipboardItem(id: "code", kind: .image, text: "", source: app, date: .now)
+        item.code = "https://accounts.example.com@other.example/sign-in"
+        #expect(ShelfLink(url: try #require(item.address)).host == "other.example")
+        item.code = "ftp://other.example"
+        #expect(item.address == nil)
     }
 
     @Test func readsTheAddressInAQRCode() async throws {

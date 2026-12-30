@@ -38,10 +38,7 @@ struct WeatherSettings: View {
                     .disabled(model.places.count == 1)
                 }
             }
-        }
-
-        Section("Add a place") {
-            TextField("City", text: $city, prompt: Text("Search by name"))
+            TextField("Add a place", text: $city, prompt: Text("City"))
             switch search {
             case .idle: EmptyView()
             case .searching: Text("Searching…").foregroundStyle(.secondary)
