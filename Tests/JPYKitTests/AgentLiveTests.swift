@@ -42,6 +42,8 @@ struct AgentLiveTests {
                 do {
                     try process.run()
                     DispatchQueue.global().async {
+                        // The script may give up before it has read everything.
+                        signal(SIGPIPE, SIG_IGN)
                         try? input.fileHandleForWriting.write(contentsOf: Data(json.utf8))
                         try? input.fileHandleForWriting.close()
                     }

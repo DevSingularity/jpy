@@ -90,7 +90,7 @@ struct AgentHooks: Sendable {
             let list = hooks.items[event].value
             let handlers = ours.item.value["hooks"]?.value
             if let handlers, handlers.items.count > 1,
-               let handler = handlers.items.firstIndex(where: { isOurs($0.value, in: text) }) {
+               let handler = handlers.items.firstIndex(where: { runsOurLine($0.value, in: text) }) {
                 try text.remove(handler, from: handlers)
             } else if try !take(ours.index, from: list, in: &text), try !take(event, from: hooks, in: &text),
                       let index = text.root.items.firstIndex(where: { $0.key == "hooks" }), try !take(index, from: text.root, in: &text) {
@@ -130,10 +130,10 @@ struct AgentHooks: Sendable {
     private func groups(in text: JSONText) throws -> [Group] {
         guard let hooks = text.root["hooks"]?.value else { return [] }
         guard hooks.kind == .object else { throw JSONText.Problem() }
-        return hooks.items.flatMap { event in
-            event.value.items.enumerated().map { index, item in
-                let isOurs = item.value["hooks"]?.value.items.contains { isOurs($0.value, in: text) } ?? false
-                return Group(event: event.key ?? "", index: index, item: item, isOurs: isOurs)
+        return hooks.items.flatMap { (event: JSONText.Item) -> [Group] in
+            event.value.items.enumerated().map { (index: Int, item: JSONText.Item) -> Group in
+                let handlers: [JSONText.Item] = item.value["hooks"]?.value.items ?? []
+                return Group(event: event.key ?? "", index: index, item: item, isOurs: handlers.contains { runsOurLine($0.value, in: text) })
             }
         }
     }
@@ -143,7 +143,7 @@ struct AgentHooks: Sendable {
     }
 
     /// Also the line of another version or of a home folder that has moved since. Extend this when the command changes.
-    private func isOurs(_ handler: JSONText.Value, in text: JSONText) -> Bool {
+    private func runsOurLine(_ handler: JSONText.Value, in text: JSONText) -> Bool {
         guard let found = command(of: handler, in: text) else { return false }
         return found == command
             || found.wholeMatch(of: #/\/usr\/bin\/perl '(?:[^']|'\\'')*\/jpy\/agents\/hook\.pl' (?:claude|codex) 2>\/dev\/null \|\| :/#) != nil
