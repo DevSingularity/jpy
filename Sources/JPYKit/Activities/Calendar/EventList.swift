@@ -70,6 +70,9 @@ struct EventList: View {
             if event.end > model.now { Button("Join") { model.join(event) } }
             Button("Copy the \(meeting.service) link") { model.copyLink(meeting) }
         }
+        if model.canSkip(event) {
+            Button(model.isSkipped(event) ? "Announce again" : "Do not announce") { model.skip(event, !model.isSkipped(event)) }
+        }
         Button("Write a note") { model.writeNote(event.noteHeading(calendar: model.calendar)) }
         Button("Open in Calendar") { CalendarLinks.open(event) }
     }
@@ -166,7 +169,7 @@ private struct EventRow: View {
                 HStack(spacing: 8) {
                     EventMark(event: event, width: isOpen ? 5 : 3).opacity(isFaint ? 0.4 : 1)
                     if isWide {
-                        title
+                        title.layoutPriority(1)
                         Spacer(minLength: 8)
                         timeLabel
                     } else {
@@ -183,7 +186,7 @@ private struct EventRow: View {
             .focused(focus, equals: row)
             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
             .help(event.title)
-            .accessibilityLabel([event.title, time, event.isDeclined ? "declined" : openAnswer].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([event.title, time, place, event.isDeclined ? "declined" : openAnswer].compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint("Shows place, people and notes")
             if offersCall, let meeting = event.meeting {
                 Button(action: join) {
@@ -204,11 +207,15 @@ private struct EventRow: View {
     private var title: some View {
         Text(event.title).font(.islandTitle).strikethrough(event.isDeclined).foregroundStyle(isFaint ? Theme.tertiary : Theme.primary).lineLimit(1)
     }
-    /// Beside Join there may be no room for the answer. The hollow mark still says it.
+    /// Where to go is worth knowing until it is over.
+    private var place: String? { isFaint ? nil : event.shownPlace }
+
+    /// The place gives way first, then the answer. The hollow mark still says it.
     private var timeLabel: some View {
-        ViewThatFits(in: .horizontal) {
-            Text([openAnswer, time].compactMap { $0 }.joined(separator: " · "))
-            Text(time)
+        let answer = openAnswer, short = isFaint ? nil : event.shortPlace
+        let texts = [[answer, time, place], [answer, time, short], [time, short], [answer, time], [time]].map { $0.compactMap { $0 }.joined(separator: " · ") }
+        return ViewThatFits(in: .horizontal) {
+            ForEach(Array(texts.enumerated()), id: \.offset) { Text($0.element) }
         }
         .font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
     }

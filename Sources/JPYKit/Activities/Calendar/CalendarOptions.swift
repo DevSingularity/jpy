@@ -3,13 +3,14 @@ import Foundation
 /// What people can change about Calendar. Every value needs a default.
 struct CalendarOptions: Codable, Equatable {
     enum ClosedText: String, Codable, CaseIterable {
-        case both, time, title
+        case both, place, time, title
 
         var name: String {
             switch self {
             case .time: "Time until it starts"
             case .title: "Its title"
             case .both: "Title and time"
+            case .place: "Place and time"
             }
         }
     }

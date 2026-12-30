@@ -33,7 +33,7 @@ struct SetupFile {
 
     /// Left out on purpose: names, places, commands, identifiers, shortcuts, privacy choices and anything that deletes.
     static let rules: [String: Rule] = [
-        "opensOnHover": .any, "hoverDelay": .within(0...1), "tapsTrackpad": .any, "growsForFiles": .any, "calmMotion": .any, "hidesInFullscreen": .any, "showsAlertsInFullscreen": .any, "display": .any, "keepsRightSideFree": .any,
+        "opensOnHover": .any, "hoverDelay": .within(0...1), "tapsTrackpad": .any, "growsForFiles": .any, "calmMotion": .any, "hidesInFullscreen": .any, "showsAlertsInFullscreen": .any, "display": .any, "keepsRightSideFree": .any, "tucksAway": .any,
         "showsHUD": .any, "hudOptions.showsLevels": .any, "showsChargingHUD": .any,
         "hudOptions.volume": .any, "hudOptions.brightness": .any, "hudOptions.keyboardLight": .any, "hudOptions.headphones": .any,
         "hudOptions.lowBattery": .any, "hudOptions.batteryThreshold": .within(5...50), "hudOptions.duration": .any, "hudOptions.style": .any,
@@ -57,7 +57,7 @@ struct SetupFile {
         "clipboardOptions.rows": .any, "clipboardOptions.tile": .any, "clipboardOptions.playsSound": .any, "clipboardOptions.pastesPlain": .any, "clipboardOptions.movesUsed": .any,
         "notesOptions.textSize": .any, "notesOptions.counter": .any, "notesOptions.checksSpelling": .any,
         "clocksOptions.timeFormat": .any, "clocksOptions.fullView": .any, "clocksOptions.closedShowsPeriod": .any,
-        "toolsOptions.tools": .list, "toolsOptions.awakeSpan": .any, "toolsOptions.batteryFloor": .oneOf(ToolsOptions.batteryFloors),
+        "toolsOptions.tools": .list, "toolsOptions.awakeSpan": .any, "toolsOptions.batteryFloor": .oneOf(ToolsOptions.batteryFloors), "toolsOptions.sleepsWhileLocked": .any,
         "windowsOptions.layouts": .list, "windowsOptions.gap": .within(0...32), "windowsOptions.cyclesSizes": .any,
         "prompterOptions.textSize": .any, "prompterOptions.columnWidth": .any, "prompterOptions.lineSpacing": .any, "prompterOptions.highlight": .any,
         "prompterOptions.isMirrored": .any, "prompterOptions.countdown": .oneOf(PrompterOptions.countdowns), "prompterOptions.pausesOnHover": .any, "prompterOptions.usesClicker": .any, "prompterOptions.stopsAfterParts": .any,

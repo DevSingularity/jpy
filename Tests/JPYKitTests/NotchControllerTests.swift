@@ -114,6 +114,30 @@ import Testing
         #expect(services.state.metrics.hasNotch == false)
     }
 
+    @Test func withNothingToShowTheDrawnIslandTucksAway() throws {
+        let laptop = try island(1), monitor = try island(2)
+        services.preferences.values.compactOrder = []
+        let camera = laptop.panel.frame
+        services.preferences.values.tucksAway = true
+        controller.placeIslands()
+        #expect(services.layout(at: laptop.place).size.height == 32 && laptop.panel.frame == camera, "The camera is there anyway")
+        let line = services.layout(at: monitor.place)
+        #expect(line.size == CGSize(width: 180, height: NotchLayout.tuckedHeight))
+        let top = CGPoint(x: Self.monitor.frame.midX, y: Self.monitor.frame.maxY)
+        #expect(controller.isOnClosed(top, of: monitor), "The pointer thrown at the edge finds it")
+        #expect(!controller.isOnClosed(CGPoint(x: top.x, y: top.y - 12), of: monitor), "The menu bar under it is free")
+        // Anything to say brings it back at its full height, and so does an alert.
+        services.timer.startTimer(minutes: 5)
+        services.preferences.values.compactOrder = [.timer]
+        #expect(services.layout(at: monitor.place).size.height == monitor.place.metrics.height)
+        services.preferences.values.compactOrder = []
+        services.hud.show(HUDEvent(kind: .power, symbol: "bolt", tint: .white, level: 0.5, text: "50"), for: 60)
+        #expect(services.layout(at: monitor.place).size.height == monitor.place.metrics.height)
+        controller.show(on: monitor)
+        #expect(services.layout(at: monitor.place) == .open(monitor.place.metrics))
+        controller.close()
+    }
+
     @Test func theDisplayChoiceMovesTheIsland() {
         services.preferences.values.display = .main
         desk.displays.reverse()

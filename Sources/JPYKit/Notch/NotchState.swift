@@ -8,6 +8,8 @@ struct NotchMetrics: Equatable {
     var hasNotch: Bool
     /// A pill just below the edge. Never next to a camera.
     var isFloating = false
+    /// Only a line at the edge while there is nothing to show. Never next to a camera.
+    var tucksAway = false
     /// Decides how wide a text is.
     var letters = AppearanceOptions.Letters.rounded
 
@@ -78,6 +80,8 @@ struct NotchLayout: Equatable {
     var isFloating: Bool { lift > 0 }
 
     static let floatingLift: CGFloat = 6
+    /// Thick enough to find. The pointer stops at the edge anyway, so it is as easy to hit as the whole island.
+    static let tuckedHeight: CGFloat = 3
     static let bubbleGap: CGFloat = 6
     /// Fits a bar that can be read beside its number.
     private static let levelWing: CGFloat = 96
@@ -100,6 +104,7 @@ struct NotchLayout: Equatable {
             return withWings(max(symbol, hud.level == nil ? textWidth(hud.text) : levelWing), metrics, radius)
         }
         guard let first = items.first else {
+            if metrics.tucksAway { return NotchLayout(size: CGSize(width: metrics.notchWidth, height: tuckedHeight), flare: 0, radius: tuckedHeight / 2, wing: 0, hasBubble: false) }
             return NotchLayout(size: CGSize(width: metrics.notchWidth, height: metrics.height),
                                flare: 0, radius: metrics.isFloating ? radius : min(radius, 10), wing: 0, hasBubble: false, lift: metrics.isFloating ? floatingLift : 0)
         }

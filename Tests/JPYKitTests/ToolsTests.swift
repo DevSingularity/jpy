@@ -408,6 +408,31 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
         #expect(options.tools.count == 1)
     }
 
+    @Test func aLockedMacMaySleepAndTheSessionGoesOnAfter() {
+        let power = FakePower(), center = NotificationCenter()
+        let awake = KeepAwake(power: power, battery: FakeBattery(nil), running: FakeApps(), defaults: nil, center: center)
+        func lock(_ locks: Bool) { center.post(name: locks ? KeepAwake.locked : KeepAwake.unlocked, object: nil) }
+        awake.turnOn(.endless)
+        lock(true)
+        #expect(power.live.count == 1, "A download goes on, unless told otherwise")
+        lock(false)
+        awake.sleepsWhileLocked = true
+        lock(true)
+        #expect(power.live.isEmpty && awake.session != nil)
+        awake.setKeepsDisplayOn(true)
+        #expect(power.live.isEmpty, "Nor does another choice wake it")
+        lock(false)
+        #expect(power.live.count == 1 && awake.session?.span == .endless)
+        lock(true)
+        awake.sleepsWhileLocked = false
+        #expect(power.live.count == 1)
+        awake.sleepsWhileLocked = true
+        lock(true)
+        awake.turnOff()
+        lock(false)
+        #expect(power.live.isEmpty && awake.session == nil)
+    }
+
     @Test func lowBatteryEndsKeepAwake() {
         let power = FakePower(), battery = FakeBattery(40), awake = KeepAwake(power: power, battery: battery, defaults: nil)
         awake.batteryFloor = 20

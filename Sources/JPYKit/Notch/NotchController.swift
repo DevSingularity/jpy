@@ -67,12 +67,13 @@ final class NotchController {
         var hidesInFullscreen: Bool
         var notchHeightAdjustment: Double
         var flatHeight: Double
+        var tucksAway: Bool
         var letters: AppearanceOptions.Letters
         var outline: AppearanceOptions.Outline
 
         init(_ values: PreferenceValues) {
             (display, hidesInFullscreen) = (values.display, values.hidesInFullscreen)
-            (notchHeightAdjustment, flatHeight) = (values.notchHeightAdjustment, values.flatHeight)
+            (notchHeightAdjustment, flatHeight, tucksAway) = (values.notchHeightAdjustment, values.flatHeight, values.tucksAway)
             (letters, outline) = (values.appearanceOptions.letters, values.appearanceOptions.outline)
         }
     }

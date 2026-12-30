@@ -43,7 +43,6 @@ struct WelcomeView: View {
         .ignoresSafeArea()
         .onChange(of: WelcomeLayout(model.services.preferences.values)) { model.followPreferences() }
         .onChange(of: WelcomeGesture.Snapshot(model.services.state)) { model.islandChanged(from: $0, to: $1) }
-        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.menuOpened() }
     }
 
     private var heading: some View {

@@ -130,7 +130,7 @@ private struct CalendarDay: View {
     /// How long until the next event today.
     @ViewBuilder
     private var countdown: some View {
-        if day == model.today, let events = model.schedule(for: day)?.events {
+        if day == model.today, let events = model.schedule(for: day)?.events.filter({ !model.isSkipped($0) }) {
             let soon = NextEvent.due(in: events, at: model.now, notice: model.options.notice)
             if let next = soon ?? NextEvent.upcoming(in: events, after: model.now) {
                 let text = NextEvent.wait(next.start.timeIntervalSince(model.now))

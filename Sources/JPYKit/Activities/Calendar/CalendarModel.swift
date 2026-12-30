@@ -33,6 +33,8 @@ final class CalendarModel: ActivityModel {
     /// When the last call joined on time starts. Nothing up to then is worth announcing any more.
     private var joined = Date.distantPast
     private var joinedID: CalendarEvent.ID?
+    /// Events somebody does not want to hear about any more. Until jpy quits, by then they are over.
+    private var skipped: Set<CalendarEvent.ID> = []
     /// Opens the note with this heading, or starts it. Services sets it.
     @ObservationIgnored var writeNote: (String) -> Void = { _ in }
 
@@ -81,28 +83,45 @@ final class CalendarModel: ActivityModel {
         let events = announced
         let call = startingCall
         guard access == .granted, let next = call ?? NextEvent.due(in: events, at: now, notice: options.notice) else { return nil }
-        let title = NextEvent.short(next.title), wait = NextEvent.wait(next.start.timeIntervalSince(now))
+        let place = options.closedText == .place ? next.shortPlace : nil
+        let title = NextEvent.short(place ?? next.title), wait = NextEvent.wait(next.start.timeIntervalSince(now))
         func item(_ text: String, leading: String? = nil) -> CompactItem {
             CompactItem(activity: .calendar, symbol: ActivityID.calendar.symbol, tint: Theme.red, text: text, leading: leading,
-                        spoken: "\(next.title), \(NextEvent.spokenWait(next.start.timeIntervalSince(now)))")
+                        spoken: [next.title, NextEvent.spokenWait(next.start.timeIntervalSince(now)), place].compactMap { $0 }.joined(separator: ", "))
         }
         if call != nil {
             // Only the moment of the start is worth the extra width.
             let isStarting = now.timeIntervalSince(next.start) <= NextEvent.headsUp
-            var call = item(wait, leading: isStarting ? NextEvent.short(next.title, limit: 24) : title)
+            var call = item(wait, leading: isStarting ? NextEvent.short(place ?? next.title, limit: 24) : title)
             call.needsAttention = true
             return call
         }
         return switch options.closedText {
         case .time: item(wait)
         case .title: item(title)
-        case .both: item(wait, leading: title)
+        case .both, .place: item(wait, leading: title)
         }
     }
 
     /// The call to offer beside the camera, until it is joined.
     var startingCall: CalendarEvent? {
         options.announcesCalls && access == .granted ? NextEvent.startingCall(in: announced, at: now) : nil
+    }
+
+    /// The meeting to come back for in full screen, where there is no call to join.
+    var startingMeeting: CalendarEvent? { access == .granted ? NextEvent.startingMeeting(in: announced, at: now) : nil }
+
+    /// Worth offering for what the closed notch would still announce.
+    func canSkip(_ event: CalendarEvent) -> Bool {
+        preferences.values.showsWhileClosed(.calendar) && NextEvent.counts(event) && event.end > now && options.announces(event, calendar: calendar)
+    }
+
+    func isSkipped(_ event: CalendarEvent) -> Bool { skipped.contains(event.id) }
+
+    /// Only jpy forgets about it. The event stays as it is.
+    func skip(_ event: CalendarEvent, _ skips: Bool = true) {
+        if skips { skipped.insert(event.id) } else { skipped.remove(event.id) }
+        planTick()
     }
 
     /// The event beside the camera has a call that starts in a few minutes.
@@ -124,7 +143,7 @@ final class CalendarModel: ActivityModel {
 
     var options: CalendarOptions { preferences.values.calendarOptions }
 
-    private var announced: [CalendarEvent] { shown(soon).filter { $0.start > joined && $0.id != joinedID && options.announces($0, calendar: calendar) } }
+    private var announced: [CalendarEvent] { shown(soon).filter { $0.start > joined && $0.id != joinedID && !isSkipped($0) && options.announces($0, calendar: calendar) } }
 
     /// nil while that day is still loading.
     func schedule(for day: Date) -> DaySchedule? {
@@ -491,7 +510,7 @@ extension CalendarModel {
             event("Lunch with Sam", at(12, 30), at(13, 30), home),
             event("Vendor demo", at(14), at(14, 30), work, declined: true, call: "https://zoom.us/j/123456789"),
             event("Write release notes", at(15), at(16), work),
-            event("Climbing", at(18, 30), at(20), home),
+            event("Climbing", at(18, 30), at(20), home, place: "Boulder Hall"),
             event("Dentist", at(8, 30, plus: 1), at(9, 15, plus: 1), home),
             event("Planning", at(11, plus: 2), at(12, plus: 2), work),
             event("Dinner at Ana's", at(19, plus: 2), at(21, plus: 2), family),
@@ -507,6 +526,13 @@ extension CalendarModel {
 
     /// The day of the sample events, some minutes into the call at 10:17.
     func showDemoEvent() { openedID = nearby?.events.first { !$0.guests.isEmpty }?.id }
+
+    /// Lunch, as it starts.
+    func showDemoMeeting(place: String?) {
+        guard let index = soon.firstIndex(where: { $0.title.hasPrefix("Lunch") }) else { return }
+        soon[index].place = place
+        now = soon[index].start
+    }
 
     func showDemoCall(minutesLate: Int) { now += TimeInterval((5 + minutesLate) * 60) }
 }
