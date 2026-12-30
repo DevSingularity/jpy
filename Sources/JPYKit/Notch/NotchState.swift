@@ -160,7 +160,7 @@ extension Services {
         switch items.first?.activity {
         case .calendar:
             return calendar.startingCall.map { [calendar] call in
-                ClosedOffer(title: "Join", label: "Join the call", tint: Theme.green) { calendar.join(call) }
+                ClosedOffer(title: "Join", label: "Join the call", tint: Theme.red) { calendar.join(call) }
             }
         case .timer:
             return timer.nextRound.map { [timer] next in

@@ -49,21 +49,23 @@ private struct CalendarDay: View {
         if size == .full {
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: 10) {
-                        number
-                        VStack(alignment: .leading, spacing: 1) {
-                            weekday
-                            month
-                        }
-                        .padding(.top, 5)
+                    HStack(spacing: 10) {
+                        month
                         Spacer(minLength: 0)
                         actions
                     }
-                    countdown.padding(.top, 4)
                     Spacer(minLength: 0)
-                    DayStripView(model: model, count: 7)
+                    // The strip says the day. While a month takes its place in the pane, the number does.
+                    if model.month == nil {
+                        countdown.padding(.bottom, 8)
+                        DayStripView(model: model, count: 7)
+                    } else {
+                        weekday
+                        number
+                        countdown
+                    }
                 }
-                .frame(width: 260)
+                .frame(width: 274)
                 .focusSection()
                 pane(isWide: true).focusSection()
             }
@@ -108,11 +110,11 @@ private struct CalendarDay: View {
     private var month: some View {
         Button(action: model.toggleMonth) {
             HStack(spacing: 3) {
-                Text(day, format: .dateTime.month(.wide)).font(.islandBody).lineLimit(1)
+                Text(day, format: .dateTime.month(.wide)).font(size == .full ? .islandValue : .islandBody).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(model.month == nil ? 0 : 180))
             }
-            .foregroundStyle(Theme.secondary)
-            .frame(height: 24)
+            .foregroundStyle(size == .full ? Theme.primary : Theme.secondary)
+            .frame(height: size == .full ? 28 : 24)
         }
         .buttonStyle(ChipStyle(fill: .clear, radius: 6))
         // Room to hit it, without pushing the lines around it apart.

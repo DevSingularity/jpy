@@ -68,7 +68,7 @@ SF Pro Rounded with tabular digits, through the `Font.island…` styles (the cod
 
 ## Space
 
-A half tile is 301 x 156 and a full one is 612 x 156. A half tile leaves out what is only worth saying when something is wrong, so it shows less instead of the same things smaller. Columns side by side in a tile are equally wide and equally high. Tile padding is 14, gaps are multiples of 2. Nothing scrolls sideways, because sideways swipes change pages.
+A half tile is 301 x 156 and a full one is 612 x 156. A half tile leaves out what is only worth saying when something is wrong, so it shows less instead of the same things smaller. Columns side by side in a tile are equally wide and equally high. On a whole page the strip of days is the date, so no number repeats it. Tile padding is 14, gaps are multiples of 2. Nothing scrolls sideways, because sideways swipes change pages.
 
 ## States
 

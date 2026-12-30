@@ -46,7 +46,7 @@ struct QuickIcon: View {
             case .command(.open(let activity, _)): symbol(activity.symbol, activity.tint)
             case .command(.act(let action)): symbol(action.symbol, action.activity.tint)
             case .command(let command): symbol(command.symbol, Theme.primary)
-            case .event(let event): symbol(event.joins ? GlobalAction.join.symbol : ActivityID.calendar.symbol, event.joins ? Theme.green : ActivityID.calendar.tint)
+            case .event(let event): symbol(event.joins ? GlobalAction.join.symbol : ActivityID.calendar.symbol, ActivityID.calendar.tint)
             case .task: symbol(ActivityID.tasks.symbol, ActivityID.tasks.tint)
             case .snippet: symbol("text.quote", Theme.yellow)
             case .answer(let answer): symbol(answer.symbol, Theme.green)

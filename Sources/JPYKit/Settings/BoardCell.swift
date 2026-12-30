@@ -61,6 +61,8 @@ struct BoardCell<Content: View>: View {
     let choices: () -> [BoardChoice]
     let pickUp: (BoardItem) -> Void
     var remove: (() -> Void)?
+    /// Under the pointer or with the focus, and not any more.
+    var onPoint: (Bool) -> Void = { _ in }
     @ViewBuilder let content: Content
 
     @State private var anchor = MenuAnchor()
@@ -73,6 +75,7 @@ struct BoardCell<Content: View>: View {
             .focusable(interactions: .edit)
             .focused($isFocused)
             .focusEffectDisabled()
+            .onChange(of: isHovering || isFocused) { onPoint($1) }
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(isFocused ? Color.accentColor : .gray.opacity(isHovering ? 0.6 : 0), lineWidth: isFocused ? 2.5 : 1)
