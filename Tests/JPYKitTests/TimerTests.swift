@@ -59,6 +59,8 @@ import Testing
             let far = tape.position(from: Countdown.longest, draggedBy: -1e9)
             #expect(tape.snapped(far, keeping: Countdown.longest) == Countdown.longest)
         }
+        let stops = Set((600..<660).map { TapeScale(unit: .minute).stop(near: Double($0) / 60) })
+        #expect(stops.count == 21, "drawn every three seconds, not every second")
         #expect(TapeScale(unit: .hour).stepped(Countdown.longest, by: 1) == Countdown.longest)
         #expect(TapeScale(unit: .minute).stepped(30, by: -1) == 30)
     }

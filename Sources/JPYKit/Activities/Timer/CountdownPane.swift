@@ -35,7 +35,8 @@ struct CountdownPane: View {
                 .font(.islandHero)
                 .foregroundStyle(countdown.isRunning ? Theme.primary : Theme.secondary)
                 .contentTransition(.numericText(countsDown: true))
-                .animation(reduceMotion ? nil : Theme.content, value: secondsLeft)
+                // Only for what somebody changes. Rolled every second, the digits take more power than the rest of jpy together.
+                .animation(reduceMotion ? nil : Theme.content, value: countdown.phase)
                 .accessibilityLabel("Time left")
                 .accessibilityValue(TimerFormat.spoken(secondsLeft))
         case .finished: Text(finishedTitle).font(.islandHero).minimumScaleFactor(0.8).lineLimit(1)
@@ -53,8 +54,9 @@ struct CountdownPane: View {
     /// Zooms to seconds for the last minute.
     private var timeLeftTape: some View {
         let scale = TapeScale(unit: secondsLeft > 60 ? .minute : .second)
-        return Tape(position: scale.position(of: Double(secondsLeft)), scale: scale, tint: countdown.isRunning ? Theme.orange : Theme.secondary)
-            .animation(reduceMotion ? nil : Theme.content, value: secondsLeft)
+        return Tape(position: scale.stop(near: scale.position(of: Double(secondsLeft))), scale: scale, tint: countdown.isRunning ? Theme.orange : Theme.secondary)
+            .animation(reduceMotion ? nil : Theme.content, value: scale.unit == .second ? secondsLeft : 0)
+            .animation(reduceMotion ? nil : Theme.content, value: countdown.phase)
             .id(scale.unit)
             .accessibilityHidden(true)
     }
