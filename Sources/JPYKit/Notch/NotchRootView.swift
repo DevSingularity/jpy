@@ -34,7 +34,7 @@ struct NotchRootView: View {
     }
 
     private func island(_ layout: NotchLayout, isOpen: Bool) -> some View {
-        let shape = NotchShape(flare: layout.flare, radius: layout.radius, isFloating: layout.isFloating), items = services.compactItems
+        let shape = NotchShape(flare: layout.flare, radius: layout.radius, isFloating: layout.isFloating), closed = services.whileClosed(at: place), items = closed.items
         return ZStack(alignment: .top) {
             shape.fill(Theme.ink)
             if isOpen {
@@ -42,7 +42,7 @@ struct NotchRootView: View {
                     .padding(.horizontal, layout.flare)
                     .transition(.opacity)
             } else {
-                ClosedIsland(services: services, layout: layout, items: items, open: open)
+                ClosedIsland(layout: layout, content: closed, open: open)
                     .padding(.horizontal, layout.flare)
                     .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .transition(.opacity)

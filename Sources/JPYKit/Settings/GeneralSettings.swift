@@ -13,6 +13,9 @@ struct GeneralSettings: View {
                 Text("Every display").tag(DisplayChoice.every)
             }
             Toggle("Hide in full screen", isOn: $preferences.values.hidesInFullscreen)
+            Toggle("Except calls and timers", isOn: $preferences.values.showsAlertsInFullscreen).disabled(!preferences.values.hidesInFullscreen)
+        } footer: {
+            SectionNote("In full screen, jpy comes back when a call starts or a timer ends. It stays away during films and slides, and while macOS says the screen is recorded or shared.")
         }
         Section {
             Toggle("Open on hover", isOn: $preferences.values.opensOnHover)

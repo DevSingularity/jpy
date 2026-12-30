@@ -67,6 +67,8 @@ struct PreferenceValues: Codable, Equatable {
     var timerSound = true
     var calmMotion = false
     var hidesInFullscreen = true
+    /// A call that starts and a timer that ended still show there.
+    var showsAlertsInFullscreen = true
     var display = DisplayChoice.notch
     /// The closed notch grows to the left only, away from menu bar icons.
     var keepsRightSideFree = false
