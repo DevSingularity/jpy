@@ -271,13 +271,12 @@ import Testing
     }
 
     @Test func quittingEndsWhatRuns() async throws {
-        let started = bench.folder.appending(path: "started"), late = bench.folder.appending(path: "late"), runner = ScriptRunner(timeout: .seconds(60))
+        let started = bench.folder.appending(path: "started"), runner = ScriptRunner(timeout: .seconds(3600))
         try FileManager.default.createDirectory(at: bench.folder, withIntermediateDirectories: true)
-        let run = Task { await runner.run("touch '\(started.path)'; sleep 30; touch '\(late.path)'") }
+        let run = Task { await runner.run("touch '\(started.path)'; sleep 3600") }
         try await eventually("started") { FileManager.default.fileExists(atPath: started.path) }
         runner.endAll()
-        #expect(await run.value?.status.succeeded == false)
-        #expect(!FileManager.default.fileExists(atPath: late.path))
+        #expect(await run.value?.status == .exited(128 + SIGKILL))
     }
 
     @Test func aPipeInTheFolderIsNotRead() {
