@@ -35,7 +35,7 @@ struct AwakeTile: View {
             .accessibilityLabel("Keep the display on")
             .accessibilityAddTraits(awake.keepsDisplayOn ? .isSelected : [])
             HStack(spacing: 3) {
-                SpanChips(awake: awake, usual: usual, width: 32)
+                SpanChips(awake: awake, usual: usual)
                 ReasonMenu(awake: awake, offersDisplay: false)
             }
             .padding(.top, 6)
@@ -58,7 +58,7 @@ struct AwakeRow: View {
                     .accessibilityAddTraits(awake.keepsDisplayOn ? .isSelected : [])
                 }
                 if awake.session == nil {
-                    SpanChips(awake: awake, usual: usual, width: 34)
+                    SpanChips(awake: awake, usual: usual)
                     if awake.trouble == nil { ReasonMenu(awake: awake, offersDisplay: true) }
                 } else { AwakeSwitch(awake: awake, usual: usual) }
             }
@@ -124,14 +124,13 @@ private struct AwakeSwitch: View {
 private struct SpanChips: View {
     let awake: KeepAwake
     let usual: KeepAwake.Span
-    let width: CGFloat
 
     var body: some View {
-        HStack(spacing: width > 34 ? 5 : 3) {
+        HStack(spacing: 3) {
             ForEach(KeepAwake.Span.allCases, id: \.self) { span in
                 let isSelected = awake.session?.span == span
                 Button { awake.turnOn(span) } label: {
-                    Text(span.title).font(.islandBody).fixedSize().foregroundStyle(isSelected ? Color.black : Theme.primary).frame(width: width, height: 28)
+                    Text(span.title).font(.islandBody).fixedSize().foregroundStyle(isSelected ? Color.black : Theme.primary).padding(.horizontal, 8).frame(minWidth: 28).frame(height: 28)
                 }
                 .buttonStyle(ChipStyle(fill: isSelected ? Theme.orange : Theme.raised, hover: isSelected ? Theme.orange.opacity(0.88) : Theme.raisedHover, radius: 14))
                 .overlay { if span == usual, awake.session == nil { Capsule(style: .circular).strokeBorder(Theme.secondary, lineWidth: 1).allowsHitTesting(false) } }
