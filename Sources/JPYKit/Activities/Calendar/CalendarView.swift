@@ -49,17 +49,21 @@ private struct CalendarDay: View {
         if size == .full {
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 2) {
                         month
                         Spacer(minLength: 0)
-                        actions
+                        today.padding(.trailing, 4)
+                        if model.month == nil { WeekArrows(model: model) }
+                        add
                     }
-                    Spacer(minLength: 0)
+                    .tileHeader()
                     // The strip says the day. While a month takes its place in the pane, the number does.
                     if model.month == nil {
-                        countdown.padding(.bottom, 8)
+                        countdown
+                        Spacer(minLength: 0)
                         DayStripView(model: model, count: 7)
                     } else {
+                        Spacer(minLength: 0)
                         weekday
                         number
                         countdown
@@ -140,17 +144,23 @@ private struct CalendarDay: View {
         }
     }
 
-    @ViewBuilder
     private var actions: some View {
         HStack(spacing: 4) {
-            if model.draft == nil {
-                IconButton(symbol: "plus", label: "New event", tint: Theme.primary) { model.draft = .init() }
-                    .background(Theme.raised, in: .circle)
-            }
-            if day != model.today {
-                Button { model.select(model.today) } label: { Text("Today").font(.islandBody).fixedSize().padding(.horizontal, 8).frame(height: 28) }
-                    .buttonStyle(ChipStyle(radius: 14))
-            }
+            add.background(Theme.raised, in: .circle)
+            today
+        }
+    }
+
+    @ViewBuilder
+    private var add: some View {
+        if model.draft == nil { IconButton(symbol: "plus", label: "New event") { model.draft = .init() } }
+    }
+
+    @ViewBuilder
+    private var today: some View {
+        if day != model.today {
+            Button { model.select(model.today) } label: { Text("Today").font(.islandBody).fixedSize().padding(.horizontal, 8).frame(height: 28) }
+                .buttonStyle(ChipStyle(radius: 14))
         }
     }
 }
