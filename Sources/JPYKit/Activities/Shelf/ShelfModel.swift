@@ -5,7 +5,7 @@ import Observation
 final class ShelfModel: ActivityModel {
     /// Short feedback in the header.
     enum Notice: Equatable {
-        case copiedPath, zipFailed, nothingToPaste, savedPictures, pictureFailed
+        case copiedPath, zipFailed, nothingToPaste, saved, pictureFailed
         case missed(Int)
 
         var text: String {
@@ -13,7 +13,7 @@ final class ShelfModel: ActivityModel {
             case .copiedPath: "Copied"
             case .zipFailed: "Could not zip"
             case .nothingToPaste: "Nothing to paste"
-            case .savedPictures: "Saved in Pictures, jpy"
+            case .saved: "Saved in Pictures, jpy"
             case .pictureFailed: "Could not make the picture"
             case .missed(let count): count == 1 ? "1 file did not arrive" : "\(count) files did not arrive"
             }
@@ -21,7 +21,7 @@ final class ShelfModel: ActivityModel {
 
         var isProblem: Bool {
             switch self {
-            case .copiedPath, .nothingToPaste, .savedPictures: false
+            case .copiedPath, .nothingToPaste, .saved: false
             case .zipFailed, .pictureFailed, .missed: true
             }
         }
@@ -48,8 +48,8 @@ final class ShelfModel: ActivityModel {
     @ObservationIgnored private(set) lazy var actions = ShelfActions(model: self)
     /// nil keeps everything in memory.
     @ObservationIgnored private var store: ShelfStore?
-    /// Where new pictures go.
-    @ObservationIgnored private let pictures: URL
+    /// Where new pictures and zips go.
+    @ObservationIgnored private let madeFolder: URL
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var isLoaded = false
     @ObservationIgnored private var isStarted = false
@@ -62,8 +62,8 @@ final class ShelfModel: ActivityModel {
     /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
 
-    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, pictures: URL = ShelfPicture.folder) {
-        self.pictures = pictures
+    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, made: URL = ShelfMade.folder) {
+        madeFolder = made
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = store
         inbox.addObserver(forName: ShelfInbox.name, object: nil, queue: .main) { [weak self] note in
@@ -311,24 +311,12 @@ final class ShelfModel: ActivityModel {
         if !isReady { show(.missed(1)) }
     }
 
+    // MARK: Zips, pasting and pictures
+
     func zip(_ files: [URL]) {
         guard !files.isEmpty else { return }
-        arriving += 1
-        let isReady = withSlot { slot, finish in
-            Task {
-                let archive = await Task.detached(priority: .userInitiated) { try? ShelfZip.archive(files, into: slot) }.value
-                arriving = max(0, arriving - 1)
-                if let archive { add(files: [archive]) } else { show(.zipFailed) }
-                finish()
-            }
-        }
-        if !isReady {
-            arriving -= 1
-            show(.zipFailed)
-        }
+        make(orElse: .zipFailed) { [try ShelfZip.archive(files, in: $0)] }
     }
-
-    // MARK: Pasting and pictures
 
     func paste(from pasteboard: NSPasteboard) {
         guard !isDemo else { return }
@@ -337,24 +325,24 @@ final class ShelfModel: ActivityModel {
             return
         }
         let name = "Pasted picture \(Date.now.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) at \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)", timeZone: .current, calendar: .init(identifier: .gregorian))))"
-        makePictures { [try ShelfPicture.write(picture, named: name, type: "png", in: $0)] }
+        make(orElse: .pictureFailed) { [try ShelfMade.save(picture, named: name, type: "png", in: $0)] }
     }
 
     func makePictures(_ kind: ShelfPicture.Kind, from files: [URL]) {
-        makePictures { folder in try files.map { try ShelfPicture.make(kind, from: $0, in: folder) } }
+        make(orElse: .pictureFailed) { folder in try files.map { try ShelfPicture.make(kind, from: $0, in: folder) } }
     }
 
-    private func makePictures(_ make: @escaping @Sendable (URL) throws -> [URL]) {
+    private func make(orElse failure: Notice, _ make: @escaping @Sendable (URL) throws -> [URL]) {
         guard !isDemo else { return }
         loadIfNeeded()
         arriving += 1
-        let folder = pictures
+        let folder = madeFolder
         Task {
             let made = await Task.detached(priority: .userInitiated) { try? make(folder) }.value
             arriving = max(0, arriving - 1)
-            guard let made else { return show(.pictureFailed) }
+            guard let made else { return show(failure) }
             add(files: made)
-            show(.savedPictures)
+            show(.saved)
         }
     }
 

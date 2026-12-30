@@ -13,7 +13,7 @@ struct ShelfSettings: View {
                              removals: { model.items.expired(afterDays: $0, now: .now).count }, noun: ("older item", "older items"))
             Toggle("Keep items after dragging them out", isOn: $preferences.values.shelfOptions.keepsAfterDragOut)
         } header: { Text("Keeping") } footer: {
-            SectionNote("Your own files stay where they are. Only copies jpy made, such as a photo from Photos, are deleted when they leave the shelf. New and pasted pictures stay in Pictures, in the folder jpy.")
+            SectionNote("Your own files stay where they are. Only copies jpy made, such as a photo from Photos, are deleted when they leave the shelf. Zips, new pictures and pasted ones stay in Pictures, in the folder jpy.")
         }
         Section {
             if model.onDrag != nil {
