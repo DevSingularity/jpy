@@ -67,8 +67,8 @@ import Testing
 
     @Test func theLineBeingReadIsBrightest() {
         #expect(ScriptReader.brightness(0.5) == 1)
-        #expect(ScriptReader.brightness(1) < 0.5)
-        #expect(ScriptReader.brightness(-1) == ScriptReader.brightness(1))
+        #expect(ScriptReader.brightness(1) < 0.7)
+        #expect(ScriptReader.brightness(-1) < ScriptReader.brightness(1), "What comes next matters more than what is over.")
         #expect(ScriptReader.brightness(3) < ScriptReader.brightness(2))
     }
 
@@ -144,7 +144,7 @@ import Testing
         model.toggle(holding: state)
         model.toggle(holding: state)
         #expect(model.phase == .playing)
-        model.restart()
+        model.retake()
         model.toggle(holding: state)
         model.pause()
         // A count that started later has ended, so the cancelled one would have too.

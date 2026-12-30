@@ -106,9 +106,9 @@ What is left of your Codex and Claude Code limits, when they reset, and the toke
 
 ![Teleprompter](images/prompter.jpg)
 
-Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown or RTF, put cues in [brackets], and fit the reading to a length of time. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
+Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
+**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
 
 **Needs:** nothing at a steady speed. Following your voice needs Microphone and Speech Recognition, and stays on this Mac. It has not been tried by hand yet. If you share or record your screen, assume the script can be seen.
 

@@ -50,6 +50,21 @@ enum Renderer {
             calendar("month") { $0.toggleMonth() }
             calendar("event") { $0.showDemoEvent() }
         }
+        for isHalf in [true, false] {
+            func script(_ name: String, _ show: (PrompterModel) -> Void) {
+                island("prompter-\(name)\(isHalf ? "-half" : "")") { services in
+                    services.state.phase = .open
+                    if isHalf {
+                        services.preferences.values.pages = [Page(left: .prompter, right: .timer)]
+                        services.state.pageIndex = 0
+                    } else { services.state.solo = .prompter }
+                    show(services.prompter)
+                }
+            }
+            script("reading") { $0.showDemoReading() }
+            script("end") { $0.showDemoTake() }
+            script("skipped") { $0.showDemoTake(); $0.showSkipped() }
+        }
         island("tasks-note") { services in
             services.state.phase = .open
             services.state.solo = .tasks

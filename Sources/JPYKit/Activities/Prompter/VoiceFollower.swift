@@ -25,16 +25,18 @@ struct VoiceFollower {
     private struct Belief {
         /// Best score for having just read the first n tokens.
         var scores: [Float]
-        /// Whether the last heard word was the nth token, so the next one would continue a run.
-        var isRun: [Bool]
+        /// How many heard words in a row end at the nth token.
+        var run: [Int]
         var place: Int
+        /// Tokens the reader went past without saying them.
+        var skipped: [Range<Int>] = []
 
         init(place: Int, count: Int) {
             scores = Array(repeating: -.infinity, count: count + 1)
-            isRun = Array(repeating: false, count: count + 1)
+            run = Array(repeating: 0, count: count + 1)
             self.place = place
             scores[place] = 0
-            isRun[place] = true
+            run[place] = 1
         }
     }
 
@@ -125,25 +127,45 @@ struct VoiceFollower {
         var reach = -Float.infinity
         for index in old.scores.indices {
             var score = old.scores[index] - Cost.extraWord
-            var isRun = false
+            var run = 0
             if index > 0 {
                 let token = index - 1
                 if matches.contains(tokens[token]) {
                     let distance = token - old.place, weight = weights[token]
                     let jump = (distance < 0 ? Cost.jumpBack : Cost.jump) + Cost.jumpPerWord * Float(abs(distance))
                     // On its own a common word says little. Without this, small talk creeps forward from "the" to "and".
-                    let match = max(old.scores[token] + (old.isRun[token] ? weight : weight * weight), max(reach, best - jump) + weight * weight)
-                    if match > score { (score, isRun) = (match, true) }
+                    let match = max(old.scores[token] + (old.run[token] > 0 ? weight : weight * weight), max(reach, best - jump) + weight * weight)
+                    if match > score { (score, run) = (match, old.run[token] + 1) }
                 } else {
                     score = max(score, old.scores[token] - Cost.wrongWord)
                 }
             }
             reach = max(reach - Cost.skippedWord, old.scores[index])
             belief.scores[index] = score
-            belief.isRun[index] = isRun
+            belief.run[index] = run
         }
         // Stays put on a tie.
         for index in old.scores.indices where belief.scores[index] > belief.scores[belief.place] { belief.place = index }
+        noteSkip(from: old.place)
+    }
+
+    private mutating func noteSkip(from place: Int) {
+        let new = belief.place
+        if new < place { belief.skipped = belief.skipped.filter { $0.upperBound <= new } }
+        // The words that proved the jump were said. The skip began before them, wherever a common one led in between.
+        let run = belief.run[new], resumed = new - run
+        guard new > place + 1, run > 0 else { return }
+        let left = undo[max(0, undo.count - run)].place
+        guard resumed > left else { return }
+        belief.skipped = belief.skipped.filter { $0.upperBound <= left } + [left..<resumed]
+    }
+
+    /// Stretches of the script that were left out. A word or two is more often misheard than skipped.
+    var skipped: [Range<Int>] {
+        belief.skipped.compactMap { tokens in
+            let words = owners[tokens.lowerBound]..<(tokens.upperBound < owners.count ? owners[tokens.upperBound] : wordCount)
+            return words.count >= 3 ? words : nil
+        }
     }
 
     private mutating func show() {

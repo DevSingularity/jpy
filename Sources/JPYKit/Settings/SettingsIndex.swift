@@ -96,7 +96,7 @@ enum SettingsIndex {
             ("Codex", "Show, Hide"), ("Claude Code", "Show, Hide"), ("Set up in Terminal", "Claude Code limits, Status line, Command"),
         ]),
         (.component(.prompter), [
-            ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Size", "Text size, Font"), ("Column", "Width"),
+            ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),
             ("Line spacing", ""), ("Highlight", "Word, Line"), ("Mirror the text", "Glass"), ("Hide from screen sharing", "Privacy, Recording"),
         ]),
         (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Open when a drag starts", "Drop"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),

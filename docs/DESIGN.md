@@ -84,6 +84,7 @@ The same key does the same thing in every component. New ones use these before a
 | Up, Down | Move in a list. In the script, one line. |
 | Left, Right | Change a value: the tape, the hour, the day, the reading speed. In a grid, move sideways. |
 | Space | Press the control. Where nothing can be pressed, its one main action: play the script, mark a free hour, preview a file. |
+| Page Up, Page Down | In the script, read the part again, or start and go to the next part. A clicker sends the same keys. |
 | Return | Finish what is typed, or open what is chosen. |
 | Delete | Take out the chosen row or file, only where Undo is offered. |
 | Escape | One step back: a form or a message, then the panel. |
