@@ -205,6 +205,13 @@ enum Renderer {
             services.state.solo = .tasks
             services.tasks.items.first { $0.note != nil }.map(services.tasks.toggleNote)
         }
+        for size in [ActivitySize.half, .full] {
+            island("tasks-ahead\(size == .half ? "-half" : "")") { services in
+                services.state.phase = .open
+                if size == .full { services.state.solo = .tasks } else { services.preferences.values.pages = [Page(left: .tasks, right: .notes)] }
+                services.tasks.lookAhead(true)
+            }
+        }
         // Every component in each finished look, with the closed island and the page above.
         for look in Look.allCases {
             let services = demoServices()

@@ -64,7 +64,7 @@ During a focus round, alerts from Agents, Pull requests and Countdowns and low d
 
 Today's tasks from Reminders, Todoist and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
 
-Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Click **left today** to move everything from earlier days to today, or all that is left to tomorrow, in one go. Repeating tasks keep their own dates. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
+Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Click **left today** to move everything from earlier days to today, or all that is left to tomorrow, in one go. Repeating tasks keep their own dates. Click the calendar beside **left today** for the next seven days and tasks without a date, and again for today. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
 
 **Options:** which lists to show, group by time or list, sort by due date or priority, overdue first, show what you finished today, where new tasks go and when they are due, and how many are left or what is next while closed.
 
