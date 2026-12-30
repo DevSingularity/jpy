@@ -17,6 +17,18 @@ final class ShelfArrivals {
     /// Now, to look back to when a drag began.
     nonisolated static var now: FSEventStreamEventId { FSEventsGetCurrentEventId() }
 
+    /// What the stream needs away from the main thread: the names waited for, and the way back.
+    private final class Lookout: Sendable {
+        let originals: [String]
+        let found: @Sendable ([String]) -> Void
+
+        init(originals: [String], found: @escaping @Sendable ([String]) -> Void) { (self.originals, self.found) = (originals, found) }
+    }
+
+    /// A build makes thousands of files a second. Read on the main thread, macOS dropped most of them, and the copy with them.
+    private static let queue = DispatchQueue(label: "jpy.shelf.arrivals", qos: .utility)
+    private var lookout: Unmanaged<Lookout>?
+
     /// Looks at names and sizes only, never into files, so macOS has nothing to ask permission for.
     init(of files: [ShelfItem], received: Set<ShelfItem.ID>, in folder: String = "/", since start: FSEventStreamEventId, onArrival: @escaping (ShelfItem.ID) -> Void) {
         // Events name the real place, also for a file reached through a link.
@@ -25,17 +37,23 @@ final class ShelfArrivals {
         self.received = received
         self.folder = Self.real(folder)
         self.onArrival = onArrival
-        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+        let lookout = Unmanaged.passRetained(Lookout(originals: waiting.map(\.path)) { [weak self] paths in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.appeared(paths) } }
+        })
+        self.lookout = lookout
+        var context = FSEventStreamContext(version: 0, info: lookout.toOpaque(), retain: nil, release: nil, copyDescription: nil)
         let flags = kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes
-        stream = FSEventStreamCreate(nil, { _, info, _, paths, flags, _ in
-            guard let info, let paths = unsafeBitCast(paths, to: CFArray.self) as? [String] else { return }
-            let appeared = paths.enumerated().filter { ShelfArrivals.isNew(flags[$0.offset]) }.map(\.element)
-            guard !appeared.isEmpty else { return }
-            let arrivals = Unmanaged<ShelfArrivals>.fromOpaque(info).takeUnretainedValue()
-            MainActor.assumeIsolated { arrivals.appeared(appeared) }
+        stream = FSEventStreamCreate(nil, { _, info, count, paths, flags, _ in
+            guard let info else { return }
+            let lookout = Unmanaged<Lookout>.fromOpaque(info).takeUnretainedValue(), paths = unsafeBitCast(paths, to: CFArray.self)
+            // Only a name that could be the copy is made into text and handed on.
+            let found = (0..<count).filter { ShelfArrivals.isNew(flags[$0]) }
+                .map { unsafeBitCast(CFArrayGetValueAtIndex(paths, $0), to: CFString.self) as String }
+                .filter { path in lookout.originals.contains { ShelfArrivals.isCopy(path, of: $0) } }
+            if !found.isEmpty { lookout.found(found) }
         }, &context, [folder] as CFArray, start, 0.5, FSEventStreamCreateFlags(flags))
         guard let stream else { return }
-        FSEventStreamSetDispatchQueue(stream, .main)
+        FSEventStreamSetDispatchQueue(stream, Self.queue)
         FSEventStreamStart(stream)
         // Nobody answered. The items stay.
         limit = Task {
@@ -46,14 +64,22 @@ final class ShelfArrivals {
 
     func stop() {
         limit?.cancel()
-        guard let stream else { return }
-        FSEventStreamStop(stream)
-        FSEventStreamInvalidate(stream)
-        FSEventStreamRelease(stream)
-        self.stream = nil
+        if let stream {
+            FSEventStreamStop(stream)
+            FSEventStreamInvalidate(stream)
+            FSEventStreamRelease(stream)
+            self.stream = nil
+        }
+        // After a call that may still be running there.
+        if let lookout { Self.queue.async { lookout.release() } }
+        lookout = nil
     }
 
+    /// How many names reached the main thread.
+    private(set) var looked = 0
+
     private func appeared(_ paths: [String]) {
+        looked += paths.count
         for path in paths where !waiting.isEmpty && !used.contains(path) {
             guard let index = waiting.firstIndex(where: { Self.isCopy(path, of: $0.path) }) else { continue }
             used.insert(path)
