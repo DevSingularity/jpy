@@ -100,9 +100,9 @@ private struct ClipboardTileRow: View {
         }
         .padding(.horizontal, 8)
         .frame(height: model.options.rows == .compact ? 26 : 32)
-        .background(hovering ? Theme.raisedHover : .clear, in: .rect(cornerRadius: 10, style: .continuous))
+        .background(hovering ? Theme.raisedHover : Color.clear, in: .rect(cornerRadius: 10, style: .continuous))
         .overlay {
-            ClipboardPointer(item: item, model: model, state: state) { clicks, window in
+            ClipboardPointer(item: item, model: model, state: state) { (clicks: Int, window: NSWindow?) in
                 guard clicks == 1 else { return }
                 model.paste(item, with: paster(window))
                 onUse()

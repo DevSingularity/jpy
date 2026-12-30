@@ -74,7 +74,7 @@ struct TileFocus: ViewModifier {
 
 /// Lets a menu open below its button, so it is in the same place for the pointer and the keyboard.
 @MainActor
-final class MenuAnchor {
+final class MenuSpot {
     fileprivate(set) weak var view: NSView?
 
     func open(_ menu: NSMenu, holding state: NotchState) {
@@ -85,8 +85,8 @@ final class MenuAnchor {
     }
 }
 
-struct MenuAnchorView: NSViewRepresentable {
-    let anchor: MenuAnchor
+struct MenuSpotView: NSViewRepresentable {
+    let anchor: MenuSpot
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()

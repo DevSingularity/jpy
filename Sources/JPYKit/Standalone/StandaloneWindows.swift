@@ -1,0 +1,224 @@
+import AppKit
+import Observation
+
+/// One open component. Its state is its own, so holds and screens never reach the notch.
+@MainActor @Observable
+final class StandaloneWindow {
+    let activity: ActivityID
+    let state = NotchState()
+    fileprivate(set) var isPinned: Bool
+
+    @ObservationIgnored fileprivate(set) var panel: StandalonePanel!
+    @ObservationIgnored fileprivate var watch: ChoiceWatch<Bool>?
+    @ObservationIgnored fileprivate var privacy: ChoiceWatch<Bool>?
+    /// Where the pointer and the window were when a drag began.
+    @ObservationIgnored fileprivate var grab: (pointer: CGPoint, origin: CGPoint)?
+    /// The display is off, so the component rests.
+    @ObservationIgnored fileprivate var isResting = false
+
+    init(activity: ActivityID, isPinned: Bool) {
+        self.activity = activity
+        self.isPinned = isPinned
+    }
+
+    /// The clipboard's search button asks for its history. No other component has a second screen.
+    var isTall: Bool { activity == .clipboard && state.tall == .clipboard }
+}
+
+/// Opens any component in a window of its own. Search, shortcuts, links and the notch all end up here.
+@MainActor
+final class StandaloneWindows {
+    /// What reaches the display and the pointer. Replaced in tests.
+    @MainActor
+    struct Screen {
+        var present: (NSPanel) -> Void = { panel in
+            let fades = !panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            if fades { panel.alphaValue = 0 }
+            panel.orderFrontRegardless()
+            panel.makeKey()
+            guard fades else { return }
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.12; panel.animator().alphaValue = 1 }
+        }
+        var areas: () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) }
+        /// The display with the keyboard.
+        var main: () -> CGRect = { (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? .zero }
+        var pointer: () -> CGPoint = { NSEvent.mouseLocation }
+    }
+
+    private(set) var open: [ActivityID: StandaloneWindow] = [:]
+    var customize: (ActivityID) -> Void = { _ in }
+
+    private unowned let services: Services
+    private let screen: Screen
+    private var places: WindowPlaces
+    private var clickMonitor: Any?
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+
+    init(services: Services, defaults: UserDefaults?, screen: Screen? = nil) {
+        self.services = services
+        self.screen = screen ?? Screen()
+        places = WindowPlaces(defaults: defaults)
+    }
+
+    // MARK: Opening and closing
+
+    /// Brings the window forward when it is already open.
+    func show(_ activity: ActivityID) {
+        if let window = open[activity] { return screen.present(window.panel) }
+        let window = StandaloneWindow(activity: activity, isPinned: places[activity].isPinned)
+        window.panel = StandalonePanel(title: activity.title, content: StandaloneView(window: window, services: services, actions: .init(
+            pin: { [weak self] in self?.togglePin(activity) }, close: { [weak self] in self?.close(activity) },
+            dismiss: { [weak self] in self?.dismiss(activity) }, customize: { [weak self] in self?.customize(activity) },
+            drag: { [weak self] in self?.drag(activity) }, drop: { [weak self] in self?.drop(activity) })))
+        window.panel.escape = { [weak self] in self?.escape(activity) ?? false }
+        window.panel.dismiss = { [weak self] in self?.close(activity) }
+        place(window)
+        open[activity] = window
+        services.viewAppeared(activity)
+        window.watch = ChoiceWatch { [unowned window] in window.isTall } onChange: { [weak self, weak window] _ in window.map { self?.resize($0) } }
+        if activity == .prompter {
+            // Recordings skip the script where the capture tool honours this, as in the notch.
+            window.privacy = ChoiceWatch { [services] in services.preferences.values.prompterOptions.hidesFromScreenSharing } onChange: { [weak window] hides in
+                window?.panel.sharingType = hides ? .none : .readOnly
+            }
+        }
+        syncWatching()
+        screen.present(window.panel)
+    }
+
+    /// For a shortcut, where pressing it again closes the window.
+    func toggle(_ activity: ActivityID) { open[activity] == nil ? show(activity) : close(activity) }
+
+    func close(_ activity: ActivityID) {
+        guard let window = open.removeValue(forKey: activity) else { return }
+        // No fade out: the keyboard goes back to the app in front at once.
+        window.panel.orderOut(nil)
+        services.viewDisappeared(activity)
+        syncWatching()
+        // Later, because a button inside can be what closed it.
+        Task { window.panel.contentView = nil }
+    }
+
+    func togglePin(_ activity: ActivityID) {
+        guard let window = open[activity] else { return }
+        window.isPinned.toggle()
+        places[activity].isPinned = window.isPinned
+        syncWatching()
+    }
+
+    /// Returns false when a pinned window leaves the key to its content.
+    private func escape(_ activity: ActivityID) -> Bool {
+        guard let window = open[activity] else { return false }
+        if window.isTall {
+            if !services.clipboard.finder.escape() { window.state.tall = nil }
+            return true
+        }
+        if services.model(for: activity).escape() { return true }
+        guard !window.isPinned else { return false }
+        close(activity)
+        return true
+    }
+
+    /// After a paste. A pinned window stays and only gives the keyboard back.
+    private func dismiss(_ activity: ActivityID) {
+        guard let window = open[activity] else { return }
+        guard window.isPinned else { return close(activity) }
+        guard window.panel.isKeyWindow else { return }
+        window.panel.orderOut(nil)
+        window.panel.orderFrontRegardless()
+    }
+
+    func clickedElsewhere() {
+        for window in open.values where !window.isPinned && !isHeld(window) { close(window.activity) }
+    }
+
+    /// Menus, pickers, text being typed, and the camera question sit outside the window or need it to stay.
+    private func isHeld(_ window: StandaloneWindow) -> Bool {
+        window.state.holds > 0 || window.activity == .mirror && services.mirror.phase == .starting
+    }
+
+    // MARK: Placing
+
+    private func place(_ window: StandaloneWindow) {
+        let others = open.values.filter { $0 !== window }.map { CGPoint(x: $0.panel.frame.minX, y: $0.panel.frame.maxY) }
+        window.panel.setFrame(WindowPlacement.frame(size: StandaloneView.size(isTall: window.isTall), corner: places[window.activity].corner,
+                                                    startsAtTop: window.activity == .prompter, areas: screen.areas(), main: screen.main(), taken: others), display: false)
+    }
+
+    /// Grows downwards and stays on its display.
+    private func resize(_ window: StandaloneWindow) {
+        let size = StandaloneView.size(isTall: window.isTall), frame = window.panel.frame
+        guard frame.size != size else { return }
+        window.panel.setFrame(WindowPlacement.frame(size: size, corner: CGPoint(x: frame.minX, y: frame.maxY), startsAtTop: false,
+                                                    areas: screen.areas(), main: screen.main()), display: true)
+        window.panel.invalidateShadow()
+    }
+
+    /// Follows the pointer itself. Letting AppKit move the window by its background would also move it under sliders.
+    func drag(_ activity: ActivityID) {
+        guard let window = open[activity] else { return }
+        let pointer = screen.pointer(), grab = window.grab ?? (pointer, window.panel.frame.origin)
+        window.grab = grab
+        window.panel.setFrameOrigin(CGPoint(x: grab.origin.x + pointer.x - grab.pointer.x, y: grab.origin.y + pointer.y - grab.pointer.y))
+    }
+
+    func drop(_ activity: ActivityID) {
+        guard let window = open[activity], window.grab != nil else { return }
+        window.grab = nil
+        places[activity].corner = CGPoint(x: window.panel.frame.minX, y: window.panel.frame.maxY)
+    }
+
+    /// A saved spot is kept, so the window returns to a display that comes back.
+    func displaysChanged() { open.values.forEach(place) }
+
+    // MARK: Watching
+
+    /// True while clicks in other apps are followed.
+    var isWatchingClicks: Bool { clickMonitor != nil }
+
+    private func syncWatching() {
+        let wantsClicks = open.values.contains { !$0.isPinned }
+        if wantsClicks, clickMonitor == nil {
+            clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                MainActor.assumeIsolated { self?.clickedElsewhere() }
+            }
+        } else if !wantsClicks, let clickMonitor {
+            NSEvent.removeMonitor(clickMonitor)
+            self.clickMonitor = nil
+        }
+        if open.isEmpty {
+            observers.forEach { $0.0.removeObserver($0.1) }
+            observers = []
+        } else if observers.isEmpty {
+            let workspace = NSWorkspace.shared.notificationCenter
+            observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.displaysChanged() }
+            for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] { observe(workspace, name) { $0.rest() } }
+            for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] { observe(workspace, name) { $0.wake() } }
+            observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")) { $0.rest() }
+            observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked")) { $0.wake() }
+        }
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ body: @escaping @MainActor (StandaloneWindows) -> Void) {
+        observers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { body(self) } }
+        }))
+    }
+
+    /// Nobody can see a pinned window now, so its component stops sampling and lets go of the camera.
+    func rest() {
+        for window in open.values {
+            guard window.isPinned else { close(window.activity); continue }
+            guard !window.isResting, !services.isDemo else { continue }
+            window.isResting = true
+            services.model(for: window.activity).setVisible(false)
+        }
+    }
+
+    func wake() {
+        for window in open.values where window.isResting {
+            window.isResting = false
+            services.model(for: window.activity).setVisible(true)
+        }
+    }
+}

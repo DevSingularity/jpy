@@ -232,7 +232,7 @@ import Testing
         #expect(try Data(contentsOf: file) == bytes)
         try Data("Fixed".utf8).write(to: file)
         model.archive.load()
-        #expect(model.archive.loadFailure == nil && model.text == "Fixed")
+        #expect(model.archive.loadFailure == nil && model.archive.library.scripts.map(\.text) == ["Fixed", "Something else"])
         model.stop()
     }
 

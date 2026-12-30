@@ -51,12 +51,13 @@ struct QuickPreview: View {
     private func text(_ snippet: Snippet) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(snippet.name).font(.islandTitle)
-            Text(model.preview(snippet))
-                .font(.islandBody)
-                .foregroundStyle(Theme.secondary)
-                .lineSpacing(2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
+            FadingScroll {
+                Text(model.preview(snippet))
+                    .font(.islandBody)
+                    .foregroundStyle(Theme.secondary)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
         }
     }
 

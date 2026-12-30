@@ -39,9 +39,41 @@ enum Renderer {
         for activity in ActivityID.allCases {
             island("solo-\(activity.rawValue)") { $0.state.phase = .open; $0.state.solo = activity }
         }
+        func window(_ name: String, _ activity: ActivityID, isPinned: Bool = false, isTall: Bool = false) {
+            let window = StandaloneWindow(activity: activity, isPinned: isPinned), size = StandaloneView.size(isTall: isTall)
+            window.state.tall = isTall ? .clipboard : nil
+            write(StandaloneView(window: window, services: demoServices()).frame(width: size.width, height: size.height).padding(30).background(Color(hex: 0x7A8791)),
+                  size: CGSize(width: size.width + 60, height: size.height + 60), to: folder.appending(path: "window-\(name).png"))
+        }
+        for activity in ActivityID.allCases { window(activity.rawValue, activity, isPinned: activity.startsPinned) }
+        window("clipboard-history", .clipboard, isTall: true)
+        island("quick-component", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.query = "clock" }
+        island("quick-private", height: 440) { $0.state.phase = .open; $0.state.tall = .quick; $0.quick.options.showsRecent = false }
+        island("quick-snippet", height: 440) { services in
+            services.state.phase = .open
+            services.state.tall = .quick
+            services.quick.save(Snippet(name: "Long one", text: (1...40).map { "Line \($0) of a long text" }.joined(separator: "\n")))
+            services.quick.query = "long one"
+        }
         island("shelf-drop") { $0.state.phase = .open; $0.state.solo = .shelf; $0.state.isDropTarget = true }
         for (index, step) in WelcomeStep.allCases.enumerated() {
-            write(WelcomePreview(step: step), size: CGSize(width: 640, height: 480), to: folder.appending(path: "welcome-\(index + 1).png"))
+            write(WelcomePreview(step: step), size: WelcomeView.size, to: folder.appending(path: "welcome-\(index + 1).png"))
+        }
+        write(WelcomePreview(step: .choose, choosing: [.focus, .zones], city: ClockPlace(zone: "Asia/Kolkata", city: "Bengaluru")),
+              size: WelcomeView.size, to: folder.appending(path: "welcome-city.png"))
+        write(WelcomeCityPicker(clocks: demoServices().clocks) { _ in }.background(Color(nsColor: .windowBackgroundColor)), size: CGSize(width: 300, height: 180), to: folder.appending(path: "welcome-city-picker.png"))
+        for isOneSided in [false, true] {
+            let side = isOneSided ? "-left" : ""
+            island("closed-join\(side)", height: 60) {
+                ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.calendar], isOneSided)
+                $0.calendar.showDemoCall(minutesLate: 4)
+            }
+            for session in [FocusSession.focus(minutes: 25), .rest(minutes: 5)] {
+                island("closed-\(session.isFocus ? "break" : "focus")\(side)", height: 60) {
+                    ($0.preferences.values.compactOrder, $0.preferences.values.keepsRightSideFree) = ([.timer], isOneSided)
+                    $0.timer.showDemoEnd(of: session)
+                }
+            }
         }
         for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
             let services = demoServices()
@@ -65,13 +97,28 @@ enum Renderer {
         }
     }
 
+    static func renderDiskImage(to folder: URL) {
+        for scale in [1, 2] {
+            let renderer = ImageRenderer(content: DiskImageBackground())
+            renderer.scale = CGFloat(scale)
+            guard let image = renderer.cgImage else { continue }
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            bitmap.size = DiskImageBackground.size
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "background-\(scale).png"))
+        }
+    }
+
     private static func demoServices() -> Services {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()
         return services
     }
 
+    /// `JPY_SCENES="window- quick"` draws only the scenes that start that way.
+    private static let wanted = ProcessInfo.processInfo.environment["JPY_SCENES"]?.split(separator: " ")
+
     private static func write(_ view: some View, size: CGSize, to url: URL) {
+        guard wanted?.contains(where: { url.lastPathComponent.hasPrefix($0) }) != false else { return }
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

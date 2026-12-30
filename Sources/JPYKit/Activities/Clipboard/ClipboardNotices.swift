@@ -12,17 +12,20 @@ struct ClipboardEmptyNotice: View {
     var body: some View {
         if model.isBlocked {
             Notice(symbol: "lock.fill", title: "Clipboard access is off",
-                   message: "Under Paste from Other Apps, set jpy to Allow.",
+                   message: "Allow jpy under Paste from Other Apps in privacy settings.",
                    actionTitle: "Open settings") { openURL(ClipboardAccess.settings) }
         } else if !model.options.keepsHistory {
             Notice(symbol: "pause.fill", title: "History is off", message: "Nothing you copy is kept.",
                    actionTitle: "Turn on", action: model.turnOn)
         } else {
             switch model.status {
-            case .loading: Color.clear
+            case .loading: Notice(symbol: "doc.on.clipboard.fill", title: "Loading copies")
             case .failed:
-                Notice(symbol: "exclamationmark.triangle.fill", title: "The history did not open",
+                Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read your copies",
                        message: "Check that this Mac has free space.", actionTitle: "Try again") { model.start() }
+            case .ready where model.wasTooLarge:
+                Notice(symbol: "exclamationmark.triangle.fill", title: "That copy is too large to keep",
+                       message: "It is still on the clipboard until you copy something else.")
             case .ready:
                 Notice(symbol: "doc.on.clipboard.fill", title: "Nothing copied yet",
                        message: "Copy something in any app and it shows up here.\nIt stays on this Mac.")
@@ -31,7 +34,7 @@ struct ClipboardEmptyNotice: View {
     }
 }
 
-/// One line above a history that is no longer growing. Empty while copies are kept.
+/// One line above a history that misses something. Empty while copies are kept.
 struct ClipboardPausedBanner: View {
     let model: ClipboardModel
     var padding: CGFloat = 8
@@ -42,17 +45,22 @@ struct ClipboardPausedBanner: View {
             line("lock.fill", "New copies are not kept", "Allow access") { openURL(ClipboardAccess.settings) }
         } else if !model.options.keepsHistory {
             line("pause.fill", "History is off", "Turn on", action: model.turnOn)
+        } else if model.wasTooLarge {
+            line("exclamationmark.triangle.fill", "Your last copy is too large to keep")
         }
     }
 
-    private func line(_ symbol: String, _ title: String, _ button: String, action: @escaping () -> Void) -> some View {
+    private func line(_ symbol: String, _ title: String, _ button: String? = nil, action: @escaping () -> Void = {}) -> some View {
         HStack(spacing: 8) {
             Image(systemName: symbol).font(.islandCaption).foregroundStyle(Theme.orange)
             Text(title).font(.islandCaption).lineLimit(1)
             Spacer(minLength: 0)
-            Button(button, action: action).buttonStyle(.plain).font(.islandCaption).foregroundStyle(Theme.cyan)
+            if let button {
+                Button(action: action) { Text(button).font(.islandCaption).fixedSize().padding(.horizontal, 10).frame(height: 24) }
+                    .buttonStyle(ChipStyle())
+            }
         }
         .padding(.horizontal, padding)
-        .frame(height: 20)
+        .frame(height: 24)
     }
 }

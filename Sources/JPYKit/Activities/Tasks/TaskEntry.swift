@@ -58,11 +58,11 @@ struct TaskEntry: View {
 
     private var destinationMenu: some View {
         Menu {
-            let all = model.destinations
+            let all: [TaskPlace] = model.destinations
             ForEach(model.connected) { source in
                 Section(source.title) {
                     ForEach(all.filter { $0.source == source }) { place in
-                        Toggle(place.title, isOn: .init(get: { place == model.destination }, set: { _ in model.preferences.values.tasksOptions.destination = place.id }))
+                        Toggle(place.title, isOn: Binding<Bool>(get: { place == model.destination }, set: { _ in model.preferences.values.tasksOptions.destination = place.id }))
                     }
                 }
             }

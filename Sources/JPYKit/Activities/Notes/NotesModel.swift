@@ -25,7 +25,7 @@ final class NotesModel: ActivityModel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var copiedTask: Task<Void, Never>?
     @ObservationIgnored private var terminationObserver: NSObjectProtocol?
-    @ObservationIgnored private var isHoldingFocus = false
+    @ObservationIgnored private let focused = NSHashTable<NotchState>.weakObjects()
 
     convenience init(preferences: Preferences? = nil) {
         self.init(directory: NoteStore.defaultDirectory, preferences: preferences)
@@ -256,8 +256,8 @@ final class NotesModel: ActivityModel {
     }
 
     func setFocused(_ focused: Bool, state: NotchState) {
-        guard focused != isHoldingFocus else { return }
-        isHoldingFocus = focused
+        guard focused != self.focused.contains(state) else { return }
+        focused ? self.focused.add(state) : self.focused.remove(state)
         state.holds = max(0, state.holds + (focused ? 1 : -1))
     }
 

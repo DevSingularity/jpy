@@ -39,6 +39,7 @@ struct HotKey: Codable, Equatable {
 struct PreferenceValues: Codable, Equatable {
     static let pageLimit = 8
     static let closedLimit = 3
+    static let headerLimit = 4
 
     var pages: [Page] = [
         Page(left: .calendar, right: .weather),
@@ -59,7 +60,7 @@ struct PreferenceValues: Codable, Equatable {
     /// Handles the media keys itself so the system overlay stays hidden. Needs Accessibility.
     var replacesSystemHUD = false
     var showsChargingHUD = true
-    var places: [Place] = [Place(name: "San Francisco", region: "California", latitude: 37.7749, longitude: -122.4194)]
+    var places: [Place] = [.local]
     var placeIndex = 0
     var temperatureUnit: TemperatureUnit = Locale.current.measurementSystem == .us ? .fahrenheit : .celsius
     var hiddenCalendars: Set<String> = []
@@ -87,6 +88,7 @@ struct PreferenceValues: Codable, Equatable {
     var scriptCommand = ""
     var scriptMinutes = 5
     var pullsRepositories: [String] = []
+    var checksForUpdates = false
 
     var calendarOptions = CalendarOptions()
     var weatherOptions = WeatherOptions()
@@ -107,6 +109,10 @@ struct PreferenceValues: Codable, Equatable {
     var hudOptions = HUDOptions()
     var devicesOptions = DevicesOptions()
     var countdownOptions = CountdownOptions()
+    var standaloneOptions = StandaloneOptions()
+
+    var setups: [Setup] = []
+    var activeSetup: UUID?
 }
 
 extension PreferenceValues {
@@ -244,7 +250,7 @@ final class Preferences {
         return saved
     }
 
-    private nonisolated static func object(_ values: PreferenceValues) -> [String: Any]? {
+    nonisolated static func object(_ values: PreferenceValues) -> [String: Any]? {
         (try? JSONEncoder().encode(values)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 

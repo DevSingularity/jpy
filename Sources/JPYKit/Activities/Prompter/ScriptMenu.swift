@@ -7,11 +7,11 @@ struct MenuButton: View {
     let label: String
     let state: NotchState
     let items: () -> [NSMenuItem]
-    @State private var anchor = MenuAnchor()
+    @State private var anchor = MenuSpot()
 
     var body: some View {
         IconButton(symbol: symbol, label: label, action: open)
-            .background { MenuAnchorView(anchor: anchor) }
+            .background { MenuSpotView(anchor: anchor) }
     }
 
     private func open() {

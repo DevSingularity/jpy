@@ -101,11 +101,14 @@ import Testing
         services.calendar.draft = .init()
         services.clocks.beginAdding()
         services.tasks.isAdding = true
+        services.state.solo = .notes
         #expect(!services.escape(), "Nothing on another page takes the key.")
-        [ActivityID.calendar, .clocks, .tasks].forEach(services.viewAppeared)
-        for _ in 0..<3 { #expect(services.escape()) }
+        for activity in [ActivityID.calendar, .clocks, .tasks] {
+            services.state.solo = activity
+            #expect(services.escape())
+            #expect(!services.escape())
+        }
         #expect(services.calendar.draft == nil && !services.clocks.isAdding && !services.tasks.isAdding)
-        #expect(!services.escape())
     }
 
     @Test func theClosedNotchSpeaksInFull() {

@@ -172,6 +172,7 @@ struct AgentSnapshot: Sendable {
     var session: AgentSession?
     var limits = AgentLimits()
     var days: [AgentDay] = []
+    var runs: [AgentRun] = []
     var now = Date.distantPast
     var incomplete = false
     var limitsUnreadable = false

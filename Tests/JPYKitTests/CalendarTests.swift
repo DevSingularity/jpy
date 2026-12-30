@@ -194,6 +194,33 @@ import Testing
         model.stop()
     }
 
+    @Test func aCallIsOfferedUntilTenMinutesIn() {
+        func call(_ title: String, _ start: Date, _ end: Date) -> CalendarEvent {
+            var event = event(title, start, end)
+            event.meeting = MeetingLink.find(in: ["https://meet.google.com/abc-defg-hij"])
+            return event
+        }
+        let first = call("First", at(10, 10), at(10, 11)), second = call("Second", at(10, 10, 5), at(10, 11))
+        func offered(_ now: Date, _ events: [CalendarEvent]) -> String? { NextEvent.startingCall(in: events, at: now)?.title }
+        #expect(offered(at(10, 9, 58), [first]) == nil && offered(at(10, 9, 59), [first]) == "First")
+        #expect(offered(at(10, 10, 10), [first]) == "First" && offered(at(10, 10, 11), [first]) == nil)
+        #expect(offered(at(10, 10, 4), [first, second]) == "Second")
+        #expect(offered(at(10, 10, 4), [call("Short", at(10, 10), at(10, 10, 3))]) == nil)
+        // The closed notch keeps looking until the offer is over.
+        #expect(NextEvent.nextChange(in: [first], after: at(10, 10, 8), notice: 15) == at(10, 10, 9))
+    }
+
+    @MainActor @Test func joiningEndsTheOffer() throws {
+        var opened: [URL] = []
+        let model = CalendarModel(preferences: Preferences(defaults: nil), openCall: { opened.append($0.url) })
+        model.loadDemo()
+        model.showDemoCall(minutesLate: 4)
+        let call = try #require(model.startingCall)
+        #expect(model.compact?.needsAttention == true)
+        model.join(call)
+        #expect(opened == [call.meeting?.url] && model.startingCall == nil && model.compact == nil)
+    }
+
     @Test func eventLinksNameTheOccurrence() {
         let once = event("AB-1", at(10, 9), at(10, 10))
         #expect(CalendarLinks.url(for: once)?.absoluteString == "ical://ekevent/AB-1?method=show&options=more")

@@ -21,7 +21,7 @@ Right-click a component to change it, show it while closed, or remove it. One th
 
 ![Calendar](images/calendar.jpg)
 
-Your week, the next event, and a button to join its call. Type "Lunch 1pm tomorrow" to add an event.
+Your week, the next event, and a button to join its call, beside the camera from a minute before it starts until you join, for up to ten minutes. Type "Lunch 1pm tomorrow" to add an event.
 
 **Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which calendars to show, and where new events go.
 
@@ -35,15 +35,15 @@ The weather now and in the coming hours, for any city.
 
 **Options:** your places, Celsius or Fahrenheit.
 
-**Needs:** an internet connection. It starts with San Francisco. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/).
+**Needs:** an internet connection. It starts with the city your time zone is named after. You pick the city, so it does not ask for your location. Data by [Open-Meteo.com](https://open-meteo.com/).
 
 ## Timer
 
 ![Timer](images/timer.jpg)
 
-A timer you set by dragging a tape, a stopwatch, and focus sessions with breaks. The time left stays in the closed notch.
+A timer you set by dragging a tape, a stopwatch, and focus sessions with breaks. The time left stays in the closed notch. Breaks start by themselves, and when one ends the notch offers the next round for a minute.
 
-**Options:** length of focus and breaks, a long break after several sessions, breaks that start by themselves, up to four presets, the end sound, and time left or end time while closed.
+**Options:** length of focus and breaks, a long break after several sessions, whether breaks start by themselves, up to four presets, the end sound, and time left or end time while closed.
 
 **Needs:** nothing.
 
@@ -103,7 +103,7 @@ What is left of your Codex and Claude Code limits, when they reset, and the toke
 
 Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown or RTF, put cues in [brackets], and fit the reading to a length of time. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Options:** steady speed or your voice, words per minute, a count down before it starts, pause when you point at it, text size, column width, line spacing, highlight a word or a line, and mirrored text.
+**Options:** steady speed or your voice, words per minute, a count down before it starts, pause when you point at it, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
 
 **Needs:** nothing at a steady speed. Following your voice needs Microphone and Speech Recognition, and stays on this Mac. It has not been tried by hand yet. If you share or record your screen, assume the script can be seen.
 
@@ -149,7 +149,7 @@ What uses your CPU, memory, energy, disk and network, with the top apps for each
 
 ![Mirror before the camera is started](images/mirror.jpg)
 
-A quick look at yourself before a call. The camera stays off until you press Start. Take a photo if you like what you see.
+A quick look at yourself before a call. Opening Mirror from the header or Search starts the camera, and leaving stops it. On a page it waits until you press Start. Take a photo if you like what you see.
 
 **Options:** which camera, the shape of the picture, flipped or not, zoom, a light around the picture, and photos to the shelf or the clipboard.
 

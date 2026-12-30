@@ -124,6 +124,12 @@ final class TimerModel: ActivityModel {
         (1...3).forEach { _ in focusLog.add(1500, at: date) }
     }
 
+    /// A round or break that has just ended, for renders.
+    func showDemoEnd(of session: FocusSession) {
+        countdown = Countdown(phase: .finished(at: now), session: session)
+        announcesEnd = true
+    }
+
     /// Fixed in demo mode, so live views stay still.
     func instant(_ date: Date) -> Date { frozen ?? date }
 
@@ -142,6 +148,12 @@ final class TimerModel: ActivityModel {
     func pauseTimer() { change { $0.pause(at: $1) } }
     func resumeTimer() { change { $0.resume(at: $1) } }
     func cancelTimer() { change { countdown, _ in (countdown.phase, countdown.session) = (.idle, nil) } }
+
+    /// What to offer beside the camera once a round or a break has ended.
+    var nextRound: FocusSession? {
+        guard announcesEnd, let ended = countdown.session else { return nil }
+        return ended.isFocus ? nextBreak : .focus(minutes: focusMinutes)
+    }
 
     private var nextBreak: FocusSession { .rest(minutes: isLongBreakNext ? options.longBreakMinutes : preferences.values.breakMinutes) }
 

@@ -25,7 +25,9 @@ final class PrompterModel: ActivityModel {
     private(set) var importFailure: String?
     /// The text before a rewrite was used.
     private(set) var replaced: String?
-    private(set) var removed: (script: PrompterScript, index: Int)?
+    /// Oldest first, so putting back goes one at a time.
+    private var gone: [(script: PrompterScript, index: Int)] = []
+    var removed: (script: PrompterScript, index: Int)? { gone.last }
 
     let archive: ScriptArchive
     let rewrite: ScriptRewrite
@@ -415,16 +417,16 @@ final class PrompterModel: ActivityModel {
 
     func removeScript() {
         let blank = script.isBlank && script.title.isEmpty
-        var gone: (script: PrompterScript, index: Int)?
-        switchScript { gone = $0.removeSelected() }
-        removed = blank ? nil : gone
+        switchScript {
+            let removed = $0.removeSelected()
+            if !blank { gone.append(removed) }
+        }
         pane = .reading
     }
 
     func putBack() {
-        guard let removed else { return }
+        guard let removed = gone.popLast() else { return }
         switchScript { $0.restore(removed.script, at: removed.index) }
-        self.removed = nil
         pane = .reading
     }
 

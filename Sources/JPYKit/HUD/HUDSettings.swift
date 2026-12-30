@@ -19,6 +19,7 @@ struct HUDSettings: View {
 
             LabeledContent("Accessibility", value: monitor.accessibilityGranted ? "Granted" : "Not granted")
             if !monitor.accessibilityGranted {
+                if AccessMemory.shared.isForgotten { Text(AccessMemory.explanation).foregroundStyle(.secondary) }
                 Button("Request accessibility access", action: monitor.requestAccessibility)
             } else if preferences.values.showsHUD && preferences.values.replacesSystemHUD && !monitor.mediaKeyTapAvailable {
                 Text("Media keys are unavailable. macOS still handles volume and brightness.")

@@ -285,7 +285,7 @@ private actor StubFiles: FileFinder {
         model.run(safari, secondary: true, paster: paster)
         #expect(opened == ["/Apps/Safari.app"] && shown == opened && dismissals == 2)
         model.query = ""
-        #expect(model.selected?.title == "Safari")
+        #expect(model.numbered.first?.title == "Safari")
         model.query = "s"
         #expect(model.selected?.title == "Safari")
         let saved = JSONFile<QuickUsage>(url: folder.appending(path: "search-usage.json")).load()
@@ -351,9 +351,9 @@ private actor StubFiles: FileFinder {
         model.query = "safari"
         model.run(model.selected!, paster: paster)
         model.query = ""
-        #expect(model.sections.first?.title == "Recent" && model.hasUsage)
+        #expect(model.sections.map(\.title) == ["Components", "Recent"] && model.hasUsage)
         model.options.showsRecent = false
-        #expect(model.sections.map(\.title) == ["Useful"])
+        #expect(model.sections.map(\.title) == ["Components"])
         model.options.hidden = [.commands, .snippets]
         #expect(model.items.isEmpty && model.emptyReason.title == "Type to search")
         model.options.showsRecent = true
@@ -399,7 +399,7 @@ private actor StubFiles: FileFinder {
         model.run(model.selected!, paster: paster)
         #expect(model.failure == "Budget 2026.xlsx is no longer there.")
         model.query = ""
-        #expect(model.selected?.title == recent.name)
+        #expect(model.numbered.first?.title == recent.name)
     }
 
     @Test func filesThatCanRunAreOnlyShown() async throws {
@@ -444,7 +444,7 @@ private actor StubFiles: FileFinder {
     @Test func lateFilesLeaveAChosenRowAlone() async throws {
         let model = makeModel(links: QuickLink.standard, finder: StubFiles([FileEntry(path: "/Files/Safari notes.txt")]))
         model.query = "safari"
-        model.move(by: 1)
+        model.move(.down)
         let chosen = model.selectedID
         #expect(chosen != model.items.first?.id)
         try await eventually("the file") { model.sections.contains { $0.title == "Files" } }
@@ -541,9 +541,9 @@ private actor StubFiles: FileFinder {
         let model = makeModel()
         model.query = "s"
         let first = model.selectedID
-        model.move(by: -1)
+        model.move(.up)
         #expect(model.selectedID == model.items.last?.id)
-        model.move(by: 1)
+        model.move(.down)
         #expect(model.selectedID == first)
         #expect(model.escape())
         #expect(model.query.isEmpty && !model.items.isEmpty)
@@ -599,8 +599,10 @@ private actor StubFiles: FileFinder {
     @Test func typingStaysFast() {
         let model = makeModel(apps: (0..<600).map { "Some Vendor Application \($0) Pro" })
         let queries = ["s", "sv", "app", "vendor pro", "smvnd", "left", "5 km in mi", "12*3", ":he", ":arrow"]
-        // The best of several rounds, so other work on the machine does not count against it.
-        let elapsed = (0..<5).map { _ in ContinuousClock().measure { queries.forEach { model.query = $0 } } }.min()!
+        // Processor time, so other work on the machine does not count.
+        let before = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        queries.forEach { model.query = $0 }
+        let elapsed = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - before)
         // A debug build of a heavy case, far under one frame each in release.
         #expect(elapsed / queries.count < .milliseconds(60))
     }
@@ -620,7 +622,9 @@ private actor StubFiles: FileFinder {
             #expect(coordinator.control(field, textView: editor, doCommandBy: selector))
         }
         #expect(!coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:))))
-        #expect(keys == [.up, .down, .run])
+        editor.string = "a"
+        #expect(!coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.moveLeft(_:))), "The caret moves in the text")
+        #expect(keys == [.move(.up), .move(.down), .run])
 
         func press(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) throws -> QuickKey? {
             QuickSearchField.Field.key(for: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,

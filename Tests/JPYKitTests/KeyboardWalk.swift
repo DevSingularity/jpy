@@ -34,11 +34,20 @@ final class KeyboardWalk {
         override var canBecomeKey: Bool { true }
     }
 
+    /// AppKit offers passwords for a focused field in a view from another process. That view expects a running app and aborts the test run.
+    private static let refusesOtherProcesses: Void = {
+        let request = NSSelectorFromString("requestViewController:connectionHandler:")
+        guard let type = NSClassFromString("NSRemoteViewController"), let method = class_getClassMethod(type, request) else { return }
+        let refuse: @convention(block) (AnyObject, AnyObject?, AnyObject?) -> AnyObject? = { _, _, _ in nil }
+        method_setImplementation(method, imp_implementationWithBlock(refuse))
+    }()
+
     private let window: NSWindow
     private let host: NSView
 
     init(_ view: some View, size: CGSize) {
         AccessibilityTree.wake()
+        _ = Self.refusesOtherProcesses
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         self.host = host
         window = KeyWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

@@ -7,10 +7,14 @@ final class ShelfActions: NSObject {
     enum Hold { case menu, share, openPanel, preview }
 
     weak var state: NotchState?
-    weak var keyboard: NSView?
-    weak var shareAnchor: NSView?
+    /// The notch and a window can both show the shelf. Each adds its views here.
+    let keyboards = NSHashTable<NSView>.weakObjects()
+    let shareAnchors = NSHashTable<NSView>.weakObjects()
+    private var keyboard: NSView? { inUse(keyboards) }
+    private var shareAnchor: NSView? { inUse(shareAnchors) }
     private unowned let model: ShelfModel
-    private var holds: Set<Hold> = []
+    /// With whom each hold was taken, so the same one gets it back.
+    private var holds: [Hold: NotchState] = [:]
     private var picker: NSSharingServicePicker?
     private var draggedOut: Set<UUID> = []
 
@@ -20,11 +24,19 @@ final class ShelfActions: NSObject {
 
     /// Safe to call twice, so the count can never drift.
     func hold(_ reason: Hold) {
-        if holds.insert(reason).inserted { state?.holds += 1 }
+        guard holds[reason] == nil, let state = (keyboard as? ShelfKeyboard.KeyView)?.state ?? state else { return }
+        holds[reason] = state
+        state.holds += 1
     }
 
     func release(_ reason: Hold) {
-        if holds.remove(reason) != nil { state?.holds -= 1 }
+        holds.removeValue(forKey: reason)?.holds -= 1
+    }
+
+    /// The one in the window that was just used.
+    private func inUse(_ views: NSHashTable<NSView>) -> NSView? {
+        let shown = views.allObjects.filter { $0.window != nil }, window = NSApplication.shared.currentEvent?.window
+        return shown.first { $0.window === window } ?? shown.first { $0.window?.isKeyWindow == true } ?? shown.first
     }
 
     func viewDisappeared() {
@@ -82,7 +94,7 @@ final class ShelfActions: NSObject {
     }
 
     func addFiles() {
-        guard !holds.contains(.openPanel) else { return }
+        guard holds[.openPanel] == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true

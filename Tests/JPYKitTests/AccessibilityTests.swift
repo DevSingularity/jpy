@@ -85,7 +85,7 @@ import Testing
 
 @MainActor @Suite struct AccessibilityTests {
     /// What is left in folders with another owner. Lower a number once it is fixed. Never raise one.
-    private static let nameless = ["clipboard history": 1]
+    private static let nameless: [String: Int] = [:]
     private static let small = ["weather": 2, "weather, half": 2]
 
     @Test(arguments: Screen.inPanel) func everythingHasANameAndRoomToHitIt(_ screen: Screen) {
