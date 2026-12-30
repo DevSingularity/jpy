@@ -6,7 +6,27 @@ enum CalendarLinks {
         open("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
     }
 
-    static func join(_ meeting: MeetingLink) { NSWorkspace.shared.open(meeting.url) }
+    static func join(_ meeting: MeetingLink, in browser: String?) {
+        let steps = CallBrowser.steps(for: browser, among: browser == nil ? [] : CallBrowser.installed())
+        Task {
+            for step in steps where await open(meeting.url, step) { return }
+        }
+    }
+
+    private static func open(_ url: URL, _ step: CallBrowser.Step) async -> Bool {
+        let workspace = NSWorkspace.shared, configuration = NSWorkspace.OpenConfiguration()
+        // Another step follows a failed one, so there is nothing to tell.
+        configuration.promptsUserIfNeeded = false
+        switch step {
+        case .ownApp:
+            configuration.requiresUniversalLinks = true
+            return (try? await workspace.open(url, configuration: configuration)) != nil
+        case .browser(let app):
+            return (try? await workspace.open([url], withApplicationAt: app, configuration: configuration)) != nil
+        case .usual:
+            return workspace.open(url)
+        }
+    }
 
     static func openCalendar() {
         NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Calendar.app"))

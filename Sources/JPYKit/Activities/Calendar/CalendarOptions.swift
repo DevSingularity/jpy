@@ -52,6 +52,8 @@ struct CalendarOptions: Codable, Equatable {
     var daysAhead = 0
     var showsAllDay = true
     var showsDeclined = false
+    /// The browser calls open in, by bundle identifier. nil is the usual one.
+    var callBrowser: String?
 }
 
 extension CalendarOptions {

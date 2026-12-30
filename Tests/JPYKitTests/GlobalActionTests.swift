@@ -23,7 +23,7 @@ import Testing
         self.events = events
         let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-actions-\(UUID().uuidString)")
         services = Services(
-            preferences: preferences, calendar: CalendarModel(preferences: preferences, reader: events) { log.joined.append($0.url.lastPathComponent) },
+            preferences: preferences, calendar: CalendarModel(preferences: preferences, reader: events) { link, _ in log.joined.append(link.url.lastPathComponent) },
             timer: TimerModel(preferences: preferences, defaults: nil),
             tools: ToolsModel(microphone: Microphone(inputs: mic, defaults: nil), preferences: preferences),
             prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil, beat: .milliseconds(5)))
