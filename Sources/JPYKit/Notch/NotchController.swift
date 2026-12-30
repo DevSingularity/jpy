@@ -270,6 +270,8 @@ final class NotchController {
 
     private func nobodyIsThere() {
         close()
+        // The lock screen gets the release of the button, so nobody else says that the file is gone.
+        fileMoved(isNear: false)
         noteSight(isGone: true)
     }
 

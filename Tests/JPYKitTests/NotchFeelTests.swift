@@ -277,6 +277,19 @@ import Testing
         controller.fill([])
     }
 
+    /// The release of the button goes to the lock screen, so nothing says that the file is gone.
+    @Test func aFileHeldWhileTheMacLocksLeavesTheNotchSmall() throws {
+        let island = try laptop(), closed = services.layout(at: island.place)
+        controller.closeWhenNobodyIsThere()
+        hand.point = Self.camera
+        controller.fileMoved(isNear: true)
+        try #require(services.layout(at: island.place) == .landing(island.place.metrics))
+        let center = NSWorkspace.shared.notificationCenter
+        center.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        center.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        #expect(services.state.landing == nil && services.layout(at: island.place) == closed)
+    }
+
     /// The usual place for a second display is above a MacBook.
     @Test func aFileOnTheDisplayAboveIsNotNear() throws {
         let above = NotchDisplay(id: 3, frame: CGRect(x: -500, y: 956, width: 2560, height: 1440))
