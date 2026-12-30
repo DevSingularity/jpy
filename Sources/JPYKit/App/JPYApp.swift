@@ -372,7 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .setup(let id, _):
             services.preferences.values.switchTo(id)
             notch?.close()
-        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart, .ejectDisks, .volume, .output:
+        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart, .ejectDisks, .volume, .output, .connect:
             // Search does these itself.
             break
         }

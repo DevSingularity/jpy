@@ -1,7 +1,7 @@
 import Foundation
 
 /// A paired Bluetooth device as macOS describes it.
-struct Device: Identifiable, Equatable, Sendable {
+struct Device: Identifiable, Hashable, Sendable {
     enum Kind: Sendable {
         case headphones, speaker, mouse, trackpad, keyboard, controller, phone, tablet, watch, other
 
@@ -31,6 +31,9 @@ struct Device: Identifiable, Equatable, Sendable {
     /// Two separate levels mean two separate buds.
     var symbol: String { kind == .headphones && battery.isSplit ? "earbuds" : kind.symbol }
 
+    /// What jpy can bring back. The rest connect by themselves when they are used.
+    var canConnect: Bool { !isConnected && (kind == .headphones || kind == .speaker) }
+
     static func id(fromAddress address: String) -> String? {
         let digits = address.lowercased().filter(\.isHexDigit)
         return digits.count == 12 ? digits : nil
@@ -38,7 +41,7 @@ struct Device: Identifiable, Equatable, Sendable {
 }
 
 /// Percent for each part that reported one. A part that did not stays nil.
-struct BatteryLevels: Equatable, Sendable {
+struct BatteryLevels: Hashable, Sendable {
     var main: Int?
     var left: Int?
     var right: Int?

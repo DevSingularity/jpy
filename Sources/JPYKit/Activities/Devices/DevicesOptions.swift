@@ -39,6 +39,11 @@ extension DevicesOptions {
         sorted(devices.filter { $0.isConnected && !hidden.contains($0.id) })
     }
 
+    /// Headphones and speakers that can be connected.
+    func away(_ devices: [Device]) -> [Device] {
+        sorted(devices.filter { $0.canConnect && !hidden.contains($0.id) })
+    }
+
     /// Fixes the order as seen, then moves one device within it.
     mutating func move(_ id: String, by offset: Int, in devices: [Device]) {
         var ids = sorted(devices).map(\.id)

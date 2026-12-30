@@ -12,6 +12,7 @@ extension ActivityID {
         case .clocks: ["3pm london in tokyo", "time in tokyo"]
         case .countdown: ["days until 25 december"]
         case .system: ["speed test"]
+        case .devices: ["connect headphones"]
         case .tools: ["awake until 6pm", "mute"]
         default: []
         }

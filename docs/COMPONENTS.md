@@ -299,11 +299,11 @@ Snap the front window to a half, a quarter, a third, the centre or the whole scr
 
 ![Devices](images/devices.jpg)
 
-The battery of your Bluetooth headphones, mouse, keyboard and more, with the lowest one large. After a while it also says about how many hours of use are left. Not every device reports its battery. A low battery warns once, with the hours left when they are known, and a last time at half that level. A warning you could not see, because the Mac was locked or an app filled the display, comes later.
+The battery of your Bluetooth headphones, mouse, keyboard and more, with the lowest one large. Headphones and speakers that are away show **Connect**, and "connect headphones" or "connect" and a name does the same in Search. When it does not work, it says what to check. There is no Disconnect, because macOS often connects them again by itself. After a while it also says about how many hours of use are left. Not every device reports its battery. A low battery warns once, with the hours left when they are known, and a last time at half that level. A warning you could not see, because the Mac was locked or an app filled the display, comes later.
 
 **Options:** which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect (also without Devices in the notch, then without name and battery), which device to show while closed, and whether it shows only when it is low.
 
-**Needs:** nothing. It reads what macOS already knows. If Bluetooth access for jpy is off in System Settings, the tile says so.
+**Needs:** nothing to show batteries, it reads what macOS already knows. Bluetooth for Connect: macOS asks the first time you press it, never before. If you say no, macOS may hide the batteries from jpy as well. If Bluetooth access for jpy is off in System Settings, the tile says so.
 
 ---
 

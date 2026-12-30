@@ -474,6 +474,40 @@ private actor SlowFiles: FileFinder {
         #expect(volumes.last == .mute && model.failure != nil && dismissals == 1)
     }
 
+    @Test func connectsHeadphonesOnlyWhenAsked() async throws {
+        let model = makeModel(), buds = Device(id: "a00000000001", name: "Maya's earbuds", kind: .headphones, isConnected: false)
+        var looks = 0, asked: [String] = [], outcome: ConnectOutcome? = .notReached
+        model.devices = QuickDevices { looks += 1; return [buds, Device(id: "a00000000004", name: "Kitchen", kind: .speaker, isConnected: false)] } connect: { asked.append($0.name); return outcome }
+        model.opened()
+        model.query = "maya"
+        #expect(looks == 0 && !model.sections.flatMap(\.items).contains { $0.title.hasPrefix("Connect") }, "Its name alone connects nothing")
+        model.query = "connect"
+        try await eventually("found") { model.selected?.title.hasPrefix("Connect ") == true }
+        for text in ["connect maya", "connect to maya", "connect headphones", "connect my"] {
+            model.query = text
+            #expect((model.selected?.title == "Connect Maya's earbuds") == (text != "connect my"), "\(text)")
+        }
+        model.query = "connect speaker"
+        #expect(model.selected?.title == "Connect Kitchen" && looks == 1 && asked.isEmpty)
+        model.query = "connect maya"
+        let item = try #require(model.selected)
+        #expect(!item.isRemembered)
+        model.run(item, paster: paster)
+        #expect(model.result == "Connecting" && dismissals == 0)
+        try await eventually("failed") { model.failure == "Could not connect Maya's earbuds. Check that it is on and near this Mac." }
+        outcome = .connected
+        model.run(item, paster: paster)
+        try await eventually("connected") { model.result == "Connected Maya's earbuds" }
+        // Closed meanwhile, the notch says it.
+        var said: [String] = []
+        model.say = { text, _ in said.append(text) }
+        model.query = "connect kitchen"
+        model.run(try #require(model.selected), paster: paster)
+        model.closed()
+        try await eventually("said") { said == ["Connected"] }
+        #expect(asked == ["Maya's earbuds", "Maya's earbuds", "Kitchen"] && dismissals == 0)
+    }
+
     @Test func switchesTheSoundOutput() async throws {
         let model = makeModel()
         model.opened()

@@ -50,11 +50,11 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Your Mac** | |
 | **Shelf** | Park files, links and text, then drag them out |
 | **Clipboard** | What you copied, ready to paste again |
-| **System** | What uses your CPU, memory, energy, disk and network |
+| **System** | What uses your CPU, memory, energy, disk and network, and how fast your connection is |
 | **Mirror** | A quick look at yourself before a call |
 | **Tools** | Keep awake, dark mode, pick a colour, mute or choose the microphone, switch the sound output, lock the keyboard to clean it and more |
 | **Windows** | Snap windows into place, one or two at a time |
-| **Devices** | The battery of your headphones, mouse and keyboard |
+| **Devices** | The battery of your headphones, mouse and keyboard, and headphones connected with one click |
 
 jpy can also show volume and brightness in the notch instead of the macOS display. Turn on **Show volume and brightness in the notch** in Settings, **Alerts**. It needs Accessibility, the permission for pasting, to handle those keys.
 
@@ -137,7 +137,8 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 | Reminders | Showing, adding, moving and completing tasks |
 | Camera | Mirror, only while it is on |
 | Microphone, Speech Recognition | Teleprompter, only when it follows your voice, on this Mac |
-| Accessibility | Moving windows, pasting into the app in front, and replacing the system volume and brightness display. macOS 27 calls it Device Control and Data Access, and macOS 27.3 System & App Protection Override |
+| Bluetooth | Connecting headphones and speakers. macOS asks when you first press **Connect** in Devices, not before |
+| Accessibility | Moving windows, pasting into the app in front, replacing the system volume and brightness display, and locking the keyboard while you clean it. macOS 27 calls it Device Control and Data Access, and macOS 27.3 System & App Protection Override |
 | Paste from Other Apps | Clipboard. Newer versions of macOS may ask at your first copy. Set jpy to **Allow** in System Settings, because a yes in the question covers one copy only |
 
 ## Not there yet

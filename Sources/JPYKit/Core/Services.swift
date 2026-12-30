@@ -227,14 +227,15 @@ final class Services {
         agents.warn = { [alerts] in alerts.say($0.event, for: 6) }
         // Headphones that connect answer what the person just did.
         devices.warn = { [hud, alerts] in $0.reason == .low ? alerts.say($0.event, for: 4) : hud.show($0.event, for: 4) }
+        devices.missed = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: $0.device.symbol, tint: Theme.orange, level: nil, text: "Could not connect"), for: 4) }
         clipboard.warnBlocked = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: "lock.fill", tint: Theme.orange, level: nil, text: "Copies blocked"), for: 6) }
         clipboard.say = { [hud] in hud.show($0, for: 3) }
         Paster.onlyCopied = { [hud] in hud.show(.onlyCopied, for: 3) }
         pulls.warn = { [alerts] in alerts.say($0, for: 6) }
         countdown.warn = { [alerts] in alerts.say($0, for: 6) }
         timer.warn = { [alerts] in alerts.say($0, for: 6) }
-        tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
         system.speed.ended = { [weak self] in self?.speedTestEnded($0) }
+        tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
         connectComponents()
         syncRunning()
         resumeTimer()

@@ -3,7 +3,7 @@ import Foundation
 /// What Search asks the rest of jpy to do.
 enum QuickCommand: Hashable {
     case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, feedback, lockScreen, window(WindowAction), act(GlobalAction), setup(Setup.ID, name: String)
-    case sleep, emptyClipboard, quit(AppEntry), restart(AppEntry), ejectDisks, volume(VolumeChange), output(OutputDevice)
+    case sleep, emptyClipboard, quit(AppEntry), restart(AppEntry), ejectDisks, volume(VolumeChange), output(OutputDevice), connect(Device)
 
     static let all: [QuickCommand] = [.clipboard, .settings, .library, .feedback, .lockScreen, .sleep, .emptyClipboard, .ejectDisks, .volume(.up), .volume(.down), .volume(.mute)] + GlobalAction.allCases.map(QuickCommand.act)
         + ActivityID.allCases.map { .open($0) }
@@ -27,6 +27,7 @@ enum QuickCommand: Hashable {
         case .ejectDisks: "ejectDisks"
         case .volume(let change): "volume.\(change.id)"
         case .output(let device): "output.\(device.id)"
+        case .connect(let device): "connect.\(device.id)"
         }
     }
 
@@ -52,6 +53,7 @@ enum QuickCommand: Hashable {
         case .ejectDisks: "Eject all disks"
         case .volume(let change): change.title
         case .output(let device): "Play sound on \(device.name)"
+        case .connect(let device): "Connect \(device.name)"
         }
     }
 
@@ -62,6 +64,7 @@ enum QuickCommand: Hashable {
         case .lockScreen, .sleep, .ejectDisks: "Mac"
         case .volume: "Sound"
         case .output: "Sound output"
+        case .connect: "Bluetooth"
         case .emptyClipboard: "Clipboard"
         case .quit, .restart: "Running app"
         case .act(let action): action.activity.title
@@ -88,6 +91,7 @@ enum QuickCommand: Hashable {
         case .volume(.up), .volume(.down): "One step. Press Return again for more."
         case .volume: "For the sound output in use now."
         case .output: "Calls and music move there too."
+        case .connect: "It has to be on and near this Mac."
         case .restart: "Quits it, then opens it again. It asks you first if something is not saved."
         }
     }
@@ -127,6 +131,7 @@ enum QuickCommand: Hashable {
         case .volume(.mute): "Switch"
         case .volume(.set): "Set"
         case .output: "Use"
+        case .connect: "Connect"
         }
     }
 
@@ -156,6 +161,7 @@ enum QuickCommand: Hashable {
         case .ejectDisks: "eject.fill"
         case .volume(let change): change.symbol
         case .output: "hifispeaker.fill"
+        case .connect(let device): device.symbol
         }
     }
 
@@ -167,7 +173,7 @@ enum QuickCommand: Hashable {
         case .settings: ["Preferences"]
         case .library: ["Add component"]
         case .feedback: ["Report a bug", "Bug report", "Report a problem", "Suggest an idea", "Feature request", "Contact", "Help"]
-        case .lockScreen, .quit, .restart: []
+        case .lockScreen, .quit, .restart, .connect: []
         case .sleep: ["Sleep"]
         case .emptyClipboard: ["Clear clipboard"]
         case .ejectDisks: ["Eject disks", "Unmount disks"]
@@ -327,7 +333,7 @@ struct QuickItem: Identifiable, Equatable {
     /// Only things that will still be there next time.
     var isRemembered: Bool {
         switch content {
-        case .answer, .action, .event, .task, .command(.quit), .command(.restart), .command(.output), .command(.volume(.set)), .picture: false
+        case .answer, .action, .event, .task, .command(.quit), .command(.restart), .command(.output), .command(.connect), .command(.volume(.set)), .picture: false
         default: !isFallback
         }
     }

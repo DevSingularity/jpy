@@ -20,11 +20,12 @@ enum DeviceProfile {
     /// Every entry is a dictionary with the device's name as its only key.
     private static func devices(in list: Any?, isConnected: Bool) -> [Device] {
         (list as? [[String: Any]] ?? []).flatMap { $0 }.compactMap { name, value in
-            guard let fields = value as? [String: Any], let id = (fields["device_address"] as? String).flatMap(Device.id(fromAddress:)) else { return nil }
+            guard let fields = value as? [String: Any], let id = (fields["device_address"] as? String).flatMap(Device.id(fromAddress:)),
+                  let name = UntrustedText.line(name, limit: 80) else { return nil }
             func level(_ part: String) -> Int? { percent(fields["device_batteryLevel\(part)"]) }
             // A device that left has no current level, whatever is still on record.
             let battery = isConnected ? BatteryLevels(main: level("Main"), left: level("Left"), right: level("Right"), chargingCase: level("Case")) : .init()
-            return Device(id: id, name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            return Device(id: id, name: name,
                           kind: kind(minorType: fields["device_minorType"] as? String, services: fields["device_services"] as? String ?? ""),
                           isConnected: isConnected, battery: battery)
         }

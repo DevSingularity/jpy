@@ -139,6 +139,40 @@ struct DeviceRow: View {
     }
 }
 
+/// Headphones or a speaker that is away. The whole row connects it.
+struct ConnectRow: View {
+    let device: Device
+    let name: String
+    let isConnecting: Bool
+    let connect: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: connect) {
+            HStack(spacing: 8) {
+                Image(systemName: device.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.secondary)
+                    .frame(width: 32, height: 32)
+                    .background { Circle().fill(isHovering ? Theme.raisedHover : Theme.raised) }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(.islandTitle).foregroundStyle(Theme.secondary)
+                    Text(isConnecting ? "Connecting" : "Connect").font(.islandCaption).foregroundStyle(isConnecting ? Theme.secondary : ActivityID.devices.tint)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 36)
+            .contentShape([.interaction, .focusEffect], .rect(cornerRadius: 10))
+        }
+        .buttonStyle(BareButtonStyle())
+        .allowsHitTesting(!isConnecting)
+        .onHover { isHovering = $0 }
+        .help(isConnecting ? "Connecting \(name)" : "Connect \(name)")
+        .accessibilityLabel(isConnecting ? "Connecting \(name)" : "Connect \(name)")
+    }
+}
+
 private extension BatteryLevels.Part {
     var brief: String { short.isEmpty ? "\(level)%" : "\(short) \(level)" }
 }

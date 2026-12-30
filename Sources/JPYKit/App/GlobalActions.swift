@@ -69,5 +69,6 @@ extension Services {
                 return await QuickAgenda(events: events ?? [], tasks: items)
             },
             join: { [calendar] in calendar.join($0) }, show: { CalendarLinks.open($0) }, open: { TaskLinks.open($0) })
+        quick.devices = QuickDevices(away: { [devices] in await devices.lookForAway() }, connect: { [devices] in await devices.connect($0) })
     }
 }

@@ -116,6 +116,10 @@ final class QuickModel {
     @ObservationIgnored var act: ((QuickAction) -> Void)? { didSet { refresh() } }
     /// Events and tasks. Until it is set, Search leaves them out.
     @ObservationIgnored var agendaSource: QuickAgendaSource?
+    /// Headphones and speakers. Until it is set, Search leaves them out.
+    @ObservationIgnored var devices: QuickDevices?
+    /// Looked up when somebody first types "connect", once per visit.
+    @ObservationIgnored private var away: [Device]?
     /// What fits the newest copy in the history. The clipboard itself is not read for this, or macOS would ask.
     @ObservationIgnored private var copied: QuickItem?
     @ObservationIgnored private var demoCopy: ClipboardItem?
@@ -241,6 +245,7 @@ final class QuickModel {
         filling = nil
         pane = .preview
         running = nil
+        away = nil
         query = ""
         askWaiting()
         findCopied()
@@ -448,7 +453,7 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, scripts: scripts, files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, definition: definition, copied: copied, running: { [self] in runningApps() }, outputs: outputs, pictures: pictures,
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, definition: definition, copied: copied, running: { [self] in runningApps() }, outputs: outputs, away: { [self] in awayDevices() }, pictures: pictures,
                      keywords: Dictionary(preferences.values.searchHandles.filter { !$0.keyword.isEmpty }.map { ($0.id, $0.keyword) }) { first, _ in first }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
                      place: preferences.values.place, now: now)
@@ -459,6 +464,17 @@ final class QuickModel {
         let found = running ?? effects.runningApps()
         running = found
         return found
+    }
+
+    private func awayDevices() -> [Device] {
+        if isDemo { return [Device(id: "a00000000004", name: "Kitchen speaker", kind: .speaker, isConnected: false)] }
+        guard away == nil, let devices else { return away ?? [] }
+        away = []
+        Task {
+            away = await devices.away()
+            refresh(keepingSelection: hasChosen)
+        }
+        return []
     }
 
     private func refresh(keepingSelection: Bool = false) {
@@ -610,7 +626,8 @@ final class QuickModel {
         case .command(.sleep):
             guard effects.sleep() else { return failure = "macOS did not sleep. Use the Apple menu." }
             paster.dismiss()
-        case .command(.ejectDisks): ejectDisks(item.id)
+        case .command(.ejectDisks): report("Ejecting. This can take a moment.", item.id, effects.ejectDisks)
+        case .command(.connect(let device)): connect(device, item.id)
         case .command(.volume(let change)):
             guard let state = effects.changeVolume(change) else { return failure = "This sound output has no volume to change." }
             if case .set = change { paster.dismiss() } else { (failure, outcome) = (nil, (item.id, state.spoken)) }
@@ -780,18 +797,26 @@ final class QuickModel {
         (output, pane) = (ScriptOutput(text: text, status: .exited(0)), .output(selected, 0))
     }
 
-    private func ejectDisks(_ id: String) {
-        guard outcome?.text != Self.ejecting else { return }
-        (failure, outcome) = (nil, (id, Self.ejecting))
+    /// Says that it works on it, then how it went.
+    private func report(_ start: String, _ id: String, _ work: @escaping () async -> (text: String, isDone: Bool)) {
+        guard outcome?.id != id || outcome?.text != start else { return }
+        (failure, outcome) = (nil, (id, start))
         Task {
-            let (text, isDone) = await effects.ejectDisks()
+            let (text, isDone) = await work()
             // Somebody has moved on.
             guard outcome?.id == id else { return }
             if isDone { outcome = (id, text) } else { (failure, outcome) = (text, nil) }
         }
     }
 
-    private static let ejecting = "Ejecting. This can take a moment."
+    private func connect(_ device: Device, _ id: String) {
+        guard let devices else { return }
+        report("Connecting", id) { [self, wasOpen = isOpen] in
+            let outcome = await devices.connect(device), isDone = outcome == .connected
+            if wasOpen, !isOpen { say(isDone ? "Connected" : "Could not connect", isDone) }
+            return (QuickDevices.text(device, outcome), isDone)
+        }
+    }
 
     func copyPath(_ item: QuickItem, paster: Paster) {
         guard !isLeaving, let path = item.path else { return }
