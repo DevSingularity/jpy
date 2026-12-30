@@ -10,7 +10,7 @@ struct TaskRow: View {
     @State private var isHovering = false
     @FocusState private var isChoosingDay: Bool
 
-    private var canMove: Bool { !isDone && item.canMove }
+    private var canMove: Bool { !isDone && model.canMove(item) }
     private var isExpanded: Bool { model.expanded == item.id && item.note != nil }
     private var isLocked: Bool { isDone && !model.isTicked(item) && !item.canReopen }
     private var isOverdue: Bool { !isDone && model.isOverdue(item) }

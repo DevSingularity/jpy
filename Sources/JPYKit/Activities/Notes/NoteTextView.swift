@@ -46,7 +46,7 @@ final class NoteTextView: NSTextView {
             layoutManager?.addTemporaryAttribute(.foregroundColor, value: NSColor.clear, forCharacterRange: item.mark)
             guard item.isDone else { continue }
             layoutManager?.addTemporaryAttributes([
-                .foregroundColor: NSColor(Theme.tertiary), .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                .foregroundColor: Strength.tertiary.nsColor, .strikethroughStyle: NSUnderlineStyle.single.rawValue,
             ], forCharacterRange: item.words)
         }
         needsDisplay = true
@@ -146,7 +146,7 @@ final class NoteTextView: NSTextView {
         guard let layoutManager, let textContainer, let font, sum.end > 0 else { return }
         let glyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: sum.end - 1, length: 1), actualCharacterRange: nil)
         let last = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
-        NSAttributedString(string: sum.insertion, attributes: [.font: font, .foregroundColor: NSColor(Theme.yellow)])
+        NSAttributedString(string: sum.insertion, attributes: [.font: font, .foregroundColor: insertionPointColor ?? .white])
             .draw(at: NSPoint(x: last.maxX + textContainerOrigin.x, y: last.minY + textContainerOrigin.y))
     }
 
@@ -166,12 +166,12 @@ final class NoteTextView: NSTextView {
             guard let box = box(for: item), box.intersects(dirtyRect) else { continue }
             let path = NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4)
             guard item.isDone else {
-                NSColor(Theme.secondary).setStroke()
+                Strength.secondary.nsColor.setStroke()
                 path.lineWidth = 1.5
                 path.stroke()
                 continue
             }
-            NSColor(Theme.yellow).setFill()
+            insertionPointColor.setFill()
             path.fill()
             let tick = NSBezierPath(), side = box.width
             tick.move(to: NSPoint(x: box.minX + side * 0.26, y: box.minY + side * 0.53))
@@ -186,7 +186,7 @@ final class NoteTextView: NSTextView {
         sums.forEach(draw)
         guard string.isEmpty, !placeholder.isEmpty else { return }
         NSAttributedString(string: placeholder, attributes: [
-            .font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(Theme.tertiary),
+            .font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: Strength.tertiary.nsColor,
         ]).draw(at: NSPoint(x: textContainerInset.width, y: textContainerInset.height))
     }
 

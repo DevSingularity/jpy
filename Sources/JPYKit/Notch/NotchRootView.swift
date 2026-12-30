@@ -16,9 +16,10 @@ struct NotchRootView: View {
 
     var body: some View {
         let layout = services.layout(at: place)
-        let isOpen = services.isOpen(at: place)
+        let isOpen = services.isOpen(at: place), metrics = place?.metrics ?? services.state.metrics
 
         island(layout, isOpen: isOpen)
+            .padding(.top, layout.lift)
             .offset(x: layout.shift)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .animation(reduceMotion ? nil : Self.motion(isOpen: isOpen, isCalm: services.preferences.values.calmMotion), value: layout)
@@ -26,13 +27,14 @@ struct NotchRootView: View {
             .id(reduceMotion && isOpen)
             .transition(.opacity)
             .animation(reduceMotion ? Theme.content : nil, value: isOpen)
+            .appearance(services.preferences.values.appearanceOptions, hasCamera: metrics.hasNotch)
             .environment(\.colorScheme, .dark)
             .ignoresSafeArea()
             .onChange(of: layout) { place?.onLayout($1) }
     }
 
     private func island(_ layout: NotchLayout, isOpen: Bool) -> some View {
-        let shape = NotchShape(flare: layout.flare, radius: layout.radius), items = services.compactItems
+        let shape = NotchShape(flare: layout.flare, radius: layout.radius, isFloating: layout.isFloating), items = services.compactItems
         return ZStack(alignment: .top) {
             shape.fill(Theme.ink)
             if isOpen {
@@ -42,6 +44,7 @@ struct NotchRootView: View {
             } else {
                 ClosedIsland(services: services, layout: layout, items: items, open: open)
                     .padding(.horizontal, layout.flare)
+                    .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .transition(.opacity)
             }
         }
@@ -51,6 +54,7 @@ struct NotchRootView: View {
         .background(alignment: .topTrailing) {
             if layout.hasBubble, items.count > 1 {
                 CompactGlyph(item: items[1])
+                    .environment(\.palette, services.preferences.values.appearanceOptions.closedPalette)
                     .frame(width: layout.size.height, height: layout.size.height)
                     .background(Theme.ink, in: .circle)
                     .offset(x: layout.size.height + NotchLayout.bubbleGap)

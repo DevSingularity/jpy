@@ -54,7 +54,8 @@ struct PanelView: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, Theme.margin)
+        // Clear of the round corners at the top.
+        .padding(.horizontal, Theme.margin + (metrics.isFloating ? 10 : 0))
     }
 
     /// The component that has the panel to itself.

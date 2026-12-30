@@ -13,10 +13,12 @@ struct ClosedIsland: View {
         } else if let item = items.first {
             let offer = services.offer(in: items), isCall = offer != nil && item.activity == .calendar
             ClosedItemView(item: item, layout: layout)
+                .environment(\.component, item.activity)
                 .modifier(ClosedButton(label: items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
                 .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
                     if let offer {
                         OfferButton(offer: offer)
+                            .environment(\.component, item.activity)
                             .frame(width: NotchLayout.joinWidth, height: layout.size.height)
                             .offset(x: layout.isOneSided ? layout.wing - NotchLayout.joinWidth : 0)
                     }
@@ -119,7 +121,10 @@ private struct OfferButton: View {
 struct CompactGlyph: View {
     let item: CompactItem
 
-    var body: some View {
+    var body: some View { picture.environment(\.component, item.activity) }
+
+    @ViewBuilder
+    private var picture: some View {
         if let progress = item.progress {
             Ring(progress: progress, tint: item.tint).frame(width: 18, height: 18)
         } else {

@@ -29,8 +29,9 @@ final class CalendarModel: ActivityModel {
     private var nearby: Window?
     /// Today and tomorrow, for the closed notch.
     private var soon: [CalendarEvent] = []
-    /// When the last joined call starts. Nothing up to then is worth announcing any more.
+    /// When the last call joined on time starts. Nothing up to then is worth announcing any more.
     private var joined = Date.distantPast
+    private var joinedID: CalendarEvent.ID?
 
     private struct Window {
         var interval: DateInterval
@@ -99,7 +100,9 @@ final class CalendarModel: ActivityModel {
 
     func join(_ event: CalendarEvent) {
         guard let meeting = event.meeting else { return }
-        joined = event.start
+        joinedID = event.id
+        // A look into tomorrow's call must not silence everything until then.
+        if NextEvent.isLive(event, at: now, notice: options.notice) { joined = max(joined, event.start) }
         openCall(meeting)
     }
 
@@ -110,11 +113,12 @@ final class CalendarModel: ActivityModel {
 
     var options: CalendarOptions { preferences.values.calendarOptions }
 
-    private var announced: [CalendarEvent] { shown(soon).filter { $0.start > joined && options.announces($0, calendar: calendar) } }
+    private var announced: [CalendarEvent] { shown(soon).filter { $0.start > joined && $0.id != joinedID && options.announces($0, calendar: calendar) } }
 
     /// nil while that day is still loading.
     func schedule(for day: Date) -> DaySchedule? {
-        guard let nearby, nearby.interval.contains(day) else { return nil }
+        // The end of the interval is a day that was not read.
+        guard let nearby, nearby.interval.contains(day), day < nearby.interval.end else { return nil }
         return DaySchedule(day: day, events: shown(nearby.events), calendar: calendar)
     }
 
@@ -190,7 +194,7 @@ final class CalendarModel: ActivityModel {
 
     private func loadIfNeeded() {
         guard !isDemo, isVisible else { return }
-        if let nearby, let needed = window(margin: 6), nearby.interval.contains(needed.start), nearby.interval.contains(needed.end) { return }
+        if let nearby, let needed = window(margin: 7), nearby.interval.contains(needed.start), nearby.interval.contains(needed.end) { return }
         load()
     }
 

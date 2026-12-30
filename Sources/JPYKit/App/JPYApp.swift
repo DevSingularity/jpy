@@ -1,4 +1,5 @@
 import AppKit
+import EventKit
 import SwiftUI
 
 @MainActor
@@ -7,6 +8,7 @@ public enum JPYApp {
 
     /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
+        Task.detached(priority: .userInitiated, operation: wakeSystemServices)
         MainActor.assumeIsolated {
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
@@ -22,12 +24,25 @@ public enum JPYApp {
                 Renderer.renderDiskImage(to: URL(fileURLWithPath: arguments[index + 1]))
                 return
             }
+            var report: LaunchReport?
+            if let index = arguments.firstIndex(of: "--measure"), arguments.indices.contains(index + 1) {
+                report = LaunchReport(home: arguments[index + 1])
+                guard report != nil else { return print("Run scripts/measure.sh. It uses an empty home folder.") }
+            }
             Clipboard.isLive = true
-            let delegate = AppDelegate(isDemo: arguments.contains("--demo"))
+            let delegate = AppDelegate(isDemo: arguments.contains("--demo"), report: report)
             self.delegate = delegate
             app.delegate = delegate
             app.run()
         }
+    }
+
+    /// The first question to each of these waits for another process. Asked here, that wait does not hold up the main thread.
+    private nonisolated static func wakeSystemServices() async {
+        async let calendar = EKEventStore.authorizationStatus(for: .event)
+        async let sound = AudioOutput.defaultDevice
+        async let access: Void = AccessMemory.wake()
+        _ = await (calendar, sound, access)
     }
 }
 
@@ -42,28 +57,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsWindow: NSWindow?
     private var welcomeWindow: NSWindow?
     private let settings = SettingsNavigation()
+    private let report: LaunchReport?
     /// A link can start jpy, and arrives before anything is ready.
     private var waitingLinks: [URL]? = []
 
-    init(isDemo: Bool) {
+    init(isDemo: Bool, report: LaunchReport? = nil) {
+        self.report = report
         services = Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
+        report?.mark("models made")
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if !services.isDemo {
+        report?.beginTurn()
+        report?.mark("app ready")
+        if !services.isDemo, report == nil {
             if let first = SingleInstance.alreadyRunning() { return SingleInstance.handOver(to: first) }
             if InstallOffer.makeIfDue() { return }
+        }
+        if !services.isDemo {
             AppFolder.makePrivate()
-            AccessMemory.shared.refresh()
             services.updates.followChoice(in: services.preferences)
         }
         // Asked first, because starting a component can save preferences.
         let isNew = !services.isDemo && Welcome.isDue(hasSeen: UserDefaults.standard.bool(forKey: Welcome.seenKey),
                                                       savedPreferences: UserDefaults.standard.data(forKey: Preferences.key))
-        services.isDemo ? services.loadDemo() : services.start()
+        if services.isDemo { services.loadDemo() }
         let notch = NotchController(services: services) { [weak self] in self?.showSettings($0) }
-        notch.start()
         self.notch = notch
+        if let report {
+            report.mark("windows made")
+            report.draw(notch.islands.values.map(\.panel))
+            startTheRest()
+            return report.printWhenIdle()
+        }
+        notch.start()
+        // Everything below can wait until the island is on screen.
+        CATransaction.flush()
+        startTheRest()
         let hotKeys = HotKeyCenter { [weak self] in self?.perform($0) }
         self.hotKeys = hotKeys
         syncShortcuts()
@@ -84,8 +114,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         services.agents.openSettings = { [weak self] in self?.showSettings(.component(.agents)) }
-        installStatusItem()
-        installMainMenu()
         if isNew { showWelcome() }
         let links = waitingLinks ?? []
         waitingLinks = nil
@@ -95,6 +123,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard waitingLinks == nil else { return waitingLinks! += urls }
         urls.compactMap(ActivityID.init(link:)).forEach(services.standalone.show)
+    }
+
+    /// One thing at a time, with a pause in between, so a click or a frame never waits for all of it.
+    private func startTheRest() {
+        let isDemo = services.isDemo
+        let steps: [(String, () -> Void)] = [
+            ("components started", { [services] in if !isDemo { services.start() } }),
+            ("menu bar icon", { [self] in if report == nil { installStatusItem() } }),
+            ("menu", { [self] in installMainMenu() }),
+            ("access checked", { if !isDemo { AccessMemory.shared.refresh() } }),
+        ]
+        Task {
+            for (name, step) in steps {
+                try? await Task.sleep(for: .milliseconds(1))
+                step()
+                report?.mark(name)
+            }
+        }
     }
 
     private func showWelcome() {
