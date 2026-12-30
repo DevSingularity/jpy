@@ -44,7 +44,8 @@ struct QuickView: View {
     private var field: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
-            QuickSearchField(text: $model.query, placeholder: "Search apps, files, sums and more", onKey: handle)
+            let words = "Search apps, files, sums and more"
+            QuickSearchField(text: $model.query, placeholder: words, onKey: handle).prompt(words, isShown: model.query.isEmpty)
         }
         .padding(.horizontal, Theme.margin)
         .frame(height: 44)

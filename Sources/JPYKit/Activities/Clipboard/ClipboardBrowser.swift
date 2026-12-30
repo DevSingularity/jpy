@@ -52,13 +52,13 @@ struct ClipboardBrowser: View {
                 Text("The original stays in your history").font(.islandCaption).foregroundStyle(Theme.secondary).padding(.trailing, 8)
             case .name:
                 symbol("tag.fill")
-                ClipboardField(text: $finder.draft, prompt: "Name this copy", perform: perform)
+                nameField("Name this copy")
                 if finder.subject?.name != nil {
                     Text("Leave it empty to remove the name").font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize().padding(.trailing, 8)
                 }
             case .snippet:
                 symbol("text.quote")
-                ClipboardField(text: $finder.draft, prompt: "Name this snippet", perform: perform)
+                nameField("Name this snippet")
                 Text("Find it by this name in Search").font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize().padding(.trailing, 8)
             }
         }
@@ -69,6 +69,10 @@ struct ClipboardBrowser: View {
         .overlay { RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous).strokeBorder(Theme.rim, lineWidth: 0.5) }
     }
 
+    private func nameField(_ words: String) -> some View {
+        ClipboardField(text: $finder.draft, label: words, perform: perform).prompt(words, isShown: finder.draft.isEmpty)
+    }
+
     private func symbol(_ name: String) -> some View {
         Image(systemName: name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
     }
@@ -76,7 +80,7 @@ struct ClipboardBrowser: View {
     @ViewBuilder
     private var search: some View {
         symbol("magnifyingglass")
-        ClipboardField(text: $finder.query, perform: perform)
+        ClipboardField(text: $finder.query, perform: perform).prompt("Search the clipboard", isShown: finder.query.isEmpty)
         if !finder.query.isEmpty {
             IconButton(symbol: "xmark.circle.fill", label: "Clear the search") { finder.query = "" }
         }

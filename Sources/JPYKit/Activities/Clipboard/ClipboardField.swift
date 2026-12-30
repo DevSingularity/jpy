@@ -4,7 +4,8 @@ import SwiftUI
 /// One line that has focus from the first frame and passes list keys on.
 struct ClipboardField: NSViewRepresentable {
     @Binding var text: String
-    var prompt = "Search the clipboard"
+    /// Only said by VoiceOver. `prompt` draws it.
+    var label = "Search the clipboard"
     let perform: (ClipboardCommand) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -21,7 +22,7 @@ struct ClipboardField: NSViewRepresentable {
         field.font = context.environment.letters.font(size: 17)
         field.textColor = .white
         // VoiceOver reads the cell, not the field.
-        field.cell?.setAccessibilityLabel(prompt)
+        field.cell?.setAccessibilityLabel(label)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
@@ -31,14 +32,7 @@ struct ClipboardField: NSViewRepresentable {
         context.coordinator.parent = self
         field.perform = perform
         let alignment: NSTextAlignment = context.environment.layoutDirection == .rightToLeft ? .right : .left
-        if field.alignment != alignment || field.placeholderAttributedString == nil {
-            field.alignment = alignment
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = alignment
-            field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [
-                .font: context.environment.letters.font(size: 17), .foregroundColor: Strength.tertiary.nsColor, .paragraphStyle: paragraph,
-            ])
-        }
+        if field.alignment != alignment { field.alignment = alignment }
         if field.stringValue != text { field.stringValue = text }
     }
 
