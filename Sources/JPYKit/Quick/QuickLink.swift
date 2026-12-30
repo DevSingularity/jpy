@@ -24,7 +24,9 @@ struct QuickLink: Codable, Identifiable, Equatable {
     var blanks: [Blank] { address.contains("{") ? template.blanks : [] }
     var takesQuery: Bool { !blanks.isEmpty }
     /// Can end every search: a website that needs nothing but the words.
-    var isSearch: Bool { !isFile && !opensApp && !blanks.isEmpty && blanks.dropFirst().allSatisfy { $0.usual != nil } }
+    var isSearch: Bool { !isFile && !opensApp && !blanks.isEmpty && blanks.dropFirst().allSatisfy { $0.usual != nil } && !sendsCopy }
+    /// Puts what was copied into an address that leaves this Mac or goes to another app.
+    var sendsCopy: Bool { !isFile && address.contains("{clipboard") && template.usesClipboard }
     /// Without words these open the site itself, so nothing has to be asked first.
     var isOnlyQuery: Bool { blanks.map(\.id) == ["query"] && address.contains(Self.placeholder) }
 

@@ -148,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         services.reveal = { [weak self] in self?.reveal($0) }
         services.quick.pauseShortcuts = pause
-        services.quick.say = { [hud = services.hud] in hud.show(HUDEvent(kind: .paste, symbol: "checkmark.circle.fill", tint: Theme.green, text: $0), for: 3) }
+        services.quick.say = { [hud = services.hud] in hud.show(HUDEvent(kind: .paste, symbol: $1 ? "checkmark.circle.fill" : "exclamationmark.circle.fill", tint: $1 ? Theme.green : Theme.orange, text: $0), for: 3) }
         services.quick.editInSettings = { [weak self] in
             self?.notch?.close()
             self?.showSettings(.search)
@@ -228,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         services.preferences.flush()
         feedback?.model.save()
+        ScriptRunner.commands.endAll()
         // Notices an answer given since the start, for after the next update.
         if notch != nil, !services.isDemo { AccessMemory.shared.refresh() }
     }
@@ -284,7 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applyShortcuts() {
         guard let hotKeys else { return }
         let values = services.preferences.values
-        hotKeys.set(Dictionary(uniqueKeysWithValues: values.shortcutActions.compactMap { action in values.activeShortcut(action).map { (action, $0) } }))
+        hotKeys.set(Dictionary(values.shortcutActions.compactMap { action in values.activeShortcut(action).map { (action, $0) } }) { first, _ in first })
         services.quick.unavailableShortcuts = hotKeys.unavailable
         let system = hotKeys.unavailable.isEmpty ? [] : ShortcutRules.systemShortcuts()
         services.quick.freeShortcuts = Dictionary(uniqueKeysWithValues: hotKeys.unavailable.compactMap { action in
@@ -302,7 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch services.quick.runShortcut(id, paster: paster) {
             case .done: break
             case .asks: if services.state.phase == .open, services.state.tall == .quick { services.quick.askWaiting() } else { notch?.toggle(.quick) }
-            case .says(let text): services.quick.say(text)
+            case .says(let text): services.quick.say(text, true)
             }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
         case .component(let activity): services.standalone.toggle(activity)

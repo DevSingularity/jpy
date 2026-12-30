@@ -144,6 +144,36 @@ import Testing
         #expect(model.question == nil && model.query.isEmpty, "Asked once")
     }
 
+    @Test func anOldMessageDoesNotOpenSearch() {
+        bench.preferences.values.searchHandles = [QuickHandle(id: safari, name: "Safari", shortcut: key), QuickHandle(id: "app:/Else/Old.app", name: "Old", shortcut: key)]
+        bench.missing = ["/Else/Old.app"]
+        #expect(model.runShortcut("app:/Else/Old.app", paster: bench.paster) == .asks)
+        #expect(model.runShortcut(safari, paster: bench.paster) == .done && bench.opened == ["/Apps/Safari.app"])
+    }
+
+    @Test func voiceOverHearsWhatOpens() {
+        model.query = "saf"
+        #expect(model.spoken(pastes: true) == "Safari, Apps")
+        model.toggleActions()
+        #expect(model.spoken(pastes: true) == "Open")
+        model.moveInActions(by: 1, pastes: true)
+        #expect(model.spoken(pastes: true) == "Show in Finder")
+        guard let item = model.selected, let action = item.shortcutAction else { return }
+        model.pane = .recording(item, action)
+        #expect(model.spoken(pastes: true) == "Press the new keys for Safari")
+        model.pane = .preview
+        bench.missing = ["/Apps/Safari.app"]
+        bench.press()
+        #expect(model.spoken(pastes: true) == "Safari is no longer there.")
+    }
+
+    @Test func theListIsOnlyOfferedWhenItHasMore() throws {
+        model.query = "2+2"
+        #expect(!model.hasMoreActions(try #require(model.selected)), "Copy and Paste stand there already")
+        model.query = "saf"
+        #expect(model.hasMoreActions(try #require(model.selected)))
+    }
+
     @Test func eachResultGetsItsOwnNumber() {
         var numbers = HotKeyCenter.Numbers()
         let given = [HotKeyCenter.Action.quick, .result("a"), .result("b"), .result("a")].map { numbers.number(of: $0) }

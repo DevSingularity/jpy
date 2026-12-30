@@ -13,6 +13,11 @@ struct ScriptRunner: Sendable {
     private static let queue = DispatchQueue(label: "dev.devsingularity.jpy.script", qos: .utility)
     var queue = Self.queue
 
+    private let active = ActiveRuns()
+
+    /// For when jpy quits. On its own a script would fail at the next line it prints, wherever that is.
+    func endAll() { active.each(Self.endProcessTree) }
+
     func run(_ command: String) async -> ScriptOutput? {
         let cancellation = RunCancellation()
         return await withTaskCancellationHandler {
@@ -40,6 +45,7 @@ struct ScriptRunner: Sendable {
             return failed
         }
         close(output)
+        active.add(pid)
 
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
@@ -72,6 +78,7 @@ struct ScriptRunner: Sendable {
                 break
             }
             if result == -1, errno != EINTR {
+                active.remove(pid)
                 return cancellation.isCancelled ? nil : failed
             }
             if poll(&readHandle, 1, 50) > 0 {
@@ -81,6 +88,8 @@ struct ScriptRunner: Sendable {
         }
 
         Self.endProcessTree(pid)
+        // Before macOS can give the number to somebody else.
+        active.remove(pid)
         var ignored: Int32 = 0
         while waitpid(pid, &ignored, 0) < 0, errno == EINTR {}
         if completed {
@@ -159,6 +168,14 @@ struct ScriptRunner: Sendable {
         }
         return result == 0 ? pid : nil
     }
+}
+
+private final class ActiveRuns: @unchecked Sendable {
+    private let lock = NSLock()
+    private var running: Set<pid_t> = []
+    func add(_ pid: pid_t) { lock.withLock { _ = running.insert(pid) } }
+    func remove(_ pid: pid_t) { lock.withLock { _ = running.remove(pid) } }
+    func each(_ work: (pid_t) -> Void) { lock.withLock { running.forEach(work) } }
 }
 
 private final class RunCancellation: @unchecked Sendable {

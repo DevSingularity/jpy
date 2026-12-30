@@ -67,6 +67,8 @@ struct Template: Equatable {
 
     var isPlain: Bool { parts.allSatisfy { if case .text = $0 { true } else { false } } }
 
+    var usesClipboard: Bool { parts.contains { if case .filled(let part) = $0 { part.kind == .clipboard } else { false } } }
+
     /// One pass, so a copied "{date}" stays as it was copied. `values` are by the identifier of the blank.
     /// `stepsBack` is how many characters stand after the place for the caret.
     func filled(_ values: [String: String] = [:], from source: Source) -> (text: String, stepsBack: Int) {

@@ -22,7 +22,7 @@ struct ClipboardFormList: View {
                         }
                         .padding(6)
                     }
-                    .onChange(of: place) { _, place in
+                    .onChange(of: place, initial: true) { _, place in
                         proxy.scrollTo(place)
                         // The keyboard stays in the search field, so VoiceOver would not hear the list move.
                         if forms.indices.contains(place) { AccessibilityNotification.Announcement(forms[place].title).post() }

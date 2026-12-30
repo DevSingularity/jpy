@@ -80,16 +80,13 @@ extension PreferenceValues {
 }
 
 enum ShortcutRules {
-    /// Edit, window and app commands on Command alone.
-    private static let common: Set<Int> = [
-        kVK_ANSI_A, kVK_ANSI_C, kVK_ANSI_F, kVK_ANSI_H, kVK_ANSI_M, kVK_ANSI_N, kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q,
-        kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Z, kVK_ANSI_Comma, kVK_Return, kVK_Delete,
-    ]
+    /// On Command alone, what types, Return, Tab, Delete and the arrows belong to the app in front, Search too.
+    private static func isCommon(_ code: Int) -> Bool { (0...kVK_Delete).contains(code) && code != kVK_Space || (kVK_LeftArrow...kVK_UpArrow).contains(code) }
 
     static func problem(_ key: HotKey, others: [(name: String, key: HotKey)], system: [HotKey], isTaken: (HotKey) -> Bool) -> ShortcutProblem? {
         // Shift alone still types a character.
         guard !key.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .bareKey }
-        if key.modifiers == .command, common.contains(Int(key.keyCode)) { return .commonCommand }
+        if key.modifiers == .command, isCommon(Int(key.keyCode)) { return .commonCommand }
         if let other = others.first(where: { $0.key == key }) { return .usedByJPY(other.name) }
         if system.contains(key) { return .usedByMacOS }
         return isTaken(key) ? .usedByAnotherApp : nil

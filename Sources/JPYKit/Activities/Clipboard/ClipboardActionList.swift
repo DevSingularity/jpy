@@ -26,7 +26,7 @@ struct ClipboardActionList: View {
                     }
                     .padding(6)
                 }
-                .onChange(of: model.finder.actionIndex) { _, index in
+                .onChange(of: model.finder.actionIndex, initial: true) { _, index in
                     proxy.scrollTo(index)
                     let all = groups.flatMap { $0 } + recent.map(\.action)
                     // The keyboard stays in the search field, so VoiceOver would not hear the list move.

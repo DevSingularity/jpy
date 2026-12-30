@@ -164,6 +164,37 @@ final class QuickBench {
         #expect(model.links.allSatisfy(\.isComplete) && model.links[0].isFile && !model.links[0].opensApp)
     }
 
+    @Test func aCopyIsSeenBeforeItIsSent() {
+        let link = QuickLink(name: "Translate", keyword: "tr", address: "https://example.com/?q={clipboard}")
+        let other = QuickLink(name: "Trello", address: "https://trello.com")
+        model.links = [link, other]
+        bench.clipboard = "my secret plan"
+        let item = QuickItem(content: .link(link, query: ""))
+        #expect(QuickPreview.note(link, "", model) == "https://example.com/?q=my secret plan\nWith what you copied.")
+
+        model.query = "tr"
+        model.select(QuickItem(content: .link(other, query: "")).id)
+        model.run(item, paster: bench.paster)
+        #expect(bench.opened.isEmpty && model.selected?.id == item.id, "Its digit only chooses it")
+        model.query = "t"
+        model.select(QuickItem(content: .link(other, query: "")).id)
+        model.click(item, paster: bench.paster)
+        #expect(bench.opened.isEmpty && model.selected?.id == item.id)
+        model.click(item, paster: bench.paster)
+        #expect(bench.opened == ["https://example.com/?q=my%20secret%20plan"])
+
+        bench.preferences.values.searchHandles = [QuickHandle(id: item.id, name: "Translate", shortcut: HotKey(keyCode: 4, modifiers: [.control, .option]))]
+        #expect(model.runShortcut(item.id, paster: bench.paster) == .asks)
+        model.opened()
+        #expect(bench.opened.count == 1 && model.selected?.id == item.id)
+
+        model.links = [QuickLink(name: "Ask", keyword: "ask", address: "https://example.com/?q={query}&with={clipboard}")]
+        model.query = "nothing like this"
+        #expect(model.items.isEmpty, "Never the row for whatever was typed")
+        model.query = "ask why"
+        #expect(QuickPreview.note(model.links[0], "why", model) == "https://example.com/?q=why&with=my secret plan\nWith what you copied.")
+    }
+
     @Test func aWebSearchNeverUsesAFolder() {
         model.links = [QuickLink(name: "Folder", address: "~/{query}"), QuickLink(name: "App", address: "things:///add?title={query}")]
         model.query = "nothing like this"

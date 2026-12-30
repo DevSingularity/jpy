@@ -28,12 +28,7 @@ struct QuickActionList: View {
                     }
                     .padding(6)
                 }
-                .onChange(of: place) { _, place in
-                    proxy.scrollTo(place)
-                    let all = groups.flatMap { $0 }
-                    // The keyboard stays in the search field, so VoiceOver would not hear the list move.
-                    if all.indices.contains(place) { AccessibilityNotification.Announcement(all[place].title).post() }
-                }
+                .onChange(of: place) { _, place in proxy.scrollTo(place) }
             }
         }
         .accessibilityElement(children: .contain)

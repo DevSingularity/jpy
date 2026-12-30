@@ -143,6 +143,8 @@ private let german = Locale(identifier: "de_DE")
         #expect(problem(kVK_ANSI_J, []) == .bareKey)
         #expect(problem(kVK_ANSI_J, .shift) == .bareKey)
         #expect(problem(kVK_ANSI_V, .command) == .commonCommand)
+        for key in [kVK_ANSI_K, kVK_ANSI_J, kVK_ANSI_D, kVK_ANSI_Y, kVK_ANSI_1, kVK_ANSI_9, kVK_ANSI_L, kVK_ANSI_Equal, kVK_Tab, kVK_LeftArrow] { #expect(problem(key, .command) == .commonCommand, "\(key)") }
+        #expect(problem(kVK_F5, .command) == nil)
         #expect(problem(kVK_ANSI_V, [.command, .shift]) == .usedByJPY("Clipboard history"))
         #expect(problem(kVK_Space, .command) == .usedByMacOS)
         #expect(problem(kVK_ANSI_J, [.command, .option], taken: true) == .usedByAnotherApp)

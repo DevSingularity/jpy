@@ -29,7 +29,7 @@ struct SearchScript: Equatable, Sendable {
     var folder: String
     private var interpreter: String?
 
-    /// nil without the header, which is how a folder can hold other files too.
+    /// nil without the header, which is how a folder can hold other files too. A page that only shows a header is no script either.
     init?(path: String, text: String) {
         self.path = path
         folder = (path as NSString).deletingLastPathComponent
@@ -54,11 +54,13 @@ struct SearchScript: Equatable, Sendable {
             folder = whole.hasPrefix("/") ? whole : URL(fileURLWithPath: folder).appending(path: other).standardizedFileURL.path
         }
         interpreter = text.hasPrefix("#!") ? text.dropFirst(2).prefix { !$0.isNewline }.trimmingCharacters(in: .whitespaces) : path.hasSuffix(".applescript") ? "/usr/bin/osascript" : nil
+        guard interpreter != nil || ["sh", "bash", "command"].contains((path as NSString).pathExtension) else { return nil }
     }
 
     /// Reads only the top, where the header is.
     init?(file path: String) {
-        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        // A pipe would keep whoever reads it waiting.
+        guard (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true, let handle = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? handle.close() }
         guard let data = try? handle.read(upToCount: 16_384), !data.contains(0) else { return nil }
         self.init(path: path, text: String(decoding: data, as: UTF8.self))
@@ -110,8 +112,11 @@ private extension SearchScript.Argument {
 }
 
 extension ScriptOutput {
-    /// What a script says in one line.
-    var lastLine: String { text.split(whereSeparator: \.isNewline).last { !$0.allSatisfy(\.isWhitespace) }.map { $0.trimmingCharacters(in: .whitespaces) } ?? "" }
+    /// What a script says in one line: its last one, or how it went. The end of a very long output is not known.
+    var summary: String {
+        let line = truncated ? nil : text.split(whereSeparator: \.isNewline).last { !$0.allSatisfy(\.isWhitespace) }
+        return line.map { String($0.trimmingCharacters(in: .whitespaces).prefix(200)) } ?? (status.succeeded ? "Done" : status.title)
+    }
 }
 
 extension ScriptRunner {

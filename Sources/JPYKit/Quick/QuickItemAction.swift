@@ -49,6 +49,9 @@ extension QuickModel {
         return [using, keeping, ending].filter { !$0.isEmpty }
     }
 
+    /// False when every action stands below the results already.
+    func hasMoreActions(_ item: QuickItem) -> Bool { actions(for: item, pastes: true).joined().contains { $0.keys.isEmpty } }
+
     func toggleActions() {
         if case .actions = pane { return pane = .preview }
         guard let selected else { return }

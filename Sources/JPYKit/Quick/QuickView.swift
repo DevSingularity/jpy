@@ -22,7 +22,7 @@ struct QuickView: View {
         .onDisappear(perform: model.closed)
         .quickLookPreview($model.preview)
         // The keyboard stays in the field, so VoiceOver would not notice what the arrows chose.
-        .onChange(of: model.spokenSelection) { _, text in AccessibilityNotification.Announcement(text).post() }
+        .onChange(of: model.spoken(pastes: pastes)) { _, text in AccessibilityNotification.Announcement(text).post() }
     }
 
     @ViewBuilder
@@ -133,10 +133,7 @@ struct QuickView: View {
         }
     }
 
-    private func run(_ item: QuickItem) {
-        model.select(item.id)
-        model.run(item, paster: paster)
-    }
+    private func run(_ item: QuickItem) { model.click(item, paster: paster) }
 
     private var results: some View {
         ScrollViewReader { proxy in
@@ -174,7 +171,7 @@ struct QuickView: View {
                     KeyHint(keys: ["⌘↩"], title: second) { model.run(item, secondary: true, paster: paster) }
                 }
                 if let file = item.file { KeyHint(keys: ["⌘Y"], title: "Quick Look") { model.look(at: file) } }
-                KeyHint(keys: ["⌘K"], title: "Actions", action: model.toggleActions)
+                if model.hasMoreActions(item) { KeyHint(keys: ["⌘K"], title: "Actions", action: model.toggleActions) }
             }
             Spacer(minLength: 0)
             if model.filling == nil ? model.pane == .preview && model.items.count > 1 : model.filling?.blank.choices.isEmpty == false { KeyHint(keys: model.filling == nil && model.sections.contains(where: \.isGrid) ? ["↑↓←→"] : ["↑↓"], title: "Choose").accessibilityHidden(true) }

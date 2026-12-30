@@ -55,6 +55,8 @@ final class QuickModel {
             asked = nil
             outcome = nil
             hasChosen = false
+            called = nil
+            typedAt = .now
             define()
             refresh()
             findFiles()
@@ -78,8 +80,8 @@ final class QuickModel {
     private(set) var scripts: [SearchScript] = []
     /// What the last script with a full output printed. nil while it runs.
     private(set) var output: ScriptOutput?
-    /// Set while Search waits for a script.
-    private(set) var isRunningScript = false
+    /// By the result that started it. One script never runs twice at the same time.
+    private var scriptRuns: [String: Task<Void, Never>] = [:]
     private(set) var snippets: [Snippet] = []
     /// The first one that takes a query also ends every search.
     var links = QuickLink.standard {
@@ -124,12 +126,15 @@ final class QuickModel {
     /// Opens Settings where snippets and links are.
     @ObservationIgnored var editInSettings: () -> Void = {}
     /// Shows a line beside the camera, for a script that ends after Search closed.
-    @ObservationIgnored var say: (String) -> Void = { _ in }
-    @ObservationIgnored private var scriptRun: Task<Void, Never>?
+    @ObservationIgnored var say: (_ text: String, _ works: Bool) -> Void = { _, _ in }
     @ObservationIgnored private var scriptScan: Task<Void, Never>?
     @ObservationIgnored private var isOpen = false
     /// Its shortcut was pressed, and it has something to ask or to say first.
     @ObservationIgnored private var waiting: (title: String, item: QuickItem?, problem: String?)?
+    /// The one whose shortcut opened Search. First in the list, because another can have the same name or its kind can be hidden.
+    @ObservationIgnored private var called: QuickItem?
+    @ObservationIgnored private var typedAt = ContinuousClock.now
+    @ObservationIgnored private var lastStart: (id: String, time: ContinuousClock.Instant)?
 
     @ObservationIgnored let preferences: Preferences
     @ObservationIgnored var confirmDelay = Duration.milliseconds(400)
@@ -255,7 +260,7 @@ final class QuickModel {
     func closed() {
         guard !isDemo else { return }
         // A script that runs goes on, and says how it ended in the notch.
-        (isOpen, isRunningScript, output) = (false, false, nil)
+        (isOpen, output) = (false, nil)
         fileSearch?.cancel()
         files = []
         pictures = []
@@ -383,8 +388,27 @@ final class QuickModel {
         return selected?.question
     }
 
+    /// The keyboard stays in the field, so VoiceOver notices nothing else by itself.
+    func spoken(pastes: Bool) -> String {
+        if let failure { return failure }
+        switch pane {
+        case .preview: return spokenSelection
+        case .actions(let item, let place):
+            let all = actions(for: item, pastes: pastes).flatMap { $0 }
+            return all.indices.contains(place) ? all[place].title : ""
+        case .recording(let item, _): return "Press the new keys for \(item.title)"
+        case .output(let item, _): return "\(item.title): \(output?.summary ?? "Running")"
+        }
+    }
+
+    /// What a script or a command on screen is about.
+    private var shownID: String? { if case .output(let item, _) = pane { item.id } else { selectedID } }
+
+    /// True while the script on screen runs.
+    var isRunningScript: Bool { shownID.map { scriptRuns[$0] != nil } ?? false }
+
     /// What the selected command just did.
-    var result: String? { outcome.flatMap { $0.id == selectedID ? $0.text : nil } }
+    var result: String? { isRunningScript ? "Running" : outcome.flatMap { $0.id == selectedID ? $0.text : nil } }
 
     func select(_ id: String) {
         hasChosen = true
@@ -425,6 +449,10 @@ final class QuickModel {
 
     private func refresh(keepingSelection: Bool = false) {
         sections = key.isEmpty ? matcher.starting : matcher.sections(for: query)
+        if let called {
+            for place in sections.indices { sections[place].items.removeAll { $0.id == called.id } }
+            sections = [QuickSection(title: "Your shortcut", items: [called])] + sections.filter { !$0.items.isEmpty }
+        }
         if !keepingSelection || selected == nil { selectedID = sections.first?.items.first?.id }
     }
 
@@ -504,6 +532,15 @@ final class QuickModel {
     /// `filled` are the answers once everything was asked.
     func run(_ item: QuickItem, secondary: Bool = false, filled: [String: String]? = nil, paster: Paster) {
         guard !secondary || secondaryTitle(item, pastes: true) != nil else { return }
+        if case .script(let script) = item.content, !secondary, !isDemo {
+            if scriptRuns[item.id] != nil {
+                select(item.id)
+                return show(script, item)
+            }
+            // The second click of a double click, for one that was quick to end.
+            if let lastStart, lastStart.id == item.id, lastStart.time.duration(to: .now) < confirmDelay { return }
+            guard isCurrent(script) else { return }
+        }
         if filled == nil, item.question != nil {
             // The second click of a double click is not an answer.
             guard let asked, asked.id == item.id else {
@@ -513,6 +550,13 @@ final class QuickModel {
             }
             guard asked.time.duration(to: .now) > confirmDelay else { return }
         }
+        // Return is often faster than a look at the list.
+        if item.isGuess, item.question == nil, !hasChosen, filled == nil, typedAt.duration(to: .now) < confirmDelay {
+            typedAt = .now
+            return failure = "Not quite what you typed. Press Return again."
+        }
+        // Command and a digit can run a row whose address nobody has seen yet.
+        if sendsCopy(item), !secondary, item.id != selectedID { return select(item.id) }
         if filled == nil, let next = QuickFilling(item, blanks(item), known: known(item), isSecondary: secondary) {
             return (filling, failure) = (next, nil)
         }
@@ -527,9 +571,6 @@ final class QuickModel {
             return rescan()
         case .file(let file) where !effects.exists(file.path):
             return failure = "\(file.name) is no longer there."
-        case .script(let script) where !effects.exists(script.path):
-            failure = "\(script.title) is no longer there."
-            return loadScripts()
         case .link(let link, let query):
             guard let url = address(link, query, values) else { return failure = "The address of \(link.name) does not work. Check it in Settings." }
             guard !link.isFile || effects.exists(url.path(percentEncoded: false)) else { return failure = "\(url.lastPathComponent) is no longer there." }
@@ -615,6 +656,14 @@ final class QuickModel {
         }
     }
 
+    /// Chooses it and runs it at once, unless there is something to see first.
+    func click(_ item: QuickItem, paster: Paster) {
+        if !sendsCopy(item) { select(item.id) }
+        run(item, paster: paster)
+    }
+
+    private func sendsCopy(_ item: QuickItem) -> Bool { if case .link(let link, _) = item.content { link.sendsCopy } else { false } }
+
     private func blanks(_ item: QuickItem) -> [Blank] {
         switch item.content {
         case .link(let link, _): link.isOnlyQuery ? [] : link.blanks
@@ -632,32 +681,49 @@ final class QuickModel {
 
     // MARK: Scripts
 
+    /// Somebody may have changed the file since the folder was read. Then it is shown as it is now, before it runs.
+    private func isCurrent(_ script: SearchScript) -> Bool {
+        let now = SearchScript(file: script.path)
+        guard now != script else { return true }
+        (filling, asked, outcome) = (nil, nil, nil)
+        if let now {
+            scripts = scripts.map { $0.path == now.path ? now : $0 }
+            if called?.path == now.path { called = QuickItem(content: .script(now)) }
+            refresh(keepingSelection: true)
+        } else { loadScripts() }
+        failure = now == nil ? "\(script.title) is no longer there." : "\(script.title) has changed. Press Return again."
+        return false
+    }
+
     private func start(_ script: SearchScript, _ item: QuickItem, _ values: [String: String]) {
         filling = nil
-        let waits = script.mode != .silent && isOpen
-        (failure, output, isRunningScript) = (nil, nil, waits)
-        if waits { script.mode == .full ? pane = .output(item, 0) : (outcome = (item.id, "Running")) }
-        // The next one takes the place on screen. This one still ends by itself.
-        scriptRun = Task { [run = effects.runScript, line = script.line(values)] in
+        (failure, outcome, lastStart) = (nil, nil, (item.id, .now))
+        if isOpen { show(script, item) }
+        // It ends by itself, whatever is on screen by then.
+        scriptRuns[item.id] = Task { [run = effects.runScript, line = script.line(values)] in
             guard let output = await run(line), !Task.isCancelled else { return }
             finished(script, item, output)
         }
     }
 
+    /// Its output, once there is some, or the result with what it says.
+    private func show(_ script: SearchScript, _ item: QuickItem) { (output, pane) = (nil, script.mode == .full ? .output(item, 0) : .preview) }
+
     private func finished(_ script: SearchScript, _ item: QuickItem, _ output: ScriptOutput) {
-        let works = output.status.succeeded, line = output.lastLine
-        let text = line.isEmpty ? (works ? "Done" : output.status.title) : line
-        isRunningScript = false
-        if case .output(let shown, _) = pane, shown.id == item.id {
+        let works = output.status.succeeded, text = output.summary
+        let isShown = isOpen && script.mode != .silent && shownID == item.id
+        scriptRuns[item.id] = nil
+        if isOpen, case .output(let shown, _) = pane, shown.id == item.id {
             self.output = output
-        } else if isOpen, outcome?.id == item.id {
+        } else if isShown {
             (outcome, failure) = (works ? (item.id, text) : nil, works ? nil : text)
-        } else { say(works ? text : "\(script.title): \(text)") }
+        } else { say("\(script.title): \(text)", works) }
     }
 
     private func stopScript() {
-        scriptRun?.cancel()
-        (scriptRun, isRunningScript, outcome) = (nil, false, nil)
+        guard let shownID else { return }
+        scriptRuns.removeValue(forKey: shownID)?.cancel()
+        outcome = (shownID, "Stopped")
     }
 
     func copyOutput(_ paster: Paster) {
@@ -772,13 +838,18 @@ final class QuickModel {
     /// Runs a result from any app. Search opens only when it has something to ask.
     func runShortcut(_ id: String, paster: Paster) -> ShortcutResult {
         guard let handle = preferences.values.searchHandles[id] else { return .done }
-        guard let item = matcher.item(id) ?? QuickItem(handle: handle) else {
+        (failure, outcome, asked) = (nil, nil, nil)
+        guard let item = id.hasPrefix(QuickItem.scriptPrefix) ? script(handle) : matcher.item(id) ?? QuickItem(handle: handle) else {
             waiting = (handle.name, nil, "\(handle.name) is no longer there.")
             return .asks
         }
         if needsAnswer(item) {
             waiting = (item.title, item, nil)
             return .asks
+        }
+        if scriptRuns[id] != nil {
+            say("\(item.title) is still running", false)
+            return .done
         }
         query = ""
         run(item, paster: paster)
@@ -789,9 +860,15 @@ final class QuickModel {
         return (outcome?.text).map { .says($0) } ?? .done
     }
 
+    /// As it is now, and only from a folder that is still added.
+    private func script(_ handle: QuickHandle) -> QuickItem? {
+        guard let item = QuickItem(handle: handle), let path = item.path.map({ URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }) else { return nil }
+        return options.scriptFolders.contains { path.hasPrefix(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path + "/") } ? item : nil
+    }
+
     private func needsAnswer(_ item: QuickItem) -> Bool {
-        if item.question != nil { return true }
-        if case .script(let script) = item.content, script.mode == .full { return true }
+        if item.question != nil || sendsCopy(item) { return true }
+        if case .script(let script) = item.content, script.mode == .full || script.mode == .compact && isOpen { return true }
         return QuickFilling(item, blanks(item), isSecondary: false) != nil
     }
 
@@ -799,13 +876,17 @@ final class QuickModel {
     func askWaiting() {
         guard let (title, item, problem) = waiting else { return }
         waiting = nil
+        query = ""
         query = title
         failure = problem
         guard let item else { return }
-        if let next = QuickFilling(item, blanks(item), isSecondary: false) { return filling = next }
+        called = item
+        refresh()
         select(item.id)
-        if case .script(let script) = item.content, item.question == nil { return start(script, item, [:]) }
-        asked = (item.id, .now)
+        if item.question != nil { return asked = (item.id, .now) }
+        if let next = QuickFilling(item, blanks(item), isSecondary: false) { return filling = next }
+        guard case .script(let script) = item.content else { return }
+        if scriptRuns[item.id] == nil { start(script, item, [:]) } else { show(script, item) }
     }
 
     func hasUsed(_ item: QuickItem) -> Bool { usage.entries[item.id] != nil }
@@ -841,7 +922,7 @@ final class QuickModel {
     func preview(_ snippet: Snippet) -> String { snippet.expanded(shown(snippet.blanks), from: source).text }
 
     /// The address as it stands, with the blanks that were filled in.
-    func preview(_ link: QuickLink) -> String { link.url(shown(link.blanks), from: source).map { link.isFile ? $0.path(percentEncoded: false) : $0.absoluteString.removingPercentEncoding ?? $0.absoluteString } ?? link.address }
+    func preview(_ link: QuickLink, _ query: String = "") -> String { link.url(shown(link.blanks).merging(query.isEmpty ? [:] : link.blanks.first.map { [$0.id: query] } ?? [:]) { $1 }, from: source).map { link.isFile ? $0.path(percentEncoded: false) : $0.absoluteString.removingPercentEncoding ?? $0.absoluteString } ?? link.address }
 
     /// What is still open shows by its name.
     private func shown(_ blanks: [Blank]) -> [String: String] {

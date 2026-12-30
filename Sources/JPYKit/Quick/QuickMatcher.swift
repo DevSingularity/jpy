@@ -121,12 +121,14 @@ struct QuickMatcher {
         let shown = options.order.filter(shows), found = shown.map { group($0, search) }
         // Files arrive late and match loosely, so they do not count.
         let isFound = zip(shown, found).contains { $1 != nil && $0 != .files && $0 != .pictures }
-        var groups = isFound ? found.compactMap { $0 } : zip(shown, found).compactMap { $1 ?? group($0, search.tolerant) }
+        var groups = found.compactMap { $0 }
+        let guesses = isFound ? [] : zip(shown, found).compactMap { $1 == nil ? guess($0, search) : nil }
         // With a good answer above them, files are an aside.
         if groups.contains(where: { $0.best > 0.85 }), let files = groups.firstIndex(where: { $0.section.title == QuickKind.files.title }) {
             groups[files].section.items = Array(groups[files].section.items.prefix(3))
         }
-        let sections = (options.keepsOrder ? groups : groups.sorted { $0.best > $1.best }).map(\.section)
+        // What really matches always stands above what was probably meant.
+        let sections = [groups, guesses].flatMap { options.keepsOrder ? $0 : $0.sorted { $0.best > $1.best } }.map(\.section)
         return sections + (sections.isEmpty ? fallback(text) : webSearch(text, unless: sections))
     }
 
@@ -182,6 +184,12 @@ struct QuickMatcher {
         case .files: fileGroup(search)
         case .pictures: ranked(kind, pictureMatches(search), search, limit: 3)
         }
+    }
+
+    private func guess(_ kind: QuickKind, _ search: Search) -> Group? {
+        guard var found = group(kind, search.tolerant) else { return nil }
+        for place in found.section.items.indices { found.section.items[place].isGuess = true }
+        return found
     }
 
     private func ranked(_ kind: QuickKind, _ matches: [(QuickItem, Double?)], _ search: Search, limit: Int) -> Group? {

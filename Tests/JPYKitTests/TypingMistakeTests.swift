@@ -22,6 +22,43 @@ import Testing
         #expect(bench.model.selected?.title != "Safari", "Every word counts")
     }
 
+    @Test func aQuickReturnNeverRunsAGuess() {
+        let bench = QuickBench()
+        bench.enter("safrai")
+        #expect(bench.opened.isEmpty && bench.model.failure == "Not quite what you typed. Press Return again.")
+        bench.press()
+        #expect(bench.opened.isEmpty, "The second press of a double press is no answer either")
+        bench.model.confirmDelay = .zero
+        bench.press()
+        #expect(bench.opened == ["/Apps/Safari.app"])
+
+        bench.model.confirmDelay = .seconds(60)
+        bench.enter("safari")
+        #expect(bench.opened.count == 2, "A real match runs at once")
+        bench.model.query = "safrai"
+        bench.model.move(.down)
+        bench.press()
+        #expect(bench.opened.count == 3, "Chosen by hand")
+    }
+
+    @Test func aGuessThatActsOnTheMacAsks() {
+        let bench = QuickBench()
+        bench.model.query = "lokc screen"
+        #expect(bench.model.selected?.title == "Lock screen" && bench.model.selected?.question == "Lock screen?")
+        bench.model.query = "lock screen"
+        #expect(bench.model.selected?.question == nil)
+        bench.model.query = "calendra"
+        #expect(bench.model.items.filter { $0.component != nil }.allSatisfy { $0.question == nil }, "Opening something does no harm")
+    }
+
+    @Test(arguments: [true, false]) func aRealFileStandsAboveAGuess(_ keepsOrder: Bool) {
+        var options = QuickOptions()
+        options.keepsOrder = keepsOrder
+        let matcher = QuickMatcher(apps: [AppCandidate(AppEntry(name: "Safari", path: "/Apps/Safari.app"))], snippets: [], links: [], files: [FileEntry(path: "/Users/sam/build/Old safrai trip.txt")],
+                                   usage: QuickUsage(), options: options, hasCommands: false, acting: [], place: { _ in .notch }, now: .now)
+        #expect(matcher.sections(for: "safrai").flatMap(\.items).map(\.title) == ["Old safrai trip.txt", "Safari"])
+    }
+
     @Test func aRealMatchNeverGivesWay() {
         let bench = QuickBench()
         bench.model.setApps(["Slack", "Slick"].map { AppEntry(name: $0, path: "/Apps/\($0).app") })

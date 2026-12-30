@@ -32,7 +32,7 @@ struct QuickPreview: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         case .link(let link, let query):
-            centred(title: item.title, note: note(link, query)) { QuickIcon(item: item, size: 72) }
+            centred(title: item.title, note: Self.note(link, query, model)) { QuickIcon(item: item, size: 72) }
         case .emoji(let emoji):
             centred(title: emoji.name, note: emoji.code) { QuickIcon(item: item, size: 96) }
         case .event(let event):
@@ -56,7 +56,8 @@ struct QuickPreview: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func note(_ link: QuickLink, _ query: String) -> String {
+    static func note(_ link: QuickLink, _ query: String, _ model: QuickModel) -> String {
+        if link.sendsCopy, !query.isEmpty || link.blanks.isEmpty { return "\(model.preview(link, query))\nWith what you copied." }
         if link.isFile { return [link.address, link.app.map { "Opens in \($0)." }].compactMap { $0 }.joined(separator: "\n") }
         if link.opensApp { return "Opens another app, not a website." }
         if query.isEmpty, !link.isOnlyQuery, link.takesQuery { return "Return asks for \(link.blanks.map { $0.title.lowercased() }.formatted(.list(type: .and)))." }

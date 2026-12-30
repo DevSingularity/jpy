@@ -100,6 +100,14 @@ enum QuickCommand: Hashable {
         }
     }
 
+    /// False for what only opens something.
+    var acts: Bool {
+        switch self {
+        case .open, .clipboard, .settings, .library, .feedback: false
+        default: true
+        }
+    }
+
     var verb: String {
         switch self {
         case .open(_, let place): "Open \(place.phrase)"
@@ -217,6 +225,8 @@ struct QuickItem: Identifiable, Equatable {
     var content: Content
     /// Offered for whatever was typed, below the results or in place of them.
     var isFallback = false
+    /// Only close to what was typed.
+    var isGuess = false
 
     var id: String {
         switch content {
@@ -304,8 +314,8 @@ struct QuickItem: Identifiable, Equatable {
     /// What to confirm before it runs. nil for the rest.
     var question: String? {
         switch content {
-        case .command(let command): command.question
-        case .script(let script): script.needsConfirmation ? "Run \(script.title)?" : nil
+        case .command(let command): command.question ?? (isGuess && command.acts ? "\(command.title)?" : nil)
+        case .script(let script): script.needsConfirmation || isGuess ? "Run \(script.title)?" : nil
         default: nil
         }
     }
