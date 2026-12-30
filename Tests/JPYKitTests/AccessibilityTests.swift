@@ -143,7 +143,7 @@ import Testing
 
     @Test func valuesAreSpoken() throws {
         let devices = Screen.panel("devices") { $0.state.solo = .devices; $0.preferences.values.devicesOptions.warnBelow = 35 }.items()
-        #expect(devices.first { $0.label == "Desk mouse" }?.value == "34 percent, low")
+        #expect(devices.first { $0.label == "Desk mouse" }?.value == "34 percent, low, About 10h of use left")
         #expect(devices.first { $0.label == "Maya's earbuds" }?.value == "Left 82 percent, Right 76 percent, Case 40 percent")
 
         let script = try #require(Screen.panel("script") { $0.state.solo = .prompter }.items().first { $0.label == "Script" })
