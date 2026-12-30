@@ -5,6 +5,7 @@ struct EventPane: View {
     let model: CalendarModel
     let event: CalendarEvent
     @State private var late = Late.closed
+    @State private var hasCopiedLink = false
 
     @FocusState private var isOnBack: Bool
 
@@ -23,6 +24,9 @@ struct EventPane: View {
                 .onAppear { if TileFocus.keyboardOpenedIt { isOnBack = true } }
                 EventMark(event: event, width: event.openAnswer == nil ? 3 : 5).frame(height: 16)
                 Text(event.title).font(.islandTitle).lineLimit(1).help(event.title).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                IconButton(symbol: "note.text", label: "Write a note about it") { model.writeNote(event.noteHeading(calendar: model.calendar)) }
+                    .frame(height: 24)
             }
             FadingScroll {
                 VStack(alignment: .leading, spacing: 3) {
@@ -34,6 +38,12 @@ struct EventPane: View {
                             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
                             .help("Open in Maps")
                             .accessibilityHint("Opens in Maps")
+                    }
+                    if let meeting = event.meeting {
+                        let text = hasCopiedLink ? "Link copied" : "Copy the \(meeting.service) link"
+                        Button { model.copyLink(meeting); hasCopiedLink = true } label: { line("link", text).frame(minHeight: 24) }
+                            .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
+                            .help(meeting.url.absoluteString)
                     }
                     ForEach(Array(EventGuest.lines(others).enumerated()), id: \.offset) { index, guests in
                         line(index == 0 ? "person.2" : nil, guests)

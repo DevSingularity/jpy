@@ -19,6 +19,24 @@ import Testing
         }
     }
 
+    @Test(arguments: AppearanceOptions.Letters.allCases) func anOpenedEventFitsHalfAPage(letters: AppearanceOptions.Letters) {
+        let services = Screen.demoServices()
+        services.preferences.values.appearanceOptions.letters = letters
+        services.calendar.showDemoEvent()
+        let tile = CGSize(width: Theme.halfWidth, height: Theme.contentHeight)
+        #expect(NSHostingController(rootView: services.view(for: .calendar, size: .half)).sizeThatFits(in: tile).width < tile.width + 0.5)
+    }
+
+    @Test func anEventOpensItsNote() throws {
+        let services = Screen.demoServices(), event = try #require(services.calendar.agenda()?.first?.events.first { $0.title == "Design review" })
+        services.preferences.values.pages = [Page(left: .calendar, right: nil), Page(left: .notes, right: nil)]
+        for _ in 0..<2 {
+            services.state.pageIndex = 0
+            services.calendar.writeNote(event.noteHeading(calendar: services.calendar.calendar, locale: Locale(identifier: "en_GB")))
+            #expect(services.currentPage.left == .notes && services.notes.text == "Design review, 11 March\n" && services.notes.notes.count == 4)
+        }
+    }
+
     private func said(_ activity: ActivityID, _ size: ActivitySize) -> String {
         AccessibilityTree.read(Screen.demoServices().view(for: activity, size: size), size: CGSize(width: size == .half ? Theme.halfWidth : Theme.fullWidth, height: Theme.contentHeight))
             .flatMap { [$0.label, $0.value] }.joined(separator: "\n")

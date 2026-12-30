@@ -33,6 +33,8 @@ final class CalendarModel: ActivityModel {
     /// When the last call joined on time starts. Nothing up to then is worth announcing any more.
     private var joined = Date.distantPast
     private var joinedID: CalendarEvent.ID?
+    /// Opens the note with this heading, or starts it. Services sets it.
+    @ObservationIgnored var writeNote: (String) -> Void = { _ in }
 
     private struct Window {
         var interval: DateInterval
@@ -129,11 +131,12 @@ final class CalendarModel: ActivityModel {
         return DaySchedule(day: day, events: shown(nearby.events), calendar: calendar)
     }
 
-    /// The chosen day, then the days after it that have events.
+    /// The chosen day, then the days after it that have events. Once today is over, tomorrow comes along.
     func agenda() -> [DaySchedule]? {
         guard let first = schedule(for: selectedDay) else { return nil }
-        guard options.daysAhead > 0 else { return [first] }
-        let later = (1...min(options.daysAhead, 31))
+        let reach = max(options.daysAhead, selectedDay == today && first.isOver(at: now) ? 1 : 0)
+        guard reach > 0 else { return [first] }
+        let later = (1...min(reach, 31))
             .compactMap { DayStrip.shift(selectedDay, by: $0, calendar: calendar).flatMap(schedule) }
             .filter { !$0.events.isEmpty }
         return [first] + later
@@ -260,6 +263,10 @@ final class CalendarModel: ActivityModel {
     /// For the person to paste where they like. Nothing is sent.
     func copyLate(_ event: CalendarEvent, minutes: Int, to pasteboard: NSPasteboard = Clipboard.general) {
         Clipboard.write(to: pasteboard) { $0.setString(event.lateText(minutes: minutes), forType: .string) }
+    }
+
+    func copyLink(_ meeting: MeetingLink, to pasteboard: NSPasteboard = Clipboard.general) {
+        Clipboard.write(to: pasteboard) { $0.setString(meeting.url.absoluteString, forType: .string) }
     }
 
     func requestAccess() {

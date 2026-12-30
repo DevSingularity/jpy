@@ -27,7 +27,7 @@ Right-click a component to customize it, show it while closed, or remove it. One
 
 Your week, the next event, and a button to join its call. The button also shows beside the camera, from a minute before the start until you join, for up to ten minutes. Type "Lunch 1pm tomorrow" to add an event.
 
-Click the month to see all of it and jump to a day. Click an event for its place, people and notes, with links you can open. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
+Click the month to see all of it and jump to a day. When the last event of today is over, tomorrow shows below it. Click an event for its place, people and notes, with links you can open. The note button starts a note of your own with the name and date of the event, and opens the same one next time. You can also copy the link to the call. A right-click on an event does these things too. Running late copies a short text for you to paste and send yourself. To move or cancel an event, open it in Calendar from there.
 
 **Options:** what the closed notch says and how early (5 to 60 minutes before), more room when a call starts, working hours only, how the day strip is laid out, how many days ahead to list, all-day and declined events, which browser calls open in, which calendars to show, and where new events go.
 
@@ -59,7 +59,7 @@ A timer you set by dragging a tape, a stopwatch, and focus rounds with breaks. T
 
 Today's tasks from Reminders, Todoist and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
 
-Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Repeating tasks keep their own dates. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
+Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Click **left today** to move everything from earlier days to today, or all that is left to tomorrow, in one go. Repeating tasks keep their own dates. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
 
 **Options:** which lists to show, group by time or list, sort by due date or priority, overdue first, show what you finished today, where new tasks go and when they are due, and how many are left or what is next while closed.
 
@@ -79,7 +79,7 @@ A planner that lays working hours side by side, so you can find a time that suit
 
 ![Notes](images/notes.jpg)
 
-Notes and checklists. The checklist button turns lines into things to tick, and a list pasted into a checklist becomes items. End a line with `=`, such as "Tickets 3 * 48 + 12 =", to see the answer. Return or Tab keeps it. Each note is a plain text file.
+Notes and checklists. The checklist button turns lines into things to tick, and a list pasted into a checklist becomes items. End a line with `=`, such as "Tickets 3 * 48 + 12 =", to see the answer. Return or Tab keeps it. Each note is a plain text file. An event in Calendar can start one too.
 
 **Options:** text size, count words or characters, check spelling.
 

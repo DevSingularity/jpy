@@ -10,8 +10,8 @@ final class TasksModel: ActivityModel {
     struct Note: Equatable {
         var text: String
         var isFailure: Bool
-        /// Set while a move can be taken back.
-        var move: Move?
+        /// Set while these can be taken back.
+        var moves: [Move] = []
     }
 
     struct Move: Equatable {
@@ -83,6 +83,8 @@ final class TasksModel: ActivityModel {
     @ObservationIgnored private var loads: [ConnectorID: Task<Void, Never>] = [:]
     /// Writes to one task run in order, so an undo never overtakes the tick it reverses.
     @ObservationIgnored private var writes: [TaskItem.ID: Task<Bool, Never>] = [:]
+    /// Moves on their way. Reading a list before the last one arrives would bring old dates back.
+    @ObservationIgnored private var moving: [ConnectorID: Int] = [:]
     @ObservationIgnored private var timers: [TaskItem.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var noteTimer: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -328,7 +330,7 @@ final class TasksModel: ActivityModel {
     }
 
     private func load(_ id: ConnectorID) {
-        guard isActive, connected.contains(id), !isPaused(id) else { return }
+        guard isActive, connected.contains(id), !isPaused(id), moving[id, default: 0] == 0 else { return }
         loads[id]?.cancel()
         loading.insert(id)
         let query = TaskQuery(now: clock(), calendar: calendar, includesDone: options.showsDone)
@@ -497,50 +499,83 @@ final class TasksModel: ActivityModel {
     /// Not in a list somebody else shared to look at only.
     func canMove(_ item: TaskItem) -> Bool { item.canMove && places.first { $0.id == item.place }?.acceptsTasks != false }
 
-    func move(_ item: TaskItem, to day: Date) {
+    func move(_ item: TaskItem, to day: Date) { move([item], to: day) }
+
+    /// What can be moved together: tasks from earlier days to today, and everything left to tomorrow.
+    var sweeps: [(name: String, items: [TaskItem], day: Date)] {
+        let open = openItems, movable = open.filter(canMove), today = calendar.startOfDay(for: now)
+        let earlier = movable.filter { $0.due.map { $0.date < today } ?? false }
+        guard !movable.isEmpty, let tomorrow = DayStrip.shift(now, by: 1, calendar: calendar) else { return [] }
+        let all = (name: "Move \(movable.count == open.count && open.count > 1 ? "all " : "")\(movable.count) to tomorrow", items: movable, day: tomorrow)
+        return (earlier.isEmpty ? [] : [(name: "Move \(earlier.count) from earlier days to today", items: earlier, day: today)]) + [all]
+    }
+
+    func move(_ items: [TaskItem], to day: Date) {
         if demoSources == nil { now = clock() }
-        guard canMove(item), !isTicked(item), let due = item.due?.moved(to: day, now: now, calendar: calendar) else { return }
-        var after = item
-        after.due = due
-        let name = Self.inSentence(TaskDue.day(due.date).label(at: now, calendar: calendar))
+        let moves = items.filter { canMove($0) && !isTicked($0) }.compactMap { item in
+            item.due.map { due in
+                var after = item
+                after.due = due.moved(to: day, now: now, calendar: calendar)
+                return Move(before: item, after: after)
+            }
+        }
+        guard let day = moves.first?.after.due?.date else { return }
+        let name = Self.inSentence(TaskDue.day(day).label(at: now, calendar: calendar))
         // Only said when the time it had is gone, which people would not expect.
-        let losesTime = if case .time = item.due, case .day = due { true } else { false }
-        send(Move(before: item, after: after), says: "Moved to \(name)" + (losesTime ? ", at any time" : ""), canUndo: true)
+        let timeless = moves.filter { if case .time = $0.before.due, case .day = $0.after.due { true } else { false } }.count
+        let text = moves.count == 1 ? "Moved to \(name)" + (timeless > 0 ? ", at any time" : "")
+            : "Moved \(moves.count) to \(name)" + (timeless > 0 ? ", \(timeless) at any time" : "")
+        send(moves, says: text, canUndo: true)
     }
 
     func undoMove() {
-        guard let move = note?.move else { return }
-        send(Move(before: move.after, after: move.before), says: "Moved back", canUndo: false)
+        guard let moves = note?.moves, !moves.isEmpty else { return }
+        send(moves.map { Move(before: $0.after, after: $0.before) }, says: "Moved back", canUndo: false)
     }
 
-    private func send(_ move: Move, says text: String, canUndo: Bool) {
-        let item = move.after, source = item.source
-        guard let due = item.due else { return }
+    private func send(_ moves: [Move], says text: String, canUndo: Bool) {
         note = nil
-        showMoved(item)
+        moves.forEach { showMoved($0.after) }
         guard demoSources == nil else { return }
-        // A read on its way still has the old date.
-        loads.removeValue(forKey: source)?.cancel()
-        loading.remove(source)
-        let previous = writes[item.id]
-        let write = Task {
-            _ = await previous?.value
-            let failure = await perform(source) { try await $0.move(move.before, to: due, calendar: calendar) }
-            if let failure {
-                showMoved(move.before)
-                show(Note(text: "Could not move it. \(failure.text(for: source, calendar: calendar))", isFailure: true))
-            } else {
-                show(Note(text: text, isFailure: false, move: canUndo ? move : nil))
+        // One after another for each service, which may refuse many requests at once.
+        let batches = Dictionary(grouping: moves, by: \.after.source).map { source, moves in
+            // A read on its way still has the old dates.
+            loads.removeValue(forKey: source)?.cancel()
+            loading.remove(source)
+            moving[source, default: 0] += 1
+            let previous = moves.map { writes[$0.after.id] }
+            let batch = Task {
+                var failures: [TaskItem.ID: TaskFailure] = [:]
+                for (move, previous) in zip(moves, previous) {
+                    _ = await previous?.value
+                    guard let due = move.after.due else { continue }
+                    failures[move.after.id] = await perform(source) { try await $0.move(move.before, to: due, calendar: calendar) }
+                }
+                return failures
             }
-            return failure == nil
+            let own = moves.map { move in (id: move.after.id, write: Task { await batch.value[move.after.id] == nil }) }
+            own.forEach { writes[$0.id] = $0.write }
+            return (source: source, moves: moves, batch: batch, own: own)
         }
-        writes[item.id] = write
         Task {
-            _ = await write.value
-            // A newer change reads again when it is done. Before that, the old date would come back.
-            guard writes[item.id] == write else { return }
-            writes[item.id] = nil
-            reload(source)
+            var moved: [Move] = [], problem: String?
+            for (source, moves, batch, own) in batches {
+                let failures = await batch.value
+                for move in moves {
+                    guard let failure = failures[move.after.id] else { moved.append(move); continue }
+                    showMoved(move.before)
+                    problem = problem ?? failure.text(for: source, calendar: calendar)
+                }
+                for (id, write) in own where writes[id] == write { writes[id] = nil }
+                moving[source, default: 1] -= 1
+                if moving[source] == 0 { reload(source) }
+            }
+            if let problem {
+                let what = moves.count == 1 ? "it" : "\(moves.count - moved.count) of \(moves.count)"
+                show(Note(text: "Could not move \(what). \(problem)", isFailure: true, moves: canUndo ? moved : []))
+            } else {
+                show(Note(text: text, isFailure: false, moves: canUndo ? moves : []))
+            }
         }
     }
 

@@ -189,11 +189,31 @@ private struct TaskSummary: View {
     var body: some View {
         let overdue = model.openItems.filter(model.isOverdue).count
         VStack(alignment: .leading, spacing: 1) {
-            Text("left today").font(.islandTitle).foregroundStyle(ActivityID.tasks.tint).accessibilityHidden(true)
+            if model.sweeps.isEmpty { title.accessibilityHidden(true) } else { sweeps }
             if overdue > 0 { Text("\(overdue) overdue").font(.islandBody).foregroundStyle(Theme.red) }
             if model.options.showsDone, !model.doneItems.isEmpty { Text("\(model.doneItems.count) done").font(.islandBody).foregroundStyle(Theme.secondary) }
         }
         .lineLimit(1)
         .fixedSize()
+    }
+
+    private var title: some View { Text("left today").font(.islandTitle).foregroundStyle(ActivityID.tasks.tint) }
+
+    private var sweeps: some View {
+        Menu {
+            ForEach(model.sweeps, id: \.name) { sweep in Button(sweep.name) { model.move(sweep.items, to: sweep.day) } }
+        } label: {
+            HStack(spacing: 3) {
+                title
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            }
+            .frame(height: 24)
+            .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help("Move several tasks to another day")
+        .accessibilityLabel("Move several tasks to another day")
     }
 }

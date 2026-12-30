@@ -60,7 +60,18 @@ struct EventList: View {
                         offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
                         isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice), row: row, focus: $focused,
                         open: { model.open(event) }, join: { model.join(event) })
+            .contextMenu { menu(event) }
             .id(row)
+    }
+
+    @ViewBuilder
+    private func menu(_ event: CalendarEvent) -> some View {
+        if let meeting = event.meeting {
+            if event.end > model.now { Button("Join") { model.join(event) } }
+            Button("Copy the \(meeting.service) link") { model.copyLink(meeting) }
+        }
+        Button("Write a note") { model.writeNote(event.noteHeading(calendar: model.calendar)) }
+        Button("Open in Calendar") { CalendarLinks.open(event) }
     }
 
     /// Skips what is over, so the list opens on what matters.

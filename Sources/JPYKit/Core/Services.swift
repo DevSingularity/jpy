@@ -66,6 +66,7 @@ final class Services {
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
         updates = UpdateModel(defaults: isDemo ? nil : .standard)
         wireAgenda()
+        self.calendar.writeNote = { [weak self] in self?.writeNote($0) }
         guard !isDemo else { return }
         timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd] } onChange: { [weak self] _ in self?.timerChanged() }
     }
@@ -161,6 +162,17 @@ final class Services {
     func visit(_ activity: ActivityID) {
         guard !isDemo, !running.contains(activity), visiting.insert(activity).inserted else { return }
         model(for: activity).start()
+    }
+
+    /// Brings a component on screen from another one. The app sets it, for those that open in a window.
+    @ObservationIgnored lazy var bring: (ActivityID) -> Void = { [weak self] in self?.present($0) }
+
+    func writeNote(_ heading: String) {
+        visit(.notes)
+        notes.open(heading: heading)
+        let type: () -> Void = { [notes] in Task { await notes.takeKeyboard() } }
+        if isShown(.notes) { type() } else { onAppear[.notes] = type }
+        bring(.notes)
     }
 
     /// Not in the notch, a timer has no place of its own to say that it is over.

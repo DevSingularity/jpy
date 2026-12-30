@@ -178,6 +178,27 @@ final class NotesModel: ActivityModel {
         cursor = 0
     }
 
+    /// Opens the note that starts with this heading, or a new one with the heading in it.
+    func open(heading: String) {
+        let title = Note(id: 0, text: heading).title
+        if let known = notes.first(where: { $0.state == .loaded && $0.title == title }) { return select(known.id) }
+        add()
+        text = heading + "\n"
+        cursor = (text as NSString).length
+    }
+
+    /// Puts the cursor at the end of the note, ready to type. The view may still be on its way.
+    func takeKeyboard() async {
+        for _ in 0..<20 {
+            if let editor, let window = editor.window, editor.string == text {
+                window.makeKey()
+                window.makeFirstResponder(editor)
+                return editor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+    }
+
     /// Empties the only note, or removes this one when there are more.
     func clear() {
         guard loadState == .loaded, canClear else { return }
