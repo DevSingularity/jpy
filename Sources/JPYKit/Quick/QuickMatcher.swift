@@ -16,7 +16,7 @@ struct QuickMatcher {
     var snippets: [Snippet]
     var links: [QuickLink]
     /// What Spotlight has found so far.
-    var files: [FileEntry]
+    var files: [FileCandidate]
     var agenda = QuickAgenda()
     /// The ones to switch to, so without the one in use.
     var setups: [Setup] = []
@@ -151,7 +151,7 @@ struct QuickMatcher {
             score.map { (item, $0 + usage.boost(item.id, query: search.key, at: now)) }
         }
         // The sort is not stable, so the title settles ties.
-        let sorted = found.sorted { ($0.score, $1.item.title) > ($1.score, $0.item.title) }.prefix(limit)
+        let sorted = found.sorted { $0.score == $1.score ? $0.item.title < $1.item.title : $0.score > $1.score }.prefix(limit)
         return sorted.first.map { (QuickSection(title: kind.title, items: sorted.map(\.item)), $0.score) }
     }
 
@@ -190,18 +190,11 @@ struct QuickMatcher {
     /// Files arrive last, so they stay below any good match instead of pushing it away.
     private func fileGroup(_ search: Search) -> Group? {
         guard Self.fileWords(search.text) != nil else { return nil }
-        let matches: [(QuickItem, Double?)] = withoutCopies.map { file in
-            let days = file.lastUsed.map { max(0, now.timeIntervalSince($0)) / 86_400 }
-            return (.init(content: .file(file)), SearchText(file.name).score(search.wanted).map { $0 + (days.map { 0.1 + 0.3 * exp(-$0 / 30) } ?? 0) - (file.isLikelyBuilt ? 0.4 : 0) })
+        let matches: [(QuickItem, Double?)] = files.map { found in
+            let days = found.file.lastUsed.map { max(0, now.timeIntervalSince($0)) / 86_400 }
+            return (.init(content: .file(found.file)), found.text.score(search.wanted).map { $0 + (days.map { 0.1 + 0.3 * exp(-$0 / 30) } ?? 0) - (found.isLikelyBuilt ? 0.4 : 0) })
         }
         return ranked(.files, matches, search, limit: 6).map { ($0.section, min($0.best, 1) * 0.5) }
-    }
-
-    /// Ten checkouts of a project hold ten files nobody can tell apart. One stands for those nobody opened.
-    private var withoutCopies: [FileEntry] {
-        let opened = files.filter { $0.lastUsed != nil }
-        var known = Set(opened.compactMap(\.copyKey))
-        return opened + files.filter { $0.lastUsed == nil }.sorted { ($0.path.count, $0.path) < ($1.path.count, $1.path) }.filter { $0.copyKey.map { known.insert($0).inserted } ?? true }
     }
 
     /// Every word has to begin a word in the image. Below files, because a name is the better match.

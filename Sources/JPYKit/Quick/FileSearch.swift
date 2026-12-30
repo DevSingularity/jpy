@@ -19,6 +19,27 @@ struct FileEntry: Equatable, Sendable {
     var folder: String { ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath }
 }
 
+/// A file with what each key asks about it, worked out once when it is found.
+struct FileCandidate: Sendable {
+    let file: FileEntry
+    let text: SearchText
+    let isLikelyBuilt: Bool
+
+    init(_ file: FileEntry) {
+        self.file = file
+        text = SearchText(file.name)
+        isLikelyBuilt = file.isLikelyBuilt
+    }
+
+    /// Ten checkouts of a project hold ten files nobody can tell apart. One stands for those nobody opened.
+    static func list(_ files: [FileEntry]) -> [FileCandidate] {
+        let opened = files.filter { $0.lastUsed != nil }
+        var known = Set(opened.compactMap(\.copyKey))
+        let others = files.filter { $0.lastUsed == nil }.map { (file: $0, length: $0.path.count) }.sorted { ($0.length, $0.file.path) < ($1.length, $1.file.path) }.map(\.file)
+        return (opened + others.filter { $0.copyKey.map { known.insert($0).inserted } ?? true }).map(FileCandidate.init)
+    }
+}
+
 /// Finds files by name. Replaced in tests.
 protocol FileFinder: Sendable {
     /// `opened` limits the search to files someone has opened, which is both quicker and more often right.

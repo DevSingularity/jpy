@@ -117,7 +117,7 @@ final class QuickModel {
     @ObservationIgnored private var frozen: Date?
     @ObservationIgnored private var apps: [AppCandidate] = []
     @ObservationIgnored private var scan: Task<Void, Never>?
-    @ObservationIgnored private var files: [FileEntry] = []
+    @ObservationIgnored private var files: [FileCandidate] = []
     /// Opened again at once, the new Search is there before the old one is gone.
     @ObservationIgnored private var openViews = 0
     @ObservationIgnored private var agenda = QuickAgenda()
@@ -162,7 +162,7 @@ final class QuickModel {
         act = { _ in }
         agenda = QuickAgenda(events: QuickAgenda.demoEvents(at: now), tasks: QuickAgenda.demoTasks)
         files = ["Documents/Budget 2026.xlsx", "Documents/Clients/Budget review.pdf", "Desktop/Notes from Lisbon.md", "Pictures/Calendar cover.png"].map {
-            FileEntry(path: NSHomeDirectory() + "/" + $0, lastUsed: now.addingTimeInterval(-86_400))
+            FileCandidate(FileEntry(path: NSHomeDirectory() + "/" + $0, lastUsed: now.addingTimeInterval(-86_400)))
         }
         setApps([
             ("Calendar", "", "16.0"), ("Calculator", "", "12.0"), ("Mail", "", "16.0"), ("Maps", "", "3.0"), ("Messages", "", "26.0"),
@@ -276,16 +276,19 @@ final class QuickModel {
         guard !isDemo else { return }
         guard matcher.shows(.files), let words = QuickMatcher.fileWords(query) else { return files = [] }
         fileSearch = Task { [weak self, finder] in
-            try? await Task.sleep(for: .milliseconds(60))
+            try? await Task.sleep(for: .milliseconds(30))
             var found: [FileEntry] = []
             for opened in [true, false] {
                 guard !Task.isCancelled else { return }
                 let more = await finder.files(named: words, opened: opened)
                 guard let self, !Task.isCancelled else { return }
-                let known = Set(found.map(\.path))
-                found += more.filter { !known.contains($0.path) }
+                var known = Set(found.map(\.path))
+                found += more.filter { known.insert($0.path).inserted }
                 // The old ones stay on screen until the search is complete.
-                files = opened ? found + files.filter { old in !found.contains { $0.path == old.path } } : found
+                let all = opened ? found + files.map(\.file).filter { !known.contains($0.path) } : found
+                let ready = await Task.detached(priority: .userInitiated) { FileCandidate.list(all) }.value
+                guard !Task.isCancelled else { return }
+                files = ready
                 refresh(keepingSelection: hasChosen)
             }
         }
