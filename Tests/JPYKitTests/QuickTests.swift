@@ -322,7 +322,7 @@ private actor SlowFiles: FileFinder {
                                    ejectDisks: { [unowned self] in ejected }, comeForward: { [unowned self] in forward += 1 },
                                    changeVolume: { [unowned self] in volumes.append($0); return level }, outputs: { [OutputDevice(id: 7, name: "Studio Display")] },
                                    useOutput: { [unowned self] in used.append($0.name); return installed }, clipboard: { "copied" }, copy: { [unowned self] in copied.append($0) })
-        let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: finder)
+        let model = QuickModel(preferences: preferences, folder: folder, effects: effects, finder: finder, translator: Translator(engine: nil))
         model.links = links
         model.setApps(apps.map { AppEntry(name: $0, path: "/Apps/\($0).app", version: nil) })
         model.perform = { [unowned self] in commands.append($0) }
@@ -737,7 +737,7 @@ private actor SlowFiles: FileFinder {
         model.run(model.selected!, paster: paster)
         try await eventually("asks") { model.question != nil || !visited.isEmpty }
         #expect(visited.isEmpty && dismissals == 0)
-        #expect(model.question == "Still looking for files. Search the web?" && model.spoken(pastes: true).hasSuffix("Press Return again."))
+        #expect(model.question == "Still looking on this Mac. Search the web?" && model.spoken(pastes: true).hasSuffix("Press Return again."))
         #expect(model.rowTitle(model.selected!) == "Press Return again to search the web")
         model.confirmDelay = .seconds(600)
         model.run(model.selected!, paster: paster)
@@ -913,7 +913,7 @@ private actor SlowFiles: FileFinder {
         let model = makeModel(links: QuickLink.standard)
         model.loadDemo()
         model.save(Snippet(name: "x", text: "y"))
-        for query in ["", "budget", "timer 10", "g cats"] {
+        for query in ["", "budget", "timer 10", "g cats", "20 usd in eur", "password 20"] {
             model.query = query
             model.items.forEach { model.run($0, paster: paster) }
         }

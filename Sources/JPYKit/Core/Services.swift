@@ -75,6 +75,7 @@ final class Services {
         updates = UpdateModel(defaults: isDemo ? nil : .standard)
         wireAgenda()
         quick.clipboard = self.clipboard
+        self.clipboard.translator = quick.translator
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
         self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
         guard !isDemo else { return }

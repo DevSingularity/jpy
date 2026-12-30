@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Sections for the settings window. Lives inside a grouped Form.
 struct QuickSettings: View {
-    let model: QuickModel
+    @Bindable var model: QuickModel
     @State private var draft: Draft?
 
     @State private var linkDraft: LinkDraft?
@@ -21,6 +21,7 @@ struct QuickSettings: View {
 
     var body: some View {
         results
+        if model.translator.isOffered { TranslationSettings(translator: model.translator, chosen: $model.options.translatesInto) }
         linkSection
         Section {
             if model.snippets.isEmpty {

@@ -52,7 +52,7 @@ extension ClipboardModel {
                 using.append(.init(command: .copyPlain, title: title, keys: "⌘T"))
             }
         }
-        if !ClipboardForm.all(for: item).isEmpty { using.append(.init(command: .forms, title: "\(verbs.use) as", keys: "⌘J")) }
+        if hasForms(item) { using.append(.init(command: .forms, title: "\(verbs.use) as", keys: "⌘J")) }
         if let code = item.code, !code.isEmpty {
             using.append(.init(command: .copyCode, title: item.address == nil ? "Copy text in QR code" : "Copy address in QR code"))
         }
@@ -157,12 +157,14 @@ extension ClipboardModel {
             let texts = finder.chosen.map(ClipboardForm.source).filter { !$0.isEmpty }
             return ClipboardJoin.allCases.map { ($0.title, $0.joined(texts)) }
         }
-        return finder.subject.map { ClipboardForm.all(for: $0).map { ($0.form.title, $0.text) } } ?? []
+        guard let item = finder.subject else { return [] }
+        let forms = ClipboardForm.all(for: item).map { (title: $0.form.title, text: $0.text) }
+        return translates(item) ? forms + [("Translated", translation.flatMap { $0.id == item.id ? $0.outcome.message : nil } ?? "Translating")] : forms
     }
 
     private func showForms() {
         guard let item = finder.chosen.first ?? finder.selected else { return }
-        guard finder.chosen.count > 1 || !ClipboardForm.all(for: item).isEmpty else { return message = "There is no other way to paste this" }
+        guard finder.chosen.count > 1 || hasForms(item) else { return message = "There is no other way to paste this" }
         finder.show(.forms, for: item)
     }
 
