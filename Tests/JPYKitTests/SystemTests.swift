@@ -139,6 +139,54 @@ import Testing
         #expect(series.history.last == .some(nil))
     }
 
+    @Test func aTrendEndsAtTheRightEdgeAndBreaksAtAGap() {
+        let trend = SystemTrend(history: [1, 0.5, nil, 0, 2], peak: 1, capacity: 9)
+        let segments = trend.segments(in: CGSize(width: 84, height: 44))
+        #expect(segments == [[CGPoint(x: 42, y: 2), CGPoint(x: 52, y: 22)], [CGPoint(x: 72, y: 42), CGPoint(x: 82, y: 2)]])
+        // One reading covers the time before it, so it is a short line and not a dot.
+        let first = SystemTrend(history: [0.5], peak: 1, capacity: 9)
+        #expect(first.segments(in: CGSize(width: 84, height: 44)) == [[CGPoint(x: 72, y: 22), CGPoint(x: 82, y: 22)]])
+    }
+
+    @Test func timeSpentClosedIsAGapInTheGraph() {
+        var series = SystemSeries()
+        for index in 1...12 { series.append(.disk(.init(input: Double(index), output: 0))) }
+        series.skip(3)
+        #expect(series.history == [4, 5, 6, 7, 8, 9, 10, 11, 12, nil, nil, nil])
+        #expect(series.reading.graphValue == 12)
+        series.skip(1_000_000)
+        #expect(series.history.count == 12 && series.history.allSatisfy { $0 == nil })
+        #expect(!series.isWaitingForFirstReading)
+    }
+
+    @Test @MainActor func openingAgainShowsTheLastReadingsAndTheFirstOnesComeEarly() async throws {
+        let preferences = Preferences(defaults: nil)
+        // Readings this far apart cannot be mistaken for the early one, also on a busy Mac.
+        preferences.values.systemOptions.refresh = .relaxed
+        let model = SystemModel(preferences: preferences)
+        defer { model.stop() }
+        let start = ContinuousClock.now
+        model.setVisible(true)
+        try await eventually("The first processor reading") { model.current.reading.graphValue != nil }
+        #expect(ContinuousClock.now - start < .seconds(5))
+        let last = try #require(model.current.reading.graphValue)
+        model.setVisible(false)
+        model.setVisible(true)
+        #expect(model.current.reading.graphValue == last)
+        model.setVisible(false)
+
+        preferences.values.systemOptions.refresh = .responsive
+        model.setVisible(true)
+        #expect(model.current.isWaitingForFirstReading, "Another pace has another scale")
+    }
+
+    /// The rest belongs to macOS or somebody else, cannot be read and only takes time.
+    @Test func onlyOwnProcessesAreRead() {
+        let own = SystemSampler.ownProcesses()
+        #expect(own.contains(getpid()))
+        #expect(!own.contains(1))
+    }
+
     @Test func twoLiveSamplesHaveSaneBounds() async throws {
         let pid = getpid()
         let app = "/TestRunner.app"

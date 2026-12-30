@@ -176,6 +176,10 @@ import Testing
         for item in items { _ = await pictures.load(item, .preview, from: url) }
         let kept = items.filter { pictures.cached($0, .preview) != nil }.count
         #expect(kept > 0 && kept * 900 * 900 * 4 <= ClipboardPictures.memoryLimit)
+
+        _ = await pictures.load(items[0], .row, from: url)
+        pictures.forgetPreviews()
+        #expect(items.allSatisfy { pictures.cached($0, .preview) == nil } && pictures.cached(items[0], .row) != nil)
     }
 }
 

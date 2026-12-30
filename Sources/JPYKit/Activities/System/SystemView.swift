@@ -4,8 +4,6 @@ struct SystemView: View {
     let model: SystemModel
     let size: ActivitySize
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     private var full: Bool { size == .full }
     private var resource: SystemResource { model.resource }
     private var tint: Color {
@@ -32,7 +30,7 @@ struct SystemView: View {
 
     private func readingsAndApps(_ current: SystemSeries) -> some View {
         HStack(alignment: .top, spacing: full ? 18 : 12) {
-            if full && current.history.contains(where: { $0 != nil }) {
+            if full && (current.reading.graphValue != nil || current.history.contains { $0 != nil }) {
                 reading(current.reading)
                     .frame(width: 143, alignment: .leading)
                 fullTrend(current)
@@ -45,8 +43,7 @@ struct SystemView: View {
                 }
             }
             if model.options.topApps > 0 {
-                SystemAppList(resource: resource, options: model.options, ranking: current.ranking,
-                              incomplete: current.incompleteApps)
+                SystemAppList(resource: resource, options: model.options, ranking: current.ranking)
                     .frame(width: full ? 196 : 140, alignment: .leading)
             }
         }
@@ -138,9 +135,8 @@ struct SystemView: View {
                                     @ViewBuilder details: () -> Details) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
+                // Rolling it on every update costs more than all the rest of System together.
                 Text(value.number).font(.islandHero).minimumScaleFactor(0.7)
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion || model.preferences.values.calmMotion ? nil : Theme.content, value: value.number)
                 Text(value.unit).font(.islandValue).foregroundStyle(Theme.secondary).fixedSize()
             }
             .foregroundStyle(Theme.primary)

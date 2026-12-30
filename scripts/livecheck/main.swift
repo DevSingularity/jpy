@@ -29,6 +29,7 @@ MainActor.assumeIsolated {
         case "memory": await check.memory()
         case "opening": await check.opening()
         case "launch": await check.launch()
+        case "system": await check.system()
         default: await check.idle(mode)
         }
         check.controller.close()
