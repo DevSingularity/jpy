@@ -34,8 +34,6 @@ protocol WindowControl: Sendable {
     func requestAccess()
     func front(of pid: pid_t, area: SnapArea) async throws -> FrontWindow
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) async throws -> FrontWindow
-    /// Fills the display with the window under the pointer, or puts it back. False when there is no such window.
-    func toggleFill(at point: CGPoint, area: SnapArea) async -> Bool
 }
 
 /// An actor, because Accessibility calls wait for the other app and must stay off the main thread.
@@ -56,14 +54,6 @@ actor AccessibilityWindows: WindowControl {
 
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) throws -> FrontWindow {
         try perform(action, on: window(of: pid), area: area, cycles: cycles)
-    }
-
-    func toggleFill(at point: CGPoint, area: SnapArea) -> Bool {
-        guard AXIsProcessTrusted(), let window = AXUIElement.window(at: point), let frame = window.frame else { return false }
-        let isFull = describe(window, frame, area).layout == .fill
-        // Full already with nowhere to go back to: the click is used, but nothing moves.
-        if isFull, memory.original(window) == nil { return true }
-        return (try? perform(isFull ? .restore : .fill, on: window, area: area, cycles: false)) != nil
     }
 
     private func perform(_ action: WindowAction, on window: AXUIElement, area: SnapArea, cycles: Bool) throws -> FrontWindow {
@@ -89,9 +79,10 @@ actor AccessibilityWindows: WindowControl {
             usable = displays[index].usable
         }
 
-        apply(target, to: window, usable: action == .restore ? nil : usable.insetBy(dx: gap, dy: gap))
+        let inside = action == .restore ? nil : usable.insetBy(dx: gap, dy: gap)
+        apply(target, to: window, usable: inside)
         let after = window.frame ?? target
-        guard !WindowGeometry.isClose(after, before, tolerance: 1) || WindowGeometry.isClose(target, before, tolerance: 1) else { throw WindowFailure.fixed }
+        if WindowGeometry.isRefused(target, before: before, after: after, usable: inside) { throw WindowFailure.fixed }
         if action == .restore { memory.forget(window) } else { memory.snapped(window, from: before, to: after) }
         return describe(window, after, area)
     }

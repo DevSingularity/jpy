@@ -36,7 +36,8 @@ final class MirrorModel: ActivityModel {
     @ObservationIgnored private let access: CameraAccess
     /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
-    @ObservationIgnored private let pasteboard: NSPasteboard
+    @ObservationIgnored private let given: NSPasteboard?
+    @ObservationIgnored private lazy var pasteboard = given ?? Clipboard.general
     @ObservationIgnored private let inbox: NotificationCenter
     @ObservationIgnored private var isDemo = false
     @ObservationIgnored private var photoTimer: Task<Void, Never>?
@@ -46,8 +47,8 @@ final class MirrorModel: ActivityModel {
     @ObservationIgnored private var attempt = 0
 
     init(camera: (any MirrorCamera)? = nil, access: CameraAccess = .system, preferences: Preferences? = nil,
-         pasteboard: NSPasteboard = .general, inbox: NotificationCenter = .default) {
-        self.pasteboard = pasteboard
+         pasteboard: NSPasteboard? = nil, inbox: NotificationCenter = .default) {
+        given = pasteboard
         self.inbox = inbox
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.camera = camera ?? CaptureCamera()
@@ -130,8 +131,7 @@ final class MirrorModel: ActivityModel {
             switch place {
             case .shelf: ShelfInbox.send(picture, named: MirrorPhoto.fileName(at: .now), through: inbox)
             case .clipboard:
-                pasteboard.clearContents()
-                if let image = NSImage(data: picture) { pasteboard.writeObjects([image]) }
+                Clipboard.write(to: pasteboard) { board in _ = NSImage(data: picture).map { board.writeObjects([$0]) } }
             }
         }
         photo = picture == nil ? .failed : .saved(place)
@@ -144,7 +144,7 @@ final class MirrorModel: ActivityModel {
 
     // MARK: Turning on and off
 
-    /// The only place that may ask for camera access.
+    /// The only place that may ask for camera access. Called by a click on Start, or by opening Mirror itself.
     func turnOn() {
         guard visibleViews > 0, phase != .starting, phase != .live else { return }
         attempt += 1

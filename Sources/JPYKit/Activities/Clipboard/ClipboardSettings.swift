@@ -25,14 +25,14 @@ struct ClipboardSettings: View {
                     Link("Open settings", destination: ClipboardAccess.settings)
                 } label: {
                     Label("macOS blocks clipboard access", systemImage: "lock.fill")
-                    Text("Under Paste from Other Apps, set jpy to Allow.")
+                    Text("Allow jpy under Paste from Other Apps in privacy settings.")
                 }
             }
             Toggle("Play a sound when something is copied", isOn: $preferences.values.clipboardOptions.playsSound)
                 .disabled(!preferences.values.clipboardOptions.keepsHistory)
         } header: { Text("Clipboard history") } footer: {
             if preferences.values.running.contains(.clipboard) {
-                SectionNote("Change the shortcut that opens it under Search.")
+                SectionNote("Under Search you can change the shortcut that opens it, and record one that pastes your copies one after another.")
             } else {
                 SectionNote("Copies are kept once Clipboard is on a page or has a shortcut under Search.")
             }
@@ -87,20 +87,27 @@ struct ClipboardSettings: View {
 
     private var pasting: some View {
         Section {
-            Toggle(isOn: $preferences.values.pastesDirectly) {
-                Text("Paste into the app in front")
-                Text("Otherwise jpy copies, and you paste.")
+            Picker(selection: $preferences.values.pastesDirectly) {
+                Text("Pastes into the app in front").tag(true)
+                Text("Copies, and you paste").tag(false)
+            } label: {
+                Text("Return")
+                Text("Command Return does the other one.")
+            }
+            Toggle(isOn: $preferences.values.clipboardOptions.movesUsed) {
+                Text("Move used copies to the top")
+                Text("Otherwise the history stays in the order you copied.")
             }
             Toggle(isOn: $preferences.values.clipboardOptions.pastesPlain) {
                 Text("Paste without styling")
                 Text("Hold Shift to do the opposite.")
             }
-            if preferences.values.pastesDirectly {
+            if preferences.values.pastesDirectly || preferences.values.clipboardOptions.pasteNextShortcut != nil {
                 LabeledContent {
                     if !canPaste { Button("Allow") { requestAccessibility() } }
                 } label: {
                     Label {
-                        Text(canPaste ? "Accessibility is allowed" : "Needs Accessibility to press the keys for you")
+                        Text(canPaste ? "Accessibility is allowed" : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "Needs Accessibility to press the keys for you")
                     } icon: {
                         Image(systemName: canPaste ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .foregroundStyle(canPaste ? .green : .orange)
@@ -208,7 +215,7 @@ private struct IgnoredAppRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(nsImage: app.icon).resizable().frame(width: 22, height: 22).opacity(app.isInstalled ? 1 : 0.5)
+            Image(nsImage: app.icon).resizable().frame(width: 22, height: 22).opacity(app.isInstalled ? 1 : 0.5).accessibilityHidden(true)
             Text(app.name)
             if !app.isInstalled { Text("Not installed").foregroundStyle(.secondary) }
             Spacer()

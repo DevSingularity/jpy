@@ -14,6 +14,7 @@ final class ClocksModel: ActivityModel {
     @ObservationIgnored private var copiedTask: Task<Void, Never>?
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isVisible = false
+    @ObservationIgnored private var watch: ChoiceWatch<Bool>?
     private var isDemo = false
 
     private(set) var now: Date
@@ -59,9 +60,12 @@ final class ClocksModel: ActivityModel {
     }
 
     var places: [ClockPlace] {
-        get { (options.places ?? preferences.values.clocks.map { ClockPlace(zone: $0) }).filter { TimeZone(identifier: $0.zone) != nil } }
+        get { (options.places ?? suggested).filter { TimeZone(identifier: $0.zone) != nil } }
         set { options.places = newValue }
     }
+
+    /// Until somebody picks. Their own time is always there, so it is not suggested as another city.
+    private var suggested: [ClockPlace] { preferences.values.clocks.filter { $0 != localTimeZone.identifier }.map { ClockPlace(zone: $0) } }
 
     var home: ClockPlace {
         let city = options.homeName.trimmed ?? (isDemo ? "San Francisco" : ClockZones.displayCity(for: localTimeZone.identifier))
@@ -185,16 +189,14 @@ final class ClocksModel: ActivityModel {
         them.map { ClockShare(home: home, them: $0, moment: targetDate, blocks: free.blocks, format: format) }
     }
 
-    func copyText(to pasteboard: NSPasteboard = .general) {
+    func copyText(to pasteboard: NSPasteboard = Clipboard.general) {
         guard let share else { return }
-        pasteboard.clearContents()
-        if pasteboard.setString(share.text, forType: .string) { confirm(.text) }
+        if Clipboard.write(to: pasteboard, { $0.setString(share.text, forType: .string) }) { confirm(.text) }
     }
 
-    func copyPicture(to pasteboard: NSPasteboard = .general) {
+    func copyPicture(to pasteboard: NSPasteboard = Clipboard.general) {
         guard let share, let png = ShareCard.png(share) else { return }
-        pasteboard.clearContents()
-        if pasteboard.setData(png, forType: .png) { confirm(.picture) }
+        if Clipboard.write(to: pasteboard, { $0.setData(png, forType: .png) }) { confirm(.picture) }
     }
 
     private func confirm(_ kind: Copied) {
@@ -255,11 +257,12 @@ final class ClocksModel: ActivityModel {
     func start() {
         guard !isStarted, !isDemo else { return }
         isStarted = true
-        followClosedChoice()
+        watch = ChoiceWatch { [preferences] in preferences.values.showsWhileClosed(.clocks) } onChange: { [weak self] _ in self?.syncTicking() }
     }
 
     func stop() {
         isStarted = false
+        watch = nil
         setVisible(false)
     }
 
@@ -286,14 +289,6 @@ final class ClocksModel: ActivityModel {
         free = FreeTime()
         free.add(DateInterval(start: now.addingTimeInterval(5400), duration: 5400))
         cancelAdding()
-    }
-
-    private func followClosedChoice() {
-        guard isStarted else { return }
-        withObservationTracking { _ = preferences.values.showsWhileClosed(.clocks) } onChange: { [weak self] in
-            Task { @MainActor in self?.followClosedChoice() }
-        }
-        syncTicking()
     }
 
     private func syncTicking() {

@@ -34,24 +34,36 @@ struct JSONText {
         try? JSONSerialization.jsonObject(with: Data(bytes[value.range]), options: .fragmentsAllowed)
     }
 
-    /// Adds as the last item, in the style of the ones already there.
+    /// Adds as the last item, in the style of the ones already there. What an empty container held stays behind the item.
     mutating func append(_ text: String, to container: Value) throws {
         if let last = container.items.last {
             let indent = lineStart(before: last.range.lowerBound)
             try insert("," + (indent.map { "\n" + $0 } ?? " ") + text, at: last.range.upperBound)
         } else {
-            let indent = indentation(at: container.range.lowerBound)
-            let step = indent.contains("\t") ? "\t" : "  "
-            let inside = (container.range.lowerBound + 1)..<(container.range.upperBound - 1)
-            bytes.replaceSubrange(inside, with: Array("\n\(indent)\(step)\(text)\n\(indent)".utf8))
-            root = try Self.parse(bytes)
+            try insert(text, at: container.range.lowerBound + 1)
         }
+    }
+
+    /// True for a container that was empty before `append` filled it.
+    func wasEmpty(_ container: Value) -> Bool { container.items.first?.range.lowerBound == container.range.lowerBound + 1 }
+
+    /// Takes the only item out and leaves the container as it was.
+    mutating func empty(_ container: Value) throws {
+        guard let item = container.items.first, container.items.count == 1 else { throw Problem() }
+        bytes.removeSubrange(item.range)
+        root = try Self.parse(bytes)
+    }
+
+    /// White space for a new item, and one step deeper.
+    func indents(in container: Value) -> (item: String, step: String) {
+        let item = container.items.last.flatMap { lineStart(before: $0.range.lowerBound) } ?? indentation(at: container.range.lowerBound)
+        return (item, item.contains("\t") ? "\t" : "  ")
     }
 
     mutating func remove(_ index: Int, from container: Value) throws {
         let items = container.items
-        let range = if items.count == 1 { (container.range.lowerBound + 1)..<(container.range.upperBound - 1) }
-            else if index > 0 { items[index - 1].range.upperBound..<items[index].range.upperBound }
+        guard items.count > 1 else { throw Problem() }
+        let range = if index > 0 { items[index - 1].range.upperBound..<items[index].range.upperBound }
             else { items[0].range.lowerBound..<items[1].range.lowerBound }
         bytes.removeSubrange(range)
         root = try Self.parse(bytes)
@@ -90,7 +102,7 @@ struct JSONText {
         var position = 0
 
         mutating func skipSpace() {
-            while position < bytes.count, [0x20, 0x09, 0x0A, 0x0D].contains(bytes[position]) { position += 1 }
+            while position < bytes.count, bytes[position] <= 0x20 { position += 1 }
         }
 
         private func byte() throws -> UInt8 {
@@ -129,7 +141,9 @@ struct JSONText {
                 var key: String?
                 if kind == .object {
                     try skipString()
-                    let name = try JSONDecoder().decode(String.self, from: Data(bytes[itemStart..<position]))
+                    let raw = bytes[itemStart..<position]
+                    let name = raw.contains(UInt8(ascii: "\\")) ? try JSONDecoder().decode(String.self, from: Data(raw))
+                        : String(decoding: raw.dropFirst().dropLast(), as: UTF8.self)
                     // With two of the same key nobody can tell which one a tool reads.
                     guard keys.insert(name).inserted else { throw Problem() }
                     key = name

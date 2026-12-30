@@ -2,23 +2,30 @@ import Foundation
 
 struct AgentsOptions: Codable, Equatable {
     enum Compact: String, CaseIterable, Codable {
-        case working, limit, both
+        case working, limit, both, sessions
 
         var title: String {
             switch self {
             case .working: "Working tool"
             case .limit: "Limit left"
             case .both: "Tool and limit"
+            case .sessions: "Working sessions"
             }
         }
 
-        var needsLimits: Bool { self != .working }
+        var needsLimits: Bool { self == .limit || self == .both }
     }
 
     enum Hero: String, CaseIterable, Codable {
-        case limits, tokens
+        case limits, tokens, sessions
 
-        var title: String { self == .limits ? "Limits" : "Token usage" }
+        var title: String {
+            switch self {
+            case .limits: "Limits"
+            case .tokens: "Token usage"
+            case .sessions: "Recent sessions"
+            }
+        }
     }
 
     var tools = AgentTool.allCases
@@ -28,18 +35,11 @@ struct AgentsOptions: Codable, Equatable {
     var lowLimitPercent = 15
     var showsProject = true
     var warnsAboutLimits = true
-    /// Off until someone sets it up. Everything below needs it.
+    var saysWhenDone = false
+    /// Off until someone sets it up. The two below need it.
     var followsSessions = false
-    var opensOnSessions = true
     var showsWaiting = true
-    var announcesFinish = true
     var playsSound = false
-    /// How long a question can be answered in the notch before only the terminal asks. 0 never answers here.
-    var answerSeconds = 20
-    /// Whoever looks at the terminal gets the question there without delay.
-    var leavesFrontTerminal = true
-
-    static let answerChoices = [0, 10, 20, 30, 60]
 
     var orderedTools: [AgentTool] {
         var seen: Set<AgentTool> = []

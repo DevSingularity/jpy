@@ -20,11 +20,13 @@ struct QuickPreview: View {
         case .action(let action):
             centred(title: action.title, note: action.summary) { QuickIcon(item: item, size: 72) }
         case .file(let file):
-            centred(title: file.name, note: [file.folder, file.lastUsed.map { "Opened \($0.formatted(date: .abbreviated, time: .omitted))" }].compactMap { $0 }.joined(separator: "\n")) {
+            centred(title: file.name, note: [file.folder, file.lastUsed.map { "Opened \($0.formatted(date: .abbreviated, time: .omitted))" }, model.onlyReveals(item) ? "Can run something, so Search does not open it." : nil].compactMap { $0 }.joined(separator: "\n")) {
                 QuickIcon(item: item, size: 88)
             }
         case .link(let link, let query):
             centred(title: item.title, note: note(link, query)) { QuickIcon(item: item, size: 72) }
+        case .emoji(let emoji):
+            centred(title: emoji.name, note: emoji.code) { QuickIcon(item: item, size: 96) }
         case .snippet(let snippet): text(snippet)
         case .answer(let answer): result(answer)
         }
@@ -41,6 +43,7 @@ struct QuickPreview: View {
     }
 
     private func note(_ link: QuickLink, _ query: String) -> String {
+        if link.opensApp { return "Opens another app, not a website." }
         guard query.isEmpty, link.takesQuery, !link.keyword.isEmpty else { return link.url(for: "")?.host() ?? link.address }
         return "Type \(link.keyword) and what to look for."
     }
@@ -48,12 +51,13 @@ struct QuickPreview: View {
     private func text(_ snippet: Snippet) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(snippet.name).font(.islandTitle)
-            Text(model.preview(snippet))
-                .font(.islandBody)
-                .foregroundStyle(Theme.secondary)
-                .lineSpacing(2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
+            FadingScroll {
+                Text(model.preview(snippet))
+                    .font(.islandBody)
+                    .foregroundStyle(Theme.secondary)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
         }
     }
 

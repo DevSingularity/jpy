@@ -1,7 +1,7 @@
 import AppKit
 import Observation
 
-/// Live sessions of the coding tools: hears from their hooks and answers for the person.
+/// Live sessions of the coding tools, heard from their hooks. jpy only watches: answers are given in the terminal.
 @MainActor @Observable
 final class AgentLive {
     /// What touches the rest of the Mac, so tests can stand in for it.
@@ -20,11 +20,9 @@ final class AgentLive {
     @ObservationIgnored let helper: AgentHelper
     @ObservationIgnored private let surroundings: Surroundings
     @ObservationIgnored private var socket: AgentSocket?
-    @ObservationIgnored private var holds: [Int: Task<Void, Never>] = [:]
     @ObservationIgnored private var exits: [pid_t: DispatchSourceProcess] = [:]
     @ObservationIgnored private var activation: NSObjectProtocol?
     @ObservationIgnored var options: () -> AgentsOptions = { AgentsOptions() }
-    @ObservationIgnored var announce: (AgentAlert) -> Void = { _ in }
 
     init(helper: AgentHelper = .standard, surroundings: Surroundings = Surroundings()) {
         self.helper = helper
@@ -33,19 +31,20 @@ final class AgentLive {
 
     var shown: [LiveSession] {
         let tools = options().orderedTools
-        return sessions.ordered.filter { tools.contains($0.id.tool) }
+        return sessions.all.values.filter { tools.contains($0.id.tool) }
     }
 
-    var questions: [(session: LiveSession, question: AgentQuestion)] {
+    /// Sessions that wait for the person, longest wait first.
+    var waiting: [LiveSession] {
         let tools = options().orderedTools
-        return sessions.questions.filter { tools.contains($0.session.id.tool) }
+        return sessions.waiting.filter { tools.contains($0.id.tool) }
     }
 
     var compact: CompactItem? {
-        guard options().showsWaiting, let first = questions.first(where: { !$0.question.isSeen }) else { return nil }
-        let name = options().showsProject ? first.session.project : first.session.id.tool.title
+        guard options().showsWaiting, let first = waiting.first else { return nil }
+        let name = options().showsProject ? first.project : nil
         return CompactItem(activity: .agents, symbol: "hand.raised.fill", tint: Theme.orange, text: "waiting",
-                           leading: UntrustedText.name(name, limit: 12), needsAttention: true)
+                           leading: UntrustedText.name(name ?? first.id.tool.title, limit: 12), needsAttention: true)
     }
 
     // MARK: Listening
@@ -53,10 +52,8 @@ final class AgentLive {
     func start() {
         guard socket == nil else { return }
         // The main queue keeps their order, which separate tasks would not promise.
-        let socket = AgentSocket(path: helper.socket.path) { [weak self] event, connection in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.receive(event, connection: connection) } }
-        } left: { [weak self] connection, wasWaiting in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.hookLeft(connection, wasWaiting: wasWaiting) } }
+        let socket = AgentSocket(path: helper.socket.path) { [weak self] event in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.receive(event) } }
         }
         do {
             try helper.install()
@@ -71,95 +68,39 @@ final class AgentLive {
         }
     }
 
-    /// Hooks that still wait lose their connection, and the terminal asks.
     func stop() {
         guard socket != nil else { return problem = nil }
         socket?.stop()
         socket = nil
+        // Works only once the script is gone too.
+        rmdir(helper.folder.path)
         isListening = false
         problem = nil
-        holds.values.forEach { $0.cancel() }
         exits.values.forEach { $0.cancel() }
-        holds = [:]
         exits = [:]
         sessions = AgentSessions()
         syncActivation()
     }
 
-    func loadDemo(_ sessions: [LiveSession]) { self.sessions = AgentSessions(sessions) }
-
-    func receive(_ event: AgentEvent, connection: Int, now: Date = .now) {
-        let seconds = event.kind == .permission ? holdSeconds(for: event) : nil
-        let effects = sessions.apply(event, connection: seconds == nil ? nil : connection,
-                                     until: seconds.map { now.addingTimeInterval(Double($0)) }, now: now)
-        if let seconds {
-            socket?.reply(.hold(seconds), to: connection)
-            holds[connection] = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(seconds))
-                guard !Task.isCancelled else { return }
-                self?.handOver(connection)
-            }
-        } else {
-            socket?.reply(.noted, to: connection)
-        }
+    func receive(_ event: AgentEvent, now: Date = .now) {
+        let asks = sessions.apply(event, now: now)
         watch(event.host.owner)
-        run(effects)
-    }
-
-    // MARK: Answers
-
-    func answer(_ question: AgentQuestion, allow: Bool) {
-        guard question.canAnswer, let connection = question.connection,
-              sessions.questions.contains(where: { $0.question.id == question.id && $0.question.connection == connection }) else { return }
-        socket?.reply(allow ? .allow : .deny, to: connection)
-        run(sessions.settle(question.id, now: .now))
-    }
-
-    func dismiss(_ question: AgentQuestion) { run(sessions.settle(question.id, now: .now)) }
-
-    /// Going to the terminal means answering there, so nothing holds it back any longer.
-    func show(_ session: LiveSession) {
-        session.questions.forEach { run(sessions.handOver($0.id, seen: true)) }
-        surroundings.show(session.host)
-    }
-
-    private func holdSeconds(for event: AgentEvent) -> Int? {
-        let options = options()
-        guard options.answerSeconds > 0, options.orderedTools.contains(event.tool), event.request?.canAnswer == true else { return nil }
-        if options.leavesFrontTerminal, let front = surroundings.frontApp(), front == surroundings.appOf(event.host) { return nil }
-        return min(options.answerSeconds, 60)
-    }
-
-    private func handOver(_ connection: Int) {
-        guard let question = sessions.questions.first(where: { $0.question.connection == connection })?.question else { return }
-        run(sessions.handOver(question.id))
-    }
-
-    private func hookLeft(_ connection: Int, wasWaiting: Bool) {
-        sessions.hookLeft(connection, wasWaiting: wasWaiting, now: .now)
-        run([.release(connection)])
-    }
-
-    private func run(_ effects: [AgentSessions.Effect]) {
-        for effect in effects {
-            switch effect {
-            case .release(let connection):
-                holds.removeValue(forKey: connection)?.cancel()
-                socket?.reply(nil, to: connection)
-            case .waiting(let id):
-                if options().showsWaiting, options().orderedTools.contains(id.tool) { playSound() }
-            case .finished(let session, let worked):
-                guard options().announcesFinish, options().orderedTools.contains(session.id.tool), worked > 60, compact == nil else { continue }
-                let name = options().showsProject ? session.project : session.id.tool.title
-                announce(.finished(UntrustedText.name(name, limit: 14), failed: session.phase == .failed))
-                playSound()
+        if asks {
+            if let front = surroundings.frontApp(), front == surroundings.appOf(event.host) {
+                sessions.markSeen(event.id)
+            } else if options().showsWaiting, options().playsSound, options().orderedTools.contains(event.tool) {
+                surroundings.playSound()
             }
         }
         syncActivation()
     }
 
-    private func playSound() {
-        if options().playsSound { surroundings.playSound() }
+    /// Goes to the terminal, which is where questions are answered.
+    func show(_ id: AgentSessionID) {
+        guard let session = sessions[id] else { return }
+        sessions.markSeen(id)
+        syncActivation()
+        surroundings.show(session.host)
     }
 
     // MARK: Around the sessions
@@ -172,17 +113,18 @@ final class AgentLive {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.exits.removeValue(forKey: pid)?.cancel()
-                self.run(self.sessions.processEnded(pid))
+                self.sessions.processEnded(pid)
+                self.syncActivation()
             }
         }
         exits[pid] = source
         source.resume()
     }
 
-    /// Someone who switches to the terminal by hand wants the question there at once.
+    /// Follows app switches only while something waits.
     private func syncActivation() {
         let center = NSWorkspace.shared.notificationCenter
-        if holds.isEmpty {
+        if sessions.waiting.isEmpty {
             activation.map(center.removeObserver)
             activation = nil
         } else if activation == nil {
@@ -195,9 +137,7 @@ final class AgentLive {
     }
 
     func appCameToFront(_ pid: pid_t) {
-        guard options().leavesFrontTerminal else { return }
-        for (session, question) in sessions.questions where question.connection != nil && surroundings.appOf(session.host) == pid {
-            run(sessions.handOver(question.id))
-        }
+        for session in sessions.waiting where surroundings.appOf(session.host) == pid { sessions.markSeen(session.id) }
+        syncActivation()
     }
 }

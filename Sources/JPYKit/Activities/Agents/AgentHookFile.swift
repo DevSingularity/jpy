@@ -16,7 +16,8 @@ struct AgentHookFile: Sendable {
         }
     }
 
-    static let maximumSize = 4 * 1024 * 1024
+    /// Settings are a few KB. Finding places in a much larger file would take too long.
+    static let maximumSize = 512 * 1024
     let url: URL
     let hooks: AgentHooks
 
@@ -25,12 +26,35 @@ struct AgentHookFile: Sendable {
         return try readable { try hooks.state(of: data) }
     }
 
-    /// Returns the backup, if there was something to back up.
-    @discardableResult
-    func add(now: Date = .now) throws -> URL? { try change(now: now) { try hooks.adding(to: $0 ?? Data("{}\n".utf8)) } }
+    func mentionsScript() throws -> Bool {
+        guard let data = try read() else { return false }
+        return try readable { try hooks.isMentioned(in: data) }
+    }
 
+    /// Returns the copy of the file as it was, if there was one.
     @discardableResult
-    func remove(now: Date = .now) throws -> URL? { try change(now: now) { try $0.map(hooks.removing) } }
+    func add(now: Date = .now) throws -> URL? {
+        let old = try read()
+        let new = try readable { try hooks.adding(to: old) }
+        guard new != old else { return nil }
+        return try save(new, over: old, now: now)
+    }
+
+    /// Returns a copy only when more than jpy's lines changed since they went in. Otherwise the file is as it was, and no copy is left.
+    @discardableResult
+    func remove(now: Date = .now) throws -> URL? {
+        guard let old = try read() else { return nil }
+        let new = try readable { try hooks.removing(from: old) }
+        guard new != old else { return nil }
+        let isRestored = new == nil || copies.contains { copy in
+            (try? Data(contentsOf: copy)).flatMap { try? hooks.removing(from: $0) } == new
+        }
+        // A link has to lead somewhere, so its file stays.
+        let copy = try save(new ?? (isLink ? Data("{}\n".utf8) : nil), over: old, now: now)
+        guard isRestored else { return copy }
+        copies.forEach { unlink($0.path) }
+        return nil
+    }
 
     private func read() throws -> Data? {
         let manager = FileManager.default
@@ -43,30 +67,65 @@ struct AgentHookFile: Sendable {
 
     /// Settings are often a link into a folder of dotfiles. The link stays, its target changes.
     private var target: URL { url.resolvingSymlinksInPath() }
+    private var isLink: Bool { (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil }
 
     private func readable<T>(_ work: () throws -> T) throws -> T {
         do { return try work() } catch { throw Problem.unreadable }
     }
 
-    private func change(now: Date, _ edit: (Data?) throws -> Data?) throws -> URL? {
-        let old = try read()
-        guard let new = try readable({ try edit(old) }), new != old else { return nil }
-        let manager = FileManager.default
-        let mode = old == nil ? 0o600 : (try? manager.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int) ?? 0o600
-        let stamp = now.formatted(.verbatim("\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
-                                            locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: Calendar(identifier: .gregorian)))
-        var backup: URL?
+    // MARK: Copies
+
+    /// Only names jpy gives.
+    private var copies: [URL] {
+        let prefix = "\(url.lastPathComponent).before-jpy-", folder = url.deletingLastPathComponent()
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasPrefix(prefix) && $0.dropFirst(prefix.count).wholeMatch(of: #/\d{8}-\d{6}/#) != nil }
+            .map { folder.appending(path: $0) }
+    }
+
+    private func save(_ new: Data?, over old: Data?, now: Date) throws -> URL? {
+        var copy: URL?
         if let old {
+            let stamp = now.formatted(.verbatim("\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
+                                                locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: Calendar(identifier: .gregorian)))
             let place = URL(fileURLWithPath: "\(url.path).before-jpy-\(stamp)")
-            guard write(old, to: place, mode: mode) else { throw Problem.notWritten }
-            backup = place
+            // Settings can hold keys, so nobody else may read the copy.
+            guard write(old, to: place, mode: 0o600) else { throw Problem.notWritten }
+            copy = place
         }
-        let draft = target.deletingLastPathComponent().appending(path: ".jpy-\(UUID().uuidString)")
+        do { try replace(old, with: new) } catch {
+            if let copy { unlink(copy.path) }
+            throw error
+        }
+        // One copy is enough. More would only spread what is in the file.
+        for older in copies where older.lastPathComponent != copy?.lastPathComponent { unlink(older.path) }
+        return copy
+    }
+
+    // MARK: Writing
+
+    /// Swaps the files in one step and then looks at what came out, so a change made at the same moment is put back, not lost.
+    func replace(_ old: Data?, with new: Data?) throws {
+        let target = target, draft = target.deletingLastPathComponent().appending(path: ".jpy-\(UUID().uuidString)")
         defer { unlink(draft.path) }
-        guard write(new, to: draft, mode: mode) else { throw Problem.notWritten }
-        guard try read() == old else { throw Problem.changed }
-        guard rename(draft.path, target.path) == 0 else { throw Problem.notWritten }
-        return backup
+        guard let old else {
+            guard let new, write(new, to: draft, mode: 0o600) else { throw Problem.notWritten }
+            guard renamex_np(draft.path, target.path, UInt32(RENAME_EXCL)) == 0 else { throw errno == EEXIST ? Problem.changed : .notWritten }
+            return
+        }
+        guard (try? Data(contentsOf: target)) == old else { throw Problem.changed }
+        let mode = (try? FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int) ?? 0o600
+        guard write(new ?? Data(), to: draft, mode: mode) else { throw Problem.notWritten }
+        copyfile(target.path, draft.path, nil, copyfile_flags_t(COPYFILE_ACL | COPYFILE_XATTR))
+        try exchange(draft, target, expecting: old)
+        if new == nil { unlink(target.path) }
+    }
+
+    func exchange(_ draft: URL, _ target: URL, expecting old: Data) throws {
+        guard renamex_np(draft.path, target.path, UInt32(RENAME_SWAP)) == 0 else { throw Problem.notWritten }
+        guard (try? Data(contentsOf: draft)) != old else { return }
+        _ = renamex_np(draft.path, target.path, UInt32(RENAME_SWAP))
+        throw Problem.changed
     }
 
     /// Never writes over a file that is there.

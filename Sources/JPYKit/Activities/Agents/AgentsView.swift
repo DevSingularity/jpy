@@ -2,62 +2,45 @@ import SwiftUI
 
 struct AgentsView: View {
     private enum Pane: Hashable {
-        case live, tool(AgentTool)
+        case tool(AgentTool), recent
     }
 
     let model: AgentsModel
     let size: ActivitySize
     @State private var selected: Pane?
-    /// Set to see the list while a question waits.
-    @State private var showsList = false
-    @State private var chosen: UUID?
 
     var body: some View {
         let options = model.options
         let tools = options.orderedTools
-        let questions = options.followsSessions ? model.live.questions : []
-        let pane = pane(tools, asks: !questions.isEmpty)
+        let pane = selected ?? (options.hero == .sessions || !model.live.waiting.isEmpty ? .recent : .tool(tools[0]))
 
         Tile {
-            if pane == .live, !showsList, let index = questions.firstIndex(where: { $0.question.id == chosen }) ?? questions.indices.first {
-                AgentQuestionPane(live: model.live, session: questions[index].session, question: questions[index].question,
-                                  others: questions.count - 1, size: size) { showsList = true }
-                    .id(questions[index].question.id)
-            } else {
-                VStack(spacing: 8) {
-                    header(pane, tools: tools, waiting: questions.count)
-                    switch pane {
-                    case .live:
-                        AgentSessionList(live: model.live, showsProject: options.showsProject) { question in
-                            chosen = question
-                            showsList = false
-                        }
-                    case .tool(let tool):
-                        usage(model.snapshots[tool] ?? AgentSnapshot(), of: tool)
+            VStack(spacing: 8) {
+                header(pane, tools: tools)
+                switch pane {
+                case .recent:
+                    let live = model.live.shown
+                    let now = (tools.compactMap { model.snapshots[$0]?.now } + live.map(\.heard)).max() ?? .distantPast
+                    let rows = AgentRow.list(tools.flatMap { model.snapshots[$0]?.runs ?? [] }, live: live, at: now)
+                    if now == .distantPast { reading } else {
+                        AgentRowList(rows: rows, now: now, showsProject: options.showsProject, show: model.live.show)
                     }
+                case .tool(let tool):
+                    usage(model.snapshots[tool] ?? AgentSnapshot(), of: tool)
                 }
             }
         }
         .onChange(of: tools) { _, _ in selected = nil }
-        .onChange(of: questions.map(\.question.id)) { old, new in
-            if new.contains(where: { !old.contains($0) }) { showsList = false }
-        }
+        .onChange(of: options.hero) { _, _ in selected = nil }
     }
 
-    private func pane(_ tools: [AgentTool], asks: Bool) -> Pane {
-        guard model.options.followsSessions else {
-            if case .tool(let tool) = selected, tools.contains(tool) { return .tool(tool) }
-            return .tool(tools[0])
-        }
-        if let selected { return selected }
-        return asks || model.options.opensOnSessions && !model.live.shown.isEmpty ? .live : .tool(tools[0])
-    }
+    private var reading: some View { Notice(symbol: "terminal", title: "Reading local activity") }
 
     @ViewBuilder
     private func usage(_ snapshot: AgentSnapshot, of tool: AgentTool) -> some View {
         switch snapshot.availability {
         case .loading:
-            Notice(symbol: "terminal", title: "Reading local activity")
+            reading
         case .missing:
             Notice(symbol: "terminal", title: "\(tool.title) not detected", message: "Install the CLI and start a session.")
         case .unreadable:
@@ -73,52 +56,26 @@ struct AgentsView: View {
         }
     }
 
-    private func header(_ pane: Pane, tools: [AgentTool], waiting: Int) -> some View {
-        let live: [(value: Pane, title: String)] = model.options.followsSessions ? [(.live, waiting > 0 ? "Live · \(waiting)" : "Live")] : []
-        let panes = live + tools.map { (.tool($0), $0.title) }
+    private func header(_ pane: Pane, tools: [AgentTool]) -> some View {
+        let snapshot = if case .tool(let tool) = pane { model.snapshots[tool] ?? AgentSnapshot() } else { AgentSnapshot() }
+        let waiting = model.live.waiting.count
+        let panes: [(value: Pane, title: String)] = tools.map { (.tool($0), $0.title) } + [(.recent, waiting > 0 ? "Recent · \(waiting)" : "Recent")]
         return HStack(spacing: 8) {
-            if panes.count == 1 {
-                Text(panes[0].title)
-                    .font(.islandTitle)
-                    .foregroundStyle(Theme.primary)
-                    .frame(height: 28)
-            } else {
-                Segments(options: panes, selection: Binding { pane } set: { selected = $0; showsList = true }, tint: Theme.violet)
-                    .fixedSize()
-            }
-            Group {
-                switch pane {
-                case .live: liveSummary
-                case .tool(let tool): reading(model.snapshots[tool] ?? AgentSnapshot())
+            Segments(options: panes, selection: Binding { pane } set: { selected = $0 }, tint: Theme.violet)
+                .fixedSize()
+            HStack(spacing: 6) {
+                if snapshot.incomplete, snapshot.availability == .ready {
+                    Image(systemName: "exclamationmark.circle")
+                        .font(.islandBody)
+                        .foregroundStyle(Theme.secondary)
+                        .help("Some local session files could not be read.")
+                        .accessibilityLabel("Some local session files could not be read")
+                }
+                if let session = snapshot.session {
+                    status(session, working: snapshot.now < session.workingUntil)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-    }
-
-    @ViewBuilder
-    private var liveSummary: some View {
-        let working = model.live.shown.count { $0.state == .working }
-        if working > 0 {
-            Text("\(working) working")
-                .font(.islandCaption)
-                .foregroundStyle(Theme.secondary)
-                .lineLimit(1)
-        }
-    }
-
-    private func reading(_ snapshot: AgentSnapshot) -> some View {
-        HStack(spacing: 6) {
-            if snapshot.incomplete, snapshot.availability == .ready {
-                Image(systemName: "exclamationmark.circle")
-                    .font(.islandBody)
-                    .foregroundStyle(Theme.secondary)
-                    .help("Some local session files could not be read.")
-                    .accessibilityLabel("Some local session files could not be read")
-            }
-            if let session = snapshot.session {
-                status(session, working: snapshot.now < session.workingUntil)
-            }
         }
     }
 
@@ -187,9 +144,7 @@ private struct AgentUsageChart: View {
                         else if hovered == day.date { hovered = nil }
                     }
                     .help("\(dateLabel(day.date)) · \(dayCount(day))")
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
-                    .accessibilityValue(dayCount(day))
+                    .spoken(day.date.formatted(date: .complete, time: .omitted), value: dayCount(day))
                 }
             }
             HStack {

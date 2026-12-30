@@ -91,6 +91,8 @@ import Testing
         #expect(!model.hasText && model.archive.library.scripts.count == 1)
         model.putBack()
         #expect(model.archive.library.scripts.map(\.text) == ["First script here"])
+        model.putBack()
+        #expect(model.archive.library.scripts.map(\.text) == ["First script here", "Second script here"] && model.removed == nil)
         model.stop()
     }
 

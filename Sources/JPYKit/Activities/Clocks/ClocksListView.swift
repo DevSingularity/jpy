@@ -16,7 +16,7 @@ struct ClocksListView: View {
                 IconButton(symbol: "calendar.badge.clock", label: "Show planner") { model.fullViewForNow = .planner }
                 IconButton(symbol: "plus", label: "Add city", action: model.beginAdding)
             }
-            .frame(height: 28)
+            .tileHeader()
             clocks.frame(maxHeight: .infinity)
             HStack(spacing: 8) {
                 DayStepper(model: model).frame(width: PlannerView.labelWidth)
@@ -37,12 +37,11 @@ struct ClocksListView: View {
                 }
             }
         } else {
-            ScrollView(.vertical) {
+            FadingScroll {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 2) {
                     ForEach(entries) { entry in ClockCell(entry: entry) { model.remove(entry.id) } }
                 }
             }
-            .scrollIndicators(.hidden)
         }
     }
 }

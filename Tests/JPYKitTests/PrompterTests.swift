@@ -105,6 +105,20 @@ import Testing
 
     private let script = Array(repeating: "word", count: 400).joined(separator: " ")
 
+    @MainActor @Test func escapeGoesOneStepBack() {
+        let model = model(script)
+        model.pane = .editing
+        model.setVisible(false)
+        #expect(!model.escape(), "Nothing on a hidden tile takes the key.")
+        model.setVisible(true)
+        defer { model.setVisible(false); model.stop() }
+        for pane in [PrompterModel.Pane.editing, .pace] {
+            model.pane = pane
+            #expect(model.escape() && model.pane == .reading)
+        }
+        #expect(!model.escape())
+    }
+
     @MainActor @Test func countsDownThenPlaysAndHoldsOnce() async throws {
         let model = model(script), state = NotchState()
         model.toggle(holding: state)
@@ -218,7 +232,7 @@ import Testing
         #expect(try Data(contentsOf: file) == bytes)
         try Data("Fixed".utf8).write(to: file)
         model.archive.load()
-        #expect(model.archive.loadFailure == nil && model.text == "Fixed")
+        #expect(model.archive.loadFailure == nil && model.archive.library.scripts.map(\.text) == ["Fixed", "Something else"])
         model.stop()
     }
 

@@ -280,6 +280,21 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: slot.path) == ["Archive.zip"])
     }
 
+    @Test func zipLeavesOutWhereFilesCameFrom() throws {
+        let file = try makeFile("report.txt"), slot = file.deletingLastPathComponent().appending(path: "slot-\(UUID().uuidString)")
+        #expect(setxattr(file.path, "com.apple.metadata:kMDItemWhereFroms", "private", 7, 0, 0) == 0)
+        let zip = try ShelfZip.archive([file], into: slot), out = slot.appending(path: "out")
+        let unzip = Process()
+        unzip.executableURL = URL(filePath: "/usr/bin/ditto")
+        unzip.arguments = ["-x", "-k", zip.path, out.path]
+        try unzip.run()
+        unzip.waitUntilExit()
+        let copy = out.appending(path: "report.txt")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: out.path) == ["report.txt"])
+        #expect(try Data(contentsOf: copy) == Data(contentsOf: file))
+        #expect(getxattr(copy.path, "com.apple.metadata:kMDItemWhereFroms", nil, 0, 0, 0) == -1)
+    }
+
     @Test func dropZonesFollowThePointer() {
         let size = CGSize(width: 300, height: 156), all = ShelfDropAction.allCases
         #expect(ShelfDropZone.at(CGPoint(x: 150, y: 20), in: size, actions: all) == .keep)
@@ -353,6 +368,22 @@ import Testing
         model.start()
         model.setVisible(true)
         #expect(model.phase == .off && camera.starts.isEmpty)
+    }
+
+    @Test func startsWhenMirrorItselfIsOpenedButNotOnAPage() {
+        let preferences = Preferences(defaults: nil)
+        (preferences.values.pages, preferences.values.pinned) = ([Page(left: .mirror, right: nil)], [])
+        let services = Services(preferences: preferences, mirror: model(preferences: preferences))
+        services.viewAppeared(.mirror)
+        #expect(camera.starts.isEmpty)
+        services.state.solo = .mirror
+        // The new view comes before the old one goes.
+        services.viewAppeared(.mirror)
+        services.viewDisappeared(.mirror)
+        #expect(camera.starts.count == 1 && camera.isRunning)
+        services.state.solo = nil
+        services.viewDisappeared(.mirror)
+        #expect(!camera.isRunning && services.mirror.phase == .off)
     }
 
     @Test func aStopBeatsALateStart() {

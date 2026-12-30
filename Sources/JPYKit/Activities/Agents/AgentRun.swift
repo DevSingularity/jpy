@@ -1,0 +1,119 @@
+import Foundation
+
+/// What a log says about the turns of a session.
+enum AgentTurnMark: Equatable, Sendable {
+    case began, worked
+    /// The final answer. Codex also notes how long the turn took.
+    case answered(TimeInterval?)
+    case stopped
+}
+
+struct AgentTurn: Equatable, Sendable {
+    /// Never earlier than the log proves, so a duration can be too short but not too long.
+    private(set) var start: Date
+    private(set) var end: Date?
+    private(set) var hasAnswer = false
+
+    init(_ mark: AgentTurnMark, at date: Date) {
+        start = date
+        absorb(mark, at: date)
+    }
+
+    mutating func absorb(_ mark: AgentTurnMark, at date: Date) {
+        switch mark {
+        case .began:
+            self = Self(start: date)
+        case .worked:
+            if end != nil { self = Self(start: date) }
+        case .answered(let seconds):
+            if let seconds, seconds.isFinite, seconds > 0 { start = min(start, date.addingTimeInterval(-seconds)) }
+            end = date
+            hasAnswer = true
+        case .stopped:
+            end = date
+            hasAnswer = false
+        }
+    }
+
+    private init(start: Date) { self.start = start }
+}
+
+/// One session, as far as its log tells. A log cannot say that a tool waits for an answer, so neither does jpy.
+struct AgentRun: Identifiable, Equatable, Sendable {
+    /// No line for this long means quiet: a long command, a question, or nobody there.
+    static let quietAfter: TimeInterval = 60
+    static let recent: TimeInterval = 3_600
+    static let limit = 30
+
+    let id: String
+    let tool: AgentTool
+    var project: String?
+    var turn: AgentTurn
+    var lastWrite: Date
+    /// Helpers keep their own logs and can go on after the final answer.
+    var helperWrite: Date?
+
+    /// Some lines are written after a turn, so after its end only helpers count.
+    var lastActive: Date { max(turn.end ?? lastWrite, helperWrite ?? .distantPast) }
+
+    var workingUntil: Date {
+        turn.end != nil && helperWrite.map { $0 > turn.end! } != true ? .distantPast : lastActive.addingTimeInterval(Self.quietAfter)
+    }
+
+    func isWorking(at now: Date) -> Bool { now < workingUntil }
+
+    func status(at now: Date) -> String {
+        AgentRow(self, at: now).status(at: now)
+    }
+
+    /// Both tools name the log of a session after the session, and their hooks send the same name.
+    var sessionID: AgentSessionID { AgentSessionID(tool: tool, session: (id as NSString).lastPathComponent) }
+
+    /// Working ones first, then the latest.
+    static func ordered(_ runs: [Self], at now: Date) -> [Self] {
+        let shown = runs.filter { now.timeIntervalSince($0.lastActive) < recent }.sorted {
+            let (a, b) = ($0.isWorking(at: now), $1.isWorking(at: now))
+            if a != b { return a }
+            let (first, second) = a ? ($0.turn.start, $1.turn.start) : ($0.lastActive, $1.lastActive)
+            return first == second ? $0.id < $1.id : first > second
+        }
+        return Array(shown.prefix(limit))
+    }
+}
+
+/// Speaks once about a turn that took more than a minute and ended with an answer.
+struct AgentDoneNotices {
+    static let worthSaying: TimeInterval = 60
+    /// A session often goes on by itself right after an answer.
+    static let settle: TimeInterval = 10
+
+    private var listeningSince: Date?
+    private var said: [String: Date] = [:]
+
+    mutating func next(_ runs: [AgentRun], now: Date) -> AgentRun? {
+        let since = listeningSince ?? now
+        listeningSince = since
+        let done = runs.first { run in
+            guard run.turn.hasAnswer, let end = run.turn.end, end >= since, said[run.id] != run.turn.start else { return false }
+            return end.timeIntervalSince(run.turn.start) > Self.worthSaying && !run.isWorking(at: now)
+                && now.timeIntervalSince(run.lastActive) >= Self.settle
+        }
+        said = said.filter { id, _ in runs.contains { $0.id == id } }
+        if let done { said[done.id] = done.turn.start }
+        return done
+    }
+}
+
+enum AgentAlert: Equatable {
+    case limit(LimitAlert)
+    case done(AgentTool, project: String?)
+
+    var event: HUDEvent {
+        switch self {
+        case .limit(let alert): alert.event
+        case .done(let tool, let project):
+            HUDEvent(kind: .limit, symbol: "checkmark.circle.fill", tint: Theme.violet, level: nil,
+                     text: "\(project.map { UntrustedText.name($0, limit: 14) } ?? tool.title) done")
+        }
+    }
+}

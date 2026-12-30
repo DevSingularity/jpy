@@ -24,6 +24,10 @@ struct ClipboardOptions: Codable, Equatable {
     var playsSound = false
     var groups: [ClipboardGroup] = []
     var tile = Shows.recent
+    /// Copies you use again go back to the top.
+    var movesUsed = false
+    /// Pastes one copy after another. Off until one is recorded.
+    var pasteNextShortcut: HotKey?
 
     /// Pictures and files have no plain version people expect, so only text follows the setting.
     func isPlain(_ kind: ClipboardItem.Kind, isShiftDown: Bool = false) -> Bool {

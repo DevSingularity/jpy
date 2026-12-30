@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ConnectionsSettings: View {
@@ -18,12 +19,13 @@ private struct ConnectorRow: View {
     @State private var isEditing = false
     @State private var input = ""
     @State private var failure: String?
+    @State private var note: String?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: connector.symbol).frame(width: 22).foregroundStyle(.secondary)
+                Image(systemName: connector.symbol).frame(width: 22).foregroundStyle(.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(connector.title)
                     Text(connector.summary).font(.callout).foregroundStyle(.secondary)
@@ -32,7 +34,8 @@ private struct ConnectorRow: View {
                 action
             }
             if isEditing { editor }
-            if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
+            if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
+            if let failure { Caution(failure, isError: true) }
         }
         .padding(.vertical, 2)
     }
@@ -46,7 +49,7 @@ private struct ConnectorRow: View {
             Button(isEditing ? "Cancel" : "Add") { toggleEditor() }
         case .token:
             if connections.connected.contains(connector) {
-                Button("Disconnect") { connections.disconnect(connector) }
+                Button("Disconnect", action: disconnect)
             } else {
                 Button(isEditing ? "Cancel" : "Connect") { toggleEditor() }
             }
@@ -88,6 +91,7 @@ private struct ConnectorRow: View {
         isEditing.toggle()
         input = ""
         failure = nil
+        note = nil
     }
 
     private func save() {
@@ -99,22 +103,47 @@ private struct ConnectorRow: View {
         }
     }
 
+    private func disconnect() {
+        do {
+            try connections.disconnect(connector)
+            failure = nil
+        } catch {
+            failure = "Could not delete the token. \(error.localizedDescription)"
+        }
+    }
+
     /// The Calendar app handles subscriptions, repeating events included.
     private func subscribe() {
-        guard let url = CalendarLink.subscription(from: trimmed) else {
+        guard let address = CalendarLink(trimmed) else {
             failure = "That is not a calendar address. It should start with https or webcal."
             return
         }
-        openURL(url)
         toggleEditor()
+        switch address {
+        case .open(let url):
+            openURL(url)
+        case .paste(let text):
+            Clipboard.write {
+                $0.setString(text, forType: .string)
+                // Keeps a secret address out of clipboard histories.
+                $0.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+            }
+            if let calendar = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") { openURL(calendar) }
+            note = "The address is copied. In Calendar, choose File, then New Calendar Subscription, and paste it."
+        }
     }
 }
 
-enum CalendarLink {
-    static func subscription(from text: String) -> URL? {
-        guard var parts = URLComponents(string: text), let scheme = parts.scheme?.lowercased(),
-              ["http", "https", "webcal"].contains(scheme), parts.host?.isEmpty == false else { return nil }
-        parts.scheme = "webcal"
-        return parts.url
+/// Handing an https address to Calendar as webcal would lose the promise of encryption, and these addresses are often secret.
+enum CalendarLink: Equatable {
+    case open(URL), paste(String)
+
+    init?(_ text: String) {
+        guard let parts = URLComponents(string: text), parts.host?.isEmpty == false, let url = parts.url else { return nil }
+        switch parts.scheme?.lowercased() {
+        case "webcal": self = .open(url)
+        case "https": self = .paste(text)
+        default: return nil
+        }
     }
 }

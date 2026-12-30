@@ -24,8 +24,9 @@ struct QuickSettings: View {
         Section {
             recorder("Search", key: $preferences.values.quickShortcut, action: .quick, owner: .quick)
             recorder("Clipboard history", key: $preferences.values.clipboardShortcut, action: .clipboard, owner: .clipboard)
+            recorder("Paste one after another", key: $preferences.values.clipboardOptions.pasteNextShortcut, action: .pasteNext, owner: .pasteNext)
         } header: { Text("Shortcuts") } footer: {
-            SectionNote("They work in every app. Click one, then press the new keys.")
+            SectionNote("They work in every app. Click one, then press the new keys. Paste one after another starts with your newest copy, and each press pastes the one before it.")
         }
         results
         linkSection
@@ -41,8 +42,9 @@ struct QuickSettings: View {
             ForEach(model.snippets) { snippet in
                 EditableRow(name: snippet.name, detail: snippet.text.split(whereSeparator: \.isNewline).joined(separator: " "), keyword: snippet.keyword) { draft = Draft(snippet: snippet, isNew: false) }
             }
-            if let failure = model.saveFailure { Text(failure).font(.callout).foregroundStyle(.red) }
+            if let failure = model.saveFailure { Caution(failure, isError: true) }
             Button("Add snippet") { draft = Draft(snippet: Snippet(), isNew: true) }
+            RaycastImportButton(model: model)
         } header: { Text("Snippets") } footer: {
             SectionNote("Type a snippet's name or keyword in Search, then press Return to paste it.")
         }
@@ -94,7 +96,9 @@ struct QuickSettings: View {
                 Text("Best match first").tag(false)
                 Text("My order").tag(true)
             }
-        } header: { Text("Results") }
+        } header: { Text("Results") } footer: {
+            SectionNote("Type : and a word for emoji and symbols, such as :heart. The ones you used last come first.")
+        }
         Section {
             Toggle(isOn: $model.options.showsRecent) {
                 Text("Recent things before you type")

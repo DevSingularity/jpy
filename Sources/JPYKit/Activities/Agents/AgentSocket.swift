@@ -2,39 +2,23 @@ import Darwin
 import Foundation
 
 /// Listens on a Unix socket that only this user can reach. All of it runs on one queue.
+/// It never says a word back, so nothing that arrives here can be answered or allowed.
 final class AgentSocket: @unchecked Sendable {
-    enum Reply: Equatable, Sendable {
-        case noted, hold(Int), allow, deny
-
-        var line: String {
-            switch self {
-            case .noted: "ok\n"
-            case .hold(let seconds): "hold \(seconds)\n"
-            case .allow: "allow\n"
-            case .deny: "deny\n"
-            }
-        }
-    }
-
     struct Limits {
         var message = 4 * 1024 * 1024
         var connections = 32
-        /// To send the whole message, and again for the app to react to it.
+        /// To send the whole message.
         var seconds = 2.0
     }
 
     private final class Connection {
-        let id: Int
         let file: Int32
         let source: DispatchSourceRead
         var buffer = Data()
         var header: Header?
-        var isDelivered = false
-        var isHeld = false
         var deadline: DispatchWorkItem?
 
-        init(id: Int, file: Int32, queue: DispatchQueue) {
-            self.id = id
+        init(file: Int32, queue: DispatchQueue) {
             self.file = file
             source = DispatchSource.makeReadSource(fileDescriptor: file, queue: queue)
             source.setCancelHandler { Darwin.close(file) }
@@ -61,19 +45,15 @@ final class AgentSocket: @unchecked Sendable {
 
     private let path: String
     private let limits: Limits
-    private let received: @Sendable (AgentEvent, Int) -> Void
-    /// The hook has gone. True when it was still waiting, false when it never learned that jpy would answer.
-    private let left: @Sendable (Int, Bool) -> Void
+    private let received: @Sendable (AgentEvent) -> Void
     private let queue = DispatchQueue(label: "jpy.agents.socket", qos: .userInitiated)
     private var listener: DispatchSourceRead?
-    private var connections: [Int: Connection] = [:]
-    private var nextID = 1
+    private var connections: [ObjectIdentifier: Connection] = [:]
 
-    init(path: String, limits: Limits = Limits(), received: @escaping @Sendable (AgentEvent, Int) -> Void, left: @escaping @Sendable (Int, Bool) -> Void) {
+    init(path: String, limits: Limits = Limits(), received: @escaping @Sendable (AgentEvent) -> Void) {
         self.path = path
         self.limits = limits
         self.received = received
-        self.left = left
     }
 
     /// The folder must already be private.
@@ -87,23 +67,6 @@ final class AgentSocket: @unchecked Sendable {
             unlink(path)
             connections.values.forEach { $0.deadline?.cancel(); $0.source.cancel() }
             connections = [:]
-        }
-    }
-
-    /// Everything but a hold is the last word on a connection.
-    func reply(_ reply: Reply?, to id: Int) {
-        queue.async { [self] in
-            guard let connection = connections[id] else {
-                if case .hold = reply { left(id, false) }
-                return
-            }
-            connection.deadline?.cancel()
-            if let reply {
-                let line = Array(reply.line.utf8)
-                _ = Darwin.write(connection.file, line, line.count)
-                if case .hold = reply { return connection.isHeld = true }
-            }
-            close(connection)
         }
     }
 
@@ -143,24 +106,18 @@ final class AgentSocket: @unchecked Sendable {
                 Darwin.close(file)
                 continue
             }
-            let connection = Connection(id: nextID, file: file, queue: queue)
-            nextID += 1
-            connections[connection.id] = connection
+            let connection = Connection(file: file, queue: queue)
+            connections[ObjectIdentifier(connection)] = connection
             connection.source.setEventHandler { [weak self, weak connection] in
                 if let connection { self?.read(connection) }
             }
             connection.source.resume()
-            limitTime(of: connection)
+            let work = DispatchWorkItem { [weak self, weak connection] in
+                if let connection { self?.close(connection) }
+            }
+            connection.deadline = work
+            queue.asyncAfter(deadline: .now() + limits.seconds, execute: work)
         }
-    }
-
-    private func limitTime(of connection: Connection) {
-        connection.deadline?.cancel()
-        let work = DispatchWorkItem { [weak self, weak connection] in
-            if let connection { self?.close(connection) }
-        }
-        connection.deadline = work
-        queue.asyncAfter(deadline: .now() + limits.seconds, execute: work)
     }
 
     private func read(_ connection: Connection) {
@@ -168,18 +125,14 @@ final class AgentSocket: @unchecked Sendable {
         while true {
             let count = Darwin.read(connection.file, &chunk, chunk.count)
             if count < 0, errno == EAGAIN || errno == EINTR { return }
-            guard count > 0, !connection.isDelivered else {
-                close(connection)
-                if connection.isHeld { left(connection.id, true) }
-                return
-            }
+            guard count > 0 else { return close(connection) }
             connection.buffer.append(contentsOf: chunk[..<count])
-            guard take(connection) else { return close(connection) }
+            guard isUnfinished(connection) else { return close(connection) }
         }
     }
 
-    /// False when the message breaks the rules.
-    private func take(_ connection: Connection) -> Bool {
+    /// False once the message is complete or breaks the rules.
+    private func isUnfinished(_ connection: Connection) -> Bool {
         if connection.header == nil {
             guard let end = connection.buffer.prefix(Header.maximum).firstIndex(of: 0x0A) else { return connection.buffer.count < Header.maximum }
             guard let header = Header(Data(connection.buffer[..<end]), limit: limits.message) else { return false }
@@ -188,20 +141,17 @@ final class AgentSocket: @unchecked Sendable {
         }
         guard let header = connection.header, connection.buffer.count <= header.length else { return false }
         guard connection.buffer.count == header.length else { return true }
+        // The script waits for the hang-up, so its ancestors can still be found here.
         var pid: pid_t = 0
         var size = socklen_t(MemoryLayout<pid_t>.size)
         getsockopt(connection.file, SOL_LOCAL, LOCAL_PEERPID, &pid, &size)
         let host = AgentHost.caller(pid, iTermSession: header.iTermSession, bundle: header.bundle)
-        guard let event = AgentEvent(tool: header.tool, json: connection.buffer, host: host) else { return false }
-        connection.buffer = Data()
-        connection.isDelivered = true
-        limitTime(of: connection)
-        received(event, connection.id)
-        return true
+        if let event = AgentEvent(tool: header.tool, json: connection.buffer, host: host) { received(event) }
+        return false
     }
 
     private func close(_ connection: Connection) {
-        guard connections.removeValue(forKey: connection.id) != nil else { return }
+        guard connections.removeValue(forKey: ObjectIdentifier(connection)) != nil else { return }
         connection.deadline?.cancel()
         connection.source.cancel()
     }

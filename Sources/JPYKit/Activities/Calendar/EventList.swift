@@ -27,7 +27,7 @@ struct EventList: View {
     private func list(_ schedule: DaySchedule, later: ArraySlice<DaySchedule>) -> some View {
         let nowIndex = schedule.nowIndex(at: model.now)
         return ScrollViewReader { proxy in
-            ScrollView(.vertical) {
+            FadingScroll {
                 VStack(alignment: .leading, spacing: isWide ? 2 : 6) {
                     ForEach(Array(schedule.events.enumerated()), id: \.element.id) { index, event in
                         if index == nowIndex { NowLine().id(Self.nowID) }
@@ -40,7 +40,6 @@ struct EventList: View {
                     }
                 }
             }
-            .scrollIndicators(.never)
             .onAppear { reveal(schedule, proxy) }
         }
         .id(model.selectedDay)
@@ -49,7 +48,8 @@ struct EventList: View {
     private func row(_ event: CalendarEvent, in schedule: DaySchedule) -> some View {
         EventRow(event: event, time: schedule.timeText(for: event), isPast: schedule.isPast(event, at: model.now), isWide: isWide,
                  offersCall: NextEvent.offersCall(event, among: schedule.events, at: model.now),
-                 isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice))
+                 isLive: NextEvent.isLive(event, at: model.now, notice: model.options.notice),
+                 join: { model.join(event) })
     }
 
     /// Skips what is over, so the list opens on what matters.
@@ -118,6 +118,7 @@ private struct EventRow: View {
     let isWide: Bool
     let offersCall: Bool
     let isLive: Bool
+    let join: () -> Void
 
     var body: some View {
         HStack(spacing: 6) {
@@ -144,7 +145,7 @@ private struct EventRow: View {
             .accessibilityLabel("\(event.title), \(time)\(event.isDeclined ? ", declined" : "")")
             .accessibilityHint("Opens in Calendar")
             if offersCall, let meeting = event.meeting {
-                Button { CalendarLinks.join(meeting) } label: {
+                Button(action: join) {
                     Text("Join").font(.islandCaption).foregroundStyle(isLive ? Color.black : Theme.primary)
                         .frame(width: 42, height: isWide ? 20 : 24)
                 }

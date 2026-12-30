@@ -22,10 +22,20 @@ struct QuickMatcher {
     var hasCommands: Bool
     /// Components whose typed actions can run.
     var acting: Set<ActivityID>
+    var place: (ActivityID) -> ComponentPlace
     var now: Date
 
     private typealias Match = (item: QuickItem, score: Double)
     private typealias Group = (section: QuickSection, best: Double)
+
+    /// With the place each component opens in now.
+    private var commands: [(item: QuickItem, title: SearchText, aliases: [SearchText])] {
+        guard hasCommands else { return [] }
+        return Self.commands.map { command in
+            guard let activity = command.item.component else { return command }
+            return (QuickItem(content: .command(.open(activity, place(activity)))), command.title, command.aliases)
+        }
+    }
 
     private static let commands = QuickCommand.all.map { command in
         (item: QuickItem(content: .command(command)), title: SearchText(command.title), aliases: command.aliases.map(SearchText.init))
@@ -35,11 +45,23 @@ struct QuickMatcher {
 
     // MARK: Before typing
 
+    /// The launcher: every component, the last used first.
+    private var launcher: QuickSection {
+        let all = commands.map(\.item).filter { $0.component != nil }
+        let used = options.showsRecent ? usage.recent(QuickUsage.limit).compactMap { id in all.first { $0.id == id } } : []
+        return QuickSection(title: "Components", items: used + all.filter { !used.contains($0) }, isGrid: true)
+    }
+
     var starting: [QuickSection] {
         let known = options.showsRecent ? Dictionary(everything.map { ($0.id, $0) }) { first, _ in first } : [:]
-        let recent = usage.recent(12).compactMap { known[$0] ?? recentFile($0) }.prefix(4)
-        let useful: [QuickItem] = (!listsCommands ? [] : [.clipboard, .open(.timer), .window(.leftHalf), .window(.fill), .settings]).map { .init(content: .command($0)) }
-            + (shows(.snippets) ? snippets : []).prefix(2).map { .init(content: .snippet($0)) }
+        let used = usage.recent(40).compactMap { known[$0] ?? recentFile($0) }
+        if listsCommands {
+            // What fits under the grid without scrolling.
+            let recent = Array(used.filter { $0.component == nil }.prefix(2))
+            return [launcher] + (recent.isEmpty ? [] : [QuickSection(title: "Recent", items: recent)])
+        }
+        let recent = used.prefix(4)
+        let useful: [QuickItem] = (shows(.snippets) ? snippets : []).prefix(2).map { .init(content: .snippet($0)) }
         let rest = useful.filter { !recent.contains($0) }.prefix(recent.isEmpty ? 7 : 4)
         return [QuickSection(title: "Recent", items: Array(recent)), QuickSection(title: "Useful", items: Array(rest))].filter { !$0.items.isEmpty }
     }
@@ -47,7 +69,7 @@ struct QuickMatcher {
     private var listsCommands: Bool { hasCommands && shows(.commands) }
 
     private var everything: [QuickItem] {
-        (shows(.apps) ? apps : []).map { .init(content: .app($0.app)) } + (listsCommands ? Self.commands : []).map(\.item)
+        (shows(.apps) ? apps : []).map { .init(content: .app($0.app)) } + (listsCommands ? commands : []).map(\.item)
             + (shows(.snippets) ? snippets : []).map { .init(content: .snippet($0)) }
             + (shows(.links) ? links : []).map { .init(content: .link($0, query: "")) }
     }
@@ -63,10 +85,22 @@ struct QuickMatcher {
 
     func sections(for query: String) -> [QuickSection] {
         let text = query.trimmingCharacters(in: .whitespaces)
+        if let wanted = Emoji.query(in: text) { return emoji(wanted) + (snippetGroup(text).map { [$0] } ?? []) }
         let search = Search(text: text, key: text.lowercased(), wanted: SearchText(text))
         let groups = options.order.filter(shows).compactMap { group($0, search) }
         let sections = (options.keepsOrder ? groups : groups.sorted { $0.best > $1.best }).map(\.section)
         return sections + webSearch(text, unless: sections)
+    }
+
+    /// Snippet keywords can start with ":" too.
+    private func snippetGroup(_ text: String) -> QuickSection? {
+        shows(.snippets) && text.count > 1 ? group(.snippets, Search(text: text, key: text.lowercased(), wanted: SearchText(text)))?.section : nil
+    }
+
+    private func emoji(_ query: String) -> [QuickSection] {
+        let recent = options.showsRecent ? usage.recent(QuickUsage.limit).filter { $0.hasPrefix(QuickItem.emojiPrefix) }.map { String($0.dropFirst(QuickItem.emojiPrefix.count)) } : []
+        let found = EmojiIndex.shared.matches(query, recent: recent, limit: 30) { usage.boost(QuickItem.emojiPrefix + $0.text, query: Emoji.trigger + query, at: now) }
+        return found.isEmpty ? [] : [QuickSection(title: "Emoji and symbols", items: found.map { .init(content: .emoji($0)) })]
     }
 
     private struct Search {
@@ -108,7 +142,7 @@ struct QuickMatcher {
 
     private func commandMatches(_ search: Search) -> [(QuickItem, Double?)] {
         let action = QuickAction.parse(search.text).filter { acting.contains($0.activity) }
-        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + (hasCommands ? Self.commands : []).map { command in
+        return (action.map { [(.init(content: .action($0)), 1.4)] } ?? []) + commands.map { command in
             // Loose matches on words the row does not show would look like mistakes.
             let alias = command.aliases.compactMap { $0.score(search.wanted) }.filter { $0 >= 0.5 }.max().map { $0 * 0.92 }
             return (command.item, [command.title.score(search.wanted), alias].compactMap { $0 }.max())
@@ -128,7 +162,7 @@ struct QuickMatcher {
     /// What to ask Spotlight. nil when a file name is not a likely meaning.
     static func fileWords(_ text: String) -> [String]? {
         let text = text.trimmingCharacters(in: .whitespaces)
-        guard text.count > 1, !Calculator.looksLikeASum(text) else { return nil }
+        guard text.count > 1, Emoji.query(in: text) == nil, !Calculator.isSum(text) else { return nil }
         // The index keeps words apart where names have dots and dashes.
         let words = text.split { !($0.isLetter || $0.isNumber) }.map(String.init)
         return words.isEmpty ? nil : words
@@ -136,7 +170,7 @@ struct QuickMatcher {
 
     /// The last row, so a search never ends in nothing.
     private func webSearch(_ text: String, unless sections: [QuickSection]) -> [QuickSection] {
-        guard shows(.links), text.count > 1, !Calculator.looksLikeASum(text), let link = links.first(where: \.takesQuery) else { return [] }
+        guard shows(.links), text.count > 1, !Calculator.isSum(text), let link = links.first(where: \.takesQuery) else { return [] }
         let item = QuickItem(content: .link(link, query: text), isFallback: true)
         let isThere = sections.flatMap(\.items).contains { if case .link(let other, let query) = $0.content { other == link && !query.isEmpty } else { false } }
         return isThere ? [] : [QuickSection(title: "Web", items: [item])]

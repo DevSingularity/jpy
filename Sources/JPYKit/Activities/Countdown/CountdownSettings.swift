@@ -21,7 +21,7 @@ struct CountdownSettings: View {
             if let deleted = model.deleted {
                 LabeledContent("Deleted \(deleted.item.title)") { Button("Undo", action: model.undoDelete) }
             }
-            if let error = model.saveError { Text(error).foregroundStyle(.red) }
+            if let error = model.saveError { Caution(error, isError: true) }
         } header: { Text("Dates") } footer: {
             SectionNote("Also try \"Launch in 3 weeks\", \"Maya's birthday 3 Dec 1994\" or \"No sugar since 1 May\". An emoji before the name becomes its icon.")
         }

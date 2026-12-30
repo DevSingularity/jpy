@@ -5,7 +5,7 @@ import SwiftUI
 public enum JPYApp {
     private static var delegate: AppDelegate?
 
-    /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset.
+    /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
         MainActor.assumeIsolated {
             let app = NSApplication.shared
@@ -18,6 +18,11 @@ public enum JPYApp {
                 Renderer.renderIconset(to: URL(fileURLWithPath: arguments[index + 1]))
                 return
             }
+            if let index = arguments.firstIndex(of: "--disk-image"), arguments.indices.contains(index + 1) {
+                Renderer.renderDiskImage(to: URL(fileURLWithPath: arguments[index + 1]))
+                return
+            }
+            Clipboard.isLive = true
             let delegate = AppDelegate(isDemo: arguments.contains("--demo"))
             self.delegate = delegate
             app.delegate = delegate
@@ -27,20 +32,31 @@ public enum JPYApp {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let services: Services
     private var notch: NotchController?
     private var hotKeys: HotKeyCenter?
     private var statusItem: NSStatusItem?
+    private let updateItem = NSMenuItem(title: "", action: #selector(openRelease), keyEquivalent: "")
+    private let accessItem = NSMenuItem(title: "Accessibility Is Off…", action: #selector(openAccess), keyEquivalent: "")
     private var settingsWindow: NSWindow?
     private var welcomeWindow: NSWindow?
     private let settings = SettingsNavigation()
+    /// A link can start jpy, and arrives before anything is ready.
+    private var waitingLinks: [URL]? = []
 
     init(isDemo: Bool) {
         services = Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if !services.isDemo {
+            if let first = SingleInstance.alreadyRunning() { return SingleInstance.handOver(to: first) }
+            if InstallOffer.makeIfDue() { return }
+            AppFolder.makePrivate()
+            AccessMemory.shared.refresh()
+            services.updates.followChoice(in: services.preferences)
+        }
         // Asked first, because starting a component can save preferences.
         let isNew = !services.isDemo && Welcome.isDue(hasSeen: UserDefaults.standard.bool(forKey: Welcome.seenKey),
                                                       savedPreferences: UserDefaults.standard.data(forKey: Preferences.key))
@@ -64,10 +80,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         services.quick.pauseShortcuts = pause
         services.windows.pauseShortcuts = pause
+        services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
+        services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         installStatusItem()
         installMainMenu()
         if isNew { showWelcome() }
+        let links = waitingLinks ?? []
+        waitingLinks = nil
+        application(NSApp, open: links)
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard waitingLinks == nil else { return waitingLinks! += urls }
+        urls.compactMap(ActivityID.init(link:)).forEach(services.standalone.show)
     }
 
     private func showWelcome() {
@@ -81,6 +107,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         welcomeWindow = window
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        services.preferences.flush()
+        // Notices an answer given since the start, for after the next update.
+        if notch != nil, !services.isDemo { AccessMemory.shared.refresh() }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if !services.isDemo { AccessMemory.shared.refresh() }
+        updateItem.isHidden = services.updates.available == nil
+        updateItem.title = services.updates.available.map { "Version \($0.version) Is Out" } ?? ""
+        accessItem.isHidden = !AccessMemory.shared.isForgotten
+    }
+
+    @objc private func openRelease() { services.updates.available.map { _ = NSWorkspace.shared.open($0.page) } }
+    @objc private func openAccess() {
+        let alert = NSAlert()
+        alert.messageText = "jpy lost Accessibility"
+        alert.informativeText = AccessMemory.explanation
+        alert.addButton(withTitle: "Open settings")
+        alert.addButton(withTitle: "Not now")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(AccessMemory.settingsPage) }
+    }
+
+    /// A task on its way gets a moment to arrive.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard services.tasks.prepareToQuit() else { return .terminateNow }
+        Task {
+            await services.tasks.settle(within: .seconds(4))
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -102,9 +162,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeys.set(services.preferences.values.quickShortcut, for: .quick)
         hotKeys.set(services.preferences.values.clipboardShortcut, for: .clipboard)
         let values = services.preferences.values
+        hotKeys.set(values.running.contains(.clipboard) ? values.clipboardOptions.pasteNextShortcut : nil, for: .pasteNext)
         for action in WindowAction.allCases {
             hotKeys.set(values.inUse.contains(.windows) ? values.windowsOptions.shortcuts[action] : nil, for: .window(action))
         }
+        for activity in ActivityID.allCases { hotKeys.set(values.standaloneOptions.shortcuts[activity], for: .component(activity)) }
         services.quick.unavailableShortcuts = hotKeys.unavailable
         services.windows.unavailableShortcuts = Set(WindowAction.allCases.filter { hotKeys.unavailable.contains(.window($0)) })
     }
@@ -113,7 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch action {
         case .quick: notch?.toggle(.quick)
         case .clipboard: notch?.toggle(.clipboard)
+        case .pasteNext:
+            let paster = Paster(preferences: services.preferences) { [weak self] in self?.notch?.close() }
+            services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
+        case .component(let activity): services.standalone.toggle(activity)
         }
     }
 
@@ -127,7 +193,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func perform(_ command: QuickCommand) {
         let state = services.state
         switch command {
-        case .open(let activity):
+        case .open(let activity, .window):
+            notch?.close()
+            services.standalone.show(activity)
+        case .open(let activity, .notch):
             state.solo = activity
             state.tall = nil
         case .clipboard:
@@ -153,6 +222,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = icon
         item.button?.setAccessibilityLabel("jpy")
         let menu = NSMenu()
+        menu.delegate = self
+        for item in [updateItem, accessItem] {
+            item.target = self
+            item.isHidden = true
+            menu.addItem(item)
+        }
         menu.addItem(withTitle: "Open jpy", action: #selector(openPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Search", action: #selector(openQuick), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Clipboard History", action: #selector(openClipboard), keyEquivalent: "").target = self

@@ -33,6 +33,7 @@ final class TimerModel: ActivityModel {
     @ObservationIgnored private var refresh: Task<Void, Never>?
     @ObservationIgnored private var hush: Task<Void, Never>?
     @ObservationIgnored private var clockObserver: NSObjectProtocol?
+    @ObservationIgnored private var sleepObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var sound: NSSound?
     @ObservationIgnored private var watch: ChoiceWatch<[Bool]>?
 
@@ -64,6 +65,15 @@ final class TimerModel: ActivityModel {
 
     func start() {
         guard clockObserver == nil else { return }
+        let workspace = NSWorkspace.shared.notificationCenter
+        sleepObservers = [
+            workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.macWillSleep() }
+            },
+            workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.macDidWake() }
+            },
+        ]
         clockObserver = NotificationCenter.default.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.clockChanged() }
         }
@@ -76,6 +86,8 @@ final class TimerModel: ActivityModel {
         }
         // Ended while jpy was closed. Say so, but a late sound would only confuse.
         if finishIfDue() { announceEnd() }
+        // Asleep when jpy last ran, or saved before focus was counted.
+        macDidWake()
         reschedule()
         watch = ChoiceWatch { [preferences] in
             [preferences.values.showsWhileClosed(.timer), preferences.values.timerOptions.closedText == .endTime]
@@ -86,14 +98,30 @@ final class TimerModel: ActivityModel {
         watch = nil
         setVisible(false)
         [ending, refresh, hush].forEach { $0?.cancel() }
+        refresh = nil
         announcesEnd = false
         sound?.stop()
         clockObserver.map(NotificationCenter.default.removeObserver)
         clockObserver = nil
+        sleepObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        sleepObservers = []
     }
 
     private func saved<Value: Decodable>(_ key: String) -> Value? {
         defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+    }
+
+    func macWillSleep() {
+        countFocus(until: Date())
+        countdown.uncounted = nil
+    }
+
+    func macDidWake() {
+        if countdown.isRunning, countdown.uncounted == nil { countdown.uncounted = Date() }
+    }
+
+    private func countFocus(until date: Date) {
+        if let focus = countdown.takeFocus(at: date) { focusLog.add(from: focus.start, to: focus.end) }
     }
 
     /// Ends and refreshes are planned from the old time, so plan them again.
@@ -116,7 +144,17 @@ final class TimerModel: ActivityModel {
         frozen = date
         now = date
         countdown = Countdown(duration: 1500, phase: .running(end: date.addingTimeInterval(1104)))
-        (1...3).forEach { _ in focusLog.add(1500, at: date) }
+        (1...3).forEach { _ in focusLog.addRound(at: date) }
+        for (daysAgo, minutes) in [(0, 75), (1, 110), (2, 50), (4, 130), (5, 25), (7, 90), (8, 60), (10, 120), (11, 45)] {
+            let start = WallDay(date, in: .current).adding(-daysAgo).start(in: .current)
+            focusLog.add(from: start, to: start.addingTimeInterval(Double(minutes * 60)))
+        }
+    }
+
+    /// A round or break that has just ended, for renders.
+    func showDemoEnd(of session: FocusSession) {
+        countdown = Countdown(phase: .finished(at: now), session: session)
+        announcesEnd = true
     }
 
     /// Fixed in demo mode, so live views stay still.
@@ -136,7 +174,13 @@ final class TimerModel: ActivityModel {
     func restartTimer() { run(countdown.session) }
     func pauseTimer() { change { $0.pause(at: $1) } }
     func resumeTimer() { change { $0.resume(at: $1) } }
-    func cancelTimer() { change { countdown, _ in (countdown.phase, countdown.session) = (.idle, nil) } }
+    func cancelTimer() { change { countdown, _ in (countdown.phase, countdown.session, countdown.uncounted) = (.idle, nil, nil) } }
+
+    /// What to offer beside the camera once a round or a break has ended.
+    var nextRound: FocusSession? {
+        guard announcesEnd, let ended = countdown.session else { return nil }
+        return ended.isFocus ? nextBreak : .focus(minutes: focusMinutes)
+    }
 
     private var nextBreak: FocusSession { .rest(minutes: isLongBreakNext ? options.longBreakMinutes : preferences.values.breakMinutes) }
 
@@ -151,7 +195,12 @@ final class TimerModel: ActivityModel {
 
     var options: TimerOptions { preferences.values.timerOptions }
     var roundsToday: Int { focusLog.rounds(on: now) }
-    var secondsToday: Int { focusLog.seconds(on: now) }
+    var secondsToday: Int { focusLog.seconds(on: WallDay(now, in: .current)) }
+    /// nil until there is focus to show.
+    var week: FocusWeek? {
+        let week = FocusWeek(focusLog, today: WallDay(now, in: .current), firstWeekday: Calendar.current.firstWeekday)
+        return week.total + week.lastTotal >= 60 ? week : nil
+    }
     var isLongBreakNext: Bool { options.isLongBreak(after: roundsToday) }
     /// Seconds in the focus length the tape sets.
     var focusLength: Int { (setsBreak ? preferences.values.breakMinutes : preferences.values.focusMinutes) * 60 }
@@ -174,7 +223,10 @@ final class TimerModel: ActivityModel {
     private func change(_ edit: (inout Countdown, Date) -> Void) {
         announcesEnd = false
         sound?.stop()
-        edit(&countdown, instant(Date()))
+        let date = instant(Date())
+        // A round that is cut short counts for as long as it lasted.
+        countFocus(until: date)
+        edit(&countdown, date)
         reschedule()
     }
 
@@ -270,8 +322,11 @@ final class TimerModel: ActivityModel {
     }
 
     private func finishIfDue() -> Bool {
-        guard countdown.finishIfDue(at: Date()) else { return false }
-        if case .finished(let end) = countdown.phase, countdown.session?.isFocus == true { focusLog.add(countdown.total, at: end) }
+        let date = Date()
+        guard case .running(let end) = countdown.phase, end <= date else { return false }
+        countFocus(until: date)
+        _ = countdown.finishIfDue(at: date)
+        if countdown.session?.isFocus == true { focusLog.addRound(at: end) }
         return true
     }
 

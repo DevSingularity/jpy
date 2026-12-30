@@ -5,7 +5,7 @@ import Testing
 private let app = ClipboardSource(bundleID: "com.example.editor", name: "Editor")
 
 private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSource = app) -> ClipboardEntry {
-    ClipboardReader.entry(for: .string(text, rich: nil), source: source, date: .now.addingTimeInterval(-daysAgo * 86_400))!
+    ClipboardReader.entry(for: .string(text, rich: []), source: source, date: .now.addingTimeInterval(-daysAgo * 86_400))!
 }
 
 @MainActor @Suite struct ClipboardRuleTests {
@@ -158,6 +158,27 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         await close(again)
     }
 
+    @Test func oldCopiesLeaveWithoutANewOne() async {
+        let model = await started()
+        func age() {
+            preferences.values.clipboardDays = 90
+            model.keep(entry("old", daysAgo: 10))
+            preferences.values.clipboardDays = 7
+            #expect(model.items.count == 1)
+        }
+        age()
+        model.browserOpened()
+        #expect(model.items.isEmpty)
+        age()
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        await wait { model.items.isEmpty }
+        #expect(model.items.isEmpty)
+        await close(model)
+        let again = await started()
+        #expect(again.items.isEmpty)
+        await close(again)
+    }
+
     @Test func keepsNothingPrivate() async {
         let model = await started()
         copy("secret", on: model, extra: "org.nspasteboard.ConcealedType")
@@ -177,7 +198,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         pasteboard.setData(rtf, forType: .rtf)
         model.checkNow()
         let payload = await model.payload(for: model.items[0])
-        #expect(payload.text == "styled" && payload.rich?.data == rtf)
+        #expect(payload.text == "styled" && payload.rich.map(\.data) == [rtf])
 
         pasteboard.clearContents()
         ClipboardWriter.write(model.items[0], payload, to: pasteboard)
@@ -207,7 +228,7 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
         let url = try #require(model.imageURL(for: item))
         #expect(FileManager.default.fileExists(atPath: url.path))
         model.delete(item)
-        await wait { model.deleted != nil }
+        await wait { !model.deleted.isEmpty }
         _ = await model.payload(for: item)
         #expect(!FileManager.default.fileExists(atPath: url.path))
         model.undoDelete()
@@ -265,7 +286,10 @@ private func entry(_ text: String, daysAgo: Double = 0, from source: ClipboardSo
 
         let finder = ClipboardFinder()
         finder.update(loaded)
-        let typing = clock.measure { for query in ["r", "re", "ref", "ref 6", "ref 69993"] { finder.query = query } }
+        // Processor time, so other work on the machine does not count.
+        let before = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        for query in ["r", "re", "ref", "ref 6", "ref 69993"] { finder.query = query }
+        let typing = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - before)
         #expect(finder.results.map(\.text).contains { $0.hasSuffix("Ref 69993") })
         // Five keystrokes in a debug build.
         #expect(typing < .milliseconds(500))

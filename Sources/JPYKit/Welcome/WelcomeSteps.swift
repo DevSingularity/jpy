@@ -7,12 +7,13 @@ struct WelcomeChoices: View {
     var body: some View {
         WelcomeRows(items: WelcomeNeed.allCases, height: 33) { need in
             // Set last to first, so the island ends on the first component of the need.
-            Toggle(sources: need.components.reversed().map(binding), isOn: \.self) { Text(need.title) }
+            Toggle(sources: need.components.reversed().map { binding($0, need) }, isOn: \.self) { Text(need.title) }
                 .toggleStyle(.checkbox)
             Spacer(minLength: 8)
             HStack(spacing: 6) {
+                if need == .zones, model.isChosen(.clocks, for: .zones) { CityButton(model: model) }
                 ForEach(need.components) { activity in
-                    Toggle(activity.title, systemImage: activity.symbol, isOn: binding(activity))
+                    Toggle(activity.title, systemImage: activity.symbol, isOn: binding(activity, need))
                         .toggleStyle(WelcomeChipStyle())
                         .help(activity.summary)
                 }
@@ -20,8 +21,59 @@ struct WelcomeChoices: View {
         }
     }
 
-    private func binding(_ activity: ActivityID) -> Binding<Bool> {
-        Binding { model.isChosen(activity) } set: { isOn in withAnimation(Theme.content) { model.set(activity, isOn) } }
+    private func binding(_ activity: ActivityID, _ need: WelcomeNeed) -> Binding<Bool> {
+        Binding { model.isChosen(activity, for: need) } set: { isOn in withAnimation(Theme.content) { model.set(activity, isOn, for: need) } }
+    }
+}
+
+/// Asks where the other people are.
+private struct CityButton: View {
+    let model: WelcomeModel
+    @State private var isPicking = false
+
+    var body: some View {
+        Button(model.city?.city ?? "Choose their city…") { isPicking = true }
+            .controlSize(.small)
+            .accessibilityLabel(model.city.map { "Their city, \($0.city)" } ?? "Choose their city")
+            .popover(isPresented: $isPicking, arrowEdge: .bottom) {
+                WelcomeCityPicker(clocks: model.services.clocks) { place in
+                    model.setCity(place)
+                    isPicking = false
+                }
+            }
+    }
+}
+
+struct WelcomeCityPicker: View {
+    let clocks: ClocksModel
+    let pick: (ClockPlace) -> Void
+    @State private var query = ""
+
+    private var results: [ClockZoneOption] { ClockZones.search(query, excluding: [], limit: 5) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Their city", text: $query, prompt: Text("Mumbai, India or PST"))
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { if let first = results.first { pick(first.place) } }
+            if results.isEmpty { Text("No city found. Try a bigger one nearby.").foregroundStyle(.secondary) }
+            ForEach(results) { option in
+                Button { pick(option.place) } label: {
+                    HStack {
+                        Text(option.city)
+                        Text(option.region).foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Text(clocks.previewTime(for: option)).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    .lineLimit(1)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(option.city), \(option.region)")
+            }
+        }
+        .padding(12)
+        .frame(width: 300, height: 180, alignment: .top)
     }
 }
 
@@ -117,6 +169,19 @@ struct WelcomeGestures: View {
     private var values: PreferenceValues { model.services.preferences.values }
 
     var body: some View {
+        VStack(spacing: 12) {
+            gestures.fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                LoginToggle(item: model.login).toggleStyle(.checkbox)
+                Text("Without it, jpy stays closed after a restart.").font(.callout).foregroundStyle(.secondary).padding(.leading, 20)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 12)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var gestures: some View {
         WelcomeRows(items: WelcomeGesture.available(in: values), height: 48) { gesture in
             let isDone = model.done.contains(gesture)
             Image(systemName: isDone ? "checkmark.circle.fill" : symbol(gesture))
@@ -129,6 +194,7 @@ struct WelcomeGestures: View {
                 Text(title(gesture)).fontWeight(.medium)
                 Text(detail(gesture)).font(.callout).foregroundStyle(.secondary)
             }
+            .spoken("\(title(gesture)). \(detail(gesture))", value: isDone ? "Done" : "Not tried yet")
             Spacer(minLength: 12)
             if let keys = keys(gesture) {
                 Text(keys).font(.body).padding(.horizontal, 8).frame(height: 24).background(.quaternary, in: .rect(cornerRadius: 6))

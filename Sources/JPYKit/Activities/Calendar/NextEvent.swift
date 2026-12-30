@@ -2,8 +2,9 @@ import Foundation
 
 enum NextEvent {
     static let grace: TimeInterval = 5 * 60
-    /// The heads-up for a call covers the minute before and after its start.
+    /// A call is offered from a minute before it starts, and to people who are late for ten more.
     static let headsUp: TimeInterval = 60
+    static let lateness: TimeInterval = 10 * 60
 
     /// The event worth announcing: about to start, or just started.
     static func due(in events: [CalendarEvent], at now: Date, notice: Int) -> CalendarEvent? {
@@ -34,12 +35,13 @@ enum NextEvent {
     }
 
     static func startingCall(in events: [CalendarEvent], at now: Date) -> CalendarEvent? {
-        events.first { isTimed($0) && $0.meeting != nil && abs($0.start.timeIntervalSince(now)) <= headsUp }
+        events.filter { isTimed($0) && $0.meeting != nil && $0.end > now && (-lateness...headsUp).contains($0.start.timeIntervalSince(now)) }
+            .min { abs($0.start.timeIntervalSince(now)) < abs($1.start.timeIntervalSince(now)) }
     }
 
     /// When the closed notch next has something new to say. nil when nothing is coming.
     static func nextChange(in events: [CalendarEvent], after now: Date, notice: Int) -> Date? {
-        if due(in: events, at: now, notice: notice) != nil { return nextMinute(after: now) }
+        if due(in: events, at: now, notice: notice) != nil || startingCall(in: events, at: now) != nil { return nextMinute(after: now) }
         return upcoming(in: events, after: now)?.start.addingTimeInterval(-TimeInterval(notice * 60))
     }
 

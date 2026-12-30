@@ -216,6 +216,26 @@ private let today = day(2026, 10, 14)
         }
     }
 
+    @Test func escapeGoesOneStepBack() {
+        let model = make()
+        model.start()
+        model.newDraft()
+        #expect(!model.escape(), "Nothing on a hidden tile takes the key.")
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        model.pageForNow = .passed
+        #expect(model.escape() && model.draft == nil && model.pageForNow == .passed)
+        #expect(model.escape() && model.pageForNow == nil)
+        #expect(!model.escape())
+    }
+
+    /// Dates are typed in the Gregorian calendar, so they are never shown in another one.
+    @Test(arguments: ["th_TH", "fa_IR", "ar_SA", "ja_JP@calendar=japanese"]) func datesKeepTheirCalendar(locale: String) throws {
+        let text = try #require(WallDay(2027, 3, 14)).text(today: #require(WallDay(2026, 10, 14)), locale: Locale(identifier: locale))
+        let digits = String(text.map { character in character.wholeNumberValue.map { Character("\($0)") } ?? character })
+        #expect(digits.contains("2027") && digits.contains("14"), "\(text)")
+    }
+
     @Test func savesEveryChangeAndLoadsItAgain() {
         let model = make()
         model.start()
@@ -229,6 +249,19 @@ private let today = day(2026, 10, 14)
         #expect(model.items.map(\.title) == ["Lisbon", "Birthday", "Paris"] && model.deleted == nil)
         again.retry()
         #expect(again.items == model.items)
+    }
+
+    @Test func undoGoesBackThroughEveryDelete() {
+        let model = make()
+        model.start()
+        add("Lisbon in 3 weeks", "Oslo in 4 weeks", "Paris in 5 weeks", to: model)
+        let before = model.items
+        model.delete(before[1].id)
+        model.delete(before[0].id)
+        model.undoDelete()
+        #expect(model.items == [before[0], before[2]])
+        model.undoDelete()
+        #expect(model.items == before && model.deleted == nil)
     }
 
     @Test func neverWritesOverAFileItCannotRead() throws {

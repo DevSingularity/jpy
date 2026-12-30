@@ -48,6 +48,12 @@ struct PrompterSettings: View {
                 Text("For teleprompter glass in front of a camera.")
             }
         }
+        Section {
+            Toggle(isOn: $preferences.values.prompterOptions.hidesFromScreenSharing) {
+                Text("Hide from screen sharing")
+                Text("Asks macOS to leave jpy out while a script is open. macOS may ignore it, so check with a test recording first.")
+            }
+        }
     }
 
     @ViewBuilder
@@ -55,7 +61,7 @@ struct PrompterSettings: View {
         if let problem = model.voiceProblem {
             SectionNote("\(problem.title). \(problem.message)")
         } else if preferences.values.prompterOptions.followsVoice {
-            SectionNote("The microphone is on only while you read. Your voice is recognized on this Mac and never sent anywhere.")
+            SectionNote("The microphone is on from when you press play until you pause or close the script. Your voice is recognized on this Mac and never sent anywhere.")
         } else {
             SectionNote("Following your voice needs the microphone and speech recognition.")
         }

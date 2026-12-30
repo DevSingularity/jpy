@@ -18,7 +18,7 @@ struct PlannerView: View {
                 Spacer(minLength: 8)
                 actions
             }
-            .frame(height: 28)
+            .tileHeader()
             HStack(alignment: .top, spacing: 8) {
                 VStack(spacing: 0) {
                     DayStepper(model: model)
@@ -86,7 +86,7 @@ private struct PersonLabel: View {
             HStack(spacing: 3) {
                 Text(name).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(1)
                 if isChoice {
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.secondary)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.secondary)
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) {

@@ -7,7 +7,9 @@ final class WelcomeModel {
     /// A second set of components with sample data, for the island in the window.
     let stage: Services
     private(set) var step: WelcomeStep
-    private(set) var chosen: Set<ActivityID> = []
+    /// Kept per need, so ticking one never half ticks another that shares a component.
+    private(set) var picks: [WelcomeNeed: Set<ActivityID>] = [:]
+    let login: LoginItem
     private(set) var statuses: [WelcomePermission: WelcomePermission.Status] = [:]
     private(set) var asking: WelcomePermission?
     private(set) var done: Set<WelcomeGesture>
@@ -19,6 +21,7 @@ final class WelcomeModel {
         self.services = services
         self.step = step
         self.done = done
+        login = LoginItem(services.isDemo ? .sample() : .system)
         self.access = access ?? (services.isDemo ? .sample() : .live(services))
         original = WelcomeLayout(services.preferences.values)
         stage = Services(preferences: Preferences(defaults: nil), isDemo: true)
@@ -38,16 +41,29 @@ final class WelcomeModel {
 
     // MARK: Choosing
 
-    func isChosen(_ activity: ActivityID) -> Bool { chosen.contains(activity) }
+    private var chosen: [ActivityID] {
+        WelcomeNeed.allCases.flatMap { need in need.components.filter { isChosen($0, for: need) } }
+    }
+
+    func isChosen(_ activity: ActivityID, for need: WelcomeNeed) -> Bool { picks[need]?.contains(activity) == true }
 
     /// Changes the real preferences. Taking back every choice brings back what was there.
-    func set(_ activity: ActivityID, _ isOn: Bool) {
-        guard isOn != chosen.contains(activity) else { return }
-        if isOn { chosen.insert(activity) } else { chosen.remove(activity) }
+    func set(_ activity: ActivityID, _ isOn: Bool, for need: WelcomeNeed) {
+        guard isOn != isChosen(activity, for: need) else { return }
+        if isOn { picks[need, default: []].insert(activity) } else { picks[need]?.remove(activity) }
         let layout = WelcomeLayout(choosing: chosen, over: services.preferences.values) ?? original
         layout.apply(to: &services.preferences.values)
         followPreferences()
         show(isOn ? activity : nil)
+    }
+
+    /// Where the other people are. nil keeps the usual big cities.
+    var city: ClockPlace? { services.preferences.values.clocksOptions.places?.first }
+
+    func setCity(_ place: ClockPlace) {
+        services.preferences.values.clocksOptions.places = [place]
+        followPreferences()
+        show(.clocks)
     }
 
     /// Turns the island in the window to a component.
@@ -58,7 +74,10 @@ final class WelcomeModel {
         stage.state.pageIndex = page ?? min(stage.state.pageIndex, pages.count - 1)
     }
 
-    func followPreferences() { WelcomeLayout(services.preferences.values).apply(to: &stage.preferences.values) }
+    func followPreferences() {
+        WelcomeLayout(services.preferences.values).apply(to: &stage.preferences.values)
+        stage.preferences.values.clocksOptions.places = services.preferences.values.clocksOptions.places
+    }
 
     // MARK: Permissions
 

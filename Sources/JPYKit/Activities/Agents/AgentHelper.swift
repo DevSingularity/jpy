@@ -31,9 +31,20 @@ struct AgentHelper: Sendable {
         guard chmod(script.path, 0o600) == 0 else { throw POSIXError(.EPERM) }
     }
 
+    /// Takes away the script and the folder once no settings file calls the script. Keeps them when one cannot be read.
+    func removeIfUnused(by files: [AgentHookFile]) {
+        let isUnused = files.allSatisfy { file in
+            do { return try !file.mentionsScript() } catch { return error as? AgentHookFile.Problem == .noTool }
+        }
+        guard isUnused else { return }
+        unlink(script.path)
+        // Fails when something else is in it, which then stays.
+        rmdir(folder.path)
+    }
+
     static let source = #"""
-    # Part of jpy. Tells the app what a coding session is doing and brings back an answer.
-    # Every problem ends quietly without an answer, so the terminal asks as usual.
+    # Part of jpy. Tells the app what a coding session is doing.
+    # It prints nothing, so it can neither allow nor deny anything. Every problem ends quietly.
     use strict;
     use warnings;
     use Socket;
@@ -68,24 +79,8 @@ struct AgentHelper: Sendable {
         $sent += syswrite($app, $message, 65536, $sent) || exit 0;
     }
 
-    sub reply {
-        my $line = '';
-        while (sysread($app, my $byte, 1)) {
-            return $line if $byte eq "\n";
-            $line .= $byte;
-            last if length $line > 16;
-        }
-        exit 0;
-    }
-
-    alarm 2;
-    exit 0 unless reply() =~ /\Ahold ([1-9][0-9]?)\z/;
-    alarm $1 + 2;
-    my $answer = reply();
-    my $decision = $answer eq 'allow' ? '{"behavior":"allow"}'
-        : $answer eq 'deny' ? '{"behavior":"deny","message":"The user denied this in jpy."}'
-        : exit 0;
-    print '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":', $decision, '}}';
+    # Stays until jpy hangs up, so jpy can see which terminal this runs in.
+    sysread($app, my $nothing, 1);
 
     """#
 }

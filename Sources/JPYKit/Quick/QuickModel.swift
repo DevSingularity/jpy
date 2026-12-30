@@ -5,15 +5,25 @@ import Observation
 @MainActor
 struct QuickEffects {
     var exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    var isRisky: (String) -> Bool = RiskyFile.isRisky
     var openApp: (String) -> Void = { NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: $0), configuration: .init()) }
     var showInFinder: (String) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: $0)]) }
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// False when macOS does not offer it.
     var lockScreen: () -> Bool = ScreenLock.lock
-    var clipboard: () -> String? = { NSPasteboard.general.string(forType: .string) }
-    var copy: (String) -> Void = {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString($0, forType: .string)
+    var clipboard: () -> String? = { read(Clipboard.general) }
+    var copy: (String) -> Void = { write($0, to: Clipboard.general) }
+
+    /// nil when a password manager or another app marked it as private.
+    static func read(_ board: NSPasteboard) -> String? {
+        // jpy's own mark only keeps things out of the history. What it copied itself is fine to use.
+        let types = ((board.types ?? []) + (board.pasteboardItems ?? []).flatMap(\.types)).filter { $0 != Paster.ownType }
+        return ClipboardReader.isPrivate(types) ? nil : board.string(forType: .string)
+    }
+
+    /// Marked as jpy's own, so the clipboard history skips it.
+    static func write(_ text: String, to board: NSPasteboard) {
+        Clipboard.write(to: board, isOwn: true) { $0.setString(text, forType: .string) }
     }
 }
 
@@ -123,7 +133,7 @@ final class QuickModel {
             Snippet(name: "Email sign-off", keyword: ";thanks", text: "Thanks for the quick reply. I will get back to you by tomorrow.\n\nBest,\nSam"),
         ]
         usage = QuickUsage()
-        let recent = ["command:\(QuickCommand.window(.leftHalf).id)", "snippet:\(snippets[0].id)", "app:/System/Applications/Notes.app", "app:/System/Applications/Mail.app"]
+        let recent = ["command:\(QuickCommand.open(.mirror).id)", "command:\(QuickCommand.open(.clocks).id)", "snippet:\(snippets[0].id)", "app:/System/Applications/Notes.app", "app:/System/Applications/Mail.app"]
         for (offset, id) in recent.enumerated() { usage.record(id, query: "", at: now.addingTimeInterval(Double(offset))) }
         refresh()
     }
@@ -135,6 +145,8 @@ final class QuickModel {
         query = ""
         refresh()
         rescan()
+        // Ready before anyone types a colon.
+        Task.detached(priority: .utility) { _ = EmojiIndex.shared }
     }
 
     /// Nothing may search once the panel is gone.
@@ -196,6 +208,8 @@ final class QuickModel {
     // MARK: Results
 
     var items: [QuickItem] { sections.flatMap(\.items) }
+    /// Said aloud when the choice changes: the result, or why there is none.
+    var spokenSelection: String { selected?.spoken ?? (isLoading ? "" : emptyReason.title) }
     var selected: QuickItem? { items.first { $0.id == selectedID } }
 
     func select(_ id: String) {
@@ -203,19 +217,23 @@ final class QuickModel {
         selectedID = id
     }
 
-    func move(by offset: Int) {
+    func move(_ direction: QuickMove) {
         let items = items
         guard !items.isEmpty else { return }
         let index = items.firstIndex { $0.id == selectedID } ?? 0
         hasChosen = true
-        selectedID = items[(index + offset + items.count) % items.count].id
+        selectedID = items[direction.target(from: index, grid: sections.first { $0.isGrid }?.items.count ?? 0, count: items.count)].id
     }
+
+    /// Rows that Command and a digit run. The grid shows no digits, so it has none.
+    var numbered: [QuickItem] { Array(sections.filter { !$0.isGrid }.flatMap(\.items).prefix(9)) }
 
     private var key: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, files: files, usage: usage, options: options, hasCommands: perform != nil,
-                     acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse, now: now)
+                     acting: act == nil ? [] : isDemo ? Set(ActivityID.allCases) : preferences.values.inUse,
+                     place: preferences.values.place, now: now)
     }
 
     private func refresh(keepingSelection: Bool = false) {
@@ -230,16 +248,24 @@ final class QuickModel {
             switch failure {
             case .divisionByZero: return ("You cannot divide by zero", "Change the sum to see an answer.")
             case .tooLarge: return ("That number is too large", "Try a smaller power.")
+            case .tooSmall: return ("That number is too close to zero", "Try a smaller power.")
             case .notASum: break
             }
         }
+        if Emoji.query(in: query) != nil { return ("No emoji or symbol with that name", "Try another word, such as :heart or :arrow.") }
         return ("Nothing matches “\(query.trimmingCharacters(in: .whitespaces))”", matcher.shows(.answers) ? "Try an app name, 18% of 240, 5 km in miles or time in Tokyo." : "Try fewer letters.")
     }
 
     // MARK: Running
 
+    /// True for a file that Search shows in Finder, because opening it can run something.
+    func onlyReveals(_ item: QuickItem) -> Bool { if case .file(let file) = item.content { effects.isRisky(file.path) } else { false } }
+
+    func primaryTitle(_ item: QuickItem, pastes: Bool) -> String { onlyReveals(item) ? "Show in Finder" : item.primaryTitle(pastes: pastes) }
+    func secondaryTitle(_ item: QuickItem, pastes: Bool) -> String? { onlyReveals(item) ? nil : item.secondaryTitle(pastes: pastes) }
+
     func run(_ item: QuickItem, secondary: Bool = false, paster: Paster) {
-        guard !secondary || item.secondaryTitle(pastes: true) != nil else { return }
+        guard !secondary || secondaryTitle(item, pastes: true) != nil else { return }
         if isDemo { return paster.dismiss() }
         switch item.content {
         case .app(let app) where !effects.exists(app.path):
@@ -264,11 +290,12 @@ final class QuickModel {
         case .command(.lockScreen):
             guard effects.lockScreen() else { return failure = "macOS did not lock the screen. Press Control Command Q." }
             paster.dismiss()
+        case .command(.open(let activity, let place)): perform?(.open(activity, secondary ? place.other : place))
         case .command(let command): perform?(command)
         case .action(let action): act?(action)
         case .file(let file):
             paster.dismiss()
-            secondary ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))
+            secondary || effects.isRisky(file.path) ? effects.showInFinder(file.path) : effects.open(URL(fileURLWithPath: file.path))
         case .link(let link, let query):
             guard let url = link.url(for: query) else { return }
             if secondary { return copy(url.absoluteString, paster) }
@@ -277,6 +304,8 @@ final class QuickModel {
         case .snippet(let snippet):
             let text = snippet.expanded(clipboard: effects.clipboard)
             if secondary { copy(text, paster) } else { paster.paste { $0.setString(text, forType: .string) } }
+        case .emoji(let emoji):
+            if secondary { copy(emoji.text, paster) } else { paster.paste { $0.setString(emoji.text, forType: .string) } }
         case .answer(let answer):
             if secondary { paster.paste { $0.setString(answer.copy, forType: .string) } } else { copy(answer.copy, paster) }
         }
@@ -302,6 +331,22 @@ final class QuickModel {
     func save(_ snippet: Snippet) {
         if let index = snippets.firstIndex(where: { $0.id == snippet.id }) { snippets[index] = snippet } else { snippets.append(snippet) }
         saveSnippets()
+    }
+
+    /// For text saved from elsewhere, such as the clipboard. The same text is not added twice. False when it could not be saved.
+    func addSnippet(name: String, text: String) -> Bool {
+        if !snippets.contains(where: { $0.text == text }) { save(Snippet(name: name, text: text)) }
+        return saveFailure == nil
+    }
+
+    func add(_ found: RaycastImport) {
+        if !found.snippets.isEmpty {
+            snippets += found.snippets
+            saveSnippets()
+            // Saving the links would clear the message about this.
+            guard saveFailure == nil else { return }
+        }
+        if !found.links.isEmpty { links += found.links }
     }
 
     func delete(_ snippet: Snippet) {

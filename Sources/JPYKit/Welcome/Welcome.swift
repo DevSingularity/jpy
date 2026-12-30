@@ -18,31 +18,35 @@ enum WelcomeStep: Int, CaseIterable, Identifiable {
     var opensIsland: Bool { self == .hello || self == .choose }
 }
 
-/// A reason to use jpy, with the components that serve it. No component is in two, so ticking one never half ticks another.
+/// A reason to use jpy, with the components that serve it. Two needs can share a component.
 enum WelcomeNeed: String, CaseIterable, Identifiable {
-    case day, clipboard, zones, mac, code, camera
+    case day, calls, zones, focus, code, camera, clipboard, mac
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .day: "Plan my day"
-        case .clipboard: "Replace my clipboard manager"
+        case .calls: "Join calls on time"
         case .zones: "Work with people in other time zones"
-        case .mac: "Keep an eye on my Mac"
+        case .focus: "Study or focus"
         case .code: "Code with agents"
         case .camera: "Speak on camera"
+        case .clipboard: "Replace my clipboard manager"
+        case .mac: "Keep an eye on my Mac"
         }
     }
 
     var components: [ActivityID] {
         switch self {
-        case .day: [.calendar, .tasks, .weather, .timer]
-        case .clipboard: [.clipboard, .shelf, .notes]
+        case .day: [.calendar, .tasks, .weather]
+        case .calls: [.calendar, .tools, .mirror]
         case .zones: [.clocks]
-        case .mac: [.system, .devices, .tools, .windows]
-        case .code: [.agents]
+        case .focus: [.timer, .tasks, .notes]
+        case .code: [.agents, .clipboard, .windows]
         case .camera: [.prompter, .mirror]
+        case .clipboard: [.clipboard, .shelf, .notes]
+        case .mac: [.system, .devices, .tools, .windows]
         }
     }
 }

@@ -9,6 +9,8 @@ struct HUDEvent: Equatable {
     /// 0...1, drawn as a bar.
     var level: Double?
     var text: String
+    /// Words beside the symbol, for a notice that uses both sides of the camera.
+    var leading: String?
 }
 
 @MainActor @Observable

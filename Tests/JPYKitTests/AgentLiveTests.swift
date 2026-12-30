@@ -10,8 +10,8 @@ struct AgentLiveTests {
         let helper = AgentHelper(folder: URL(fileURLWithPath: "/tmp/jpy-\(UUID().uuidString.prefix(8))"))
         var options = AgentsOptions()
         var front: pid_t?
-        var alerts: [AgentAlert] = []
         var sounds = 0
+        var shown = 0
         private(set) var live: AgentLive!
 
         init() {
@@ -19,11 +19,10 @@ struct AgentLiveTests {
             var around = AgentLive.Surroundings()
             around.frontApp = { [unowned self] in front }
             around.appOf = { _ in 42 }
-            around.show = { _ in }
+            around.show = { [unowned self] _ in shown += 1 }
             around.playSound = { [unowned self] in sounds += 1 }
             live = AgentLive(helper: helper, surroundings: around)
             live.options = { [unowned self] in options }
-            live.announce = { [unowned self] in alerts.append($0) }
         }
 
         func end() {
@@ -57,87 +56,97 @@ struct AgentLiveTests {
         #"{"session_id":"\#(session)","cwd":"/work/site","hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"\#(command)"}}"#
     }
 
-    private func behavior(_ output: String) throws -> String? {
-        let object = try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: [String: Any]]
-        return (object?["hookSpecificOutput"]?["decision"] as? [String: String])?["behavior"]
-    }
+    private func folder(_ live: AgentLive) -> [String?] { live.waiting.map(\.project) }
 
-    @Test(arguments: [true, false]) func answersReachTheTool(allow: Bool) async throws {
-        let stage = Stage()
-        defer { stage.end() }
-        stage.live.start()
-        #expect(stage.live.isListening)
-        async let output = stage.run(ask())
-        try await eventually("the question arrives") { stage.live.questions.first?.question.canAnswer == true }
-        #expect(stage.live.compact?.needsAttention == true)
-        #expect(stage.live.compact?.leading == "site" && stage.live.compact?.text == "waiting")
-        stage.live.answer(stage.live.questions[0].question, allow: allow)
-        #expect(try behavior(await output) == (allow ? "allow" : "deny"))
-        #expect(stage.live.questions.isEmpty && stage.live.compact == nil)
-    }
-
-    @Test func theTerminalAsksWhenJpyCannotOrWillNotAnswer() async throws {
+    @Test func aQuestionShowsAndTheScriptSaysNothing() async throws {
         let stage = Stage()
         defer { stage.end() }
         #expect(try await stage.run(ask()) == "", "script missing")
         try stage.helper.install()
         #expect(try await stage.run(ask()) == "", "nobody listens")
         stage.live.start()
-        #expect(try await stage.run("not json") == "")
-        #expect(try await stage.run(ask(), tool: "other") == "")
-        #expect(stage.live.sessions.isEmpty)
-        stage.options.answerSeconds = 0
+        #expect(stage.live.isListening)
         #expect(try await stage.run(ask()) == "")
-        #expect(stage.live.questions.count == 1 && !stage.live.questions[0].question.canAnswer)
-        stage.options.answerSeconds = 20
-        stage.front = 42
-        #expect(try await stage.run(ask(session: "front")) == "")
+        try await eventually("the question arrives") { folder(stage.live) == ["site"] }
+        #expect(stage.live.compact?.needsAttention == true && stage.live.compact?.leading == "site" && stage.live.compact?.text == "waiting")
+        #expect(try await stage.run("not json") == "")
+        #expect(try await stage.run(ask(session: "x"), tool: "other") == "")
         chmod(stage.helper.folder.path, 0o755)
         #expect(try await stage.run(ask(session: "open folder")) == "")
-        #expect(stage.live.questions.count == 2)
+        #expect(stage.live.sessions.all.count == 1)
     }
 
-    @Test func waitingEndsAfterItsTimeAndWhenTheTerminalComesForward() async throws {
+    /// Another program of the same person can listen in jpy's place. The tool must not hear an answer from it either.
+    @Test func nobodyCanAnswerThroughTheScript() async throws {
         let stage = Stage()
         defer { stage.end() }
-        stage.live.start()
-        stage.options.answerSeconds = 1
+        try stage.helper.install()
+        let listening = Self.listen(at: stage.helper.socket.path)
+        defer { close(listening) }
+        let served = Task.detached {
+            let file = accept(listening, nil, nil)
+            var text = Data(), chunk = [UInt8](repeating: 0, count: 4_096)
+            while !text.contains(UInt8(ascii: "}")) {
+                let count = read(file, &chunk, chunk.count)
+                guard count > 0 else { break }
+                text.append(contentsOf: chunk[..<count])
+            }
+            _ = write(file, "hold 20\nallow\n", 14)
+            close(file)
+            return String(decoding: text, as: UTF8.self)
+        }
         #expect(try await stage.run(ask()) == "")
-        #expect(stage.live.questions.count == 1 && !stage.live.questions[0].question.canAnswer)
-        stage.options.answerSeconds = 60
-        async let output = stage.run(ask(session: "second"))
-        try await eventually("the second question arrives") { stage.live.questions.last?.question.canAnswer == true }
-        stage.live.appCameToFront(42)
-        #expect(try await output == "")
-        stage.live.questions.forEach { stage.live.show($0.session) }
-        #expect(stage.live.questions.count == 2 && stage.live.compact == nil)
+        #expect(await served.value.contains("PermissionRequest"))
     }
 
-    @Test func aToolThatStopsWaitingClearsTheQuestion() async throws {
+    @Test func aHungAppHoldsTheScriptForSecondsOnly() async throws {
         let stage = Stage()
         defer { stage.end() }
-        stage.live.start()
-        let process = Process()
-        // The script itself, so the signal reaches it as a tool's cancel would.
-        async let output = stage.run(ask(), process: process)
-        try await eventually("the question arrives") { !stage.live.questions.isEmpty }
-        let script = Process()
-        script.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
-        script.arguments = ["-TERM", "-f", stage.helper.script.path]
-        try script.run()
-        #expect(try await output == "")
-        try await eventually("the question leaves") { stage.live.questions.isEmpty }
-        #expect(stage.live.sessions.ordered.map(\.state) == [.working])
+        try stage.helper.install()
+        let listening = Self.listen(at: stage.helper.socket.path)
+        defer { close(listening) }
+        let start = ContinuousClock.now
+        #expect(try await stage.run(ask(String(repeating: "x", count: 500_000))) == "")
+        #expect(ContinuousClock.now - start < .seconds(25), "it gives up after three, plus whatever a busy Mac adds")
     }
 
-    @Test func largeRequestsArriveButOnlyTheTerminalAnswers() async throws {
+    @Test func goingToTheTerminalSettlesTheClosedNotch() async throws {
+        let stage = Stage()
+        defer { stage.end() }
+        stage.options.playsSound = true
+        func event(_ session: String) -> AgentEvent {
+            var event = AgentEvent(tool: .claude, kind: .permission, session: session)
+            event.folder = "/work/\(session)"
+            return event
+        }
+        stage.live.receive(event("one"))
+        #expect(stage.sounds == 1 && folder(stage.live) == ["one"])
+        stage.live.show(event("one").id)
+        #expect(stage.shown == 1 && stage.live.compact == nil && stage.live.shown.count == 1)
+        stage.live.receive(event("two"))
+        stage.live.appCameToFront(41)
+        #expect(folder(stage.live) == ["two"])
+        stage.live.appCameToFront(42)
+        #expect(stage.live.compact == nil)
+        stage.front = 42
+        stage.live.receive(event("three"))
+        #expect(stage.sounds == 2 && stage.live.compact == nil, "the terminal is in front already")
+        stage.front = nil
+        stage.options.showsWaiting = false
+        stage.live.receive(event("four"))
+        #expect(stage.sounds == 2 && stage.live.compact == nil && folder(stage.live) == ["four"])
+        stage.options.tools = [.codex]
+        #expect(stage.live.waiting.isEmpty && stage.live.shown.isEmpty)
+    }
+
+    @Test func largeCallsArriveAndHugeOnesAreIgnored() async throws {
         let stage = Stage()
         defer { stage.end() }
         stage.live.start()
         #expect(try await stage.run(ask(String(repeating: "x", count: 1_000_000))) == "")
-        #expect(stage.live.questions.count == 1 && !stage.live.questions[0].question.canAnswer)
+        try await eventually("the question arrives") { stage.live.waiting.count == 1 }
         #expect(try await stage.run(ask(String(repeating: "x", count: 4_300_000), session: "too big")) == "")
-        #expect(stage.live.questions.count == 1)
+        #expect(stage.live.waiting.count == 1)
     }
 
     @Test func socketIsPrivateAndDropsNoise() async throws {
@@ -158,15 +167,30 @@ struct AgentLiveTests {
         #expect(stage.live.sessions.isEmpty)
         stage.live.stop()
         #expect(stat(stage.helper.socket.path, &info) != 0)
+        #expect(stat(stage.helper.script.path, &info) == 0, "lines in the settings may still call it")
+        stage.live.start()
+        stage.helper.removeIfUnused(by: [])
+        stage.live.stop()
+        #expect(stat(stage.helper.folder.path, &info) != 0)
     }
 
-    @Test func aHoldThatComesTooLateIsReported() async {
-        let late = await withCheckedContinuation { done in
-            let socket = AgentSocket(path: "/tmp/unused", received: { _, _ in }, left: { id, wasWaiting in done.resume(returning: (id, wasWaiting)) })
-            socket.reply(.allow, to: 8)
-            socket.reply(.hold(20), to: 9)
+    private nonisolated static func address(_ path: String) -> sockaddr_un {
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: Array(path.utf8)) }
+        return address
+    }
+
+    private nonisolated static func listen(at path: String) -> Int32 {
+        let file = socket(AF_UNIX, SOCK_STREAM, 0)
+        var on: Int32 = 1
+        setsockopt(file, SOL_SOCKET, SO_NOSIGPIPE, &on, 4)
+        var address = address(path)
+        _ = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(file, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
-        #expect(late == (9, false))
+        Darwin.listen(file, 4)
+        return file
     }
 
     /// True when the other side hangs up without a word.
@@ -175,9 +199,7 @@ struct AgentLiveTests {
         defer { close(file) }
         var on: Int32 = 1
         setsockopt(file, SOL_SOCKET, SO_NOSIGPIPE, &on, 4)
-        var address = sockaddr_un()
-        address.sun_family = sa_family_t(AF_UNIX)
-        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: Array(path.utf8)) }
+        var address = address(path)
         let connected = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(file, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
@@ -185,30 +207,6 @@ struct AgentLiveTests {
         _ = write(file, text, text.utf8.count)
         var byte: UInt8 = 0
         return read(file, &byte, 1) <= 0
-    }
-
-    @Test func finishedAlertsAreRareAndQuiet() {
-        let stage = Stage()
-        defer { stage.end() }
-        let start = Date(timeIntervalSince1970: 1_800_000_000)
-        func turn(_ session: String, seconds: Double, ends: AgentEvent.Kind = .stop) {
-            var event = AgentEvent(tool: .claude, kind: .prompt, session: session)
-            event.folder = "/work/\(session)"
-            stage.live.receive(event, connection: 1, now: start)
-            event.kind = ends
-            stage.live.receive(event, connection: 2, now: start + seconds)
-        }
-        turn("short", seconds: 50)
-        #expect(stage.alerts.isEmpty)
-        turn("long", seconds: 61)
-        turn("broken", seconds: 90, ends: .stopFailure)
-        #expect(stage.alerts.map(\.event.text) == ["long done", "broken stopped"] && stage.sounds == 0)
-        stage.options.playsSound = true
-        turn("loud", seconds: 90)
-        #expect(stage.sounds == 1)
-        stage.options.announcesFinish = false
-        turn("off", seconds: 90)
-        #expect(stage.alerts.count == 3 && stage.sounds == 1)
     }
 
     @Test func listensOnlyWhileSomethingShowsIt() async throws {
@@ -237,6 +235,7 @@ struct AgentLiveTests {
         defaults.set(Data(saved.utf8), forKey: Preferences.key)
         let options = Preferences(defaults: defaults).values.agentsOptions
         #expect(options.tools == [.claude] && options.hero == .tokens && options.lowLimitPercent == 5)
-        #expect(!options.followsSessions && !options.playsSound && options.leavesFrontTerminal && options.answerSeconds == 20)
+        #expect(!options.followsSessions && !options.playsSound && options.showsWaiting)
+        #expect(!SetupFile.rules.keys.contains { $0.hasSuffix("followsSessions") }, "a setup from somebody else must not turn this on")
     }
 }

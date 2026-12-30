@@ -200,9 +200,9 @@ enum SystemRanking: Sendable {
         for (path, value) in readings where value > 0 {
             totals[path, default: 0] += value
         }
-        return .readings(totals.map { SystemAppValue(id: $0.key, value: $0.value) }.sorted {
-            $0.value == $1.value ? $0.id < $1.id : $0.value > $1.value
-        }.prefix(3).map { $0 })
+        let apps = totals.map { SystemAppValue(id: $0.key, value: $0.value) }
+        let ranked = apps.sorted { a, b in a.value == b.value ? a.id < b.id : a.value > b.value }
+        return .readings(Array(ranked.prefix(3)))
     }
 }
 

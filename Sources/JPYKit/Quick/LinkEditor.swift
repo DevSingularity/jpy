@@ -16,11 +16,12 @@ struct LinkEditor: View {
                 Section {
                     TextField("Name", text: $link.name, prompt: Text("Company wiki"))
                     TextField("Keyword", text: $link.keyword, prompt: Text("Optional, such as wiki"))
-                    if hasClash { Text("Another link uses that keyword.").font(.callout).foregroundStyle(.orange) }
+                    if hasClash { Caution("Another link uses that keyword.") }
                     TextField("Address", text: $link.address, prompt: Text(verbatim: "https://wiki.example.com/search?q={query}"))
                     if !link.address.isEmpty, link.url(for: "a") == nil {
-                        Text("Start with https:// or the address of another app.").font(.callout).foregroundStyle(.orange)
+                        Caution("Start with https:// or the address of another app.")
                     }
+                    if link.opensApp { Text("This opens another app, not a website.").font(.callout).foregroundStyle(.secondary) }
                 } footer: {
                     SectionNote("Put {query} where the words you type belong. Leave it out to open the same page every time.")
                 }
