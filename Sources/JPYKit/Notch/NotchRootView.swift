@@ -14,6 +14,9 @@ struct NotchRootView: View {
         isCalm ? .smooth(duration: 0.24) : .smooth(duration: isOpen ? 0.42 : 0.34)
     }
 
+    /// Gone before what is shown while closed arrives.
+    private static let panelLight = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.16)))
+
     /// Out before the panel can be read, and in once it has faded, so the two never show through each other.
     private static let closedContent = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.16)),
                                                                 removal: .opacity.animation(.easeOut(duration: 0.06)))
@@ -44,7 +47,8 @@ struct NotchRootView: View {
             if isOpen {
                 PanelView(services: services, metrics: metrics, openSettings: openSettings, close: close)
                     .padding(.horizontal, layout.flare)
-                    .transition(.opacity)
+                    // Grows with the shape, on the same spring. At its final size the shape would cut through it on the way.
+                    .transition(reduceMotion ? .opacity : .scale(scale: (metrics.notchWidth + metrics.height * 2) / Theme.panelWidth, anchor: .top).combined(with: Self.panelLight))
             } else {
                 ClosedIsland(layout: layout, content: closed, landingTop: services.isLanding(at: place) ? (metrics.hasNotch ? metrics.height : 0) : nil, open: open)
                     .padding(.horizontal, layout.flare)
