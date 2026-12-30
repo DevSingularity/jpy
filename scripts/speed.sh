@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
 
-# Millions of instructions on the main thread, for launch on all threads: a tenth to a fifth more than on 30 December 2026.
+# Millions of instructions on the main thread, for launch on all threads: about a fifth more than on 30 December 2026.
 limits='
 launch  850  From launch to a notch that answers
 open    195  From a click to the open panel
