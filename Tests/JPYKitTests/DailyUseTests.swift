@@ -98,6 +98,22 @@ private func utc(_ text: String) -> Date { ISO8601DateFormatter().date(from: tex
         #expect(sentence(wet) == "Umbrella")
     }
 
+    /// Showers are not in the reading for rain, and the page names them right above.
+    @Test(arguments: [(51, "Umbrella"), (80, "Umbrella"), (95, "Umbrella"), (3, "No jacket or umbrella"), (73, "No jacket or umbrella")])
+    func followsTheWeatherThePageNames(code: Int, text: String) {
+        var showers = report([20], [10])
+        (showers.current.weatherCode, showers.current.rain) = (code, 0)
+        #expect(sentence(showers) == text)
+    }
+
+    /// 14.6 is shown as 15, which is not colder than 15.
+    @Test func aJacketFollowsTheNumbersShown() {
+        let date = utc("2026-10-14T08:10:00Z"), mild = report([14.6], [0], now: 14.6), cool = report([14.4], [0], now: 14.4)
+        #expect(mild.advice(at: date, jacketBelow: 15)?.jacket == nil && cool.advice(at: date, jacketBelow: 15)?.jacket != nil)
+        #expect(cool.advice(at: date, jacketBelow: 15, unit: .fahrenheit)?.jacket != nil, "58 is colder than 59")
+        #expect(report([14.8], [0], now: 14.8).advice(at: date, jacketBelow: 15, unit: .fahrenheit)?.jacket == nil, "Shown as 59")
+    }
+
     /// The page says "Rain starts in 50 min." next to it.
     @Test func rainWithinTheHourCountsWhateverTheChanceSays() {
         var soon = report([20, 21], [10, 10])

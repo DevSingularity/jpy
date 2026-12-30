@@ -92,6 +92,28 @@ struct AgentSpendingTests {
         for session in ["abcdefgh; ls", "--dangerous", "abc", "abcdefgh\n", "$(ls)abcdefgh"] { #expect(command("/w", session) == nil) }
     }
 
+    /// An accent after a quote makes both one character for Swift, but never for a shell.
+    @Test(arguments: ["it's", "'\u{301}", "a'\u{301}; touch ran; '\u{301}b", "$(touch ran)", "`touch ran`", "a \"b\" \\", "''", "!!", "\u{2028}touch ran", "e\u{301}'\u{FE0F}$(touch ran)"])
+    func aShellTakesEveryFolderAsItIsNamed(name: String) throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "jpy-resume-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let run = AgentRun(id: "a", tool: .claude, turn: AgentTurn(.began, at: .now), lastWrite: .now, folder: "/" + name, session: "abcdefgh")
+        let place = try #require(run.resumeCommand?.replacing(" && claude --resume abcdefgh", with: "").dropFirst(3))
+        for shell in ["/bin/sh", "/bin/zsh"] {
+            let process = Process(), output = Pipe()
+            process.executableURL = URL(filePath: shell)
+            process.arguments = shell == "/bin/zsh" ? ["-f", "-c", "printf %s \(place)"] : ["-c", "printf %s \(place)"]
+            process.currentDirectoryURL = root
+            (process.standardOutput, process.standardError) = (output, FileHandle.nullDevice)
+            try process.run()
+            let said = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            #expect(said == Data(("/" + name).utf8), "\(shell)")
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty, "Something ran")
+    }
+
     /// The first look stays quick. Names of older sessions come with the next.
     @Test func theWholeDayIsListedAfterARestart() async throws {
         let fixture = try AgentFixture()

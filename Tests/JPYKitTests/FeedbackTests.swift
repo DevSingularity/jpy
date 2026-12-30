@@ -96,6 +96,8 @@ import UniformTypeIdentifiers
         let files = try #require(board.readObjects(forClasses: [NSURL.self]) as? [URL])
         #expect(files.map(\.lastPathComponent) == ["feedback.txt"])
         #expect(try String(contentsOf: files[0], encoding: .utf8) == text)
+        let said = AccessibilityTree.read(FeedbackView(model: model) {}, size: FeedbackView.size).map { $0.label + $0.value }
+        #expect(said.contains { $0.contains("feedback.txt") }, "A file nobody added has to be named")
         model.finish()
     }
 
@@ -141,6 +143,22 @@ import UniformTypeIdentifiers
         #expect(throws: FeedbackMedia.Problem.unsupported) { try FeedbackMedia.picture(Data("text".utf8)) }
     }
 
+    /// Nothing but the arrangement and the look of this person reaches the picture of jpy.
+    @Test func thePictureOfJpyIsDrawnWithSampleData() {
+        let mine = PreferenceValues(), secret = "Secret Street"
+        var values = mine
+        values.pages = [Page(left: .weather, right: .notes)]
+        values.appearanceOptions = Look.mono.options
+        values.places = [Place(name: secret, region: secret, latitude: 1, longitude: 2)]
+        (values.scriptCommand, values.clocks, values.pullsRepositories) = ("cat /Users/me/token", ["Asia/Kolkata"], ["acme/secret"])
+        (values.weatherOptions.placeNames, values.devicesOptions.names) = ([values.places[0].id: secret], ["1": secret])
+        values.addSetup(named: secret)
+        var picture = FeedbackPicture.values(like: values)
+        #expect(picture.pages == values.pages && picture.appearanceOptions == values.appearanceOptions)
+        (picture.pages, picture.appearanceOptions) = (mine.pages, mine.appearanceOptions)
+        #expect(picture == mine)
+    }
+
     @Test func plansVideosToFit() throws {
         let short = try FeedbackVideo.plan(seconds: 5, hasSound: true, limit: FeedbackMedia.limit)
         #expect(short == .init(bitsPerSecond: 8_000_000, longestEdge: 1920))
@@ -150,18 +168,39 @@ import UniformTypeIdentifiers
     }
 
     /// Two seconds of noise, which no encoder makes small by itself.
-    private func film(to url: URL, seconds: Int = 2) async throws {
+    private func film(to url: URL, seconds: Int = 2, notes: [String] = []) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let place = AVMutableMetadataItem()
         (place.identifier, place.value) = (.quickTimeMetadataLocationISO6709, "+12.9716+077.5946/" as NSString)
         place.dataType = kCMMetadataDataType_QuickTimeMetadataLocation_ISO6709 as String
-        writer.metadata = [place]
+        func item(_ identifier: AVMetadataIdentifier, _ text: String) -> AVMutableMetadataItem {
+            let item = AVMutableMetadataItem()
+            (item.identifier, item.value, item.dataType) = (identifier, text as NSString, kCMMetadataBaseDataType_UTF8 as String)
+            return item
+        }
+        writer.metadata = [place] + notes.flatMap { note in
+            [.quickTimeMetadataTitle, .quickTimeMetadataAuthor, .quickTimeMetadataComment, .quickTimeMetadataDescription, .quickTimeMetadataSoftware, .quickTimeUserDataFullName, .quickTimeUserDataComment].map { item($0, note) }
+        }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 640, AVVideoHeightKey: 360,
                                                                            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000]])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        input.metadata = notes.map { item(.quickTimeUserDataTrackName, $0) }
         writer.add(input)
+        var timed: AVAssetWriterInputMetadataAdaptor?
+        if !notes.isEmpty {
+            var format: CMFormatDescription?
+            CMMetadataFormatDescriptionCreateWithMetadataSpecifications(allocator: nil, metadataType: kCMMetadataFormatType_Boxed, metadataSpecifications: [
+                [kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier: AVMetadataIdentifier.quickTimeMetadataComment.rawValue,
+                 kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType: kCMMetadataBaseDataType_UTF8],
+            ] as CFArray, formatDescriptionOut: &format)
+            let track = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: format)
+            writer.add(track)
+            timed = AVAssetWriterInputMetadataAdaptor(assetWriterInput: track)
+        }
         #expect(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
+        timed?.append(AVTimedMetadataGroup(items: notes.map { item(.quickTimeMetadataComment, $0) }, timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1))))
+        timed?.assetWriterInput.markAsFinished()
         for frame in 0..<(seconds * 60) {
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_32BGRA, nil, &buffer)
@@ -225,6 +264,199 @@ import UniformTypeIdentifiers
         model.finish()
     }
 
+    /// The notes other apps leave in a moving picture: a comment, and a block with the place, the author and the file it came from.
+    @Test func aMovingPictureKeepsMovingAndLosesItsNotes() throws {
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, 3, nil))
+        CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+        for size in [40, 40, 40] { CGImageDestinationAddImage(destination, picture(size), [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.2]] as CFDictionary) }
+        #expect(CGImageDestinationFinalize(destination))
+        let secret = "/Users/secret/Home.psd 12.9716"
+        var bytes = data as Data
+        let table = bytes[10] & 0x80 == 0 ? 0 : 3 << (Int(bytes[10] & 7) + 1)
+        let note = Data([0x21, 0xFE, UInt8(secret.utf8.count)]) + Data(secret.utf8) + Data([0])
+        let xmp = Data([0x21, 0xFF, 11]) + Data("XMP DataXMP".utf8) + Data([UInt8(secret.utf8.count)]) + Data(secret.utf8) + Data([0])
+        bytes.insert(contentsOf: note + xmp, at: 13 + table)
+
+        let made = try FeedbackMedia.picture(bytes)
+        #expect(made.type == "gif" && made.data.range(of: Data("secret".utf8)) == nil)
+        let source = try #require(CGImageSourceCreateWithData(made.data as CFData, nil))
+        #expect(CGImageSourceGetCount(source) == 3 && CGImageSourceCreateImageAtIndex(source, 2, nil)?.width == 40)
+        #expect(((CGImageSourceCopyProperties(source, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any])?[kCGImagePropertyGIFLoopCount] as? Int == 0)
+        // Cut off in the middle, or with more after its end.
+        for cut in stride(from: 6, to: bytes.count, by: 7) { _ = try? FeedbackMedia.picture(bytes.prefix(cut)) }
+        #expect(try FeedbackMedia.picture(bytes + Data(secret.utf8)).data.range(of: Data("secret".utf8)) == nil)
+    }
+
+    /// Apps write the name of the file, its author and what it was made from into a video. Phones write the place a second time, beside the picture.
+    @Test func nothingElseIsInAVideo() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "source.mov")
+        try await film(to: source, notes: ["/Users/secret/Desktop/Salary.mov"])
+        #expect(try Data(contentsOf: source).range(of: Data("secret".utf8)) != nil)
+        #expect(try await FeedbackVideo.make(from: source, to: folder.appending(path: "same")) == "mov")
+        let size = try #require(try source.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        #expect(try await FeedbackVideo.make(from: source, to: folder.appending(path: "small"), limit: size / 3) == "mp4")
+        for name in ["same.mov", "small.mp4"] {
+            let url = folder.appending(path: name)
+            #expect(try Data(contentsOf: url).range(of: Data("secret".utf8)) == nil, "\(name)")
+            let kinds = try await AVURLAsset(url: url).load(.tracks).map(\.mediaType)
+            #expect(kinds == [.video], "\(name)")
+        }
+    }
+
+    @Test func aVideoThatIsBrokenSaysSo() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let whole = folder.appending(path: "whole.mov"), model = model()
+        try await film(to: whole, seconds: 1)
+        let data = try Data(contentsOf: whole)
+        // Without a time scale, its length is not a number.
+        var timeless = data
+        let scale = try #require(data.range(of: Data("mvhd".utf8))).upperBound + 12
+        timeless.replaceSubrange(scale..<scale + 4, with: Data(count: 4))
+        for (index, part) in [Data(), data.prefix(data.count / 2), data.suffix(data.count / 2), timeless].enumerated() {
+            let url = folder.appending(path: "broken\(index).m4v")
+            try part.write(to: url)
+            model.add([url])
+        }
+        try await eventually("all of them have an answer") { !model.isWorking }
+        #expect(model.attachments.count == 4 && model.files.isEmpty)
+        #expect(model.attachments.allSatisfy { if case .failed = $0.state { true } else { false } })
+        model.finish()
+    }
+
+    /// Nothing is written yet, so an empty draft would be cleared away together with the video being made.
+    @Test func anEmptyDraftWaitsForItsVideo() async throws {
+        let source = URL.temporaryDirectory.appending(path: "jpy-source-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: source) }
+        try await film(to: source)
+        let model = model()
+        model.add([source])
+        model.kind = .idea
+        while model.isWorking { model.save(); try await Task.sleep(for: .milliseconds(2)) }
+        #expect(model.attachments.map(\.state) == [.ready] && model.files.count == 1)
+        #expect(FileManager.default.fileExists(atPath: try #require(model.files.first).path))
+        model.finish()
+    }
+
+    @Test func aRemovedVideoIsNoLongerWorkedOn() async throws {
+        // Not a type that is only copied.
+        let source = URL.temporaryDirectory.appending(path: "jpy-source-\(UUID().uuidString).m4v"), model = model()
+        defer { try? FileManager.default.removeItem(at: source) }
+        try await film(to: source, seconds: 3)
+        model.text = "Keeps the folder"
+        let clock = ContinuousClock(), started = clock.now
+        model.add([source])
+        try await eventually("it is made") { !model.isWorking }
+        let whole = started.duration(to: clock.now)
+        model.remove(model.attachments[0].id)
+        model.add([source])
+        func files() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasPrefix("video") } }
+        try await eventually("it is being made") { !files().isEmpty }
+        try await Task.sleep(for: .milliseconds(50))
+        let removed = clock.now
+        model.remove(model.attachments[0].id)
+        try await eventually("nothing is left") { files().isEmpty }
+        #expect(removed.duration(to: clock.now) < whole / 2)
+        model.finish()
+    }
+
+    /// More than the Mac has cores. All at once they took every thread and waited for each other forever.
+    @Test func manyVideosAllGetMade() async throws {
+        let source = URL.temporaryDirectory.appending(path: "jpy-source-\(UUID().uuidString).m4v"), model = model()
+        defer { try? FileManager.default.removeItem(at: source) }
+        try await film(to: source, seconds: 1)
+        let count = ProcessInfo.processInfo.activeProcessorCount + 2
+        model.add(Array(repeating: source, count: count))
+        // One that was taken out does not hold up the ones behind it.
+        model.remove(model.attachments[1].id)
+        try await eventually("all are made") { !model.isWorking }
+        #expect(model.attachments.map(\.state) == Array(repeating: .ready, count: count - 1) && Set(model.files).count == count - 1)
+        model.finish()
+    }
+
+    @Test func twentyFilesKeepTheirOrder() async throws {
+        let from = URL.temporaryDirectory.appending(path: "jpy-many-\(UUID().uuidString)"), model = model()
+        try FileManager.default.createDirectory(at: from, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: from) }
+        let urls = try (1...20).map { number in
+            let url = from.appending(path: "Secret \(number).png")
+            try #require(FeedbackMedia.encode(picture(number * 10), as: .png)).write(to: url)
+            return url
+        }
+        model.text = "Many"
+        model.add(urls)
+        try await eventually("all are ready") { !model.isWorking }
+        model.openGitHub()
+        let sent = try #require(board.readObjects(forClasses: [NSURL.self]) as? [URL])
+        #expect(sent == model.files && Set(sent.map(\.lastPathComponent)).count == 20)
+        #expect(sent.map { CGImageSourceCreateWithURL($0 as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }?.width } == (1...20).map { $0 * 10 })
+        model.finish()
+    }
+
+    @Test func aFullDiskIsNotTheFaultOfThePicture() async throws {
+        let disk = try TinyDisk(), model = FeedbackModel(store: FeedbackStore(folder: disk.folder.appending(path: "feedback")))
+        try disk.fill()
+        model.add(picture: try #require(FeedbackMedia.encode(picture(400), as: .png)))
+        try await eventually("it has an answer") { !model.isWorking }
+        guard case .failed(let reason) = model.attachments[0].state else { return #expect(Bool(false), "It cannot be kept") }
+        #expect(reason.contains("space"), "\(reason)")
+        model.text = "Stays in the window"
+        model.save()
+        #expect(model.saveProblem != nil && model.text == "Stays in the window")
+        try disk.makeRoom()
+        model.save()
+        #expect(FeedbackStore(folder: disk.folder.appending(path: "feedback")).load().text == "Stays in the window")
+        #expect(model.saveProblem == nil)
+    }
+
+    /// Command V in a field for text must not write where the files are.
+    @Test func theClipboardHasNoPathToPasteAsText() async throws {
+        let model = model()
+        model.text = "See the picture"
+        model.add(picture: try #require(FeedbackMedia.encode(picture(), as: .png)))
+        try await eventually("it is ready") { !model.isWorking }
+        model.openGitHub()
+        #expect(board.string(forType: .string).map { !$0.contains("/") } ?? true, "\(board.string(forType: .string) ?? "")")
+        model.finish()
+    }
+
+    /// Pasting a copied document would write its path or name into the text.
+    @Test func otherFilesAreRefusedAndNotWrittenAsAPath() {
+        let model = model()
+        board.clearContents()
+        board.writeObjects([URL(filePath: "/Users/secret/Salary.pdf") as NSURL])
+        #expect(model.paste() && model.attachments.isEmpty && model.problem != nil)
+        board.clearContents()
+        board.writeObjects([URL(string: "https://example.com/a")! as NSURL])
+        #expect(!model.paste(), "A link is text")
+    }
+
+    // MARK: The way out
+
+    /// "Continue on GitHub" goes away when it is clicked. A second click must not land on the button that throws everything away.
+    @Test func aDoubleClickDoesNotThrowTheDraftAway() async throws {
+        let model = model()
+        model.text = "It took me an hour to write this"
+        model.openGitHub()
+        func end() -> AXItem? { AccessibilityTree.read(FeedbackView(model: model) {}, size: FeedbackView.size).first { $0.label == "I sent it" } }
+        #expect(try #require(end()).isEnabled == false)
+        for _ in 0..<40 where end()?.isEnabled == false { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(end()?.isEnabled == true)
+        model.finish()
+        #expect(model.draft == FeedbackDraft())
+    }
+
+    @Test func theSameFailureIsSaidOnce() async throws {
+        let model = model()
+        for _ in 0..<20 { model.add(picture: Data("no picture".utf8)) }
+        try await eventually("all have an answer") { !model.isWorking }
+        let texts = AccessibilityTree.read(FeedbackView(model: model) {}, size: FeedbackView.size).map { $0.label + $0.value }
+        #expect(texts.filter { $0.contains("Only pictures and videos can be added.") }.count == 1, "\(texts)")
+        model.finish()
+    }
+
     // MARK: Getting there
 
     @Test(arguments: ["feedback", "report a", "report a bug", "bug", "suggest an idea"])
@@ -260,7 +492,7 @@ import UniformTypeIdentifiers
         model.text = "Hello"
         let items = AccessibilityTree.read(FeedbackView(model: model) {}, size: FeedbackView.size), labels = items.map(\.label)
         #expect(items.filter(\.lacksName).isEmpty)
-        for label in ["Choose files…", "Add a picture of jpy", "Continue on GitHub"] { #expect(labels.contains(label), "\(labels)") }
+        for label in ["Choose files…", "Add a picture of my layout", "Continue on GitHub"] { #expect(labels.contains(label), "\(labels)") }
         #expect(!labels.contains("Write an email…"))
         model.finish()
     }

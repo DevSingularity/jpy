@@ -35,7 +35,12 @@ final class DarkAppearance: SwitchAccess {
 final class HiddenDesktopIcons: SwitchAccess {
     private static let owner = "com.apple.WindowManager" as CFString
 
-    nonisolated init() {}
+    /// A company can fix it with a profile, and writing it would do nothing.
+    private nonisolated let isManaged: @MainActor @Sendable (CFString) -> Bool
+
+    nonisolated init(isManaged: @escaping @MainActor @Sendable (CFString) -> Bool = { CFPreferencesAppValueIsForced($0, "com.apple.WindowManager" as CFString) }) {
+        self.isManaged = isManaged
+    }
 
     static func key(stageManager: Bool) -> String { stageManager ? "HideDesktop" : "StandardHideDesktopIcons" }
 
@@ -44,7 +49,7 @@ final class HiddenDesktopIcons: SwitchAccess {
 
     var isOn: Bool? {
         CFPreferencesAppSynchronize(Self.owner)
-        return Self.read(key)
+        return isManaged(key) ? nil : Self.read(key)
     }
 
     func set(_ isOn: Bool) {

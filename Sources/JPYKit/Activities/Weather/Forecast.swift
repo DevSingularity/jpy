@@ -210,8 +210,10 @@ struct WeatherCondition: Equatable {
 }
 
 extension TemperatureUnit {
+    func rounded(_ celsius: Double) -> Double { (self == .celsius ? celsius : celsius * 9 / 5 + 32).rounded() }
+
     func format(_ celsius: Double, includeUnit: Bool = false, locale: Locale = .current) -> String {
-        let value = (self == .celsius ? celsius : celsius * 9 / 5 + 32).rounded()
+        let value = rounded(celsius)
         let number = (value == 0 ? 0 : value).formatted(.number.precision(.fractionLength(0)).locale(locale))
         return number + "°" + (includeUnit ? (self == .celsius ? "C" : "F") : "")
     }
