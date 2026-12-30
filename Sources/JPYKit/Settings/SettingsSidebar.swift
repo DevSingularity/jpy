@@ -20,24 +20,14 @@ struct SettingsSidebar: View {
     }
 
     private var field: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+        SearchBox(query: $query) {
             TextField("Search settings", text: $query)
-                .textFieldStyle(.plain)
                 .accessibilityLabel("Search settings")
                 .focused($isSearching)
                 .onSubmit { if let hit = hits.first(where: { $0.id == chosen }) ?? hits.first { open(hit) } }
                 .onKeyPress(.downArrow) { step(1) }
                 .onKeyPress(.upArrow) { step(-1) }
-                .onExitCommand { query = "" }
-            if !query.isEmpty {
-                Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(.quaternary.opacity(0.7), in: .rect(cornerRadius: 7, style: .continuous))
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background {
@@ -106,5 +96,25 @@ struct SettingsSidebar: View {
         let index = hits.firstIndex { $0.id == chosen }.map { min(max($0 + offset, 0), hits.count - 1) } ?? 0
         open(hits[index])
         return .handled
+    }
+}
+
+/// Around a text field that finds things. Escape empties it.
+struct SearchBox<Field: View>: View {
+    @Binding var query: String
+    @ViewBuilder let field: Field
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            field.textFieldStyle(.plain).onExitCommand { query = "" }
+            if !query.isEmpty {
+                Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(.quaternary.opacity(0.7), in: .rect(cornerRadius: 7, style: .continuous))
     }
 }

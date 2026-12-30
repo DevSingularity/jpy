@@ -16,7 +16,16 @@ Everything you can put in jpy, what you can change about it, and what it needs. 
 - **On a display without a camera** the closed notch can tuck away while it has nothing to show. A thin line stays at the top edge. Point at it and the notch opens. It is off to start with, in Settings, **General**, "Tuck away when empty".
 - **In a window of its own.** Open it from Search, with its own shortcut, with the window button in the notch, or with a link such as `jpy://open/clocks`. Script has no link.
 
-Settings, Appearance has three finished looks and the colours, letters and shape behind them. Each component can also have a colour of its own.
+Settings, Appearance has three finished looks and the colours, letters and shape behind them. Each component can also have a colour of its own: one of the usual ones with a click, or any other. The last circle takes a value such as `#FF6B2C` or `rgb(255, 107, 44)`, a colour from the screen, or one from the colour window of macOS.
+
+## Choosing one
+
+Settings, **Library** shows every component, with sample data. A card has the closed notch above and half a page below it, says what you can do with it, what it needs, and where it is in use.
+
+- **Find** one by what you call it: "pomodoro", "color picker", "stickies" or the name of a service such as Todoist. An option leads to its component too.
+- **Try** opens it in its window, with your own data. Your pages stay as they are, and closing the window ends it, except for a running timer and keep awake. What you make while trying stays, such as a note. No component asks for a permission by being opened. If macOS asks later, the card says which button brings that up.
+- **Click the picture** for a larger look: closed, half and whole page, what you can change, and the services it works with.
+- **Make your own** is at the end, and comes up when nothing fits. It leads to the examples of [Script](#script).
 
 Right-click a component to customize it, show it while closed, or remove it. One that is in none of these places does no work, except that a running timer and keep awake carry on when their window closes. Clipboard is the exception: it keeps collecting while one of its shortcuts is set.
 

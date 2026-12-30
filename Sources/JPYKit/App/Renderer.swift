@@ -392,6 +392,7 @@ enum Renderer {
         renderMeetingAlert(to: folder)
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
+        renderLibrary(to: folder)
         renderSetups(to: folder)
         let search = demoServices()
         search.preferences.values.searchHandles = [QuickHandle(id: "app:/System/Applications/Mail.app", name: "Mail", keyword: "m", shortcut: HotKey(keyCode: 46, modifiers: [.control, .option]))]
@@ -450,6 +451,36 @@ enum Renderer {
         services.shelf.downloads.loadDemo(isRefused: true)
         write(Form { services.options(for: .shelf) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 900), to: folder.appending(path: "downloads-settings.png"))
+    }
+
+    /// The cards, what a search finds, one up close, and the row of colours, in every look and also on a light Mac.
+    private static func renderLibrary(to folder: URL) {
+        func scene(_ name: String, size: CGSize, isDark: Bool = true, @ViewBuilder _ content: () -> some View) {
+            let view = content().frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))
+            write(view.environment(\.colorScheme, isDark ? .dark : .light), size: size, to: folder.appending(path: "library-\(name).png"), isDark: isDark)
+        }
+        func library(_ query: String = "", shown: ActivityID? = nil, look: Look = .original) -> LibraryView {
+            let services = demoServices()
+            services.preferences.values.appearanceOptions = look.options
+            return LibraryView(preferences: services.preferences, navigation: SettingsNavigation(), tryOut: { _ in }, query: query, shown: shown)
+        }
+        scene("all", size: CGSize(width: 550, height: 3900)) { library() }
+        scene("light", size: CGSize(width: 550, height: 1200), isDark: false) { library() }
+        scene("narrow", size: CGSize(width: 430, height: 900)) { library() }
+        scene("wide", size: CGSize(width: 900, height: 900)) { library() }
+        scene("accent", size: CGSize(width: 550, height: 1200)) { library(look: .accent) }
+        scene("found", size: CGSize(width: 550, height: 700)) { library("color picker") }
+        scene("nothing", size: CGSize(width: 550, height: 420)) { library("music") }
+        for activity in [ActivityID.calendar, .mirror, .system] { scene("detail-\(activity.rawValue)", size: CGSize(width: 550, height: 980)) { library(shown: activity) } }
+        for isDark in [true, false] {
+            scene("colours\(isDark ? "" : "-light")", size: CGSize(width: 500, height: 250), isDark: isDark) {
+                Form {
+                    ForEach([nil, .hue(.green), .custom(0x3A7BD5)] as [Pigment?], id: \.self) { PigmentPicker(selection: .constant($0), first: .hue(.orange), firstTitle: "The usual one") }
+                }
+                .formStyle(.grouped)
+            }
+            scene("exact\(isDark ? "" : "-light")", size: CGSize(width: 380, height: 60), isDark: isDark) { ExactColour(pigment: .hue(.orange), choose: { _ in }) {} }
+        }
     }
 
     /// The whole page, with everything fine and with every kind of thing to do.
@@ -685,10 +716,12 @@ enum Renderer {
     /// `JPY_SCENES="window- quick"` draws only the scenes that start that way.
     private static let wanted = ProcessInfo.processInfo.environment["JPY_SCENES"]?.split(separator: " ")
 
-    private static func write(_ view: some View, size: CGSize, to url: URL) {
+    private static func write(_ view: some View, size: CGSize, to url: URL, isDark: Bool = true) {
         guard wanted?.contains(where: { url.lastPathComponent.hasPrefix($0) }) != false else { return }
         let window = offscreen(view, size: size)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        if !isDark { window.appearance = NSAppearance(named: .aqua) }
+        let limit = Date().addingTimeInterval(10)
+        repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.25)) } while Showroom.waiting > 0 && Date() < limit
         try? window.contentView.flatMap(snapshot)?.write(to: url)
     }
 

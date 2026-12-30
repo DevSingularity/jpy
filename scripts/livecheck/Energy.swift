@@ -207,6 +207,9 @@ extension Check {
             await wait(0.05)
             guard let view = settings.contentView, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
             view.layoutSubtreeIfNeeded()
+            // They come one after another, and their memory counts here.
+            await wait(0.05)
+            for _ in 0..<100 where Showroom.waiting > 0 { await wait(0.05) }
             view.cacheDisplay(in: view.bounds, to: picture)
         }
         settings.close()
