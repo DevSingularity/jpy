@@ -151,7 +151,7 @@ Moved the folder of Codex or Claude Code, or more than one account? Add each fol
 
 Your script right under the camera. It scrolls at a steady speed, moves while you speak, or follows your voice word by word. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. To record in takes, let it stop after each part: it waits at the next one, stays open and counts down again when you play. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Move while I speak** works in any language. The text moves at your words a minute while you talk and waits while you are silent. A short pause between words does not stop it, and it starts and stops softly. jpy only measures how loud the microphone is, understands no word and keeps nothing. It finds the level of the room by itself, so a fan or typing hardly ever moves the text, but somebody else talking near you does. It needs up to a second and a half to notice that you began, and about a second to notice that you stopped.
+**Move while I speak** works in any language. The text moves at your words a minute while you talk and waits while you are silent. A short pause between words does not stop it, and it starts and stops softly. jpy only measures how loud the microphone is, understands no word and keeps nothing. It finds the level of the room by itself, so a fan or typing hardly ever moves the text, but somebody else talking near you does. It needs up to a second and a half to notice that you began, and about a second to notice that you stopped. Muting the microphone counts as silence.
 
 **Options:** steady speed, moving while you speak or following your voice, words a minute, a count down before it starts, pause when you point at it, stop after each part, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
 
@@ -177,7 +177,7 @@ Neither a real GitHub account nor the real `gh` has been tried by hand yet.
 
 ![Script](images/script.jpg)
 
-What your own commands print. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. A [card](#cards) can show more. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
+What your own commands print. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. A [card](#cards) can show more, and [scripts for xbar and SwiftBar](#scripts-for-xbar-and-swiftbar) work too. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
 
 Half a page shows one command, with an arrow to the next. A whole page and the window show up to four side by side: the first four in Settings, and always the chosen one.
 
@@ -226,6 +226,40 @@ Every field except `card` can be left out. Each is checked by itself, so a wrong
 | `link` | What a click on the title or the big fact opens |
 
 Links have to start with `https://`. A card can hold no command. Anything that is not such an object, also when there is a warning around it, is shown as plain text. In zsh, `$(( 0.5 * 2 ))` prints `1.`, which is no number in JSON, so use `printf %.2f`.
+
+### Scripts for xbar and SwiftBar
+
+Save the path of the script as a command, and Script reads the common part of [their](https://github.com/matryer/xbar-plugins/blob/main/CONTRIBUTING.md#plugin-api) [format](https://github.com/swiftbar/SwiftBar#plugin-api):
+
+```sh
+echo "3 open | color=orange sfimage=tray.full"
+echo "---"
+echo "Fix the login | href=https://example.com/1"
+echo "Update the guide | href=https://example.com/2 color=gray"
+echo "---"
+echo "Refresh | refresh=true"
+```
+
+The first line is the big fact. More titles above the first `---` come first in the rows, and each later `---` is a thin line. Submenus are shown flat, a little further in. A row may still have a value, as in `main | 4 min | color=green`.
+
+| Parameter | What it does |
+|---|---|
+| `href` | A click opens it, `http` and `https` only. On the title, a click on the title |
+| `refresh=true` | A click runs the saved command again |
+| `color` | A name or `#RGB`, `#RRGGBB`. Of two, the second. Dark ones are lightened until they can be read. With one colour for all of jpy, it is not used |
+| `sfimage` | An SF Symbol |
+| `length` | Cuts the row there. Pointing at it shows all of it |
+| `trim=false` | Keeps spaces at the start |
+| `disabled=true` | A click does nothing |
+| `dropdown=false`, `alternate=true` | The row is left out, unless it is the title |
+
+All others, such as `size`, `font` and pictures, are left out and never shown as text.
+
+**Output never decides what is run.** A row with `bash`, `shell` or `terminal` stays plain text with a small terminal sign, also when it has a link. A script can print what it got from the internet, so a click must not run it. Save such a command in Settings, where you can see it.
+
+Output counts as this format when a line after the first is only `---`, or when a line has nothing but parameters after a `|` and at least one that nobody prints by chance: `href` with an address, `color`, `refresh`, `sfimage`, `bash`, `terminal` and the like. `Free | 149 GB` and `Shoes | size=42` stay a label and its value. In this format only a percentage at the start makes a gauge, because many titles are a count.
+
+jpy runs these scripts as often as Settings says, not as their file name does, and keeps 16 KB of what they print. A script with large pictures in it may lose its last rows.
 
 ### Progress of other programs
 
@@ -280,7 +314,7 @@ A PDF keeps its text, links and pages. macOS can turn letters into others that o
 
 While it works, the closed notch shows a ring with the percentage, then a tick with the new size. For a PDF it says "Working", because macOS does not tell how far it is. If something downloads at the same time, this comes first, because you just asked for it, and the ring of the download is back right after. The open shelf shows both.
 
-A second jpy does the work with a low priority, so a damaged file cannot stop the notch, and it is ended after ten minutes without any progress. In Low Power Mode it does not wait: macOS slows the Mac down, and jpy leaves the fast cores alone. If you quit, that file is given up and nothing half done stays. It goes on when you close the shelf.
+A second jpy does the work with a low priority, so a damaged file cannot stop the notch, and it is ended after ten minutes without any progress. In Low Power Mode it does not wait: macOS slows the Mac down, and jpy leaves the fast cores alone. If you quit, that file is given up and nothing half done stays. It goes on when you close the shelf, and also when you change to a setup without the shelf.
 
 **Options:** clear after a day, a week, a month or never, keep things after you drag them out, always copy, show downloads, open while you drag a file (never, when shaken or always), and extra places to drop on: AirDrop, Copy path and Zip.
 

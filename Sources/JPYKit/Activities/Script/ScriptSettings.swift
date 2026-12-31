@@ -30,7 +30,7 @@ struct ScriptSettings: View {
         } header: {
             Text("Commands")
         } footer: {
-            SectionNote("Half a page shows the chosen command, a whole page up to four. Commands run in zsh with your account’s permissions, and only you can add them. The first line they print is large. A number from 0 to 100 at its start gives a gauge, and `label | value` on later lines gives rows. A [card](https://github.com/DevSingularity/jpy/blob/main/docs/COMPONENTS.md#cards) can show more.")
+            SectionNote("Half a page shows the chosen command, a whole page up to four. Commands run in zsh with your account’s permissions, and only you can add them. The first line they print is large. A number from 0 to 100 at its start gives a gauge, and `label | value` on later lines gives rows. A [card](https://github.com/DevSingularity/jpy/blob/main/docs/COMPONENTS.md#cards) can show more, and [scripts for xbar and SwiftBar](https://github.com/DevSingularity/jpy/blob/main/docs/COMPONENTS.md#scripts-for-xbar-and-swiftbar) work too.")
         }
         Section {
             Picker("Run every", selection: Binding { model.minutes } set: { preferences.values.scriptOptions.minutes = $0 }) {

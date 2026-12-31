@@ -23,8 +23,11 @@ struct ScriptCardView: View {
     var trailing: CGFloat = 0
     /// What a click on the title or the big fact does.
     var action: Action?
+    /// For rows that ask for it.
+    var runAgain: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
+    @FocusState private var focused: Int?
 
     private var isNarrow: Bool { columns > 2 }
 
@@ -120,57 +123,90 @@ struct ScriptCardView: View {
     }
 
     private var rows: some View {
-        FadingScroll(bleeds: true) {
-            LazyVStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(card.rows.enumerated()), id: \.offset) { _, row in ScriptCardRow(row: row) }
-                if isTruncated {
-                    Text("Output limit reached").font(.islandCaption).foregroundStyle(Theme.secondary)
+        ScrollViewReader { proxy in
+            FadingScroll(bleeds: true) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(card.rows.enumerated()), id: \.offset) { place, row in
+                        if row.startsGroup { Rectangle().fill(Theme.track).frame(height: 1).padding(.vertical, 3).accessibilityHidden(true) }
+                        ScriptCardRow(row: row, runAgain: runAgain).focused($focused, equals: place).id(place)
+                    }
+                    if isTruncated {
+                        Text("Output limit reached").font(.islandCaption).foregroundStyle(Theme.secondary)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .arrowKeys(through: card.rows.indices.filter { card.rows[$0].acts }, focus: $focused)
+            .onChange(of: focused) { if let focused { proxy.scrollTo(focused) } }
         }
     }
 }
 
 private struct ScriptCardRow: View {
     let row: ScriptCard.Row
+    let runAgain: () -> Void
     @Environment(\.openURL) private var openURL
     @State private var isHovering = false
 
+    private var label: String { row.full ?? row.label }
+
     var body: some View {
-        if let link = row.link {
-            Button { openURL(link) } label: { line }
+        if row.acts {
+            Button(action: act) { line }
                 .buttonStyle(BareButtonStyle())
                 .onHover { isHovering = $0 }
-                .accessibilityLabel(row.label)
+                .onKeyPress(.return) { act(); return .handled }
+                .accessibilityLabel(label)
                 .accessibilityValue(row.value ?? "")
-                .accessibilityAddTraits(.isLink)
+                .accessibilityAddTraits(row.link == nil ? [] : .isLink)
+                .accessibilityHint(row.link == nil ? "Runs the command again" : "")
                 // Where it leads, because the label says whatever the command wants.
-                .help("Open \(link.host(percentEncoded: false) ?? "link")")
+                .help((row.full.map { "\($0)\n" } ?? "") + (row.link.map { "Open \($0.host(percentEncoded: false) ?? "link")" } ?? "Run again"))
+        } else if row.runsCommand {
+            line.spoken(label, value: [row.value, "Does nothing here"].compactMap { $0 }.joined(separator: ", "))
+                .help("\(label)\nThis row asks to run a command. jpy only runs what you saved in Settings.")
         } else {
-            line.spoken(row.label, value: row.value ?? "").help(row.value.map { "\(row.label) | \($0)" } ?? row.label)
+            line.spoken(label, value: row.value ?? "").help(row.value.map { "\(label) | \($0)" } ?? label)
         }
+    }
+
+    private func act() {
+        if let link = row.link { openURL(link) }
+        if row.refreshes { runAgain() }
+    }
+
+    private var tint: Color {
+        if isHovering { return Theme.primary }
+        return row.dye.map { Color(ScriptDye(hex: $0, otherwise: Theme.secondary)) } ?? Theme.secondary
+    }
+
+    private var sign: String? {
+        if row.link != nil { return "arrow.up.right" }
+        return row.refreshes ? "arrow.clockwise" : row.runsCommand ? "terminal" : nil
     }
 
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(row.label)
-                .foregroundStyle(isHovering ? Theme.primary : Theme.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if row.value != nil || row.link != nil { Spacer(minLength: 0) }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if let symbol = row.symbol { Image(systemName: symbol).font(.islandCaption).frame(width: 16) }
+                Text(row.label).lineLimit(1).truncationMode(.middle)
+            }
+            .foregroundStyle(tint)
+            if row.value != nil || sign != nil { Spacer(minLength: 0) }
             if let value = row.value {
                 Text(value)
                     .foregroundStyle(Theme.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            if row.link != nil {
-                Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)).foregroundStyle(isHovering ? Theme.primary : Theme.secondary)
+            if let sign {
+                Image(systemName: sign).font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(isHovering ? Theme.primary : row.acts ? Theme.secondary : Theme.tertiary)
             }
         }
         .font(.islandBody)
-        .frame(minHeight: row.link == nil ? nil : 20)
+        .padding(.leading, CGFloat(row.indent) * 4)
+        .frame(minHeight: row.acts ? 20 : nil)
         .contentShape([.interaction, .focusEffect], .rect(cornerRadius: 6))
     }
 }

@@ -28,18 +28,23 @@ struct VoiceGate {
     private static let toOpen = 12
 
     mutating func hear(_ level: Double) {
+        voiced.append(false)
+        if voiced.count > Self.second { voiced.removeFirst() }
+        // No room is that quiet, so it only means that nobody can be heard.
+        if level.isFinite { compare(level) } else { stretch = 0 }
+        isOpen = voiced.filter { $0 }.count >= (isOpen ? 1 : Self.toOpen)
+    }
+
+    private mutating func compare(_ level: Double) {
         let before = levels.last ?? level
         levels.append(level)
         if levels.count > Self.memory { levels.removeFirst() }
         let room = max(levels.min() ?? level, Self.quietest), quiet = room + (isOpen ? Self.margins.staying : Self.margins.opening)
         let isLoud = level > max(quiet, (levels.suffix(Self.second / 2).max() ?? level) - Self.fall)
         stretch = !isLoud ? 0 : !isOpen && abs(level - before) > Self.jump ? 1 : stretch + 1
-        voiced.append(false)
-        if voiced.count > Self.second { voiced.removeFirst() }
         if stretch >= Self.syllable, sways(above: quiet) {
             for place in voiced.indices.suffix(Self.syllable) { voiced[place] = true }
         }
-        isOpen = voiced.filter { $0 }.count >= (isOpen ? 1 : Self.toOpen)
     }
 
     /// Forgets what was said, but not how loud the room is.
