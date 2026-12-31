@@ -126,7 +126,7 @@ These are all the places it keeps something:
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, TickTick, Linear and GitHub tokens. If you use the login of GitHub CLI, jpy keeps it in memory only and saves it nowhere |
 | `~/Pictures/jpy` | Zips, pictures and smaller files you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
-| The settings of Claude Code and Codex | Only if you add the lines for following sessions live: jpy's own hooks, and one copy of the file as it was. **Remove jpy’s lines** takes both out |
+| The settings of Claude Code and Codex | Only if you add the lines for following sessions live: jpy's own hooks, and one copy of the file as it was. **Remove from Claude Code** and **Remove from Codex** take both out |
 
 Only your account can open the first folder, but nothing in it is encrypted. Clipboard history is left out of backups, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing. If you follow sessions live, both tools also tell jpy what a session does, over a connection that stays on this Mac. jpy keeps the folder and the state of a session in memory, and none of what you or the tool wrote.
 

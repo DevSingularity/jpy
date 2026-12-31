@@ -118,11 +118,11 @@ Branch `parked/agent-approvals`. The newest version is `w3-waiting`, which so fa
    cp -p ~/.claude/settings.json ~/Desktop/claude-settings-before.json
    ```
 2. Follow [Before you try](#before-you-try-any-of-them), but write `w3-waiting` instead of `origin/parked/capture`. The build takes some minutes, and nobody has to watch it.
-3. In Settings, open **Agents** and turn on **Follow sessions live**. Under **Claude Code hooks**, read **What would be added**, then click **Add to file**. Agents has to be shown while closed, or open.
+3. In Settings, open **Agents** and turn on **Follow sessions live**. Under **Claude Code hooks**, read **What would be added**, then click **Add to Claude Code**. Agents has to be shown while closed, or open.
 4. Start a new session in a project that does not matter. Ask it to run `date > /tmp/jpy-try`, and switch to another app. The closed notch should name the project and say waiting.
 5. Open Agents and click the session. Its terminal should come forward. Answer there. The row should go on to **Working** and then **Done**.
 6. Quit jpy and ask the session for something else. It should go on as if nothing happened, and end without a pause.
-7. **Before you go back**, open the trial jpy again, click **Remove jpy’s lines** and turn following off. Then compare. No output means the file is as it was:
+7. **Before you go back**, open the trial jpy again, click **Remove from Claude Code** and turn following off. Then compare. No output means the file is as it was:
    ```sh
    diff ~/Desktop/claude-settings-before.json ~/.claude/settings.json
    ```

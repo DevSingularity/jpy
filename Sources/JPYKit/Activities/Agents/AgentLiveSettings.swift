@@ -86,9 +86,9 @@ private struct AgentHookSetup: View {
                 }
                 HStack {
                     if isWanted, case .success(let state) = state, state != .installed {
-                        Button(state == .partial ? "Update lines" : "Add to file") { change(adds: true) }
+                        Button(state == .partial ? "Update the lines of \(title)" : "Add to \(title)") { change(adds: true) }
                     }
-                    if isPresent { Button("Remove jpy’s lines") { change(adds: false) } }
+                    if isPresent { Button("Remove from \(title)") { change(adds: false) } }
                     if isWanted { Button(isCopied ? "Copied" : "Copy lines", action: copy) }
                 }
                 .disabled(isBusy)

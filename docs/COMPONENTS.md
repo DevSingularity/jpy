@@ -141,7 +141,7 @@ What is left of your Codex and Claude Code limits, when they reset (half a page 
 
 Recent lists the sessions of the last day and says which are still working. The menu beside each one copies the command that goes on with it in Terminal (once it is quiet), copies the path of its folder, or shows the folder in Finder.
 
-**Follow sessions live** is off to start with. Turn it on in Settings, **Agents**, and add jpy's lines to Claude Code or Codex. Settings shows them to you first. Recent then says which session waits for you, and the closed notch names its project. A click goes to its terminal, and you answer there: jpy cannot allow or deny anything. Your sessions never wait for jpy, also when it is closed, hangs or is gone. A sound is there if you want one. **Remove jpy’s lines** gives you the file back as it was.
+**Follow sessions live** is off to start with. Turn it on in Settings, **Agents**, and add jpy's lines to Claude Code or Codex. Settings shows them to you first. Recent then says which session waits for you, and the closed notch names its project. A click goes to its terminal, and you answer there: jpy cannot allow or deny anything. Your sessions never wait for jpy, also when it is closed, hangs or is gone. A sound is there if you want one. **Remove from Claude Code** or **Remove from Codex** gives you the file back as it was.
 
 Moved the folder of Codex or Claude Code, or more than one account? Add each folder in Settings, **Agents**, and give it a name. Each one then has its own tab, limits and tokens.
 
