@@ -25,6 +25,20 @@ import Testing
         #expect(try await redirect(ReleaseFeed.session, from: github, to: "https://api.github.com/repositories/1") != nil)
     }
 
+    /// A new service is a new address, and the README has to say so.
+    @Test func theReadmeNamesTheAddressOfEveryTaskService() async throws {
+        let readme = try String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../README.md"), encoding: .utf8)
+        let services = ConnectorID.allCases.filter { $0.tasks != nil }
+        #expect(services.map(\.title) == ["Todoist", "TickTick", "Linear"])
+        for service in services {
+            let asked = AskedHosts(), connect = try #require(service.tasks)
+            _ = try? await connect("secret", asked).today(TaskQuery(now: Date(), calendar: .current, includesDone: true, includesAhead: true))
+            let hosts = await asked.hosts
+            #expect(hosts.count == 1, "\(service.title) asks \(hosts)")
+            for host in hosts { #expect(readme.contains("| `\(host)` | You connected \(service.title) |")) }
+        }
+    }
+
     /// It is a tool of macOS, so its address is in none of jpy's own files.
     @Test func theReadmeSaysThatTheSpeedTestAsksApple() throws {
         let readme = try String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../README.md"), encoding: .utf8)
@@ -50,6 +64,15 @@ import Testing
         let session = URLSession(configuration: configuration), request = URLRequest(url: try #require(URL(string: "https://example.com")))
         #expect(try await session.answer(to: request, limit: LongAnswer.size).0.count == LongAnswer.size)
         await #expect(throws: URLError.self) { try await session.answer(to: request, limit: LongAnswer.size - 1) }
+    }
+}
+
+private actor AskedHosts: TaskTransport {
+    private(set) var hosts: Set<String> = []
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if let host = request.url?.host() { hosts.insert(host) }
+        throw URLError(.notConnectedToInternet)
     }
 }
 

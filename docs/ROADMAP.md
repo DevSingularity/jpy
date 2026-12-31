@@ -16,7 +16,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 |---|---|---|
 | Calendar | Next event, join the call, quick add | macOS Calendar, Google through macOS, calendar links |
 | Weather, Timer, Shelf, Agents, System, Mirror | First release | |
-| Tasks | Today's list, tick things off | Reminders, Todoist, Linear |
+| Tasks | Today's list, tick things off | Reminders, Todoist, TickTick, Linear |
 | Pull requests | What waits for you, and whether checks pass | GitHub |
 | Clipboard | Recent copies, on this Mac only | |
 | Notes | Quick notes and checklists that are always there | |

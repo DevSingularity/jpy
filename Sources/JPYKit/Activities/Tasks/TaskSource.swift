@@ -13,7 +13,7 @@ protocol TaskSource: Sendable {
 
 /// Never carries server text, so a token cannot reach the screen or a log.
 enum TaskFailure: Error, Equatable {
-    case refused, forbidden, missingToken, offline, unreadable, notFound, noList, repeats
+    case refused, forbidden, missingToken, offline, unreadable, notFound, noList, fullList, repeats
     case rateLimited(until: Date)
     case server(status: Int)
 
@@ -37,6 +37,7 @@ enum TaskFailure: Error, Equatable {
         case .unreadable: "\(source.title) gave an unexpected answer."
         case .notFound: "\(source.title) no longer has this task."
         case .noList: "That list is gone. Choose another one."
+        case .fullList: "That list is full. \(source.title) takes no more tasks in it."
         case .repeats: "This task repeats now. Change its date in \(source.title)."
         case .rateLimited(let until):
             "\(source.title) asked for a pause until \(until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)))."

@@ -489,7 +489,16 @@ enum Renderer {
                       size: CGSize(width: 560, height: 300), to: folder.appending(path: "connect-\(name)\(isDark ? "" : "-light").png"), isDark: isDark)
             }
         }
+        for isHalf in [true, false] {
+            let services = demoServices()
+            services.tasks.showDemoTickTick()
+            services.preferences.values.pages = [Page(left: .tasks, right: isHalf ? .timer : nil)]
+            services.state.phase = .open
+            write(NotchRootView(services: services).frame(width: 760, height: 240).background(alignment: .top) { Desktop() },
+                  size: CGSize(width: 760, height: 240), to: folder.appending(path: "tasks-ticktick\(isHalf ? "-half" : "").png"))
+        }
         row("github", .github)
+        row("ticktick", .ticktick)
         row("github-failed", .github, failure: GitHubCLI.Failure.noLogin.text)
         for isHalf in [true, false] {
             for (name, failure) in [("cli", PullFailure.cli(.noLogin)), ("cli-old", .cli(.tooOld))] {

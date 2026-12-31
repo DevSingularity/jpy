@@ -11,4 +11,4 @@ The tests cover what a machine can prove. These ten things need a person at a re
 7. **Mirror:** open Mirror from Search, allow the camera, and you should see yourself, and the green camera light should go out when you close it.
 8. **Teleprompter in a call:** turn on **Hide from screen sharing**, open the script in a window and share your whole screen, and you should see the script while the others do not.
 9. **Teleprompter by voice:** choose **Follow my voice**, allow the microphone and speech recognition, read aloud and stop halfway, and the script should keep up with you and wait when you stop.
-10. **Accounts:** connect Todoist, Linear or GitHub, and your own tasks or pull requests should appear, and a Todoist task you tick off in jpy should be done there too.
+10. **Accounts:** connect Todoist, TickTick, Linear or GitHub, and your own tasks or pull requests should appear, and a Todoist or TickTick task you tick off in jpy should be done there too.

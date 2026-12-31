@@ -774,4 +774,15 @@ extension TasksModel {
         lists = TasksDemo.lists(on: day, calendar: calendar)
         demoSources = ConnectorID.allCases.filter { lists[$0] != nil }
     }
+
+    /// One service with more tasks than it hands out at once, and long names.
+    func showDemoTickTick() {
+        let place = TaskPlace(source: .ticktick, key: "inbox", title: "Eingang", isDefault: true)
+        let titles = ["Steuererklärung für das vergangene Jahr abgeben", "Geburtstagsgeschenk für Großmutter besorgen", "Zahnarzttermin bestätigen", "Paket abholen"]
+        let items = titles.enumerated().map { index, title in
+            TaskItem(source: .ticktick, key: title, title: title, due: index == 0 ? .day(now.addingTimeInterval(-86_400)) : .time(now.addingTimeInterval(Double(index) * 5400)),
+                     priority: index == 0 ? .high : .none, place: place.id)
+        }
+        (lists, demoSources) = ([.ticktick: TaskList(items: items, places: [place], hasMore: true)], [.ticktick])
+    }
 }

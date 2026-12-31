@@ -15,7 +15,7 @@ struct ConnectorID: Identifiable, Hashable, Sendable {
     }
 
     /// In the order people see them.
-    static let allCases: [ConnectorID] = [.googleCalendar, .calendarLink, .reminders, .todoist, .linear, .github]
+    static let allCases: [ConnectorID] = [.googleCalendar, .calendarLink, .reminders, .todoist, .ticktick, .linear, .github]
 
     /// Names its token in the Keychain, and its lists in the options. It can never change.
     let rawValue: String

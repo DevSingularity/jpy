@@ -75,13 +75,15 @@ During a focus round, alerts from Agents, Pull requests and Countdowns and low d
 
 ![Tasks](images/tasks.jpg)
 
-Today's tasks from Reminders, Todoist and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
+Today's tasks from Reminders, Todoist, TickTick and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
 
 Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Click **left today** to move everything from earlier days to today, or all that is left to tomorrow, in one go. Repeating tasks keep their own dates. Click the calendar beside **left today** for the next seven days and tasks without a date, and again for today. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
 
 **Options:** which lists to show, group by time or list, sort by due date or priority, overdue first, show what you finished today, where new tasks go and when they are due, and how many are left or what is next while closed.
 
-**Needs:** Reminders permission, or a personal token for Todoist or Linear. Tokens are kept in the Keychain. Real Todoist and Linear accounts have not been tried by hand yet.
+**Needs:** Reminders permission, or a personal token for Todoist, TickTick or Linear. Tokens are kept in the Keychain. Real Todoist and Linear accounts have not been tried by hand yet.
+
+**TickTick:** make the token on ticktick.com, under **Settings**, **Account**, **API Token**. TickTick hands out 200 tasks at a time, so with that many jpy says that there may be more. Tasks over several days show from their first day and keep their length when you move them. Nobody has tried this with a real account: it follows TickTick's own documentation, which does not say how it counts the last day of a task over several whole days. If the connection drops just while you add a task, trying again can add it twice. The Chinese service Dida365 is not included.
 
 ## Clocks
 
