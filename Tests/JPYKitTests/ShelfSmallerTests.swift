@@ -187,7 +187,7 @@ import Testing
     // MARK: What stays as it is
 
     @Test func whatCannotGetSmallerLeavesNothingBehind() async throws {
-        let locked = folder.appending(path: "Locked.pdf"), junk = Data((0..<4000).map { _ in UInt8.random(in: 0...255) })
+        let locked = folder.appending(path: "Locked.pdf"), junk = Data(String(repeating: "Not what its name says. ", count: 200).utf8)
         #expect(PDFDocument(url: try document("Open.pdf", side: 200))?.write(to: locked, withOptions: [.userPasswordOption: "a", .ownerPasswordOption: "b"]) == true)
         for name in ["Junk.pdf", "Junk.mov", "Junk.mp3"] { try junk.write(to: folder.appending(path: name)) }
         try Data().write(to: folder.appending(path: "Empty.mp4"))
