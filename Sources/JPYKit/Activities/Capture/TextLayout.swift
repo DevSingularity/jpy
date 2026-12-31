@@ -64,25 +64,39 @@ enum TextLayout {
     /// Short cells on both sides are a table, which reads better row by row.
     private static func columns(in rows: ArraySlice<Row>, height: CGFloat) -> (rows: Int, gutter: CGFloat)? {
         var best: (Int, CGFloat)?
-        for count in 3...max(3, rows.count) where count <= rows.count {
-            let all = rows.prefix(count).flatMap(\.fragments)
-            guard let gutter = gutter(in: all, height: height) else {
+        var all: [TextFragment] = [], covered: [ClosedRange<CGFloat>] = [], longOnes = 0
+        for (index, row) in rows.enumerated() {
+            all += row.fragments
+            covered = merged(covered + row.fragments.map { $0.frame.minX...$0.frame.maxX })
+            longOnes += row.fragments.count { $0.text.count >= prose }
+            // Two sides of prose have at least two long pieces each. Tables stop here, which keeps a full display quick.
+            guard index >= 2, longOnes >= 4 else { continue }
+            guard let gutter = gutter(between: covered, height: height) else {
                 if best != nil { break }
                 continue
             }
             let sides: [[TextFragment]] = [all.filter { $0.frame.midX < gutter }, all.filter { $0.frame.midX >= gutter }]
-            if sides.allSatisfy({ (side: [TextFragment]) -> Bool in side.count >= 3 && median(side.map { CGFloat($0.text.count) }) >= 18 }) { best = (count, gutter) }
+            if sides.allSatisfy({ (side: [TextFragment]) -> Bool in side.count >= 3 && median(side.map { CGFloat($0.text.count) }) >= CGFloat(prose) }) { best = (index + 1, gutter) }
         }
         return best
     }
 
-    private static func gutter(in fragments: [TextFragment], height: CGFloat) -> CGFloat? {
-        var edge = -CGFloat.infinity
+    /// Letters in a piece of running text.
+    private static let prose = 18
+
+    /// From left to right, without overlaps.
+    private static func merged(_ spans: [ClosedRange<CGFloat>]) -> [ClosedRange<CGFloat>] {
+        spans.sorted { $0.lowerBound < $1.lowerBound }.reduce(into: []) { (all: inout [ClosedRange<CGFloat>], span: ClosedRange<CGFloat>) in
+            if let last = all.last, span.lowerBound <= last.upperBound { all[all.count - 1] = last.lowerBound...max(last.upperBound, span.upperBound) } else { all.append(span) }
+        }
+    }
+
+    /// The middle of the widest empty strip.
+    private static func gutter(between covered: [ClosedRange<CGFloat>], height: CGFloat) -> CGFloat? {
         var widest: (gap: CGFloat, middle: CGFloat)?
-        for frame in fragments.map(\.frame).sorted(by: { $0.minX < $1.minX }) {
-            let gap = frame.minX - edge
-            if edge > -.infinity, gap > height, gap > widest?.gap ?? 0 { widest = (gap, edge + gap / 2) }
-            edge = max(edge, frame.maxX)
+        for (left, right) in zip(covered, covered.dropFirst()) {
+            let gap = right.lowerBound - left.upperBound
+            if gap > height, gap > widest?.gap ?? 0 { widest = (gap, left.upperBound + gap / 2) }
         }
         return widest?.middle
     }

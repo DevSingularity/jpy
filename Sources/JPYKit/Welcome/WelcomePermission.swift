@@ -3,7 +3,7 @@ import EventKit
 
 /// Something macOS asks about before a component can work.
 enum WelcomePermission: String, CaseIterable, Identifiable {
-    case calendar, reminders, accessibility, camera
+    case calendar, reminders, accessibility, camera, screen
 
     enum Status: Equatable { case notAsked, granted, denied }
 
@@ -17,6 +17,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
             case .reminders: used.contains(.tasks)
             case .accessibility: used.contains(.windows) || pastes(values) || values.replacesSystemAlerts
             case .camera: used.contains(.mirror)
+            case .screen: used.contains(.capture)
             }
         }
     }
@@ -29,6 +30,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         case .reminders: "Reminders"
         case .accessibility: AppAccess.system.name
         case .camera: "Camera"
+        case .screen: CaptureAccess.name
         }
     }
 
@@ -38,6 +40,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         case .reminders: "checklist"
         case .accessibility: "accessibility"
         case .camera: "web.camera.fill"
+        case .screen: ActivityID.capture.symbol
         }
     }
 
@@ -45,6 +48,8 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
     func reason(for values: PreferenceValues, status: Status = .notAsked) -> String {
         switch self {
         case .accessibility where status == .denied: AppAccess.system.howTo
+        case .screen where status == .denied: "Turn on jpy in the list that opens, then open jpy again. Already on? Remove it there with −, then add it again."
+        case .screen: "Grabs text and pictures from your screen, only when you ask for it. Capture cannot work without it."
         case .calendar: "Shows your events and adds the ones you type. Without it, Calendar stays empty."
         case .reminders: "Shows today's reminders and ticks them off. You can use \(ActivityID.tasks.connectors.filter { $0.tasks != nil }.map(\.title).spokenList(.or)) instead."
         case .camera: "Mirror shows your picture. The camera is on only while you look at it."
@@ -65,6 +70,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         case .reminders: page = "Privacy_Reminders"
         case .accessibility: return AppAccess.system.settingsPage
         case .camera: page = "Privacy_Camera"
+        case .screen: return CaptureAccess.settingsPage
         }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)")!
     }
@@ -89,6 +95,7 @@ struct WelcomeAccess {
                 case .notDetermined: .notAsked
                 default: .denied
                 }
+            case .screen: CaptureAccess.system.isGranted() ? .granted : .notAsked
             }
         } request: { permission in
             switch permission {
@@ -96,6 +103,7 @@ struct WelcomeAccess {
             case .reminders: await services.tasks.requestAccess()
             case .accessibility: services.windows.requestAccess()
             case .camera: _ = await CameraAccess.system.request()
+            case .screen: CaptureAccess.system.ask()
             }
         }
     }

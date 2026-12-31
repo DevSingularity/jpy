@@ -25,7 +25,7 @@ extension ActivityID {
         case .devices: ComponentNeed(text: "Needs Bluetooth access only to connect headphones.", question: "macOS asks when you press Connect.")
         case .system: ComponentNeed(text: "Needs the internet only for the speed test.")
         case .timer: ComponentNeed(text: "Needs Calendar only to keep your rounds there.", question: "macOS asks when you switch that on in Settings.")
-        case .capture: ComponentNeed(text: "Needs Screen Recording.", question: "macOS asks the first time you capture.")
+        case .capture: ComponentNeed(text: "Needs \(CaptureAccess.name).", question: "macOS asks the first time you capture.")
         case .shelf, .notes, .clocks, .countdown: nil
         }
     }

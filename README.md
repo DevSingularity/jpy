@@ -128,7 +128,7 @@ These are all the places it keeps something:
 | `~/Pictures/jpy` | Zips, pictures and smaller files you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
 
-Only your account can open the first folder, but nothing in it is encrypted. Clipboard history is left out of backups, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing.
+Only your account can open the first folder, but nothing in it is encrypted. Clipboard history and the pictures from Capture are left out of Time Machine, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing.
 
 ### Permissions
 
@@ -164,7 +164,7 @@ Because jpy is not notarized, macOS also forgets Accessibility after an update, 
 
 ## Back up, or move to another Mac
 
-In Settings, **General**, click **Save a backup…**. One file holds your settings, notes, scripts, countdowns, saved links, snippets, picked colours and focus times. It is not locked, so keep it somewhere only you can open. Your clipboard history, the shelf and connected accounts are not in it.
+In Settings, **General**, click **Save a backup…**. One file holds your settings, notes, scripts, countdowns, saved links, snippets, picked colours and focus times. It is not locked, so keep it somewhere only you can open. Your clipboard history, the shelf, captured pictures and connected accounts are not in it.
 
 On the other Mac, open jpy and click **Open a backup…** in the same place. It replaces what is there, after keeping a backup of that in jpy's folder. jpy quits, and you open it again. Then connect your accounts, and allow what General lists. Open only backups you made yourself, because one can hold commands that jpy runs.
 

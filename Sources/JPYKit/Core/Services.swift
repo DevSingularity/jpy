@@ -254,6 +254,7 @@ final class Services {
         tasks.startFocus = { [weak self] in self?.focus(on: $0) }
         system.speed.ended = { [weak self] in self?.speedTestEnded($0) }
         tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
+        capture.reveal = { [weak self] in self?.reveal(.capture) }
         capture.announce = { [hud] event, seconds in
             hud.show(event, for: seconds)
             AccessibilityNotification.Announcement(event.text).post()

@@ -9,6 +9,7 @@ public enum JPYApp {
     /// `--render <dir>` writes every screen as PNG with sample data, `--film <dir>` every frame of its movements. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
         ClipboardImageReader.answer(arguments)
+        CaptureReader.answer(arguments)
         ShelfSmallerProcess.answer(arguments)
         // Info.plist sets it for the memory of jpy, which has read it by now. The commands of a Script component run without it.
         unsetenv("MallocSpaceEfficient")
@@ -161,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.windows.pauseShortcuts = pause
         services.capture.pauseShortcuts = pause
         services.capture.closePanel = { [weak self] in self?.notch?.close() }
+        services.capture.openSettings = { [weak self] in self?.showSettings(.component(.capture)) }
         services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.bring = { [weak self] activity in
@@ -236,6 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.preferences.flush()
         feedback?.model.save()
         ScriptRunner.commands.endAll()
+        services.capture.callOff()
         // Notices an answer given since the start, for after the next update.
         if notch != nil, !services.isDemo { AccessMemory.shared.refresh() }
     }

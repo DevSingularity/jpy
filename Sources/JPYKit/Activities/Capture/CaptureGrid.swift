@@ -9,7 +9,7 @@ struct CaptureGrid: View {
     @FocusState private var focused: URL?
 
     var body: some View {
-        FadingScroll {
+        FadingScroll(bleeds: true) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
                 ForEach(model.pictures) { CaptureCard(picture: $0, model: model, focused: $focused) }
             }
@@ -73,8 +73,7 @@ private struct CaptureCard: View {
     }
 
     private func copy() {
-        model.copy(picture)
-        hasCopied = true
+        hasCopied = model.copy(picture)
     }
 }
 

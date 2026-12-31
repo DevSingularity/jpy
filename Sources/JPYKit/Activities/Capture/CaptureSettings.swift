@@ -56,16 +56,16 @@ struct CaptureSettings: View {
                 Text("Include the pointer")
                 Text("Only in pictures of the whole screen.")
             }
-            Picker("Keep on the tile", selection: options.kept) {
-                ForEach(CaptureOptions.keepChoices, id: \.self) { Text($0 == 0 ? "None" : "Last \($0)").tag($0) }
-            }
+            ConfirmingPicker(title: "Keep on the tile", options: CaptureOptions.keepChoices.map { ($0, $0 == 0 ? "None" : "Last \($0)") }, selection: options.kept,
+                             removals: model.excess, noun: ("older picture", "older pictures"), verb: "Delete")
+                .onChange(of: options.wrappedValue.kept) { model.prune() }
             if !model.stored.isEmpty {
                 Button("Delete kept pictures", role: .destructive) { confirmsDelete = true }
-                    .confirmationDialog("Delete the \(model.stored.count) pictures kept by Capture?", isPresented: $confirmsDelete) {
+                    .confirmationDialog("Delete the \(model.stored.count == 1 ? "picture" : "\(model.stored.count) pictures") kept by Capture?", isPresented: $confirmsDelete) {
                         Button("Delete", role: .destructive, action: model.removeAll)
                     } message: { Text("Pictures on the shelf or in your folder stay.") }
             }
-        } header: { Text("Pictures") } footer: { SectionNote("Text you grab is never kept as a picture. Everything is read on this Mac.") }
+        } header: { Text("Pictures") } footer: { SectionNote("Kept pictures are not encrypted, and Time Machine leaves them out. Text you grab is never kept as a picture. Everything is read on this Mac.") }
     }
 
     private var shortcuts: some View {

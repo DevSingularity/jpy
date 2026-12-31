@@ -25,18 +25,23 @@ enum ClipboardImageReader {
     /// macOS keeps 75 MB of models in a process that has read one picture, until it ends. So a second jpy reads it and is gone.
     static func readApart(_ image: URL, within limit: DispatchTimeInterval, helper: URL?) async -> Reading {
         guard let helper else { return await read(image, within: limit) }
-        return await withCheckedContinuation { done in
+        return await ask(helper, [option, image.path], on: queue, .utility).flatMap { try? JSONDecoder().decode(Reading.self, from: $0) } ?? Reading()
+    }
+
+    /// What the second jpy prints. nil when it could not start.
+    static func ask(_ helper: URL, _ arguments: [String], on queue: DispatchQueue, _ quality: QualityOfService) async -> Data? {
+        await withCheckedContinuation { done in
             queue.async {
                 let process = Process(), pipe = Pipe()
                 process.executableURL = helper
-                process.arguments = [option, image.path]
-                process.qualityOfService = .utility
+                process.arguments = arguments
+                process.qualityOfService = quality
                 process.standardOutput = pipe
                 process.standardError = FileHandle.nullDevice
-                guard (try? process.run()) != nil else { return done.resume(returning: Reading()) }
+                guard (try? process.run()) != nil else { return done.resume(returning: nil) }
                 let answer = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
-                done.resume(returning: (try? JSONDecoder().decode(Reading.self, from: answer)) ?? Reading())
+                done.resume(returning: answer)
             }
         }
     }

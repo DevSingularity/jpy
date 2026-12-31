@@ -23,8 +23,28 @@ struct CaptureStore {
             .sorted { ($0.date, $0.name) > ($1.date, $1.name) }
     }
 
-    func add(_ data: Data, format: CaptureOptions.Format, at date: Date) throws {
+    /// Pictures of a screen can show anything, so only this account can open them and Time Machine leaves them out.
+    private func prepareFolder() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var values = URLResourceValues(), folder = folder
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+    }
+
+    private static let draftName = ".draft"
+
+    /// Where the next picture is written before anybody decided to keep it. Hidden, so it never is in the list.
+    /// Ones a crash left behind go first.
+    func draft(_ format: CaptureOptions.Format) throws -> URL {
+        try prepareFolder()
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where file.lastPathComponent.hasPrefix(Self.draftName) { removeDraft(file) }
+        return folder.appending(path: "\(Self.draftName)-\(UUID().uuidString).\(format.fileExtension)")
+    }
+
+    func removeDraft(_ file: URL) { try? FileManager.default.removeItem(at: file) }
+
+    func add(_ data: Data, format: CaptureOptions.Format, at date: Date) throws {
+        try prepareFolder()
         try Self.write(data, into: folder, format: format, at: date)
     }
 

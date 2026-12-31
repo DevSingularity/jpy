@@ -24,11 +24,11 @@ struct CaptureView: View {
         if model.phase == .reading {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Reading").font(.islandBody).foregroundStyle(Theme.secondary)
+                Text("Loading text").font(.islandBody).foregroundStyle(Theme.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let problem = model.problem {
-            Notice(symbol: "exclamationmark.triangle.fill", title: problem.message, actionTitle: "OK", action: model.dismissProblem)
+            CaptureTrouble(problem: problem, model: model)
         } else if let reading = model.reading {
             HStack(spacing: 18) {
                 CaptureReadingCard(reading: reading, model: model, isAlone: size == .half || !hasPictures)
@@ -39,6 +39,26 @@ struct CaptureView: View {
         } else {
             Notice(symbol: ActivityID.capture.symbol, title: "Nothing captured yet", message: "Select text in any picture, video or slide.\nIt lands on your clipboard.")
         }
+    }
+}
+
+/// Something went wrong, with the step that helps.
+private struct CaptureTrouble: View {
+    let problem: CaptureModel.Problem
+    let model: CaptureModel
+
+    var body: some View {
+        if problem == .notSaved {
+            notice("Choose a folder", other: ("OK", model.dismissProblem)) { model.openSettings() }
+        } else if model.last != nil, problem != .notKept {
+            notice("Try again", other: ("OK", model.dismissProblem)) { model.tryAgain() }
+        } else {
+            notice("OK") { model.dismissProblem() }
+        }
+    }
+
+    private func notice(_ step: String, other: (title: String, action: () -> Void)? = nil, action: @escaping () -> Void) -> Notice {
+        Notice(symbol: "exclamationmark.triangle.fill", title: problem.message, message: problem.detail, actionTitle: step, action: action, other: other)
     }
 }
 
@@ -77,7 +97,7 @@ private struct CaptureBar: View {
     @ViewBuilder
     private var delay: some View {
         if case .waiting(let left) = model.phase {
-            Button { model.cancel() } label: { chip("\(left)", tint: Theme.cyan) }
+            Button { model.callOff() } label: { chip("\(left)", tint: Theme.cyan) }
                 .buttonStyle(ChipStyle(radius: 14))
                 .help("Cancel")
                 .accessibilityLabel("Cancel, \(left) seconds left")
@@ -114,7 +134,7 @@ private struct CapturePermission: View {
 
     var body: some View {
         Notice(symbol: "lock.fill", title: model.problem?.message ?? "macOS has to allow this first",
-               message: "Turn on jpy under Screen Recording, then reopen it.\nOr press ⌃⇧⌘4, select, then click Read it.",
+               message: "Turn on jpy in the list that opens, then reopen jpy.\nOr press ⌃⇧⌘4, select, then click Read it.",
                actionTitle: "Open System Settings", action: { openURL(CaptureAccess.settingsPage) }, other: ("Read it", model.readClipboard))
     }
 }

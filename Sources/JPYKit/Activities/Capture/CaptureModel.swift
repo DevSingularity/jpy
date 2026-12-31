@@ -8,17 +8,22 @@ final class CaptureModel: ActivityModel {
     }
 
     enum Problem: Equatable {
-        case noText, noCode, noPicture, notTaken, notSaved
+        case noText, noCode, noPicture, notTaken, notRead, notKept, notSaved
 
         var message: String {
             switch self {
             case .noText: "No text there"
             case .noCode: "No code there"
             case .noPicture: "No picture on the clipboard"
-            case .notTaken: "Could not capture"
-            case .notSaved: "Could not save it"
+            case .notTaken: "Could not take the picture"
+            case .notRead: "Could not read it"
+            case .notKept: "Could not keep it on the tile"
+            case .notSaved: "Could not save to the folder"
             }
         }
+
+        /// Where the picture went instead.
+        var detail: String? { self == .notSaved ? "The picture is on your clipboard." : nil }
     }
 
     let preferences: Preferences
@@ -26,6 +31,8 @@ final class CaptureModel: ActivityModel {
     /// The last thing that was read, until it is dismissed or a picture is taken.
     private(set) var reading: CaptureReading?
     private(set) var problem: Problem?
+    /// What to do again when that failed. nil for a picture taken earlier.
+    private(set) var last: CaptureAction?
     /// Someone tried to capture and macOS does not allow it.
     private(set) var needsPermission = false
     private(set) var stored: [CapturePicture] = []
@@ -36,6 +43,9 @@ final class CaptureModel: ActivityModel {
     @ObservationIgnored var closePanel: () -> Void = {}
     /// Shows a few words beside the camera for some seconds.
     @ObservationIgnored var announce: (HUDEvent, Double) -> Void = { _, _ in }
+    /// Brings the tile on screen, for what is too much for the space beside the camera.
+    @ObservationIgnored var reveal: () -> Void = {}
+    @ObservationIgnored var openSettings: () -> Void = {}
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
 
     @ObservationIgnored private let tool: any CaptureTaking
@@ -71,7 +81,7 @@ final class CaptureModel: ActivityModel {
     }
 
     func escape() -> Bool {
-        if case .waiting = phase { cancel(); return true }
+        if callOff() { return true }
         guard needsPermission || problem != nil else { return false }
         (needsPermission, problem) = (false, nil)
         return true
@@ -85,9 +95,9 @@ final class CaptureModel: ActivityModel {
     }
 
     /// Fixed states for rendering.
-    func loadDemo(reading: CaptureReading?, needsPermission: Bool = false, problem: Problem? = nil, phase: Phase = .idle, isEmpty: Bool = false) {
+    func loadDemo(reading: CaptureReading?, needsPermission: Bool = false, problem: Problem? = nil, last: CaptureAction? = nil, phase: Phase = .idle, isEmpty: Bool = false) {
         loadDemo()
-        (self.reading, self.needsPermission, self.problem, self.phase) = (reading, needsPermission, problem, phase)
+        (self.reading, self.needsPermission, self.problem, self.last, self.phase) = (reading, needsPermission, problem, last, phase)
         if isEmpty { stored = [] }
     }
 
@@ -97,26 +107,31 @@ final class CaptureModel: ActivityModel {
     @discardableResult
     func perform(_ action: CaptureAction) -> Bool {
         guard !isDemo else { return true }
-        // Asking for another one during the countdown calls it off.
-        if case .waiting = phase { cancel(); return true }
-        guard phase == .idle else { return true }
+        // Asking for another one calls off the one that waits.
+        guard !callOff(), phase == .idle else { return true }
         needsPermission = false
         if !access.isGranted() {
             access.ask()
             needsPermission = !access.isGranted()
             guard !needsPermission else { return false }
         }
-        problem = nil
+        (problem, last) = (nil, action)
         closePanel()
         let options = options
         run { await $0.capture(action, options) }
         return true
     }
 
-    func cancel() {
-        work?.cancel()
-        work = nil
-        phase = .idle
+    /// Ends a countdown or a selection. What was selected is still read.
+    @discardableResult
+    func callOff() -> Bool {
+        switch phase {
+        case .idle, .reading: return false
+        case .waiting, .selecting:
+            work?.cancel()
+            (work, phase) = (nil, .idle)
+            return true
+        }
     }
 
     /// Waits for what is running.
@@ -137,16 +152,21 @@ final class CaptureModel: ActivityModel {
             phase = .selecting
             if action == .screen { try await pause(.seconds(Theme.settle)) }
         } catch { return }
-        let outcome = await tool.take(action, options: options)
-        guard !Task.isCancelled else {
-            if case .taken(let file) = outcome { try? FileManager.default.removeItem(at: file) }
-            return
-        }
+        guard let draft = try? store.draft(action.format(options)) else { return fail(.notTaken) }
+        defer { store.removeDraft(draft) }
+        let outcome = await tool.take(action, options: options, to: draft)
+        guard !Task.isCancelled else { return }
         switch outcome {
         case .cancelled: break
+        case .failed where !access.isGranted():
+            // Taken back while jpy runs.
+            needsPermission = true
+            reveal()
         case .failed: fail(.notTaken)
-        case .taken(let file):
-            if action.isPicture { keep(file, options) } else { await read(file, as: action == .code ? .code : .text, isTemporary: true) }
+        case .taken:
+            // Out of the picture no longer, while it is saved.
+            phase = .reading
+            if action.isPicture { await keep(draft, options) } else { await read(draft, as: action == .code ? .code : .text) }
         }
     }
 
@@ -162,32 +182,36 @@ final class CaptureModel: ActivityModel {
 
     // MARK: Reading
 
-    private func read(_ file: URL, as mode: CaptureReader.Mode, isTemporary: Bool) async {
+    private func read(_ file: URL, as mode: CaptureReader.Mode) async {
         phase = .reading
-        let result = await CaptureReader.read(file, as: mode, joinsLines: options.joinsLines)
-        if isTemporary { try? FileManager.default.removeItem(at: file) }
-        guard !Task.isCancelled else { return }
-        guard let result else { return fail(mode == .code ? .noCode : .noText) }
-        reading = result
-        copy(result)
-        say(Self.firstWords(result.text), symbol: result.kind == .code ? "qrcode" : "text.viewfinder", for: 3)
+        switch await CaptureReader.read(file, as: mode, joinsLines: options.joinsLines, helper: ClipboardImageReader.helper) {
+        case .failed: fail(.notRead)
+        case .nothing: fail(mode == .code ? .noCode : .noText)
+        case .found(let result):
+            reading = result
+            // Nobody can see what a code says before it is read, so it is shown and not copied.
+            if result.kind == .code { reveal() } else { copy(result) }
+            say(Self.firstWords(result.text), symbol: result.kind == .code ? "qrcode" : "text.viewfinder", for: 3)
+        }
     }
 
     /// Text from a picture taken earlier.
     func readText(in picture: CapturePicture) {
         guard !isDemo, phase == .idle else { return }
-        problem = nil
-        run { await $0.read(picture.url, as: .text, isTemporary: false) }
+        (problem, last) = (nil, nil)
+        run { await $0.read(picture.url, as: .text) }
     }
 
     /// Works without any permission, because macOS made the picture.
     func readClipboard() {
         guard !isDemo, phase == .idle else { return }
-        problem = nil
+        (problem, last) = (nil, nil)
         guard let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) else { return fail(.noPicture) }
-        let file = FileManager.default.temporaryDirectory.appending(path: "jpy-\(UUID().uuidString)")
-        guard (try? data.write(to: file)) != nil else { return fail(.noPicture) }
-        run { await $0.read(file, as: .text, isTemporary: true) }
+        guard let draft = try? store.draft(.png), (try? data.write(to: draft)) != nil else { return fail(.notRead) }
+        run {
+            await $0.read(draft, as: .text)
+            $0.store.removeDraft(draft)
+        }
     }
 
     func copy(_ reading: CaptureReading) {
@@ -198,42 +222,71 @@ final class CaptureModel: ActivityModel {
     func dismissReading() { reading = nil }
     func dismissProblem() { problem = nil }
 
-    // MARK: Pictures
-
-    private func keep(_ file: URL, _ options: CaptureOptions) {
-        defer { try? FileManager.default.removeItem(at: file) }
-        guard let data = try? Data(contentsOf: file) else { return fail(.notTaken) }
-        let now = Date()
-        reading = nil
-        do {
-            if options.kept > 0 {
-                try store.add(data, format: options.format, at: now)
-                store.prune(to: options.kept)
-                stored = store.load()
-            }
-            switch options.destination {
-            case .clipboard: copy(data)
-            case .shelf: ShelfInbox.send(data, named: "\(CaptureStore.name(at: now)).\(options.format.fileExtension)", through: inbox)
-            case .folder: try CaptureStore.write(data, into: options.folderURL, format: options.format, at: now)
-            }
-        } catch { return fail(.notSaved) }
-        say(options.destination.confirmation, symbol: "photo", for: 2)
+    func tryAgain() {
+        problem = nil
+        last.map { _ = perform($0) }
     }
 
-    /// As a PNG, which every app can paste.
-    private func copy(_ data: Data) {
-        guard let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) else { return }
+    // MARK: Pictures
+
+    private func keep(_ file: URL, _ options: CaptureOptions) async {
+        // Large displays make pictures of many megabytes.
+        guard let (data, png) = await Task.detached(operation: { (try? Data(contentsOf: file)).map { ($0, Self.png($0)) } }).value else { return fail(.notTaken) }
+        let now = Date()
+        reading = nil
+        // The picture goes where it was asked to, even when the tile cannot keep it.
+        let isKept = options.kept == 0 || (try? store.add(data, format: options.format, at: now)) != nil
+        prune()
+        switch options.destination {
+        case .clipboard: copy(png)
+        case .shelf: ShelfInbox.send(data, named: "\(CaptureStore.name(at: now)).\(options.format.fileExtension)", through: inbox)
+        case .folder:
+            guard (try? CaptureStore.write(data, into: options.folderURL, format: options.format, at: now)) != nil else {
+                copy(png)
+                return fail(.notSaved)
+            }
+        }
+        isKept ? say(options.destination.confirmation, symbol: "photo", for: 2) : fail(.notKept)
+    }
+
+    /// Which every app can paste.
+    nonisolated private static func png(_ data: Data) -> Data? {
+        data.starts(with: [0x89, 0x50, 0x4E, 0x47]) ? data : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+    }
+
+    private func copy(_ png: Data?) {
+        guard let png else { return }
         Clipboard.write(to: pasteboard) { $0.setData(png, forType: .png) }
     }
 
-    func copy(_ picture: CapturePicture) {
-        guard !isDemo, let data = try? Data(contentsOf: picture.url) else { return }
-        copy(data)
+    /// False when the picture is gone, such as after somebody deleted it in Finder.
+    @discardableResult
+    func copy(_ picture: CapturePicture) -> Bool {
+        guard let data = contents(of: picture) else { return false }
+        copy(Self.png(data))
+        return true
     }
 
     func sendToShelf(_ picture: CapturePicture) {
-        guard !isDemo, let data = try? Data(contentsOf: picture.url) else { return }
+        guard let data = contents(of: picture) else { return }
         ShelfInbox.send(data, named: picture.url.lastPathComponent, through: inbox)
+    }
+
+    private func contents(of picture: CapturePicture) -> Data? {
+        guard !isDemo else { return nil }
+        let data = try? Data(contentsOf: picture.url)
+        if data == nil { stored = store.load() }
+        return data
+    }
+
+    /// How many pictures a smaller limit would delete.
+    func excess(over limit: Int) -> Int { max(0, stored.count - limit) }
+
+    /// Down to what the options say.
+    func prune() {
+        guard !isDemo else { return }
+        store.prune(to: options.kept)
+        stored = store.load()
     }
 
     func remove(_ picture: CapturePicture) {
@@ -244,7 +297,7 @@ final class CaptureModel: ActivityModel {
 
     func removeAll() {
         guard !isDemo else { return }
-        stored.forEach(store.remove)
+        store.prune(to: 0)
         stored = store.load()
     }
 

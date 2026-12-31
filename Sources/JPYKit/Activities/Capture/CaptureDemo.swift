@@ -3,8 +3,10 @@ import AppKit
 /// Fixed sample contents. The pictures are drawn, so nothing is read from disk.
 @MainActor
 enum CaptureDemo {
-    static let reading = CaptureReading(kind: .text, text: "Third quarter review\nRevenue grew 18% to 4.2 million\nChurn fell to 2.1%\nNext: ship the new editor by May")
-    static let link = CaptureReading(kind: .code, text: "https://example.com/menu?table=12")
+    static let reading = CaptureReading(kind: .text, "Third quarter review\nRevenue grew 18% to 4.2 million\nChurn fell to 2.1%\nNext: ship the new editor by May")
+    static let link = CaptureReading(kind: .code, "https://example.com/menu?table=12")
+    static let long = CaptureReading(kind: .text, "Datenschutzgrundverordnungskonforme Verarbeitung personenbezogener Kundeninformationen\nGeschwindigkeitsbegrenzung auf der Donaudampfschifffahrtsgesellschaftsstraße\n" + String(repeating: "Rechtsschutzversicherungsgesellschaften prüfen Unterlagen. ", count: 400))
+    static let longLink = CaptureReading(kind: .code, "https://www.donaudampfschifffahrtsgesellschaft.example/speisekarten/sommerterrasse?tisch=12&sprache=deutsch&kampagne=" + String(repeating: "speisekarte-", count: 20))
 
     static let pictures = images.enumerated().map { index, entry in CapturePicture(url: entry.0, date: Date(timeIntervalSince1970: 1_788_279_600 - Double(index) * 600)) }
 
