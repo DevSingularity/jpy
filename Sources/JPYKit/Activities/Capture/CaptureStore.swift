@@ -31,14 +31,15 @@ struct CaptureStore {
         try folder.setResourceValues(values)
     }
 
-    private static let draftName = ".draft"
-
-    /// Where the next picture is written before anybody decided to keep it. Hidden, so it never is in the list.
+    /// Where the next picture is written before anybody decided to keep it. In a folder of its own, so it never is in the list.
+    /// The name may not start with a dot: macOS's tool saves to a dotted name first, and then fails to move the file onto itself.
     /// Ones a crash left behind go first.
     func draft(_ format: CaptureOptions.Format) throws -> URL {
         try prepareFolder()
-        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where file.lastPathComponent.hasPrefix(Self.draftName) { removeDraft(file) }
-        return folder.appending(path: "\(Self.draftName)-\(UUID().uuidString).\(format.fileExtension)")
+        let drafts = folder.appending(path: "drafts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil).forEach(removeDraft)
+        return drafts.appending(path: "\(UUID().uuidString).\(format.fileExtension)")
     }
 
     func removeDraft(_ file: URL) { try? FileManager.default.removeItem(at: file) }

@@ -70,6 +70,7 @@ import Testing
         let first = try store.draft(.png)
         try Data([1]).write(to: first)
         #expect(store.load().isEmpty)
+        #expect(!first.lastPathComponent.hasPrefix("."), "macOS cannot save a picture under a hidden name")
         #expect(try FileManager.default.attributesOfItem(atPath: store.folder.path)[.posixPermissions] as? Int == 0o700)
         #expect(try store.folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
         let second = try store.draft(.jpeg)
