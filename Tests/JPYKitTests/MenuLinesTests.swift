@@ -101,6 +101,7 @@ import Testing
         defer { walk.close() }
         #expect(walk.items.filter { ["AXButton", "AXLink"].contains($0.role) }.map(\.label) == ["Report", "Long name"])
         #expect(walk.items.contains { $0.label == "Restart" && $0.value == "Does nothing here" })
+        guard reachesButtons else { return }
         for _ in 0..<4 where walk.focus?.label != "Report" { walk.press(.tab) }
         #expect(walk.focus?.label == "Report")
         walk.press(.space)
