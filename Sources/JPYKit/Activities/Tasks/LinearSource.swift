@@ -1,5 +1,12 @@
 import Foundation
 
+extension ConnectorID {
+    static let linear = ConnectorID(
+        rawValue: "linear", title: "Linear", symbol: "square.stack.3d.up", summary: "Issues assigned to you.",
+        method: .token(page: URL(string: "https://linear.app/settings/account/security")!, hint: "Create a personal API key with read and write access."),
+        component: .tasks, tasks: { LinearSource(token: $0, transport: $1) })
+}
+
 struct LinearSource: TaskSource {
     let id = ConnectorID.linear
     private let client: TaskClient
@@ -32,7 +39,7 @@ struct LinearSource: TaskSource {
         for page in 0..<Self.pageLimit {
             let viewer = try await run(Self.listQuery, ListVariables(filter: filter, done: done, withDone: withDone && page == 0, after: cursor), as: ViewerData.self).viewer
             if page == 0 {
-                list.places = viewer.teams.nodes.map { TaskPlace(source: .linear, key: $0.id, title: $0.name, assignee: viewer.id) }
+                list.places = viewer.teams.nodes.map { TaskPlace(source: .linear, key: $0.id, title: $0.name, assignee: viewer.id, keepsTime: false) }
                 list.done = viewer.done?.nodes.map { $0.item(query.calendar, isDone: true) } ?? []
             }
             list.items += viewer.assignedIssues.nodes.filter { seen.insert($0.id).inserted }.map { $0.item(query.calendar) }
@@ -219,7 +226,7 @@ private struct Issue: Decodable {
         return TaskItem(source: .linear, key: id, title: title, due: dueDate.flatMap { Stamp.due($0, calendar) },
                         priority: [1: .urgent, 2: .high, 3: .medium, 4: .low][priority] ?? .none,
                         code: identifier, links: links,
-                        workflow: done.map { .init(open: state.id, done: $0.id) }, place: TaskPlace.id(.linear, team.id), note: TaskItem.note(description))
+                        workflow: done.map { .init(open: state.id, done: $0.id) }, place: TaskPlace.id(.linear, team.id), note: TaskItem.note(description), knowsStateBefore: done != nil)
     }
 
     /// The address comes from the server, so only Linear's own site is opened.

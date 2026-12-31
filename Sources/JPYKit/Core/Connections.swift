@@ -2,13 +2,10 @@ import Foundation
 import Observation
 import Security
 
-enum ConnectorID: String, CaseIterable, Codable, Identifiable {
-    case googleCalendar, calendarLink, reminders, todoist, linear, github
-
-    var id: String { rawValue }
-
+/// A service jpy can connect to. Each is one value beside the code that talks to it, and one line in `allCases`.
+struct ConnectorID: Identifiable, Hashable, Sendable {
     /// How the user connects it.
-    enum Method: Equatable {
+    enum Method: Equatable, Sendable {
         /// macOS holds the account.
         case system
         /// A calendar address handed to the Calendar app.
@@ -17,51 +14,32 @@ enum ConnectorID: String, CaseIterable, Codable, Identifiable {
         case token(page: URL, hint: String)
     }
 
-    var title: String {
-        switch self {
-        case .googleCalendar: "Google Calendar"
-        case .calendarLink: "Calendar link"
-        case .reminders: "Reminders"
-        case .todoist: "Todoist"
-        case .linear: "Linear"
-        case .github: "GitHub"
-        }
-    }
+    /// In the order people see them.
+    static let allCases: [ConnectorID] = [.googleCalendar, .calendarLink, .reminders, .todoist, .linear, .github]
 
-    var symbol: String {
-        switch self {
-        case .googleCalendar: "calendar"
-        case .calendarLink: "link"
-        case .reminders: "checklist"
-        case .todoist: "checkmark.circle"
-        case .linear: "square.stack.3d.up"
-        case .github: "arrow.triangle.pull"
-        }
-    }
+    /// Names its token in the Keychain, and its lists in the options. It can never change.
+    let rawValue: String
+    let title: String
+    let symbol: String
+    let summary: String
+    let method: Method
+    /// What it is for.
+    let component: ActivityID
+    /// For a service whose tasks come with a token.
+    var tasks: (@Sendable (_ token: String, any TaskTransport) -> any TaskSource)?
 
-    var summary: String {
-        switch self {
-        case .googleCalendar: "Syncs both ways through macOS. Add your Google account and turn on Calendars."
-        case .calendarLink: "Subscribe to any shared calendar address, such as Outlook or a team calendar. Read only."
-        case .reminders: "Your Apple Reminders lists."
-        case .todoist: "Tasks due today and overdue."
-        case .linear: "Issues assigned to you."
-        case .github: "Pull requests, reviews and checks."
-        }
-    }
+    var id: String { rawValue }
+    static func == (a: Self, b: Self) -> Bool { a.rawValue == b.rawValue }
+    func hash(into hasher: inout Hasher) { hasher.combine(rawValue) }
+}
 
-    var method: Method {
-        switch self {
-        case .googleCalendar, .reminders: .system
-        case .calendarLink: .link
-        case .todoist: .token(page: URL(string: "https://app.todoist.com/app/settings/integrations/developer")!,
-                              hint: "Copy the API token from Todoist settings.")
-        case .linear: .token(page: URL(string: "https://linear.app/settings/account/security")!,
-                             hint: "Create a personal API key with read and write access.")
-        case .github: .token(page: URL(string: "https://github.com/settings/personal-access-tokens/new")!,
-                             hint: "Give it read access to Pull requests. A fine-grained token covers one owner and cannot read checks, so those show a question mark. A classic token with the repo scope reads them too, but may also change your repositories.")
-        }
-    }
+extension ConnectorID {
+    static let googleCalendar = ConnectorID(
+        rawValue: "googleCalendar", title: "Google Calendar", symbol: "calendar",
+        summary: "Syncs both ways through macOS. Add your Google account and turn on Calendars.", method: .system, component: .calendar)
+    static let calendarLink = ConnectorID(
+        rawValue: "calendarLink", title: "Calendar link", symbol: "link",
+        summary: "Subscribe to any shared calendar address, such as Outlook or a team calendar. Read only.", method: .link, component: .calendar)
 }
 
 protocol SecretStore {
@@ -124,7 +102,8 @@ final class Connections {
     init(store: any SecretStore, defaults: UserDefaults?) {
         self.store = store
         self.defaults = defaults
-        connected = Set((defaults?.stringArray(forKey: Self.key) ?? []).compactMap(ConnectorID.init))
+        let saved = defaults?.stringArray(forKey: Self.key) ?? []
+        connected = Set(ConnectorID.allCases.filter { saved.contains($0.rawValue) })
     }
 
     func token(for connector: ConnectorID) -> String? {

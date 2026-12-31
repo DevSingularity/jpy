@@ -398,7 +398,7 @@ extension ActivityID {
         case .agents: ["Claude", "Codex", "Tokens", "Usage limits"]
         case .system: ["CPU", "Memory", "RAM", "Network", "Activity"]
         case .mirror: ["Camera", "Webcam"]
-        case .tasks: ["To do", "Todo", "Reminders", "Todoist", "Linear"]
+        case .tasks: ["To do", "Todo"] + connectors.map(\.title)
         case .pulls: ["PR", "GitHub", "Code review"]
         case .clipboard: ["Pasteboard", "Copies"]
         case .notes: ["Scratchpad", "Checklist", "Memo"]

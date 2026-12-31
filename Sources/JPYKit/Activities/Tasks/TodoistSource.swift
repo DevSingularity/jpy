@@ -1,5 +1,12 @@
 import Foundation
 
+extension ConnectorID {
+    static let todoist = ConnectorID(
+        rawValue: "todoist", title: "Todoist", symbol: "checkmark.circle", summary: "Tasks due today and overdue.",
+        method: .token(page: URL(string: "https://app.todoist.com/app/settings/integrations/developer")!, hint: "Copy the API token from Todoist settings."),
+        component: .tasks, tasks: { TodoistSource(token: $0, transport: $1) })
+}
+
 struct TodoistSource: TaskSource {
     let id = ConnectorID.todoist
     private let client: TaskClient

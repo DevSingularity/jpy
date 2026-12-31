@@ -49,7 +49,7 @@ final class JPYStatus {
         if login?.status == .needsApproval { login?.refresh() }
         let all = Self.items(for: services.preferences.values, status: status, isForgotten: !services.isDemo && AccessMemory.shared.isForgotten,
                              isClipboardBlocked: services.clipboard.isBlocked, takenShortcuts: services.quick.unavailableShortcuts.count,
-                             hasOtherTasks: services.connections.connected.contains { [.todoist, .linear].contains($0) }, refused: refused,
+                             hasOtherTasks: services.connections.connected.contains { $0.tasks != nil }, refused: refused,
                              isLoginBlocked: login?.status == .needsApproval)
         if all.needed != items { items = all.needed }
         if all.optional != optional { optional = all.optional }
