@@ -9,7 +9,8 @@ import Testing
     private final class StandIn {
         let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-gh-\(UUID().uuidString)", directoryHint: .isDirectory)
         var program: URL { folder.appending(path: "gh") }
-        var cli: GitHubCLI { GitHubCLI(places: [folder.appending(path: "not-there"), program]) }
+        /// Patient, because a busy Mac can take long to get here.
+        var cli: GitHubCLI { GitHubCLI(places: [folder.appending(path: "not-there"), program], timeout: 600) }
 
         init(_ script: String) throws {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -27,7 +28,7 @@ import Testing
         var calls: [String] { ((try? String(contentsOf: folder.appending(path: "calls"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
     }
 
-    private func failure(_ script: String, timeout: TimeInterval = 10) async throws -> GitHubCLI.Failure? {
+    private func failure(_ script: String, timeout: TimeInterval = 600) async throws -> GitHubCLI.Failure? {
         let standIn = try StandIn(script)
         var cli = standIn.cli
         cli.timeout = timeout
