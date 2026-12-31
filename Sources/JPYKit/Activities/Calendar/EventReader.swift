@@ -120,7 +120,11 @@ actor EventReader: EventReading {
         event.isAllDay = new.isAllDay
         event.startDate = new.start
         event.endDate = new.end
-        try store.save(event, span: .thisEvent, commit: true)
+        do { try store.save(event, span: .thisEvent, commit: true) } catch {
+            // An event that failed stays in the store and would go along with the next one.
+            store.reset()
+            throw error
+        }
     }
 
     func syncAccounts() { store.refreshSourcesIfNecessary() }
