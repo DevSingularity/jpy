@@ -123,6 +123,12 @@ import Testing
         #expect(store.secret(for: .github) == nil)
     }
 
+    /// Right after a login the Mac can be too busy to answer. That passes by itself, so Settings asks for nothing and jpy tries again.
+    @Test func aToolThatGivesNoAnswerIsNotALoginThatIsOver() {
+        #expect(!PullFailure.cli(.noAnswer).needsLogin)
+        #expect([GitHubCLI.Failure.noLogin, .notInstalled, .tooOld].allSatisfy { PullFailure.cli($0).needsLogin })
+    }
+
     /// GitHub ends some logins after a few hours. The tool renews its own when somebody uses it, so a new one is asked for once.
     @MainActor @Test func aLoginThatIsOverIsAskedForOnceMore() async throws {
         let standIn = try StandIn("echo gho_old"), defaults = MemoryDefaults()
