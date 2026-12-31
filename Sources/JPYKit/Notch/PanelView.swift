@@ -111,6 +111,7 @@ struct PanelView: View {
             // A script runs past its tile, and a click on the tabs is not a click on it.
             .contentShape(.interaction, .rect)
             .contextMenu {
+                if activity == .timer { TimerMenu(model: services.timer) }
                 Button("Open in a window") { openWindow(activity) }
                 Button("Customize \(activity.title)…") { openSettings(.component(activity)) }
                 if ActivityID.closedChoices.contains(activity) {

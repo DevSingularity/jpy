@@ -29,7 +29,7 @@ struct TimerLayout<Hero: View, Middle: View, Controls: View>: View {
                 Spacer(minLength: 0)
                 if size == .full {
                     // While time runs there is one thing to look at.
-                    if model.mode == .timer, model.countdown.phase == .idle, let week = model.week { FocusWeekView(week: week).padding(.trailing, 20) }
+                    if model.mode == .timer, model.shown.phase == .idle, !model.isAdding, let week = model.week { FocusWeekView(week: week).padding(.trailing, 20) }
                     Segments(options: [(.timer, "Timer"), (.stopwatch, "Stopwatch")], selection: $model.mode, tint: ActivityID.timer.tint)
                 } else {
                     IconButton(symbol: ActivityID.timer.symbol, label: "Timer", tint: tint(.timer), isSelected: model.mode == .timer) { model.mode = .timer }

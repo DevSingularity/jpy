@@ -33,26 +33,29 @@ struct RoundNameButton: View {
     private func open() { model.isNaming = true }
 }
 
-/// Return starts the round. Escape goes back to the lengths and keeps the name.
-struct RoundNameField: View {
-    @Bindable var model: TimerModel
+/// Return takes the name, or starts the round. Escape leaves it.
+struct TimerNameField: View {
+    let question: String
+    @Binding var text: String
+    let submit: () -> Void
+    let leave: () -> Void
     @FocusState private var isFocused
 
     var body: some View {
-        TextField(RoundNameButton.question, text: $model.name, prompt: Text(""))
+        TextField(question, text: $text, prompt: Text(""))
             .textFieldStyle(.plain)
             .font(.islandTitle)
             .focused($isFocused)
-            .onSubmit(model.startFocus)
-            .accessibilityLabel(RoundNameButton.question)
+            .onSubmit(submit)
+            .accessibilityLabel(question)
             // The system draws its own prompt too faint for this surface.
             .background(alignment: .leading) {
-                if model.name.isEmpty { Text(RoundNameButton.question).font(.islandTitle).foregroundStyle(Theme.secondary).lineLimit(1).accessibilityHidden(true) }
+                if text.isEmpty { Text(question).font(.islandTitle).foregroundStyle(Theme.secondary).lineLimit(1).accessibilityHidden(true) }
             }
             .padding(.horizontal, 12)
             .tileField(isFocused: isFocused)
             .onAppear { isFocused = true }
             // Opened again later, the tile starts with the lengths and does not take the keyboard.
-            .onDisappear { model.isNaming = false }
+            .onDisappear(perform: leave)
     }
 }

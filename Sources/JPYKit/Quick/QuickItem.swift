@@ -272,6 +272,8 @@ struct QuickItem: Identifiable, Equatable {
         case .command(let command): "command:\(command.id)"
         case .snippet(let snippet): "snippet:\(snippet.id.uuidString)"
         case .answer: "answer"
+        case .action(.stopOne(let timer)): "action:stop.\(timer.place)"
+        case .action(.stopAll): "action:stopAll"
         case .action(let action): isFallback ? "action:\(action.activity.rawValue)" : "action"
         case .event(let event): "event:\(event.event.id)"
         case .task(let task, _): "task:\(task.id)"
@@ -310,6 +312,8 @@ struct QuickItem: Identifiable, Equatable {
         case .command(let command): command.detail
         case .snippet(let snippet): snippet.keyword.isEmpty ? nil : snippet.keyword
         case .answer: nil
+        case .action(.stopOne(let timer)): timer.left
+        case .action(.timersFull): "No room for one more"
         case .action(let action): action.activity.title
         case .file(let file): file.folder
         case .picture(let item, _): "\(item.source.name), \(item.shortTime)"

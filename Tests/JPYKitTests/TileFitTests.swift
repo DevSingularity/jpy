@@ -24,6 +24,18 @@ import Testing
         }
     }
 
+    @Test(arguments: AppearanceOptions.Letters.allCases) func asManyTimersAsThereCanBeFit(letters: AppearanceOptions.Letters) {
+        let services = Screen.demoServices()
+        services.preferences.values.appearanceOptions.letters = letters
+        services.timer.showDemoRound(.focus(minutes: 90), on: "Kartoffelgratin mit Rosmarin", secondsLeft: 3899)
+        services.timer.showDemoOthers(Array(repeating: ("Kartoffelgratin mit Rosmarin", 1439, 86_000), count: TimerModel.limit))
+        expectFit(services, .timer)
+        services.timer.showDemoOthers([(nil, 1439, 86_000), (nil, 1439, 86_000)], shows: 0)
+        expectFit(services, .timer)
+        services.timer.add()
+        expectFit(services, .timer)
+    }
+
     @Test func severalAccountsWithLongNamesFit() {
         let services = Screen.demoServices()
         services.agents.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"])

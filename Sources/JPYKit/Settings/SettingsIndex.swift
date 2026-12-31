@@ -99,7 +99,7 @@ enum SettingsIndex {
         ]),
         (.component(.timer), [
             ("Focus", "Pomodoro, Length"), ("Break", "Pomodoro, Length"), ("Long break", "Pomodoro, Rounds"), ("Long break length", ""), ("Start breaks by themselves", "Automatic"), ("Hold alerts during focus", "Do not disturb, Quiet, Notifications"), ("Keep rounds in your calendar", "Event, Log, History, Time tracking, Calendar"), ("Add preset", ""),
-            ("Sound", "Alarm, Ring"), ("Beside the camera", "While closed, End time"),
+            ("Sound", "Alarm, Ring"), ("Beside the camera", "While closed, End time, Name, Several timers"),
         ]),
         (.component(.tasks), [
             ("Group by", ""), ("Sort by", "Priority, Due"), ("Overdue first", ""), ("Show what you finished today", "Done, Completed"), ("Add to", "Default list, Reminders"), ("Due, unless you type a date", "Tomorrow"),

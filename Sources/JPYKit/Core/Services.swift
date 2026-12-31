@@ -38,6 +38,7 @@ final class Services {
     /// Run once when the component is next on screen.
     var onAppear: [ActivityID: () -> Void] = [:]
     private var timerWatch: ChoiceWatch<[Bool]>?
+    private var timerEndWatch: ChoiceWatch<TimerPlace?>?
     /// Shows a component and leaves the keyboard where it is. Set by whoever owns the windows.
     var reveal: (ActivityID) -> Void = { _ in }
     private(set) lazy var alerts = HeldAlerts(canBeSeen: { [devices] in devices.canBeSeen() }) { [hud] in hud.show($0, for: $1) }
@@ -81,7 +82,8 @@ final class Services {
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
         self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
         guard !isDemo else { return }
-        timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd, timer.isWriting] } onChange: { [weak self] _ in self?.timerChanged() }
+        timerEndWatch = ChoiceWatch { [timer = self.timer] in timer.ended } onChange: { [weak self] in if $0 != nil { self?.timerEnded() } }
+        timerWatch = ChoiceWatch { [timer = self.timer] in [timer.isRunning, timer.announcesEnd, timer.isWriting] } onChange: { [weak self] _ in self?.leave(.timer) }
         self.shelf.smaller.onRest = { [weak self] in self?.leave(.shelf) }
     }
 
@@ -196,9 +198,8 @@ final class Services {
     }
 
     /// Not in the notch, a timer has no place of its own to say that it is over.
-    private func timerChanged() {
-        if timer.announcesEnd, isVisiting(.timer) { announceTimerEnd() }
-        leave(.timer)
+    private func timerEnded() {
+        if isVisiting(.timer) { announceTimerEnd() }
     }
 
     /// Stops a component that was only here for a visit, once nothing shows it and its work is done.
@@ -210,7 +211,7 @@ final class Services {
     /// A timer still has to ring and the Mac has to stay awake after the window they were started in is closed.
     private func hasUnfinishedWork(_ activity: ActivityID) -> Bool {
         switch activity {
-        case .timer: timer.countdown.isRunning || timer.announcesEnd || timer.isWriting
+        case .timer: timer.isRunning || timer.announcesEnd || timer.isWriting
         case .tools: tools.awake.session != nil || tools.keyboard.isLocked
         case .system: system.speed.isRunning
         case .shelf: shelf.smaller.isWorking || shelf.smaller.justDone != nil
@@ -294,7 +295,7 @@ final class Services {
         visiting.subtract(wanted)
         // Taken out of the notch while still on screen, it runs until it leaves. Another setup must not silence a timer or let the Mac sleep.
         for activity in running.subtracting(wanted) {
-            let isBusy = activity == .timer && (timer.countdown.isRunning || timer.isWriting) || activity == .tools && tools.awake.session != nil
+            let isBusy = activity == .timer && (timer.isRunning || timer.isWriting) || activity == .tools && tools.awake.session != nil
             if isShown(activity) || isBusy { visiting.insert(activity) } else { model(for: activity).stop() }
         }
         running = wanted

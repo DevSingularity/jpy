@@ -40,7 +40,10 @@ struct StandaloneView: View {
         .contentShape(shape)
         // Buttons, sliders and lists have gestures of their own, which win over this one.
         .gesture(DragGesture(minimumDistance: 3).onChanged { _ in actions.drag() }.onEnded { _ in actions.drop() })
-        .contextMenu { Button("Customize \(activity.title)…", action: actions.customize) }
+        .contextMenu {
+            if activity == .timer { TimerMenu(model: services.timer) }
+            Button("Customize \(activity.title)…", action: actions.customize)
+        }
         .environment(\.colorScheme, .dark)
         .appearance(services.preferences.values.appearanceOptions, hasCamera: false)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

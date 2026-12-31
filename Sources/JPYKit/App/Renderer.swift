@@ -236,6 +236,18 @@ enum Renderer {
             scene("timer-break", .timer) { $0.timer.showDemoRound(.rest(minutes: 5)) }
             scene("timer-over", .timer) { $0.timer.showDemoEnd(of: nil) }
             scene("timer-break-over", .timer) { $0.timer.showDemoEnd(of: .rest(minutes: 5)) }
+            for (name, names) in [("", ["Pasta", nil, "Laundry"]), ("-long", ["Kartoffelgratin mit Rosmarin", "Wäschetrockner im Keller", "Donaudampfschifffahrt"])] as [(String, [String?])] {
+                let others = [(names[0], 10, 245.0), (names[1], 90, 3899), (names[2], 45, 0)]
+                scene("timers\(name)", .timer) { $0.timer.showDemoOthers(others) }
+                scene("timers-round\(name)", .timer) { $0.timer.showDemoRound(.focus(minutes: 25), on: "Quarterly report"); $0.timer.showDemoOthers(others + [(nil, 5, 100)]) }
+                scene("timers-side\(name)", .timer) { $0.timer.showDemoOthers(others, shows: 0) }
+                scene("timers-over\(name)", .timer) { $0.timer.showDemoOthers(others, shows: 2) }
+                scene("timers-naming\(name)", .timer) { $0.timer.showDemoOthers(others, shows: 0); $0.timer.startNaming() }
+            }
+            scene("timers-two", .timer) { $0.timer.showDemoOthers([("Pasta", 10, 245)]) }
+            scene("timers-adding", .timer) { $0.timer.showDemoOthers([("Pasta", 10, 245)]); $0.timer.add() }
+            scene("timers-adding-round", .timer) { $0.timer.showDemoRound(.focus(minutes: 25)); $0.timer.add() }
+            scene("timers-mono", .timer) { $0.preferences.values.appearanceOptions = Look.mono.options; $0.timer.showDemoOthers([("Pasta", 10, 245), (nil, 45, 0)]) }
             scene("clocks-unmarked", .clocks) { $0.clocks.clearTimes() }
             scene("clocks-suggested", .clocks) { $0.clocks.clearTimes(); $0.clocks.suggest(around: []) }
         }
@@ -446,6 +458,15 @@ enum Renderer {
             island("closed-named-\(isOver ? "over" : "round")", height: 60) {
                 ($0.preferences.values.compactOrder, $0.preferences.values.timerOptions.closedText) = ([.timer], .nameAndTime)
                 if isOver { $0.timer.showDemoEnd(of: .focus(minutes: 25), on: "Quarterly report") } else { $0.timer.showDemoRound(.focus(minutes: 25), on: "Quarterly report") }
+            }
+        }
+        island("closed-timers", height: 60) { $0.preferences.values.compactOrder = [.timer]; $0.timer.showDemoOthers([("Pasta", 10, 245)]) }
+        for (name, query, count) in [("add", "timer 10 pasta", 2), ("full", "timer 10", 4), ("stop", "stop timer", 3)] {
+            island("quick-timers-\(name)", height: 440) { services in
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.timer.showDemoOthers(Array([("Pasta", 10, 245.0), (nil, 90, 3899), ("Laundry", 45, 2000)].prefix(count - 1)))
+                services.quick.timers = { [timer = services.timer] in QuickTimers(listed: timer.listed, hasRoom: timer.hasRoom) }
+                services.quick.query = query
             }
         }
         renderRoundCalendar(to: folder)
