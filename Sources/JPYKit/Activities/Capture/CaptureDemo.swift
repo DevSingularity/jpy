@@ -6,6 +6,7 @@ enum CaptureDemo {
     static let reading = CaptureReading(kind: .text, "Third quarter review\nRevenue grew 18% to 4.2 million\nChurn fell to 2.1%\nNext: ship the new editor by May")
     static let link = CaptureReading(kind: .code, "https://example.com/menu?table=12")
     static let long = CaptureReading(kind: .text, "Datenschutzgrundverordnungskonforme Verarbeitung personenbezogener Kundeninformationen\nGeschwindigkeitsbegrenzung auf der Donaudampfschifffahrtsgesellschaftsstraße\n" + String(repeating: "Rechtsschutzversicherungsgesellschaften prüfen Unterlagen. ", count: 400))
+    static let table = CaptureReading(kind: .text, "Company\t2024\t2025\nMüller GmbH & Co\t1,204,000\t1,310,500\nDonaudampfschifffahrtsgesellschaft\t88,100\t85,300\nAcme\t7\t9")
     static let longLink = CaptureReading(kind: .code, "https://www.donaudampfschifffahrtsgesellschaft.example/speisekarten/sommerterrasse?tisch=12&sprache=deutsch&kampagne=" + String(repeating: "speisekarte-", count: 20))
 
     static let pictures = images.enumerated().map { index, entry in CapturePicture(url: entry.0, date: Date(timeIntervalSince1970: 1_788_279_600 - Double(index) * 600)) }

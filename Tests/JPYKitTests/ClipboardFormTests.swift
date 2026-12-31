@@ -100,6 +100,62 @@ import Testing
         #expect(model.forms.last?.title != "Translated")
     }
 
+    /// A picture in the history with these words in it, and an answer given by hand.
+    @MainActor private func pictureHistory(_ found: String, answer: @escaping () -> TableReader.Answer) async throws -> (ClipboardModel, Paster, NSPasteboard, URL) {
+        let (model, paster, board, _, folder) = try await history("good")
+        let file = try CapturePictures.blank()
+        defer { try? FileManager.default.removeItem(at: file) }
+        var entry = try #require(ClipboardReader.entry(for: .image(try Data(contentsOf: file), type: "public.png"), source: .unknown, date: .now))
+        (entry.item.found, entry.item.code) = (found, "")
+        model.readTable = { url in
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            return answer()
+        }
+        model.keep(entry)
+        model.finder.select(at: 0)
+        return (model, paster, board, folder)
+    }
+
+    @Test @MainActor func aPictureAsATable() async throws {
+        guard TableReader.isOffered else { return }
+        var asked = 0
+        let table = try #require(PictureTable([["Tea", "2.50"], ["Cake", "4.20"]]))
+        let (model, paster, board, folder) = try await pictureHistory("Tea\n2.50\nCake\n4.20") { asked += 1; return .found(table) }
+        defer { model.stop(); board.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }
+        model.perform(.forms, with: paster)
+        let place = try #require(model.forms.firstIndex { $0.title == "Table" })
+        #expect(model.forms[place].text == "Loading table")
+        await model.readTableShown()
+        #expect(asked == 0, "Nobody is on that row yet")
+        model.perform(.move(place), with: paster)
+        await model.readTableShown()
+        await model.readTableShown()
+        #expect(model.shownTable == table && asked == 1)
+        model.perform(.use, with: paster)
+        try await eventually("the copy") { board.string(forType: .html) == table.html }
+        #expect(board.string(forType: .string) == "Tea\t2.50\nCake\t4.20" && asked == 1 && board.pasteboardItems?.count == 1)
+    }
+
+    @Test @MainActor func aPictureWithoutATable() async throws {
+        guard TableReader.isOffered else { return }
+        var answers = [TableReader.Answer.nothing, .failed]
+        let (model, paster, board, folder) = try await pictureHistory("a\nb\nc\nd") { answers.popLast() ?? .failed }
+        defer { model.stop(); board.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }
+        model.perform(.forms, with: paster)
+        let place = try #require(model.forms.firstIndex { $0.title == "Table" })
+        model.perform(.move(place), with: paster)
+        await model.readTableShown()
+        #expect(model.forms[place].text == "Could not load the table")
+        // Return tries again, and pastes nothing.
+        model.perform(.use, with: paster)
+        try await eventually("the answer") { model.forms[place].text == "There is no table in this picture" }
+        try await eventually("the end of it") { !model.isPasting }
+        #expect(board.string(forType: .string) == nil && model.finder.pane == .forms)
+        let few = ClipboardItem(id: "few", kind: .image, text: "", found: "Two\nlines", source: .unknown, date: .now)
+        #expect(!model.laterForms(of: few).contains(.table), "Too little for a table")
+        #expect(!model.laterForms(of: ClipboardItem(id: "text", kind: .text, text: "a\nb\nc\nd", source: .unknown, date: .now)).contains(.table))
+    }
+
     @Test func severalAsOneText() {
         #expect(ClipboardJoin.allCases.map { $0.joined(["a", "b"]) } == ["a, b", "a b", "a\n\nb", "- a\n- b", "1. a\n2. b"])
     }

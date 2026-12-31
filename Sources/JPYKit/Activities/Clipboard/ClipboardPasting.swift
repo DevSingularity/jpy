@@ -101,7 +101,7 @@ extension ClipboardModel {
         guard !isDemo, !isPasting else { return }
         let items = chosen.count > 1 ? chosen : [subject]
         let all = chosen.count > 1 ? [] : ClipboardForm.all(for: subject).map(\.form)
-        let form = all.indices.contains(place) ? all[place] : nil, translates = chosen.count < 2 && form == nil
+        let form = all.indices.contains(place) ? all[place] : nil, later = shownLater
         isPasting = true
         let pressing = paster.pressingPaste
         Task {
@@ -110,17 +110,26 @@ extension ClipboardModel {
                 let isCut = item.isTruncated && item.kind == .text
                 texts.append(isCut ? await payload(for: item).text : ClipboardForm.source(item))
             }
-            if translates {
+            var table: PictureTable?
+            switch later {
+            case .table:
+                table = await wholeTable(of: subject)
+                guard table != nil else { return isPasting = false }
+            case .translated:
                 guard let translated = await translated(texts[0], of: subject) else { return isPasting = false }
                 texts = [translated]
+            case nil: break
             }
             isPasting = false
             catchUp()
             finder.showPreview()
             finder.chooseNone()
-            let text = if translates { texts[0] } else if let form { form.applied(to: texts[0], of: subject) ?? texts[0] } else { ClipboardJoin.allCases[place].joined(texts.filter { !$0.isEmpty }) }
-            if presses { return _ = pressing.paste { $0.setString(text, forType: .string) } }
-            put { $0.setString(text, forType: .string) }
+            let text = if later != nil { texts[0] } else if let form { form.applied(to: texts[0], of: subject) ?? texts[0] } else { ClipboardJoin.allCases[place].joined(texts.filter { !$0.isEmpty }) }
+            let write = { (pasteboard: NSPasteboard) in
+                if let table { table.write(to: pasteboard) } else { pasteboard.setString(text, forType: .string) }
+            }
+            if presses { return _ = pressing.paste(write) }
+            put(write)
             onlyCopied()
             paster.dismiss()
         }

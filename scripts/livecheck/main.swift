@@ -5,6 +5,7 @@ import AppKit
 let arguments = CommandLine.arguments
 ClipboardImageReader.answer(Array(arguments.dropFirst()))
 CaptureReader.answer(Array(arguments.dropFirst()))
+TableReader.answer(Array(arguments.dropFirst()))
 let folder = URL(fileURLWithPath: arguments[1]), mode = arguments[2]
 
 NSApplication.shared.setActivationPolicy(.accessory)

@@ -29,7 +29,13 @@ final class CaptureModel: ActivityModel {
     let preferences: Preferences
     private(set) var phase = Phase.idle
     /// The last thing that was read, until it is dismissed or a picture is taken.
-    private(set) var reading: CaptureReading?
+    private(set) var reading: CaptureReading? { didSet { (tablePicture, table) = (nil, nil) } }
+    /// Set when that looks like a table, to read it as one when somebody asks. In memory only.
+    private(set) var tablePicture: Data?
+    private(set) var table: Table?
+
+    enum Table: Equatable { case loading, copied(rows: Int, columns: Int, holdsFormulas: Bool), nothing, failed }
+
     private(set) var problem: Problem?
     /// What to do again when that failed. nil for a picture taken earlier.
     private(set) var last: CaptureAction?
@@ -47,6 +53,9 @@ final class CaptureModel: ActivityModel {
     @ObservationIgnored var reveal: () -> Void = {}
     @ObservationIgnored var openSettings: () -> Void = {}
     @ObservationIgnored var pauseShortcuts: (Bool) -> Void = { _ in }
+
+    /// Replaceable in tests.
+    @ObservationIgnored var readTable: (URL) async -> TableReader.Answer = { await TableReader.read($0, helper: ClipboardImageReader.helper) }
 
     @ObservationIgnored private let tool: any CaptureTaking
     @ObservationIgnored private let access: CaptureAccess
@@ -95,9 +104,10 @@ final class CaptureModel: ActivityModel {
     }
 
     /// Fixed states for rendering.
-    func loadDemo(reading: CaptureReading?, needsPermission: Bool = false, problem: Problem? = nil, last: CaptureAction? = nil, phase: Phase = .idle, isEmpty: Bool = false) {
+    func loadDemo(reading: CaptureReading?, table: Table? = nil, needsPermission: Bool = false, problem: Problem? = nil, last: CaptureAction? = nil, phase: Phase = .idle, isEmpty: Bool = false) {
         loadDemo()
         (self.reading, self.needsPermission, self.problem, self.last, self.phase) = (reading, needsPermission, problem, last, phase)
+        if reading?.looksLikeTable == true { (tablePicture, self.table) = (Data(), table) }
         if isEmpty { stored = [] }
     }
 
@@ -189,6 +199,7 @@ final class CaptureModel: ActivityModel {
         case .nothing: fail(mode == .code ? .noCode : .noText)
         case .found(let result):
             reading = result
+            if result.looksLikeTable, TableReader.isOffered { tablePicture = try? Data(contentsOf: file) }
             // Nobody can see what a code says before it is read, so it is shown and not copied.
             if result.kind == .code { reveal() } else { copy(result) }
             say(Self.firstWords(result.text), symbol: result.kind == .code ? "qrcode" : "text.viewfinder", for: 3)
@@ -217,6 +228,28 @@ final class CaptureModel: ActivityModel {
     func copy(_ reading: CaptureReading) {
         guard !isDemo else { return }
         Clipboard.write(to: pasteboard) { $0.setString(reading.text, forType: .string) }
+    }
+
+    /// Takes the place of the plain text on the clipboard, for spreadsheets and documents.
+    func copyTable() {
+        guard !isDemo, phase == .idle, table != .loading, let tablePicture, let shown = reading else { return }
+        table = .loading
+        Task {
+            var answer = TableReader.Answer.failed
+            if let draft = try? store.draft(.png), (try? tablePicture.write(to: draft)) != nil {
+                answer = await readTable(draft)
+                store.removeDraft(draft)
+            }
+            // Something else was read meanwhile.
+            guard reading == shown, table == .loading else { return }
+            switch answer {
+            case .found(let found):
+                Clipboard.write(to: pasteboard) { found.write(to: $0) }
+                table = .copied(rows: found.rows.count, columns: found.rows[0].count, holdsFormulas: found.holdsFormulas)
+            case .nothing: table = .nothing
+            case .failed: table = .failed
+            }
+        }
     }
 
     func dismissReading() { reading = nil }

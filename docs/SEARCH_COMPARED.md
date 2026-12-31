@@ -9,7 +9,7 @@ What people use a launcher for every day, and how jpy does it next to Raycast, A
 | How long copies are kept | Three months to start with, or as long as you like, free | Raycast keeps three months and sells the rest. Spotlight keeps seven days at most |
 | Finding a copy | Words, words inside images, kinds, and typing mistakes | Maccy finds typing mistakes too. Spotlight has no pinned copies |
 | Several copies at once | Next to each other or apart, in one paste, joined the way you choose, or one after another | Joining is among the most wanted things in Maccy |
-| Pasting in another form | ⌘J, with a preview | In Raycast these are separate extensions, such as Change Case and Format JSON |
+| Pasting in another form | ⌘J, with a preview. From macOS 26 also a table out of a picture | In Raycast these are separate extensions, such as Change Case and Format JSON |
 | Everything with the keyboard | Yes, also choosing, joining, editing and deleting | Raycast too |
 | Snippets and links with blanks | The placeholders of Raycast except selected text, the browser tab and other snippets, and an import | Spotlight has no snippets |
 | A keyword or a shortcut for any result | ⌘K | Raycast and Alfred too. Spotlight has short keys for actions |

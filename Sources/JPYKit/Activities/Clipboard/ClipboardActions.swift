@@ -159,7 +159,7 @@ extension ClipboardModel {
         }
         guard let item = finder.subject else { return [] }
         let forms = ClipboardForm.all(for: item).map { (title: $0.form.title, text: $0.text) }
-        return translates(item) ? forms + [("Translated", translation.flatMap { $0.id == item.id ? $0.outcome.message : nil } ?? "Translating")] : forms
+        return forms + laterForms(of: item).map { ($0.title, text(of: $0, for: item)) }
     }
 
     private func showForms() {

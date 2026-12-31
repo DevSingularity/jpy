@@ -185,6 +185,9 @@ enum Renderer {
             capture("link") { $0.loadDemo(reading: CaptureDemo.link) }
             capture("long") { $0.loadDemo(reading: CaptureDemo.long) }
             capture("long-link") { $0.loadDemo(reading: CaptureDemo.longLink) }
+            capture("table") { $0.loadDemo(reading: CaptureDemo.table) }
+            capture("table-copied") { $0.loadDemo(reading: CaptureDemo.table, table: .copied(rows: 1204, columns: 12, holdsFormulas: false)) }
+            capture("table-formula") { $0.loadDemo(reading: CaptureDemo.table, table: .copied(rows: 4, columns: 3, holdsFormulas: true)) }
             capture("loading") { $0.loadDemo(reading: nil, phase: .reading) }
             capture("not-saved") { $0.loadDemo(reading: nil, problem: .notSaved) }
             for look in Look.allCases { desk("capture-look-\(look.rawValue)", .capture) { $0.preferences.values.appearanceOptions = look.options; $0.capture.loadDemo(reading: CaptureDemo.link) } }
@@ -414,6 +417,20 @@ enum Renderer {
                     (services.state.phase, services.state.tall) = (.open, .quick)
                     services.quick.query = query
                     RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+                }
+            }
+            for (name, rows) in ClipboardDemo.tables {
+                island("clipboard-table-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .clipboard)
+                    let clipboard = services.clipboard, answer = name == "none" ? .nothing : PictureTable(rows).map(TableReader.Answer.found)
+                    Task {
+                        clipboard.keep(ClipboardDemo.pictureOfATable)
+                        clipboard.finder.filter = .images
+                        clipboard.perform(.forms, with: Paster(preferences: services.preferences) {})
+                        clipboard.finder.actionIndex = clipboard.forms.firstIndex { $0.title == "Table" } ?? 0
+                        clipboard.table = answer.map { (ClipboardDemo.pictureOfATable.item.id, $0) }
+                    }
                 }
             }
             island("clipboard-translated-\(look.rawValue)", height: 440) { services in

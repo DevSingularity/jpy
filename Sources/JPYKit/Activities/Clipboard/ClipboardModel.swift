@@ -54,6 +54,10 @@ final class ClipboardModel: ActivityModel {
     @ObservationIgnored var translator: Translator?
     /// What the list of other ways shows for the copy it is about.
     var translation: (id: ClipboardItem.ID, outcome: Translator.Outcome)?
+    var table: (id: ClipboardItem.ID, answer: TableReader.Answer)?
+    @ObservationIgnored var tableReading: (id: ClipboardItem.ID, task: Task<TableReader.Answer, Never>)?
+    /// Replaceable in tests.
+    @ObservationIgnored var readTable: (URL) async -> TableReader.Answer = { await TableReader.read($0, helper: ClipboardImageReader.helper) }
     /// Replaceable in tests.
     @ObservationIgnored var isAllowed: (NSPasteboard) -> Bool = ClipboardReader.isAllowed
     /// macOS began to refuse copies, which nobody would notice until one is missing.
@@ -411,6 +415,7 @@ final class ClipboardModel: ActivityModel {
         deleted = []
         message = nil
         translation = nil
+        (table, tableReading) = (nil, nil)
         finder.reset()
     }
 

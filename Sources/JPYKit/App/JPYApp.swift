@@ -10,6 +10,7 @@ public enum JPYApp {
     public nonisolated static func run(arguments: [String]) {
         ClipboardImageReader.answer(arguments)
         CaptureReader.answer(arguments)
+        TableReader.answer(arguments)
         ShelfSmallerProcess.answer(arguments)
         // Info.plist sets it for the memory of jpy, which has read it by now. The commands of a Script component run without it.
         unsetenv("MallocSpaceEfficient")

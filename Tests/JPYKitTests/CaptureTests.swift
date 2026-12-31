@@ -161,6 +161,32 @@ private struct WaitingTool: CaptureTaking {
         return (FakeTool(picture: file), file)
     }
 
+    @Test func grabbedTextAsATable() async throws {
+        guard TableReader.isOffered else { return }
+        defer { try? FileManager.default.removeItem(at: store.folder) }
+        let model = makeModel(FakeTool(picture: try CapturePictures.table([["Tea", "2.50"], ["Cake", "4.20"]])))
+        let table = try #require(PictureTable([["Tea", "2.50"], ["Cake", "4.20"]]))
+        var seen: [URL] = [], answer = TableReader.Answer.nothing
+        model.readTable = { url in
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            seen.append(url)
+            return answer
+        }
+        model.perform(.text)
+        await model.settle()
+        #expect(model.tablePicture != nil && seen.isEmpty && pasteboard.string(forType: .html) == nil, "Only when somebody asks")
+        model.copyTable()
+        try await eventually("the first answer") { model.table == .nothing }
+        #expect(pasteboard.string(forType: .string) == "Tea\t2.50\nCake\t4.20", "The text is still there")
+        answer = .found(table)
+        model.copyTable()
+        try await eventually("the table") { model.table == .copied(rows: 2, columns: 2, holdsFormulas: false) }
+        #expect(pasteboard.string(forType: .html) == table.html && pasteboard.string(forType: .string) == table.text)
+        #expect(seen.count == 2 && !seen.contains { FileManager.default.fileExists(atPath: $0.path) }, "No picture stays")
+        model.dismissReading()
+        #expect(model.tablePicture == nil && model.table == nil)
+    }
+
     @Test func grabbedTextLandsOnTheClipboardAndNoPictureStays() async throws {
         defer { try? FileManager.default.removeItem(at: store.folder) }
         let (tool, file) = try textTool()

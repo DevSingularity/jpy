@@ -20,6 +20,9 @@ struct CaptureReading: Codable, Equatable, Sendable {
         self.text = kind == .code ? ShelfPasteboard.webURL(text)?.absoluteString ?? text : text
     }
 
+    /// Lines with tabs, which stand where a picture has wide gaps.
+    var looksLikeTable: Bool { kind == .text && text.split(separator: "\n").count { $0.contains("\t") } > 1 }
+
     /// The one web address a code holds. Everything else is only shown.
     var link: URL? { kind == .code ? ShelfPasteboard.webURL(text) : nil }
 }
@@ -61,9 +64,10 @@ enum CaptureReader {
     }
 
     private static func text(in picture: CGImage, joinsLines: Bool) -> String? {
-        let first = TextLayout.arrange(fragments(in: picture, correctsLanguage: true), joinsLines: joinsLines)
+        let read = fragments(in: picture, correctsLanguage: true), missed = TableReader.missed(in: picture, by: read)
+        let first = TextLayout.arrange(read + missed, joinsLines: joinsLines)
         // Correction turns names in code into dictionary words.
-        let result = first.isCode ? TextLayout.arrange(fragments(in: picture, correctsLanguage: false), joinsLines: joinsLines) : first
+        let result = first.isCode ? TextLayout.arrange(fragments(in: picture, correctsLanguage: false) + missed, joinsLines: joinsLines) : first
         return result.text.isEmpty ? nil : result.text
     }
 
@@ -88,7 +92,7 @@ enum CaptureReader {
         return unique.isEmpty ? nil : unique.joined(separator: "\n")
     }
 
-    private static func pixels(_ box: CGRect, in picture: CGImage) -> CGRect {
+    static func pixels(_ box: CGRect, in picture: CGImage) -> CGRect {
         let width = CGFloat(picture.width), height = CGFloat(picture.height)
         return CGRect(x: box.minX * width, y: (1 - box.maxY) * height, width: box.width * width, height: box.height * height)
     }

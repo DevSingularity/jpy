@@ -49,6 +49,18 @@ enum ClipboardDemo {
         ], ["chart": chartPicture])
     }
 
+    static let pictureOfATable: ClipboardEntry = {
+        var item = ClipboardItem(id: "table", kind: .image, text: "", found: "Company\n2024\n2025\nAcme\n7\n9", source: ClipboardSource(bundleID: "com.apple.Safari", name: "Safari"), date: .now)
+        (item.width, item.height, item.bytes, item.code) = (1200, 640, 182_000, "")
+        return ClipboardEntry(item: item, payload: ClipboardPayload())
+    }()
+
+    static let tables: [(name: String, rows: [[String]])] = [
+        ("short", [["Company", "2024", "2025"], ["Müller GmbH & Co", "1,204,000", "1,310,500"], ["Sørensen", "", "88,100"], ["Acme", "7", "9"]]),
+        ("long", [["Gesellschaft", "Geschwindigkeit", "Zuständigkeit", "Uhrzeit", "Betrag"]] + (1...30).map { ["Donaudampfschifffahrtsgesellschaft \($0)", "Höchstgeschwindigkeit", "Rechtsabteilung", "12:30 PM", $0 == 1 ? "=SUM(E2:E9)" : "\($0),250.00"] }),
+        ("loading", []), ("none", []),
+    ]
+
     private static let chartPicture = NSImage(size: CGSize(width: 640, height: 400), flipped: false) { rect in
         NSColor(white: 0.97, alpha: 1).setFill()
         rect.fill()

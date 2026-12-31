@@ -16,6 +16,12 @@ enum CapturePictures {
         }
     }
 
+    /// Cells in columns of the same width, without lines around them. In a wide picture Vision's accurate way leaves out most of these.
+    static func table(_ rows: [[String]], column: CGFloat = 220) throws -> URL {
+        let lines = rows.enumerated().flatMap { row, cells in cells.enumerated().map { Line(text: $1, x: 30 + CGFloat($0) * column, y: 30 + CGFloat(row) * 48) } }
+        return try text(lines, size: CGSize(width: 60 + CGFloat(rows[0].count) * column, height: 60 + CGFloat(rows.count) * 48))
+    }
+
     static func code(_ payload: String) throws -> URL {
         let filter = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": Data(payload.utf8)])
         guard let output = filter?.outputImage?.transformed(by: .init(scaleX: 8, y: 8)),

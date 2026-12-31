@@ -42,12 +42,12 @@ enum TextLayout {
 
     // MARK: Rows
 
-    private struct Row {
+    struct Row {
         var fragments: [TextFragment]
         var frame: CGRect { fragments.dropFirst().reduce(fragments[0].frame) { $0.union($1.frame) } }
     }
 
-    private static func rows(_ fragments: [TextFragment]) -> [Row] {
+    static func rows(_ fragments: [TextFragment]) -> [Row] {
         fragments.sorted { $0.frame.midY < $1.frame.midY }.reduce(into: [Row]()) { (rows: inout [Row], fragment: TextFragment) in
             if let last = rows.last?.fragments.last, fragment.frame.midY - last.frame.midY < min(last.frame.height, fragment.frame.height) / 2 {
                 rows[rows.count - 1].fragments.append(fragment)
@@ -173,7 +173,7 @@ enum TextLayout {
         text += line
     }
 
-    private static func median(_ values: [CGFloat]) -> CGFloat {
+    static func median(_ values: [CGFloat]) -> CGFloat {
         values.isEmpty ? 0 : values.sorted()[values.count / 2]
     }
 }

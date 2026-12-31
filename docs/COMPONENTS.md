@@ -336,6 +336,8 @@ Press ⌘K on a copy for everything you can do with it: paste it or only copy it
 
 **In another form:** ⌘J lists the other ways to paste a copy, with a preview of each. Text can go on one line, as a list, in capitals, small letters or title case, and JSON laid out or on one line. A link can go without its tracking, as a Markdown link or as only the site. A colour can go as Hex, RGB, HSL or SwiftUI, and a file as its name, its path or a path for Terminal. The last form is a translation into the language chosen in Settings, Search, from macOS 15. The preview shows the start of a long text, and Return pastes all of it. The copy itself stays as it was.
 
+**A table out of an image:** from macOS 26, ⌘J on an image with a few pieces of text in it also offers **Table**. Stay on that row and jpy looks for rows and columns and shows them, usually within a second. Return pastes them as cells in a spreadsheet and as a table in a document. A formula gets a ' in front, so that nothing from a picture runs by itself, and the preview says so. Look over the numbers before you use them: small or blurred ones can be read wrong. jpy looks only when you ask, and only on this Mac.
+
 **Search:** a word with a typing mistake still finds its copy. Those come under "Close to what you typed", and only when nothing matches exactly.
 
 **Several at once:** ⇧↓ in the history chooses more copies, and so does a click with ⌘ or ⇧. ⌘D chooses copies that are apart: press it on each one, and move or search in between. Return pastes them in the order you copied them, one per line as plain text. ⌘J joins them with commas, spaces or empty lines, or as a list, instead. Images and files go as files when no text is among them. ⌘⌫ deletes them all, and ⌘Z brings them back. ⌘S puts an image in the jpy folder in Pictures.
@@ -421,6 +423,8 @@ Grab text out of a picture, a video or a slide, read a QR or bar code, or take a
 The last pictures stay on the tile. Click one to copy it, drag it out, or right-click it to grab its text or delete it. If you keep fewer, jpy asks and then deletes the older ones. If the folder you chose is gone, the picture lands on your clipboard. The picture made to read text or a code is deleted at once.
 
 Kept pictures are in jpy's own folder, not encrypted. Only your account can open them, and Time Machine and jpy's backups leave them out. Grabbed text is a copy like any other, so the clipboard history keeps it.
+
+When grabbed text stands in columns, **Copy as table** copies it with its rows and columns, for a spreadsheet or a document. This needs macOS 26. For that jpy keeps the picture in memory until you close the text.
 
 **Options:** what is on the tile, join lines that were only broken to fit, where pictures go (clipboard, shelf or a folder), PNG or JPEG, wait 3, 5 or 10 seconds first, include the pointer, how many pictures to keep, the camera sound, and a shortcut for each.
 
