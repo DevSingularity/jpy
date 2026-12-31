@@ -55,8 +55,8 @@ enum ShelfSmaller {
     static func canChange(_ url: URL) -> Bool { kinds[url.pathExtension.lowercased()] != nil }
 
     static func size(of url: URL) -> Int64? {
-        // Asked anew each time, because a URL remembers its first answer.
-        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int64
+        // Asked anew each time, because a URL remembers its first answer. Of a link it would be the size of the link.
+        (try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path))?[.size] as? Int64
     }
 
     /// Slow, and a hostile file can make it slower still, so it belongs in a process of its own. Leaves one file in `folder`, named "out" with its type.

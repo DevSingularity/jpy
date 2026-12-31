@@ -14,7 +14,7 @@ struct Loudness {
         keep = Float(exp(-2 * Double.pi * 200 / sampleRate))
     }
 
-    /// The levels that are complete, in decibels. A microphone that is off gives none.
+    /// The levels that are complete, in decibels. Minus infinity for no sound at all, as from a microphone that is muted.
     mutating func levels(of samples: some Sequence<Float>) -> [Double] {
         var levels: [Double] = []
         for sample in samples {
@@ -22,7 +22,7 @@ struct Loudness {
             sum += last.passed * last.passed
             count += 1
             guard count == steps else { continue }
-            if sum > 0 { levels.append(10 * log10(Double(sum) / Double(steps))) }
+            levels.append(10 * log10(Double(sum) / Double(steps)))
             (sum, count) = (0, 0)
         }
         return levels

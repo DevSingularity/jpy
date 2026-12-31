@@ -98,7 +98,10 @@ final class ShelfModel: ActivityModel {
         }
         self.downloads.onArrival = { [weak self] in self?.addDownload($0) }
         self.smaller.onMade = { [weak self] in self?.add(files: [$0]) }
-        self.smaller.onEnd = { [weak self] in self?.outcome = $0 }
+        self.smaller.onEnd = { [weak self] in
+            self?.outcome = $0
+            self?.sweep()
+        }
     }
 
     /// What the person asked for and waits for comes before a download, which has its ring again right after.
@@ -382,7 +385,8 @@ final class ShelfModel: ActivityModel {
     private func sweep() {
         // A failed save leaves the old list on disk, and it still names these files.
         guard let received = store?.received, isLoaded, !saveFailed else { return }
-        let kept = places(items + removals.joined()), slots = Set(kept.map(\.slot))
+        // One that is being made smaller, or waits for it, is still needed.
+        let kept = places(items + removals.joined()).union(smaller.jobs.compactMap { received.place(of: $0.source.path) }), slots = Set(kept.map(\.slot))
         let gone = discarded.filter { place in
             guard !busySlots.contains(place.slot) else { return false }
             return place.name == nil ? !slots.contains(place.slot) : !kept.contains(place) && !kept.contains(.init(slot: place.slot))

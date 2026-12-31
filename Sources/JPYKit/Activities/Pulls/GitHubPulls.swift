@@ -16,8 +16,9 @@ enum PullFailure: Error, Equatable {
     /// It stays like this until somebody does something about it.
     var needsLogin: Bool {
         switch self {
+        // The tool can be slow right after a login. The next try finds it ready.
+        case .cli(.noAnswer), .offline, .rateLimited, .unavailable: false
         case .badToken, .missingRights, .cli: true
-        case .offline, .rateLimited, .unavailable: false
         }
     }
 }
