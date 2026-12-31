@@ -1,42 +1,62 @@
 import SwiftUI
 
 /// A file that is still on its way. It looks like the card it will become.
-struct DownloadCard: View {
-    let download: Download
-    let cancel: () -> Void
+struct ComingCard: View {
+    let name: String
+    /// nil while nobody knows how far it is.
+    var progress: Double?
+    let amount: String
+    let symbol: String
+    /// For VoiceOver, with the name.
+    let label: String
+    let cancelHelp: String
+    /// nil when nothing can stop it.
+    var cancel: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 4) {
             ZStack {
-                if let fraction = download.fraction {
-                    Ring(progress: fraction, tint: Theme.blue, lineWidth: 4).frame(width: 50, height: 50)
-                    Text(download.amount).font(.islandCaption)
+                if let progress {
+                    Ring(progress: progress, tint: Theme.blue, lineWidth: 4).frame(width: 50, height: 50)
+                    Text(amount).font(.islandCaption)
                 } else {
                     VStack(spacing: 6) {
-                        Image(systemName: "arrow.down").font(.islandValue).foregroundStyle(Theme.blue)
-                        Text(download.amount).font(.islandCaption)
+                        Image(systemName: symbol).font(.islandValue).foregroundStyle(Theme.blue)
+                        Text(amount).font(.islandCaption)
                     }
                 }
             }
             .foregroundStyle(Theme.primary)
             .shelfPicture()
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Downloading \(download.name)")
-            .accessibilityValue(download.amount)
-            .overlay(alignment: .topTrailing) { if download.canCancel { cancelButton } }
-            Text(download.name).shelfName().accessibilityHidden(true)
+            .accessibilityLabel(label)
+            .accessibilityValue(amount)
+            .overlay(alignment: .topTrailing) { if let cancel { cancelButton(cancel) } }
+            Text(name).shelfName().accessibilityHidden(true)
         }
-        .help(download.name)
+        .help(name)
     }
 
-    private var cancelButton: some View {
+    private func cancelButton(_ cancel: @escaping () -> Void) -> some View {
         Button(action: cancel) {
             Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.primary).frame(width: 20, height: 20)
         }
         .buttonStyle(ChipStyle(radius: 10))
         .padding(4)
-        .help("Cancel this download")
-        .accessibilityLabel("Cancel \(download.name)")
+        .help(cancelHelp)
+        .accessibilityLabel("Cancel \(name)")
+    }
+}
+
+extension ComingCard {
+    init(_ download: Download, cancel: @escaping () -> Void) {
+        self.init(name: download.name, progress: download.fraction, amount: download.amount, symbol: "arrow.down", label: "Downloading \(download.name)",
+                  cancelHelp: "Cancel this download", cancel: download.canCancel ? cancel : nil)
+    }
+
+    init(_ job: ShelfSmallerQueue.Job, cancel: @escaping () -> Void) {
+        self.init(name: job.name, progress: job.percent.map { Double($0) / 100 }, amount: job.amount, symbol: ShelfSmallerQueue.symbol, label: "Making \(job.name) smaller",
+                  cancelHelp: "Stop, and keep only the original", cancel: cancel)
     }
 }
 

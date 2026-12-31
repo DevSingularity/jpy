@@ -8,6 +8,7 @@ final class ShelfModel: ActivityModel {
     enum Notice: Equatable {
         case copiedPath, zipFailed, nothingToPaste, saved, pictureFailed, animated, tooLarge
         case missed(Int)
+        case smaller(ShelfSmallerQueue.Outcome)
 
         var text: String {
             switch self {
@@ -19,6 +20,7 @@ final class ShelfModel: ActivityModel {
             case .animated: "Animations stay as they are"
             case .tooLarge: "Too large to change"
             case .missed(let count): count == 1 ? "1 file did not arrive" : "\(count) files did not arrive"
+            case .smaller(let outcome): outcome.text
             }
         }
 
@@ -26,12 +28,19 @@ final class ShelfModel: ActivityModel {
             switch self {
             case .copiedPath, .nothingToPaste, .saved, .animated: false
             case .zipFailed, .pictureFailed, .tooLarge, .missed: true
+            case .smaller(let outcome): outcome.isProblem
             }
         }
+
+        /// Which files, and why.
+        var details: String { if case .smaller(let outcome) = self { outcome.details } else { text } }
+        /// It comes long after the click, when the shelf may be closed.
+        var waitsToBeSeen: Bool { if case .smaller = self { true } else { false } }
     }
 
     let preferences: Preferences
     let downloads: Downloads
+    let smaller: ShelfSmallerQueue
     private(set) var items: [ShelfItem] = []
     private(set) var missing: Set<UUID> = []
     private(set) var selection: Set<UUID> = []
@@ -74,8 +83,9 @@ final class ShelfModel: ActivityModel {
     /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
 
-    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, made: URL = ShelfMade.folder, downloads: Downloads? = nil) {
+    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, made: URL = ShelfMade.folder, downloads: Downloads? = nil, smaller: ShelfSmallerQueue? = nil) {
         madeFolder = made
+        self.smaller = smaller ?? ShelfSmallerQueue(made: made)
         self.downloads = downloads ?? Downloads()
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = store
@@ -93,9 +103,12 @@ final class ShelfModel: ActivityModel {
             self?.syncDownloads()
         }
         self.downloads.onArrival = { [weak self] in self?.addDownload($0) }
+        self.smaller.onMade = { [weak self] in self?.add(files: [$0]) }
+        self.smaller.onEnd = { [weak self] in self?.show(.smaller($0)) }
     }
 
-    var compact: CompactItem? { downloads.compact }
+    /// What the person asked for and waits for comes before a download, which has its ring again right after.
+    var compact: CompactItem? { smaller.compact ?? downloads.compact }
     var options: ShelfOptions { preferences.values.shelfOptions }
 
     // MARK: Lifecycle
@@ -113,6 +126,7 @@ final class ShelfModel: ActivityModel {
         setVisible(false)
         isStarted = false
         departures.stop()
+        smaller.stop()
         syncDragWatcher()
         syncDownloads()
     }
@@ -141,6 +155,7 @@ final class ShelfModel: ActivityModel {
             loadIfNeeded()
             removeExpired()
             downloads.lookAgain()
+            if let notice, notice.waitsToBeSeen { show(notice) }
             lookup?.cancel()
             lookup = Task { await locateFiles() }
         } else if visibleViews == 0 {
@@ -483,6 +498,12 @@ final class ShelfModel: ActivityModel {
         }
     }
 
+    func makeSmaller(_ files: [URL], for purpose: ShelfSmaller.Purpose) {
+        guard !isDemo else { return }
+        loadIfNeeded()
+        smaller.add(files, for: purpose)
+    }
+
     private func make(_ make: @escaping @Sendable (URL) -> ([URL], Notice)) {
         guard !isDemo else { return }
         loadIfNeeded()
@@ -503,8 +524,9 @@ final class ShelfModel: ActivityModel {
     func show(_ notice: Notice) {
         self.notice = notice
         noticeTimer?.cancel()
+        guard visibleViews > 0 || !notice.waitsToBeSeen else { return }
         noticeTimer = Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(notice.waitsToBeSeen ? 8 : 4))
             if !Task.isCancelled { self.notice = nil }
         }
     }

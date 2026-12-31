@@ -208,6 +208,16 @@ final class ShelfActions: NSObject {
             parent.submenu = kinds
             menu.addItem(parent)
         }
+        let large = items.compactMap { $0.file?.url }.filter(ShelfSmaller.canChange)
+        if !large.isEmpty {
+            let purposes = NSMenu()
+            for purpose in ShelfSmaller.Purpose.allCases {
+                purposes.addItem(ActionMenuItem(title: purpose.title) { [self] in model.makeSmaller(large, for: purpose) })
+            }
+            let parent = NSMenuItem(title: "Make smaller", action: nil, keyEquivalent: "")
+            parent.submenu = purposes
+            menu.addItem(parent)
+        }
         add("AirDrop", isEnabled: !items.isEmpty) { [self] in airDrop(model.usableSelection) }
         add("Share…", isEnabled: !items.isEmpty) { [self, weak view] in share(from: view) }
         menu.addItem(.separator())
