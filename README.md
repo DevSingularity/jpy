@@ -126,8 +126,9 @@ These are all the places it keeps something:
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, TickTick, Linear and GitHub tokens. If you use the login of GitHub CLI, jpy keeps it in memory only and saves it nowhere |
 | `~/Pictures/jpy` | Zips, pictures and smaller files you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
+| The settings of Claude Code and Codex | Only if you add the lines for following sessions live: jpy's own hooks, and one copy of the file as it was. **Remove from Claude Code** and **Remove from Codex** take both out |
 
-Only your account can open the first folder, but nothing in it is encrypted. Clipboard history is left out of backups, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing.
+Only your account can open the first folder, but nothing in it is encrypted. Clipboard history is left out of backups, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing. If you follow sessions live, both tools also tell jpy what a session does, over a connection that stays on this Mac. jpy keeps the folder and the state of a session in memory, and none of what you or the tool wrote.
 
 ### Permissions
 
@@ -151,7 +152,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 - No music controls and no notifications from other apps.
 - No screen capture.
 - **Not tried with a real account yet:** Todoist, TickTick, Linear and GitHub, and the login of GitHub CLI. They are tested with made-up answers only.
-- **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, and the camera in Mirror. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
+- **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, and following live sessions of Codex. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
 
 [docs/ROADMAP.md](docs/ROADMAP.md) says what comes next and why.
 
@@ -170,10 +171,10 @@ On the other Mac, open jpy and click **Open a backup…** in the same place. It 
 ## Uninstall
 
 1. Did you run the command for Claude Code limits? In Settings, **Agents**, click **Copy undo** and run it in Terminal first.
-2. In Settings, **General**, click **Erase everything**. jpy removes what it keeps, stops opening at login and quits. `~/Pictures/jpy` stays.
+2. In Settings, **General**, click **Erase everything**. jpy removes what it keeps, takes its lines out of Claude Code and Codex, stops opening at login and quits. `~/Pictures/jpy` stays.
 3. Drag jpy from Applications to the Trash.
 
-Is the app already gone? Delete `~/Library/Application Support/jpy`, delete the entries called `dev.devsingularity.jpy` in Keychain Access, and run `defaults delete dev.devsingularity.jpy` in Terminal. To clear jpy from the macOS list of permissions, run `tccutil reset All dev.devsingularity.jpy`.
+Is the app already gone? Delete `~/Library/Application Support/jpy`, delete the entries called `dev.devsingularity.jpy` in Keychain Access, and run `defaults delete dev.devsingularity.jpy` in Terminal. Lines for live sessions do nothing without jpy. To take them out, delete the hooks with `jpy/agents/hook.pl` from `~/.claude/settings.json` and `~/.codex/hooks.json`. To clear jpy from the macOS list of permissions, run `tccutil reset All dev.devsingularity.jpy`.
 
 ## Build it yourself
 

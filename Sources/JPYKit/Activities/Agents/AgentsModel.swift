@@ -22,17 +22,23 @@ final class AgentsModel: ActivityModel {
     @ObservationIgnored private var visible = false
     /// Nobody can see the closed notch. What it said stays until somebody can.
     @ObservationIgnored private(set) var isResting = false
-    @ObservationIgnored private var demo = false
+    @ObservationIgnored private(set) var demo = false
     @ObservationIgnored private var alerts = LimitAlerts()
     @ObservationIgnored private var doneNotices = AgentDoneNotices()
     @ObservationIgnored var openSettings: (() -> Void)?
     @ObservationIgnored var warn: (AgentAlert) -> Void = { _ in }
 
-    init(preferences: Preferences? = nil) { self.preferences = preferences ?? Preferences(defaults: nil) }
+    let live: AgentLive
 
-    init(preferences: Preferences, reader: AgentsReader) {
+    convenience init(preferences: Preferences? = nil) {
+        self.init(preferences: preferences ?? Preferences(defaults: nil), reader: nil)
+    }
+
+    init(preferences: Preferences, reader: AgentsReader?, live: AgentLive? = nil) {
         self.preferences = preferences
         self.reader = reader
+        self.live = live ?? AgentLive()
+        self.live.options = { preferences.values.agentsOptions }
     }
 
     var options: AgentsOptions {
@@ -42,7 +48,7 @@ final class AgentsModel: ActivityModel {
 
     var compact: CompactItem? {
         guard demo || samplingMode != nil, preferences.values.showsWhileClosed(.agents) else { return nil }
-        return compactData.item(options: options, now: now)
+        return live.compact ?? compactData.item(options: options, now: now)
     }
 
     func start() {
@@ -74,6 +80,28 @@ final class AgentsModel: ActivityModel {
                                        limits: snapshots.mapValues(\.limits), runs: snapshots.values.flatMap(\.runs))
     }
 
+    /// Two sessions that report live, one of them with a question.
+    func showDemoWaiting(in folder: String = "sample-site") {
+        guard demo else { return }
+        for (kind, folder, minutes) in [(AgentEvent.Kind.prompt, "sample-project", 12.0), (.permission, folder, 3)] {
+            var event = AgentEvent(tool: kind == .prompt ? .codex : .claude, kind: kind, session: folder)
+            event.folder = "/work/\(folder)"
+            live.receive(event, now: now.addingTimeInterval(-minutes * 60))
+        }
+    }
+
+    /// One of each state hooks can tell.
+    func showDemoStates() {
+        showDemoWaiting()
+        let events: [(AgentEvent.Kind, String, Double)] = [(.permission, "sample-shop", 9), (.stop, "sample-api", 21), (.stopFailure, "sample-app", 75), (.sessionStart, "sample-docs", 80)]
+        for (kind, folder, minutes) in events {
+            var event = AgentEvent(tool: .claude, kind: kind, session: folder)
+            event.folder = "/work/\(folder)"
+            live.receive(event, now: now.addingTimeInterval(-minutes * 60))
+            if folder == "sample-shop" { live.markSeen(event.id) }
+        }
+    }
+
     /// Codex used up, Claude Code about to be.
     func showDemoReached() {
         guard demo, let now = snapshots[.codex]?.now else { return }
@@ -87,6 +115,14 @@ final class AgentsModel: ActivityModel {
         guard demo else { return }
         options.accounts = names.enumerated().map { AgentAccount(tool: .claude, folder: $0 == 0 ? nil : "/Sample/claude-\($0)", name: $1) }
         for source in options.sources(of: .claude) { snapshots[source] = snapshots[.claude] }
+    }
+
+    /// A folder that is no longer followed also loses jpy's lines.
+    func removeAccount(_ source: AgentSource) {
+        options.accounts.removeAll { $0.source == source }
+        guard !demo, !options.sources(of: source.tool).contains(source) else { return }
+        let file = live.helper.file(of: source)
+        Task.detached { _ = try? file.remove() }
     }
 
     func copy(_ text: String) {
@@ -116,7 +152,13 @@ final class AgentsModel: ActivityModel {
         }
     }
 
+    private func syncLive() {
+        let isWanted = !demo && options.followsSessions && (visible || running && preferences.values.showsWhileClosed(.agents))
+        isWanted ? live.start() : live.stop()
+    }
+
     private func syncSampling() {
+        syncLive()
         let sources = options.sources
         let mode: Sampling? = if demo { nil }
         else if visible { .visible(sources) }

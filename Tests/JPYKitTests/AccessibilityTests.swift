@@ -71,6 +71,7 @@ import Testing
         },
         panel("completed task") { $0.state.solo = .tasks; $0.tasks.toggle($0.tasks.items[0]) },
         panel("five tools") { $0.state.solo = .tools; $0.preferences.values.toolsOptions.tools = [.awake, .color, .microphone, .disks, .plainText] },
+        panel("waiting session") { $0.state.solo = .agents; $0.agents.showDemoWaiting() },
         panel("new tools") { $0.state.solo = .tools; $0.preferences.values.toolsOptions.tools = [.keyboard, .microphone, .awake] },
         panel("keyboard locked") { $0.state.solo = .tools; $0.tools.keyboard.showDemo(secondsLeft: 45) },
         panel("keyboard lock needs access") { $0.state.solo = .tools; $0.tools.keyboard.showDemo(trouble: .needsAccess) },

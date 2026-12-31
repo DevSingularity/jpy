@@ -4,6 +4,7 @@ import SwiftUI
 /// Where Codex and Claude Code keep their sessions, for people who moved the folder or have more than one account.
 struct AgentFolders: View {
     @Binding var options: AgentsOptions
+    let remove: (AgentSource) -> Void
 
     var body: some View {
         Section {
@@ -11,7 +12,7 @@ struct AgentFolders: View {
                 let sessions = AgentPaths.standard[account.source], path = sessions.deletingLastPathComponent().path, place = (path as NSString).abbreviatingWithTildeInPath
                 let hasSessions = FileManager.default.fileExists(atPath: sessions.path)
                 LabeledContent {
-                    Button("Remove") { options.accounts.removeAll { $0.source == account.source } }
+                    Button("Remove") { remove(account.source) }
                         .accessibilityLabel("Remove \(options.title(of: account.source))")
                 } label: {
                     TextField("Name", text: name(of: account), prompt: Text(account.tool.title)).labelsHidden()

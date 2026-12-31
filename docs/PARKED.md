@@ -1,15 +1,14 @@
 # Parked work
 
-Four things are built but not in jpy. Each waits on a branch of its own, because it can only be proven on a real Mac, or because it carries a risk that needs a decision first.
+Three things are built but not in jpy. Each waits on a branch of its own, because it can only be proven on a real Mac, or because it carries a risk that needs a decision first.
 
 | Branch | What it does | Why it waits | Risk of trying it |
 |---|---|---|---|
 | [`parked/capture`](#capture) | Grabs text, codes and pictures from the screen | Nobody has tried it on a real screen | Low |
-| [`parked/agent-approvals`](#coding-sessions-that-wait-for-you) | Shows which coding session waits for you | Nobody has tried it with a real session | Low, with a copy of two files |
 | [`parked/move-without-asking-again`](#moving-without-the-second-question) | Spares people a second macOS warning after installing | It skips a security question of macOS | Low to try, but a decision to ship |
 | [`window-dragging`](#dragging-windows) | Moves a window by holding keys | It can block your clicks, and the fixes are barely tested | High |
 
-Try them in that order. The first two are the closest to ready.
+Try them in that order. The first is the closest to ready.
 
 ## Before you try any of them
 
@@ -94,37 +93,6 @@ It brings its own section for `COMPONENTS.md` and its lines for the README. Run 
 
 ---
 
-## Coding sessions that wait for you
-
-Branch `parked/agent-approvals`.
-
-When Claude Code or Codex asks for permission, the closed notch names the project and says **waiting**. A click on the session in Agents brings its terminal forward, and you answer there. jpy only watches and cannot allow or deny anything. It is off until you turn it on.
-
-**Why it waits.** Nobody has tried it with a real session. It adds hooks to the settings of both tools. On copies of real settings files, taking them out again gave back every byte.
-
-**How to try it**
-
-1. Keep a copy of both files. One may not exist, which is fine:
-   ```sh
-   cp -p ~/.claude/settings.json ~/Desktop/claude-settings-before.json
-   cp -p ~/.codex/hooks.json ~/Desktop/codex-hooks-before.json
-   ```
-2. Follow [Before you try](#before-you-try-any-of-them) with `parked/agent-approvals`.
-3. In Settings, **Agents**, turn on **Follow sessions live**. Under Claude Code, read **What would be added**, then click **Add to file**. Sessions that are already open may start using the hooks too. Try Codex another day, the same way, and type `/hooks` there once to trust them.
-4. Start a new session, switch to another app and let the session ask for permission. The closed notch should say waiting. Open Agents and click the session: its terminal should come forward.
-5. Quit jpy while a session works. The session should go on as if nothing happened.
-6. **Before you go back**, open jpy again, click **Remove jpy’s lines** and turn following off. Then compare. No output means the file is as it was:
-   ```sh
-   diff ~/Desktop/claude-settings-before.json ~/.claude/settings.json
-   diff ~/Desktop/codex-hooks-before.json ~/.codex/hooks.json
-   ```
-
-If anything looks wrong, copy your files back. If you deleted jpy first, the hooks stay in the settings and do nothing.
-
-**How to merge it.** An ordinary merge. `build/v1` is already in it, up to 30 December. Never bring back `b6426c8` from its history: it could answer for you, and another program could have passed your click on to a different command.
-
----
-
 ## Moving without the second question
 
 Branch `parked/move-without-asking-again`.
@@ -204,4 +172,4 @@ git revert 4f8eec4
 
 ## When something is merged
 
-Take its section out of this file and its line out of [ROADMAP.md](ROADMAP.md), then delete the branch. Until then, keep a branch easy to pick up by merging `build/v1` into it now and then. That works for `parked/capture` and `parked/agent-approvals`. The other two are only markers for a commit to undo.
+Take its section out of this file and its line out of [ROADMAP.md](ROADMAP.md), then delete the branch. Until then, keep a branch easy to pick up by merging `build/v1` into it now and then. That works for `parked/capture`. The other two are only markers for a commit to undo.

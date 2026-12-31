@@ -96,11 +96,11 @@ struct AgentRun: Identifiable, Equatable, Sendable {
     func isWorking(at now: Date) -> Bool { now < workingUntil }
 
     func status(at now: Date) -> String {
-        let isWorking = isWorking(at: now)
-        let minutes = Int(max(0, now.timeIntervalSince(isWorking ? turn.start : lastActive)) / 60)
-        let time = minutes < 1 || isWorking && !turn.isStartKnown ? nil : minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(minutes % 60)m"
-        return [isWorking ? "Working" : "Quiet", time].compactMap { $0 }.joined(separator: " ")
+        AgentRow(self, at: now).status(at: now)
     }
+
+    /// The hooks of both tools send the name the tool itself uses. A log that does not say it stays on its own.
+    var sessionID: AgentSessionID { AgentSessionID(tool: tool, session: session ?? id) }
 
     /// Working ones first, then the latest.
     static func ordered(_ runs: [Self], at now: Date) -> [Self] {

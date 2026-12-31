@@ -45,6 +45,10 @@ struct AgentsOptions: Codable, Equatable {
     var showsProject = true
     var warnsAboutLimits = true
     var saysWhenDone = false
+    /// Off until someone sets it up. The two below need it.
+    var followsSessions = false
+    var showsWaiting = true
+    var playsSound = false
 
     var orderedTools: [AgentTool] {
         var seen: Set<AgentTool> = []

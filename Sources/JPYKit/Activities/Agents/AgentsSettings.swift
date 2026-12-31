@@ -18,7 +18,7 @@ struct AgentsSettings: View {
                 }
             }
         }
-        AgentFolders(options: $model.options)
+        AgentFolders(options: $model.options, remove: model.removeAccount)
         ClaudeLimitSettings(options: model.options)
         Section {
             Picker("Beside the camera", selection: $model.options.compact) {
@@ -44,6 +44,7 @@ struct AgentsSettings: View {
         } footer: {
             SectionNote("Both need Agents open or shown while closed, the first with a limit.")
         }
+        AgentLiveSettings(model: model)
         MoreSettings {
             Section {
                 Picker("Lead with", selection: $model.options.hero) {

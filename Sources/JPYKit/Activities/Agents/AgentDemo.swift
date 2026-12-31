@@ -17,7 +17,7 @@ enum AgentDemo {
         }
         func run(_ source: AgentSource, _ project: String, minutes: Double, isQuiet: Bool = false) -> AgentRun {
             let date = now.addingTimeInterval(-minutes * 60)
-            return AgentRun(id: project, source: source, project: project, turn: AgentTurn(isQuiet ? .answered(600) : .began, at: date), lastWrite: now, folder: "/Projects/\(project)", session: "00000000-0000-4000-8000-000000000000")
+            return AgentRun(id: project, source: source, project: project, turn: AgentTurn(isQuiet ? .answered(600) : .began, at: date), lastWrite: now, folder: "/Projects/\(project)", session: project)
         }
         func limit(_ used: Double, resetsIn: TimeInterval) -> AgentLimit? {
             AgentLimit(usedPercent: used, resetEpoch: now.timeIntervalSince1970 + resetsIn)

@@ -14,16 +14,20 @@ struct AgentsView: View {
         let sources = options.sources
         // With only Claude Code on this Mac, nobody should land on "Codex not found".
         let first = sources.first { model.snapshots[$0]?.availability != .missing } ?? sources[0]
-        let pane = selected ?? (options.hero == .sessions ? .recent : .source(first))
+        let pane = selected ?? (options.hero == .sessions || !model.live.waiting.isEmpty ? .recent : .source(first))
 
         Tile {
             VStack(spacing: 8) {
                 header(pane, sources: sources)
                 switch pane {
                 case .recent:
-                    let now = sources.compactMap { model.snapshots[$0]?.now }.max() ?? .distantPast
-                    let runs = AgentRun.ordered(sources.flatMap { model.snapshots[$0]?.runs ?? [] }, at: now)
-                    if now == .distantPast { reading } else { AgentRunList(runs: runs, title: options.title, now: now, showsProject: options.showsProject, copy: model.copy, showFolder: model.showFolder) }
+                    let live = model.live.shown
+                    let now = (sources.compactMap { model.snapshots[$0]?.now } + live.map(\.heard)).max() ?? .distantPast
+                    let rows = AgentRow.list(sources.flatMap { model.snapshots[$0]?.runs ?? [] }, live: live, at: now)
+                    if now == .distantPast { reading } else {
+                        AgentRowList(rows: rows, title: options.title, now: now, showsProject: options.showsProject,
+                                     show: model.live.show, copy: model.copy, showFolder: model.showFolder)
+                    }
                 case .source(let source):
                     usage(model.snapshots[source] ?? AgentSnapshot(), of: source)
                 }
@@ -64,7 +68,8 @@ struct AgentsView: View {
 
     private func header(_ pane: Pane, sources: [AgentSource]) -> some View {
         let snapshot = if case .source(let source) = pane { model.snapshots[source] ?? AgentSnapshot() } else { AgentSnapshot() }
-        let panes: [(value: Pane, title: String)] = sources.map { (.source($0), model.options.title(of: $0)) } + [(.recent, "Recent")]
+        let waiting = model.live.waiting.count
+        let panes: [(value: Pane, title: String)] = sources.map { (.source($0), model.options.title(of: $0)) } + [(.recent, waiting > 0 ? "Recent · \(waiting)" : "Recent")]
         return HStack(spacing: 8) {
             // Several accounts with long names need more room than there is.
             ViewThatFits(in: .horizontal) {

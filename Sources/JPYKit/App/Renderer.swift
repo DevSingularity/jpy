@@ -136,9 +136,17 @@ enum Renderer {
             agents("projects", first: .claude, chart: .projects)
             agents("accounts", first: .claude) { $0.showDemoAccounts(["Private", "Work"]) }
             agents("many-accounts", first: .claude) { $0.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"]) }
+            agents("waiting") { $0.showDemoWaiting() }
+            island("agents-states\(isHalf ? "-half" : "")") { services in
+                services.preferences.values.pages = [Page(left: .agents, right: isHalf ? .calendar : nil)]
+                services.state.phase = .open
+                services.agents.showDemoStates()
+            }
+            agents("waiting-long", first: .claude) { $0.showDemoWaiting(in: "Benutzeroberfläche-Überarbeitung-Kundenverwaltung") }
             agents("reached") { $0.showDemoReached() }
             agents("risk", first: .claude, chart: .projects) { $0.showDemoReached() }
         }
+        island("closed-agents-waiting", height: 60) { $0.preferences.values.compactOrder = [.agents]; $0.agents.showDemoWaiting() }
         island("closed-agents-reached", height: 60) { $0.preferences.values.compactOrder = [.agents]; $0.agents.showDemoReached() }
         island("hud-limit-back", height: 60) { $0.hud.show(LimitAlert(source: .codex, reason: .back, remaining: 1).event, for: 60) }
         island("hud-checks", height: 60) { services in
@@ -501,7 +509,11 @@ enum Renderer {
         let agents = demoServices()
         agents.agents.showDemoAccounts(["Private", "Work"])
         write(Form { AgentsSettings(model: agents.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
-              size: CGSize(width: 540, height: 1300), to: folder.appending(path: "settings-agents-whole.png"))
+              size: CGSize(width: 540, height: 1560), to: folder.appending(path: "settings-agents-whole.png"))
+        let following = demoServices()
+        following.preferences.values.agentsOptions.followsSessions = true
+        write(Form { AgentLiveSettings(model: following.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 900), to: folder.appending(path: "settings-agents-following.png"))
         let clipboard = demoServices()
         clipboard.clipboard.keptPictures = 12
         write(Form { ClipboardSettings(model: clipboard.clipboard, preferences: clipboard.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),

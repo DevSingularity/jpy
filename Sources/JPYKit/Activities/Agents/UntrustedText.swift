@@ -33,8 +33,8 @@ enum UntrustedText {
 
     private static func hides(_ scalar: Unicode.Scalar) -> Bool {
         if scalar == " " { return false }
-        // A blank braille cell draws nothing but is not a space.
-        if scalar.properties.isDefaultIgnorableCodePoint || scalar.value == 0x2800 { return true }
+        // A blank braille cell and the mark for an attachment draw nothing but are not spaces.
+        if scalar.properties.isDefaultIgnorableCodePoint || [0x2800, 0xFFFC].contains(scalar.value) { return true }
         return switch scalar.properties.generalCategory {
         case .control, .format, .surrogate, .privateUse, .unassigned, .lineSeparator, .paragraphSeparator, .spaceSeparator: true
         default: false

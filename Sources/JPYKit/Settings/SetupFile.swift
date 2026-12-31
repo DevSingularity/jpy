@@ -48,6 +48,7 @@ struct SetupFile {
         "shelfOptions.opensOnDrag": .any, "shelfOptions.alwaysCopies": .any, "shelfOptions.dropActions": .list,
         "agentsOptions.tools": .list, "agentsOptions.compact": .any, "agentsOptions.hero": .any, "agentsOptions.chart": .any, "agentsOptions.showsPace": .any,
         "agentsOptions.lowLimitPercent": .within(0...100), "agentsOptions.warnsAboutLimits": .any, "agentsOptions.saysWhenDone": .any,
+        "agentsOptions.showsWaiting": .any, "agentsOptions.playsSound": .any,
         "systemOptions.order": .list, "systemOptions.hidden": .any, "systemOptions.opensTo": .any,
         "systemOptions.closedRight": .any, "systemOptions.closedLeft": .optional, "systemOptions.refresh": .oneOf(SystemRefresh.allCases.map(\.rawValue)),
         "systemOptions.networkUnit": .any, "systemOptions.warnings": .any, "systemOptions.appCount": .oneOf(Array(0...3)),

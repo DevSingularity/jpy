@@ -127,7 +127,7 @@ enum SettingsIndex {
         ]),
         (.component(.agents), [
             ("First tool", "Codex, Claude Code"), ("Lead with", "Limits, Tokens"), ("Chart", "Projects, Usage, Days, Graph"), ("Show even pace mark", ""), ("Show project names", "Privacy"), ("Turn limits orange at", "Warning"),
-            ("Warn about limits", "Notification, Alert"), ("Say when a session is done", "Notification, Finished"), ("Beside the camera", "While closed"),
+            ("Warn about limits", "Notification, Alert"), ("Say when a session is done", "Notification, Finished"), ("Follow sessions live", "Hooks, Waiting, Permission, Terminal"), ("Beside the camera", "While closed"),
             ("Codex", "Show, Hide"), ("Claude Code", "Show, Hide"), ("Set up in Terminal", "Claude Code limits, Status line, Command"),
             ("Add folder", "Account, CLAUDE_CONFIG_DIR, CODEX_HOME, Path"),
         ]),
