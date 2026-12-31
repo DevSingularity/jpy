@@ -90,6 +90,18 @@ final class AgentsModel: ActivityModel {
         }
     }
 
+    /// One of each state hooks can tell.
+    func showDemoStates() {
+        showDemoWaiting()
+        let events: [(AgentEvent.Kind, String, Double)] = [(.permission, "sample-shop", 9), (.stop, "sample-api", 21), (.stopFailure, "sample-app", 75), (.sessionStart, "sample-docs", 80)]
+        for (kind, folder, minutes) in events {
+            var event = AgentEvent(tool: .claude, kind: kind, session: folder)
+            event.folder = "/work/\(folder)"
+            live.receive(event, now: now.addingTimeInterval(-minutes * 60))
+            if folder == "sample-shop" { live.markSeen(event.id) }
+        }
+    }
+
     /// Codex used up, Claude Code about to be.
     func showDemoReached() {
         guard demo, let now = snapshots[.codex]?.now else { return }

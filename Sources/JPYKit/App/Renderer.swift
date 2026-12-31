@@ -134,6 +134,11 @@ enum Renderer {
             agents("accounts", first: .claude) { $0.showDemoAccounts(["Private", "Work"]) }
             agents("many-accounts", first: .claude) { $0.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"]) }
             agents("waiting") { $0.showDemoWaiting() }
+            island("agents-states\(isHalf ? "-half" : "")", height: 420) { services in
+                services.preferences.values.pages = [Page(left: .agents, right: isHalf ? .calendar : nil)]
+                services.state.phase = .open
+                services.agents.showDemoStates()
+            }
             agents("waiting-long", first: .claude) { $0.showDemoWaiting(in: "Benutzeroberfläche-Überarbeitung-Kundenverwaltung") }
             agents("reached") { $0.showDemoReached() }
             agents("risk", first: .claude, chart: .projects) { $0.showDemoReached() }
@@ -467,7 +472,7 @@ enum Renderer {
         let agents = demoServices()
         agents.agents.showDemoAccounts(["Private", "Work"])
         write(Form { AgentsSettings(model: agents.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
-              size: CGSize(width: 540, height: 1300), to: folder.appending(path: "settings-agents-whole.png"))
+              size: CGSize(width: 540, height: 1560), to: folder.appending(path: "settings-agents-whole.png"))
         let following = demoServices()
         following.preferences.values.agentsOptions.followsSessions = true
         write(Form { AgentLiveSettings(model: following.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),

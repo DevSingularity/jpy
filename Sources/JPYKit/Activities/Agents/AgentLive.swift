@@ -100,9 +100,13 @@ final class AgentLive {
     @discardableResult
     func show(_ id: AgentSessionID) -> Bool {
         guard let session = sessions[id] else { return false }
+        markSeen(id)
+        return surroundings.show(session.host)
+    }
+
+    func markSeen(_ id: AgentSessionID) {
         sessions.markSeen(id)
         syncActivation()
-        return surroundings.show(session.host)
     }
 
     // MARK: Around the sessions
