@@ -108,6 +108,21 @@ import Testing
         #expect(connections.token(for: .github) == nil)
     }
 
+    /// Settings shows GitHub in two places. What somebody pasted in one last must win, and has to go when they disconnect.
+    @MainActor @Test func aTokenPastedWhileItIsAskedWins() async throws {
+        let standIn = try StandIn(""), store = MemorySecretStore()
+        try standIn.answer("while [ ! -e '\(standIn.folder.path)/go' ]; do sleep 0.02; done; echo gho_fixture")
+        let connections = Connections(store: store, defaults: nil, cli: standIn.cli)
+        let asking = Task { try await connections.connectGitHubCLI() }
+        try await eventually("asked") { standIn.calls.count == 1 }
+        try connections.connect(.github, token: "pasted")
+        try Data().write(to: standIn.folder.appending(path: "go"))
+        _ = await asking.result
+        #expect(!connections.usesGitHubCLI && connections.token(for: .github) == "pasted")
+        try connections.disconnect(.github)
+        #expect(store.secret(for: .github) == nil)
+    }
+
     /// GitHub ends some logins after a few hours. The tool renews its own when somebody uses it, so a new one is asked for once.
     @MainActor @Test func aLoginThatIsOverIsAskedForOnceMore() async throws {
         let standIn = try StandIn("echo gho_old"), defaults = MemoryDefaults()

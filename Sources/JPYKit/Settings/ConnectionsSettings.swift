@@ -104,7 +104,7 @@ struct ConnectorRow: View {
         do {
             try await connections.connectGitHubCLI()
             if isEditing { toggleEditor() }
-        } catch {
+        } catch is CancellationError {} catch {
             failure = ((error as? GitHubCLI.Failure) ?? .noAnswer).text
         }
     }
