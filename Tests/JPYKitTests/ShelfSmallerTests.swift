@@ -303,6 +303,14 @@ import Testing
         #expect(names(in: target).isEmpty && names(in: made).isEmpty)
     }
 
+    /// Quit while a film was being copied to another disk. Nobody would ever find the hidden rest.
+    @Test func aRestFromTheLastTimeGoesAtTheStart() async throws {
+        try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
+        for name in [".jpy-smaller-1", ".mine", "Film small.mp4"] { try Data(count: 9).write(to: made.appending(path: name)) }
+        await queue().tidy()
+        #expect(names(in: made) == [".mine", "Film small.mp4"])
+    }
+
     /// A shut pipe asks it to tidy up, also when jpy erases everything and is gone before it can do so itself.
     @Test func whatIsStoppedTidiesUpByItself() async throws {
         let queue = queue(helper: try program("touch \"$4/out.m4a\" '\(folder.path)/began'; cat > /dev/null; touch '\(folder.path)/tidied'"))
