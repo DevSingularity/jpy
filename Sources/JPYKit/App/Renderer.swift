@@ -195,6 +195,15 @@ enum Renderer {
             desk("tools-switches", .tools) { $0.preferences.values.toolsOptions.tools = [.darkMode, .desktopIcons, .awake] }
             desk("tools-six", .tools) { $0.preferences.values.toolsOptions.tools = [.awake, .darkMode, .desktopIcons, .microphone, .output, .color] }
             desk("windows-first", .windows) { _ in }
+            func scenes(_ name: String, _ show: @escaping (ScenesModel) -> Void) { desk("scenes-\(name)", .windows) { show($0.windows.scenes) } }
+            scenes("list") { $0.showDemo(nil) }
+            scenes("placed") { $0.showDemo(.init(text: "4 of 5 windows placed"), step: .windows) }
+            scenes("deleted") { $0.showDemo(.init(text: "Recording is deleted"), step: .deleted(WindowScene.demo[1], at: 1), list: [WindowScene.demo[0], WindowScene.demo[2]]) }
+            scenes("empty") { $0.showDemo(nil, list: []) }
+            scenes("naming") { $0.startNaming() }
+            scenes("nothing") { $0.startNaming(); $0.showDemo(.init(text: "No window to save", isProblem: true)) }
+            scenes("long") { $0.showDemo(.init(text: "12 of 14 windows placed"), step: .windows, list: WindowScene.demo(names: ["Schreibtisch im Arbeitszimmer", "Bildschirmaufnahme für die Veröffentlichung", "Unterwegs", "Betriebsversammlung", "Steuererklärung"])) }
+            for look in Look.allCases { desk("scenes-look-\(look.rawValue)", .windows) { $0.preferences.values.appearanceOptions = look.options; $0.windows.scenes.showDemo(.init(text: "5 windows placed"), step: .windows) } }
             for (name, state) in [("first", SpeedTest.DemoState.first), ("running", .running), ("failed", .failed), ("done", .done)] {
                 desk("speed-\(name)", .system) { $0.system.speed.isShown = true; $0.system.speed.loadDemo(state) }
             }
@@ -317,6 +326,16 @@ enum Renderer {
         }
         for activity in ActivityID.allCases { window(activity.rawValue, activity, isPinned: activity.startsPinned) }
         window("clipboard-history", .clipboard, isTall: true)
+        for query in ["bring back", "scene"] {
+            island("scenes-search-\(query.prefix(5))", height: 440) { services in
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.windows.scenes.showDemo(nil, step: .windows)
+                services.quick.query = query
+            }
+        }
+        for (name, scene, notice) in [("", String?.some("Work"), ScenesModel.Notice(text: "4 of 5 windows placed")), ("-none", "Betriebsvers…", .init(text: "No window placed", isProblem: true)), ("-undo", nil, .init(text: "5 windows put back"))] {
+            island("hud-scene\(name)", height: 60) { $0.hud.show(notice.event(scene), for: 60) }
+        }
         for look in Look.allCases {
             for activity in [ActivityID.clocks, .timer] { window("\(activity.rawValue)-\(look.rawValue)", activity, look: look) }
             window("clipboard-\(look.rawValue)", .clipboard, isTall: true, look: look)
@@ -526,6 +545,13 @@ enum Renderer {
         following.preferences.values.agentsOptions.followsSessions = true
         write(Form { AgentLiveSettings(model: following.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 900), to: folder.appending(path: "settings-agents-following.png"))
+        for (name, isAllowed) in [("", true), ("-locked", false)] {
+            let model = demoServices().windows
+            model.scenes.showDemo(.init(text: "4 of 5 windows placed"), step: .windows, list: isAllowed ? WindowScene.demo(names: ["Work", "Bildschirmaufnahme für die Veröffentlichung", "Travel"]) : [], isAllowed: isAllowed)
+            if !isAllowed { model.scenes.leave() }
+            write(Form { ScenesSettings(model: model) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 540, height: 420), to: folder.appending(path: "scenes-settings\(name).png"))
+        }
         let capture = demoServices()
         capture.preferences.values.captureOptions.destination = .folder
         write(Form { CaptureSettings(model: capture.capture, preferences: capture.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),

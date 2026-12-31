@@ -12,6 +12,7 @@ final class WindowsModel: ActivityModel {
     }
 
     let preferences: Preferences
+    let scenes: ScenesModel
     var compact: CompactItem? { nil }
     private(set) var hasAccess = false
     /// macOS never says that somebody refused, and asking again can show nothing.
@@ -48,9 +49,11 @@ final class WindowsModel: ActivityModel {
     private static let accessDelay = Duration.milliseconds(300)
 
     init(control: any WindowControl = AccessibilityWindows(), frontApp: @escaping @MainActor () -> Target? = WindowsModel.frontmost,
-         preferences: Preferences? = nil,
+         preferences: Preferences? = nil, defaults: UserDefaults? = nil, scenes world: ScenesModel.World = .init(),
          news: (apps: NotificationCenter, access: NotificationCenter) = (NSWorkspace.shared.notificationCenter, DistributedNotificationCenter.default())) {
-        self.preferences = preferences ?? Preferences(defaults: nil)
+        let preferences = preferences ?? Preferences(defaults: nil)
+        self.preferences = preferences
+        scenes = ScenesModel(defaults: defaults, world: world, gap: { CGFloat(preferences.values.windowsOptions.gap) }, mayMove: { control.hasAccess(to: nil) })
         self.control = control
         self.frontApp = frontApp
         self.news = news
@@ -65,17 +68,20 @@ final class WindowsModel: ActivityModel {
         isStarted = true
         run += 1
         trackOptions(run)
+        scenes.start()
     }
 
     func stop() {
         setVisible(false)
         isStarted = false
         run += 1
+        scenes.stop()
     }
 
     func setVisible(_ visible: Bool) {
         observers.forEach { $0.0.removeObserver($0.1) }
         observers = []
+        if !visible { scenes.leave() }
         guard visible, !isDemo else { return }
         failure = nil
         refresh()
@@ -89,7 +95,10 @@ final class WindowsModel: ActivityModel {
         target = Target(pid: 0, name: "Notes", path: "/System/Applications/Notes.app")
         front = FrontWindow(layout: .leftHalf, canRestore: true)
         displayCount = 2
+        scenes.loadDemo()
     }
+
+    func escape() -> Bool { scenes.escape() }
 
     // MARK: Snapping
 
@@ -115,6 +124,15 @@ final class WindowsModel: ActivityModel {
         asked.insert(refusedApp?.pid)
     }
 
+    /// For scenes, which are about every app.
+    func requestAccessToAll() {
+        guard !isDemo else { return }
+        control.requestAccess(to: nil)
+        asked.insert(nil)
+    }
+
+    var hasAskedForAll: Bool { asked.contains(nil) }
+
     func isAvailable(_ action: WindowAction) -> Bool {
         switch action {
         case .restore: front?.canRestore == true
@@ -128,6 +146,7 @@ final class WindowsModel: ActivityModel {
 
     private func checkAccess() {
         let app = frontApp()
+        scenes.checkAccess()
         hasAccess = control.hasAccess(to: app)
         refusedApp = !hasAccess && control.hasAccess(to: nil) ? app : nil
     }
@@ -196,7 +215,7 @@ final class WindowsModel: ActivityModel {
     private var snapArea: SnapArea {
         // The first screen holds the menu bar and the origin.
         let screens = NSScreen.screens, height = screens.first?.frame.maxY ?? 0
-        return SnapArea(displays: screens.map { DisplayArea(frame: $0.frame, visible: $0.visibleFrame, safeTop: $0.safeAreaInsets.top, mainHeight: height) },
+        return SnapArea(displays: screens.map { DisplayArea($0, mainHeight: height) },
                         gap: CGFloat(options.gap))
     }
 }
