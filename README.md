@@ -152,7 +152,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 - No music controls and no notifications from other apps.
 - No screen capture.
 - **Not tried with a real account yet:** Todoist, TickTick, Linear and GitHub, and the login of GitHub CLI. They are tested with made-up answers only.
-- **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, and the camera in Mirror. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
+- **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, and following live sessions of Claude Code or Codex. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
 
 [docs/ROADMAP.md](docs/ROADMAP.md) says what comes next and why.
 

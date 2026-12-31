@@ -134,7 +134,7 @@ enum Renderer {
             agents("accounts", first: .claude) { $0.showDemoAccounts(["Private", "Work"]) }
             agents("many-accounts", first: .claude) { $0.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"]) }
             agents("waiting") { $0.showDemoWaiting() }
-            island("agents-states\(isHalf ? "-half" : "")", height: 420) { services in
+            island("agents-states\(isHalf ? "-half" : "")") { services in
                 services.preferences.values.pages = [Page(left: .agents, right: isHalf ? .calendar : nil)]
                 services.state.phase = .open
                 services.agents.showDemoStates()

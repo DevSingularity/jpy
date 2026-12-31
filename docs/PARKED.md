@@ -96,32 +96,55 @@ It brings its own section for `COMPONENTS.md` and its lines for the README. Run 
 
 ## Coding sessions that wait for you
 
-Branch `parked/agent-approvals`.
+Branch `parked/agent-approvals`. The newest version is `w3-waiting`, which so far is only on this Mac. It has everything `build/v1` had on 31 December 2026.
 
-When Claude Code or Codex asks for permission, the closed notch names the project and says **waiting**. A click on the session in Agents brings its terminal forward, and you answer there. jpy only watches and cannot allow or deny anything. It is off until you turn it on.
+**What it does.** When Claude Code or Codex asks for permission, the closed notch names the project and says **waiting**. Recent in Agents lists every session with what it does: waiting, working, done or stopped by an error. A click brings its terminal forward, and you answer there. jpy only watches and cannot allow or deny anything. It is off until you turn it on and add its lines to the settings of the tool.
 
-**Why it waits.** Nobody has tried it with a real session. It adds hooks to the settings of both tools. On copies of real settings files, taking them out again gave back every byte.
+**Why it waits.** Nobody has tried it with a real session. The tests run the real script against a stand-in for jpy, and put the lines into made up settings files of many shapes. Taking them out gave back every byte.
 
-**How to try it**
+**What could go wrong**
 
-1. Keep a copy of both files. One may not exist, which is fine:
+- **A session waits for jpy.** It should not. The lines run in the background, and the two that cannot (the end of a session and an interrupt) are done in a few hundredths of a second. If jpy hangs, the script gives up after three seconds, in the background. If jpy is closed or deleted, the lines do nothing.
+- **jpy answers for you.** It cannot. Whatever the script prints is thrown away before the tool can read it.
+- **Your settings file is damaged.** jpy keeps a copy beside it, swaps the file in one step, and leaves it alone if it is locked, linked twice, not plain JSON or changed at the same moment. If another program wrote the whole file again in its own style, taking the lines out leaves that style as it is.
+- **It says waiting although you answered.** jpy hears about an answer only when the session goes on. Once you looked at the terminal, it says **Asked** instead.
+- **A click finds no terminal**, for example with tmux or over ssh. The row then says so.
+- **Codex skips the lines.** It does until you trust them with `/hooks`, and asks again when a newer jpy changes them.
+
+**Try it in five minutes**
+
+1. Keep a copy of the file, also if you trust jpy:
    ```sh
    cp -p ~/.claude/settings.json ~/Desktop/claude-settings-before.json
-   cp -p ~/.codex/hooks.json ~/Desktop/codex-hooks-before.json
    ```
-2. Follow [Before you try](#before-you-try-any-of-them) with `parked/agent-approvals`.
-3. In Settings, **Agents**, turn on **Follow sessions live**. Under Claude Code, read **What would be added**, then click **Add to file**. Sessions that are already open may start using the hooks too. Try Codex another day, the same way, and type `/hooks` there once to trust them.
-4. Start a new session, switch to another app and let the session ask for permission. The closed notch should say waiting. Open Agents and click the session: its terminal should come forward.
-5. Quit jpy while a session works. The session should go on as if nothing happened.
-6. **Before you go back**, open jpy again, click **Remove jpy’s lines** and turn following off. Then compare. No output means the file is as it was:
+2. Follow [Before you try](#before-you-try-any-of-them), but write `w3-waiting` instead of `origin/parked/capture`. The build takes some minutes, and nobody has to watch it.
+3. In Settings, open **Agents** and turn on **Follow sessions live**. Under **Claude Code hooks**, read **What would be added**, then click **Add to file**. Agents has to be shown while closed, or open.
+4. Start a new session in a project that does not matter. Ask it to run `date > /tmp/jpy-try`, and switch to another app. The closed notch should name the project and say waiting.
+5. Open Agents and click the session. Its terminal should come forward. Answer there. The row should go on to **Working** and then **Done**.
+6. Quit jpy and ask the session for something else. It should go on as if nothing happened, and end without a pause.
+7. **Before you go back**, open the trial jpy again, click **Remove jpy’s lines** and turn following off. Then compare. No output means the file is as it was:
    ```sh
    diff ~/Desktop/claude-settings-before.json ~/.claude/settings.json
-   diff ~/Desktop/codex-hooks-before.json ~/.codex/hooks.json
    ```
 
-If anything looks wrong, copy your files back. If you deleted jpy first, the hooks stay in the settings and do nothing.
+Claude Code can save a setting of its own in between, for example when you choose "do not ask again". That line then shows up in `diff` and is yours. The copy on the Desktop can hold keys, so delete it when you are done. If anything looks wrong, copy it back.
 
-**How to merge it.** An ordinary merge. `build/v1` is already in it, up to 30 December. Never bring back `b6426c8` from its history: it could answer for you, and another program could have passed your click on to a different command.
+**If you have more time**
+
+- Try Codex the same way. Its file is `~/.codex/hooks.json` and may not exist yet. Type `/hooks` in Codex once to trust the lines.
+- Let two sessions ask at once. The one that waited longer comes first.
+- Press Escape while a session works. The row should say **Ready**.
+- With more than one account, each folder in Settings has its own lines.
+
+**How to merge it.** An ordinary merge, without conflicts on 31 December. Never bring back `b6426c8` from its history: it could answer for you, and another program could have passed your click on to a different command.
+
+```sh
+git switch build/v1
+git merge w3-waiting
+scripts/test.sh
+```
+
+Then take live sessions out of "Not tried by hand yet" in the README. If Capture is merged first, `README.md`, `DataSettings.swift` and `Renderer.swift` conflict, because both add to the same places. Keep both sides.
 
 ---
 
