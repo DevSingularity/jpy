@@ -41,6 +41,8 @@ struct QuickPreview: View {
             centred(title: task.title, note: [due, task.source.title].compactMap { $0 }.joined(separator: "\n")) { QuickIcon(item: item, size: 72) }
         case .script(let script):
             centred(title: model.question ?? script.title, note: model.question == nil ? model.result ?? script.summary ?? script.package ?? (script.path as NSString).abbreviatingWithTildeInPath : "Press Return again to run it.") { QuickIcon(item: item, size: 72) }
+        case .shortcut(let shortcut):
+            centred(title: model.question ?? shortcut.name, note: model.question != nil ? "Press Return again to run it." : model.isRunning(item) ? "Running. Press Return to stop it." : "Runs in the background. The notch says when it is done.") { QuickIcon(item: item, size: 88) }
         case .snippet(let snippet): text(snippet)
         case .answer(let answer) where !answer.isResult:
             centred(title: answer.result, note: answer.note ?? answer.question) { QuickIcon(item: item, size: 72) }

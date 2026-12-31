@@ -157,6 +157,9 @@ enum Renderer {
             script("reading") { $0.showDemoReading() }
             script("end") { $0.showDemoTake() }
             script("skipped") { $0.showDemoTake(); $0.showSkipped() }
+            for (name, talks) in [("waits", false), ("talks", true)] { script(name) { $0.setScrolling(.speaking); $0.showDemoTalk(talks) } }
+            script("no-language") { $0.showDemoProblem(.languageMissing("Nepali")) }
+            script("no-microphone") { $0.showDemoProblem(.microphoneDenied) }
         }
         for isHalf in [true, false] {
             func desk(_ name: String, _ activity: ActivityID, _ show: (Services) -> Void) {
@@ -187,6 +190,9 @@ enum Renderer {
             desk("tools-lock-access", .tools) { $0.tools.keyboard.showDemo(trouble: .needsAccess) }
             desk("tools-lock-password", .tools) { $0.tools.keyboard.showDemo(trouble: .passwordField) }
             desk("speed-button", .system) { $0.system.resource = .network }
+            for look in Look.allCases { desk("tools-shortcuts-\(look.rawValue)", .tools) { $0.preferences.values.appearanceOptions = look.options; showShortcuts($0, [.running, .answered]) } }
+            desk("tools-shortcuts-rows", .tools) { showShortcuts($0, [.running, .answered, .failed, .gone]) }
+            desk("tools-shortcuts-long", .tools) { showShortcuts($0, [.running, .gone, .failed, .answered], names: ["Bildschirmfotos für die Veröffentlichung verkleinern", "Wochenbericht an die Abteilungsleitung schicken", "Zeiterfassung im Außendienst beginnen", "Rechnungen"]) }
         }
         renderScript(to: folder)
         for shape in [MirrorOptions.Shape.tile, .whole, .circle] {
@@ -283,6 +289,19 @@ enum Renderer {
                     if step == 1 { (1...2).forEach { _ in services.quick.fill(paster: paster) } }
                 }
             }
+        }
+        for look in Look.allCases {
+            for isRunning in [false, true] {
+                island("quick-shortcut\(isRunning ? "-running" : "")-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .quick)
+                    if isRunning { services.tools.shortcuts.showDemo(.running) }
+                    services.quick.query = "resize"
+                }
+            }
+        }
+        for (name, result) in [("done", AppleShortcuts.Result(text: "Done", works: true)), ("answer", .init(text: "Battery at 84%, about 5 hours 20 minutes", works: true)), ("failed", .init(text: "Could not finish", works: false))] {
+            island("hud-shortcut-\(name)", height: 60) { $0.hud.show(HUDEvent(AppleShortcut(id: "", name: name == "done" ? "Start work" : "Bildschirmfotos für die Veröffentlichung verkleinern"), result), for: 60) }
         }
         for look in Look.allCases {
             for (name, printed) in [("script", nil), ("output", "Branch   Ahead  Behind\nmain     0      0\nsearch   7      2\nnotes    1      0\n\n3 branches, 1 to merge")] as [(String, String?)] {
@@ -416,6 +435,7 @@ enum Renderer {
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
         renderLibrary(to: folder)
+        renderShortcutSettings(to: folder)
         renderSetups(to: folder)
         let search = demoServices()
         search.preferences.values.searchHandles = [QuickHandle(id: "app:/System/Applications/Mail.app", name: "Mail", keyword: "m", shortcut: HotKey(keyCode: 46, modifiers: [.control, .option]))]
@@ -637,6 +657,32 @@ enum Renderer {
         services.preferences.values.calendarOptions.alert = .one
         write(Form { CalendarSettings(model: services.calendar, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 900), to: folder.appending(path: "meeting-settings.png"))
+    }
+
+    /// One for each state, in Tools and nothing else.
+    private static func showShortcuts(_ services: Services, _ states: [AppleShortcuts.DemoState], names: [String] = []) {
+        services.preferences.values.toolsOptions.tools = []
+        for (place, state) in states.enumerated() {
+            let shortcut = AppleShortcut(id: AppleShortcut.demo[place].id, name: names.isEmpty ? AppleShortcut.demo[place].name : names[place])
+            services.preferences.values.toolsOptions.add(shortcut)
+            services.tools.shortcuts.showDemo(state, shortcut)
+        }
+    }
+
+    private static func renderShortcutSettings(to folder: URL) {
+        for (name, state) in [("list", nil), ("empty", .empty), ("unreadable", .unreadable), ("loading", .loading)] as [(String, AppleShortcuts.DemoState?)] {
+            let services = demoServices()
+            AppleShortcut.demo.prefix(2).forEach { services.preferences.values.toolsOptions.add($0) }
+            state.map { services.tools.shortcuts.showDemo($0) }
+            write(Form { ToolsSettings(model: services.tools, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 540, height: 900), to: folder.appending(path: "shortcuts-\(name).png"))
+        }
+        for scrolling in PrompterOptions.Scrolling.allCases {
+            let services = demoServices()
+            services.preferences.values.prompterOptions.scrolling = scrolling
+            write(Form { PrompterSettings(model: services.prompter, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 540, height: 900), to: folder.appending(path: "scrolling-\(scrolling).png"))
+        }
     }
 
     /// Setups that come by themselves.

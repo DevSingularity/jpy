@@ -49,6 +49,7 @@ struct ToolsView: View {
         case .darkMode: SwitchTile(model: model.darkMode, labels: .darkMode)
         case .desktopIcons: SwitchTile(model: model.desktopIcons, labels: .desktopIcons)
         case .keyboard: KeyboardLockTile(keyboard: model.keyboard)
+        case .shortcut: if let shortcut = model.options.shortcut(tool) { ShortcutTile(shortcut: shortcut, model: model) }
         }
     }
 
@@ -64,6 +65,7 @@ struct ToolsView: View {
         case .darkMode: SwitchRow(model: model.darkMode, labels: .darkMode)
         case .desktopIcons: SwitchRow(model: model.desktopIcons, labels: .desktopIcons)
         case .keyboard: KeyboardLockRow(keyboard: model.keyboard)
+        case .shortcut: if let shortcut = model.options.shortcut(tool) { ShortcutRow(shortcut: shortcut, model: model) }
         }
     }
 }

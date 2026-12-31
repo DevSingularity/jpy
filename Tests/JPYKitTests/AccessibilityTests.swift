@@ -72,6 +72,14 @@ import Testing
         panel("speed test runs") { $0.state.solo = .system; $0.system.speed.isShown = true; $0.system.speed.loadDemo(.running) },
         panel("headphones away") { $0.state.solo = .devices; $0.devices.showDemo(.away) },
         panel("headphones failed") { $0.state.solo = .devices; $0.devices.showDemo(.failed) },
+        panel("own shortcuts") { services in
+            services.state.solo = .tools
+            AppleShortcut.demo.prefix(3).forEach { services.preferences.values.toolsOptions.add($0) }
+            services.tools.shortcuts.showDemo(.running)
+            services.tools.shortcuts.showDemo(.gone, AppleShortcut.demo[1])
+        },
+        panel("waits for a voice") { $0.state.solo = .prompter; $0.prompter.showDemoTalk(false) },
+        panel("language is missing") { $0.state.solo = .prompter; $0.prompter.showDemoProblem(.languageMissing("Nepali")) },
         panel("switches") { $0.state.solo = .tools; $0.preferences.values.toolsOptions.tools = [.darkMode, .desktopIcons] },
         panel("six tools, half") { $0.preferences.values.pages = [Page(left: .tools, right: .devices)]; $0.preferences.values.toolsOptions.tools = [.darkMode, .desktopIcons, .awake] },
         panel("selected files") { $0.state.solo = .shelf; $0.shelf.selectAll() },

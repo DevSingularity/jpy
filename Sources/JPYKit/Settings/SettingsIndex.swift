@@ -75,7 +75,7 @@ enum SettingsIndex {
         (.search, translations + [
             ("Answers", "Calculator, Units, Currencies, Exchange rates, Dictionary, Define, Password, QR code, Port"), ("Apps", ""), ("Commands", ""), ("Events and tasks", "Calendar, Reminders"), ("Notes", "Words in notes, Obsidian"), ("Files", "Spotlight"), ("Copied images", "Screenshots, Clipboard, Text in images"),
             ("Links", "Web search, Google, Keyword"), ("Snippets", "Text expansion, Keyword"), ("Order", "Best match"), ("Keywords and shortcuts", "Alias, Hotkey, Abbreviation"), ("Recent things before you type", "Privacy, History"), ("Offer what fits a copy", "Clipboard, Date, Address, Suggestion"), ("What you use", "Forget, Privacy, Habits"),
-            ("Import from Raycast", "Choose file, Snippets, Quicklinks"), ("Add folder…", "Scripts"), ("Scripts", "Raycast, Script commands, Folder, Shell, Python"),
+            ("Import from Raycast", "Choose file, Snippets, Quicklinks"), ("Add folder…", "Scripts"), ("Scripts", "Raycast, Script commands, Folder, Shell, Python"), ("Apple Shortcuts", "Shortcuts app, Automation, Siri"),
         ]),
         (.shortcuts, [
             ("Search", "Shortcut, Hotkey, Keyboard"), ("Clipboard history", "Shortcut, Hotkey, Keyboard"), ("Join the next call", "Meeting"), ("Mute or unmute the microphone", "Mic"),
@@ -140,7 +140,7 @@ enum SettingsIndex {
             ("Reading to highlight", "Warning"), ("Highlight high readings", "Warning, Threshold"), ("Warning level", "Limit, Threshold"),
         ]),
         (.component(.prompter), [
-            ("Scrolling", "Follow my voice, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Stop after each part", "Takes, Recording, Pause"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),
+            ("Scrolling", "Follow my voice, Move while I speak, Microphone"), ("Speed", "Words a minute"), ("Count down", "Start"), ("Pause while I point at the text", "Hover"), ("Stop after each part", "Takes, Recording, Pause"), ("Use a clicker", "Page Down, Remote, Presenter"), ("Size", "Text size, Font"), ("Column", "Width"),
             ("Line spacing", ""), ("Highlight", "Word, Line"), ("Mirror the text", "Glass"), ("Hide from screen sharing", "Privacy, Recording"),
         ]),
         (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Always copy", "Move, Drag out, Option"), ("Show downloads", "Progress, Browser, Safari, Chrome, Firefox"), ("Open while dragging", "Drop, Shake"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),
@@ -150,7 +150,7 @@ enum SettingsIndex {
             ("Paste without formatting", "Plain text, Formatting"), ("Keep copies for", "Days, Delete"), ("Keep at most", "Limit"), ("Clear history…", "Delete, Erase"), ("Add app", "Ignored apps, Passwords"),
         ]),
         (.component(.tools), [
-            ("Keep awake", "Caffeine, Sleep"), ("Pick a colour", "Colour picker, Eyedropper"), ("Microphone", "Mute, Mic, Sound input, Input device"), ("Eject disks", "Drives, USB"), ("Plain text", "Formatting, Clipboard"), ("Dark mode", "Light mode, Appearance"), ("Hide desktop icons", "Clean desktop, Files"), ("Lock the keyboard", "Clean, Wipe, Cleaning"),
+            ("Keep awake", "Caffeine, Sleep"), ("Pick a colour", "Colour picker, Eyedropper"), ("Microphone", "Mute, Mic, Sound input, Input device"), ("Eject disks", "Drives, USB"), ("Plain text", "Formatting, Clipboard"), ("Dark mode", "Light mode, Appearance"), ("Hide desktop icons", "Clean desktop, Files"), ("Lock the keyboard", "Clean, Wipe, Cleaning"), ("Add a shortcut", "Apple Shortcuts, Shortcuts app, Automation, Button, Siri"),
             ("Usual length", "Keep awake, Caffeine"), ("Sound output", "Speakers, Headphones, Volume"), ("Keep the display on too", "Keep awake"), ("Stop on low battery", "Keep awake"), ("Pause while locked", "Keep awake, Lock screen, Sleep, Battery"), ("Copy colours as", "Colour format, Hex"),
         ]),
         (.component(.windows), [("Space between windows", "Gap, Margin"), ("Layouts on the tile", "Halves, Thirds, Quarters"), ("Left half", "Shortcut"), ("More layouts", "Shortcuts")]),

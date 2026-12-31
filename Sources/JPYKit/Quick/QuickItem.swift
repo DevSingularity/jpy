@@ -243,6 +243,7 @@ struct QuickItem: Identifiable, Equatable {
         case picture(ClipboardItem, line: String)
         case script(SearchScript)
         case note(NoteHit)
+        case shortcut(AppleShortcut)
     }
 
     /// What VoiceOver says for a result.
@@ -255,6 +256,7 @@ struct QuickItem: Identifiable, Equatable {
     static let filePrefix = "file:"
     static let scriptPrefix = "script:"
     static let emojiPrefix = "emoji:"
+    static let shortcutPrefix = "shortcut:"
     /// The row that ends every search.
     static let webID = "web"
 
@@ -279,6 +281,7 @@ struct QuickItem: Identifiable, Equatable {
         case .emoji(let emoji): Self.emojiPrefix + emoji.text
         case .script(let script): Self.scriptPrefix + script.path
         case .note(let note): "note:\(note.url.path)"
+        case .shortcut(let shortcut): Self.shortcutPrefix + shortcut.id
         }
     }
 
@@ -295,6 +298,7 @@ struct QuickItem: Identifiable, Equatable {
         case .emoji(let emoji): emoji.name
         case .script(let script): script.title
         case .note(let note): note.title
+        case .shortcut(let shortcut): shortcut.name
         case .event(let event): event.title
         case .task(let task, _): task.title
         }
@@ -312,6 +316,7 @@ struct QuickItem: Identifiable, Equatable {
         case .link(let link, let query): query.isEmpty && !link.keyword.isEmpty ? link.keyword : nil
         case .emoji: nil
         case .note(let note): note.line.isEmpty ? "Note" : note.line
+        case .shortcut: "Shortcut"
         case .script(let script): script.package ?? URL(fileURLWithPath: script.path).deletingLastPathComponent().lastPathComponent
         case .event(let event): event.when
         case .task(let task, let due): due ?? task.source.title
@@ -331,7 +336,7 @@ struct QuickItem: Identifiable, Equatable {
             case .tryAgain: "Try again"
             case .download: "Download"
             }
-        case .script: "Run"
+        case .script, .shortcut: "Run"
         case .action(let action): action.verb
         case .file, .link, .note: "Open"
         case .event(let event): event.joins ? "Join" : "Show in Calendar"
@@ -345,7 +350,7 @@ struct QuickItem: Identifiable, Equatable {
         // What was copied is on the clipboard already.
         case .link(let link, _): link == .maps ? nil : link.isFile ? "Show in Finder" : "Copy address"
         case .command(.open(_, let place)): "Open \(place.other.phrase)"
-        case .command, .action, .task, .note: nil
+        case .command, .action, .task, .note, .shortcut: nil
         case .event(let event): event.joins ? "Show in Calendar" : event.event.meeting == nil ? nil : "Join"
         case .snippet, .emoji, .picture: pastes ? "Copy" : nil
         case .answer(let answer): pastes && answer.isResult ? "Paste" : nil
@@ -364,6 +369,7 @@ struct QuickItem: Identifiable, Equatable {
         switch content {
         case .command(let command): command.question ?? (isGuess && command.acts ? "\(command.title)?" : nil)
         case .script(let script): script.needsConfirmation || isGuess ? "Run \(script.title)?" : nil
+        case .shortcut(let shortcut): isGuess ? "Run \(shortcut.name)?" : nil
         default: nil
         }
     }
