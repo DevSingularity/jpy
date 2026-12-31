@@ -132,11 +132,21 @@ final class ShelfSmallerQueue {
         return await Task.detached { Self.place(folder, named: name, in: made) }.value.map { ($0, before, ShelfSmaller.size(of: $0) ?? 0) }
     }
 
+    /// At launch, before anything can be on its way there.
+    func tidy() async {
+        let made = made
+        await Task.detached { Self.removeRests(in: made) }.value
+    }
+
+    /// One after another, so what is found here is from a Mac that lost power, or from a jpy that was quit.
+    private nonisolated static func removeRests(in made: URL) {
+        for old in (try? FileManager.default.contentsOfDirectory(atPath: made.path)) ?? [] where old.hasPrefix(".\(ShelfSmallerProcess.prefix)") { try? FileManager.default.removeItem(at: made.appending(path: old)) }
+    }
+
     /// Pictures can be on another disk, where moving means copying and a half file could stay behind. So it gets its name last.
     private nonisolated static func place(_ folder: URL, named name: String, in made: URL) -> Result<URL, ShelfSmaller.Trouble> {
         guard let file = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first(where: { $0.lastPathComponent.hasPrefix("out.") }) else { return .failure(.failed) }
-        // One after another, so what is found here is from a Mac that lost power.
-        for old in (try? FileManager.default.contentsOfDirectory(atPath: made.path)) ?? [] where old.hasPrefix(".\(ShelfSmallerProcess.prefix)") { try? FileManager.default.removeItem(at: made.appending(path: old)) }
+        removeRests(in: made)
         let near = made.appending(path: ".\(folder.lastPathComponent)")
         defer { try? FileManager.default.removeItem(at: near) }
         do {

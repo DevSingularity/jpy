@@ -200,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ("menu bar icon", { [self] in if report == nil { installStatusItem() } }),
             ("menu", { [self] in installMainMenu() }),
             ("access checked", { if !isDemo { AccessMemory.shared.refresh() } }),
+            ("rests removed", { [services] in if !isDemo { Task { await services.shelf.smaller.tidy() } } }),
         ]
         Task {
             for (name, step) in steps {
@@ -383,6 +384,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             run(action)
         case .setup(let id, _):
             services.preferences.values.switchTo(id)
+            notch?.close()
+        case .saveScene:
+            (state.solo, state.tall) = (.windows, nil)
+            services.windows.scenes.startNaming()
+        case .scene(let id, _):
+            if services.windows.scenes.bringBack(id) { return notch?.close() ?? () }
+            showAccess(.windows)
+        case .undoScene:
+            services.windows.scenes.undo()
             notch?.close()
         case .lockScreen, .sleep, .emptyClipboard, .quit, .restart, .end, .ejectDisks, .volume, .output, .connect:
             // Search does these itself.

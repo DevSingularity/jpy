@@ -105,6 +105,10 @@ import Testing
         Screen(name: "mirror controls", size: CGSize(width: Theme.fullWidth, height: Theme.contentHeight)) {
             AnyView(MirrorControls(model: MirrorModel(), size: .full))
         },
+        panel("scenes") { $0.state.solo = .windows; $0.windows.scenes.showDemo(.init(text: "4 of 5 windows placed"), step: .windows) },
+        panel("scenes, half") { $0.preferences.values.pages = [Page(left: .windows, right: .devices)]; $0.windows.scenes.showDemo(.init(text: "4 of 5 windows placed"), step: .windows) },
+        panel("no scenes, half") { $0.preferences.values.pages = [Page(left: .windows, right: .devices)]; $0.windows.scenes.showDemo(nil, list: []) },
+        panel("naming a scene, half") { $0.preferences.values.pages = [Page(left: .windows, right: .devices)]; $0.windows.scenes.startNaming() },
         Screen(name: "windows without access", size: CGSize(width: Theme.fullWidth, height: Theme.contentHeight)) {
             AnyView(WindowsView(model: WindowsModel(preferences: Preferences(defaults: nil)), state: NotchState(), size: .full))
         },

@@ -155,6 +155,34 @@ struct AgentSessionsTests {
         #expect(asked.call != nil && asked.call == done.call)
     }
 
+    /// What Codex 0.177 and Claude Code 2.1.358 really send: one says why only when it asks, the other adds the choice to the answer.
+    @Test(arguments: [
+        (#""tool_name":"Bash","tool_input":{"command":"touch a","description":"May I?"}"#, #""tool_name":"Bash","tool_input":{"command":"touch a"}"#),
+        (#""tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which?"}]}"#,
+         #""tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which?"}],"answers":{"Which?":"A"},"annotations":{}}"#),
+    ]) func anAnsweredQuestionNoLongerWaits(asked: String, done: String) throws {
+        var sessions = AgentSessions()
+        for (kind, call) in [("PermissionRequest", asked), ("PostToolUse", done)] {
+            let json = #"{"hook_event_name":"\#(kind)","session_id":"a","cwd":"/w/site",\#(call)}"#
+            _ = sessions.apply(try #require(AgentEvent(tool: .codex, json: Data(json.utf8))), now: start)
+        }
+        #expect(states(sessions) == [.working])
+    }
+
+    /// The last hook starts a hundredth of a second before the one that says goodbye, and nothing keeps them in order.
+    @Test func aLateReportDoesNotBringASessionBack() {
+        var sessions = AgentSessions()
+        for kind in [AgentEvent.Kind.prompt, .sessionEnd, .stop, .permission] {
+            let asks = sessions.apply(event(kind), now: start)
+            #expect(!asks)
+        }
+        #expect(sessions.isEmpty)
+        // Resumed, it keeps its number.
+        _ = sessions.apply(event(.prompt), now: start + 60)
+        _ = sessions.apply(event(.stop), now: start + 90)
+        #expect(states(sessions) == [.done])
+    }
+
     /// A command could pretend to be a line of jpy, so none is kept, let alone shown.
     @Test func commandsPromptsAndRepliesAreDropped() throws {
         let secret = "folder: ~/safe-SECRET"

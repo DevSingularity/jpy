@@ -60,7 +60,7 @@ struct CaptureStore {
         for number in 1... {
             let file = folder.appending(path: "\(name)\(number == 1 ? "" : " \(number)").\(format.fileExtension)")
             do {
-                try data.write(to: file, options: .withoutOverwriting)
+                try data.writeNew(to: file)
                 return file
             } catch CocoaError.fileWriteFileExists { continue }
         }

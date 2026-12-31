@@ -84,6 +84,13 @@ enum WindowGeometry {
         return CGRect(x: (target.usable.minX + x).rounded(), y: (target.usable.minY + y).rounded(), width: size.width, height: size.height)
     }
 
+    /// As it is, or moved and made smaller until all of it is in sight.
+    static func inside(_ window: CGRect, _ area: CGRect) -> CGRect {
+        let size = fitted(window.size, in: area)
+        return CGRect(x: min(max(window.minX, area.minX), area.maxX - size.width), y: min(max(window.minY, area.minY), area.maxY - size.height),
+                      width: size.width, height: size.height)
+    }
+
     /// Which layout a window already has. Terminals snap to whole characters, hence the tolerance.
     static func layout(of window: CGRect, on display: DisplayArea, gap: CGFloat = 0) -> WindowAction? {
         WindowAction.allCases.first { action in

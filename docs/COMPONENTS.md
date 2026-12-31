@@ -400,7 +400,15 @@ The Mac also stays awake until a time of day: choose it under the dots beside th
 
 Snap the front window to a half, a quarter, a third, the centre or the whole screen, or send it to the next display. Restore puts it back. Side by side takes two: the front window goes left and the one behind it right, and a second click swaps them. Each window has its own Restore.
 
-**Options:** which layouts to show and in what order, the gap around windows, a shortcut for each layout, and whether pressing it again changes the size.
+**Scenes** keep where all your open windows are, under a name such as Work, and bring them back later. Press the scenes button on the tile, then **Save windows**, or type "save windows" in Search. "Bring back work" does the rest, and like any result of Search it can have a shortcut of its own. jpy says how many windows it placed, such as "7 of 9 windows placed". It only moves what is open: nothing is opened, closed, hidden or brought to the front. Windows that are not there, minimized, in full screen or on another desktop are left out. **Undo** puts them back where they were before, once.
+
+With the same displays, every window goes exactly where it stood. When a display is missing or another one is there, its windows go to one that is connected, in the same half or the same relative place, and always fully in sight.
+
+A scene can also come back by itself when its display connects. That is off until you choose it, under the three dots of a scene in Settings, Windows. It works while Windows is on a page or in the header. jpy waits until the displays have not changed for two seconds and nobody has typed or dragged for two more, then does it once. If the Mac is locked, it waits until you unlock it. If you keep typing for two minutes, it leaves your windows alone. A display that was connected when jpy started, or was away for less than 15 seconds, does not count as connecting.
+
+jpy keeps up to 12 scenes: the app, place and size of each window, and the names and sizes of your displays. It never keeps the title of a window. To tell two windows of one app apart it keeps a number made from the title, one of 65,536, from which nobody can read the title. If titles changed since, the order of the windows decides. Scenes stay on this Mac, and setups and backups leave them out.
+
+**Options:** which layouts to show and in what order, the gap around windows, a shortcut for each layout, whether pressing it again changes the size, and your scenes, with the display that brings one back.
 
 **Needs:** Accessibility. If you allowed only some apps, which macOS 27.3 offers, the tile says when the app in front is not one of them.
 

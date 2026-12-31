@@ -23,7 +23,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Clocks | Other time zones, with a planner to find a time that suits both | |
 | Tools | Keep awake, dark mode, a clean desktop, pick a colour, mute or choose the microphone, switch the sound output, eject disks, lock the keyboard to clean it, and run your Apple Shortcuts | |
 | Teleprompter | Text right under the camera, so your eyes stay on it | |
-| Windows | Snap windows, the reason people buy window managers | |
+| Windows | Snap windows and bring a whole scene of them back, the reason people buy window managers | |
 | Devices | Headphones, mouse and keyboard battery before they run out, and headphones back with one click | |
 | Countdowns | Days until a launch, a trip or a birthday | |
 | Capture | Text, codes and pictures from anywhere on screen | |

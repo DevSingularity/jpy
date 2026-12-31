@@ -22,6 +22,8 @@ struct QuickMatcher {
     var agenda = QuickAgenda()
     /// The ones to switch to, so without the one in use.
     var setups: [Setup] = []
+    /// Scenes of Windows, and Undo while there is something to undo.
+    var scenes: [QuickCommand] = []
     /// What took a moment to find out.
     var late: LateAnswer?
     /// What to do with the last copy, before anything is typed.
@@ -55,7 +57,7 @@ struct QuickMatcher {
         return Self.commands.map { command in
             guard let activity = command.item.component else { return command }
             return (QuickItem(content: .command(.open(activity, place(activity)))), command.title, command.aliases)
-        } + setups.map { Self.entry(.setup($0.id, name: $0.name)) } + outputs.map { Self.entry(.output($0)) }
+        } + setups.map { Self.entry(.setup($0.id, name: $0.name)) } + scenes.map(Self.entry) + outputs.map { Self.entry(.output($0)) }
     }
 
     private static let commands = QuickCommand.all.map(entry)

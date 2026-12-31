@@ -10,7 +10,9 @@ struct WindowsView: View {
 
     var body: some View {
         Tile {
-            if model.hasAccess { layouts } else { permission }
+            if model.scenes.isShown, model.scenes.isAllowed {
+                ScenesPane(scenes: model.scenes, size: size)
+            } else if model.hasAccess { layouts } else { permission }
         }
     }
 
@@ -73,6 +75,7 @@ struct WindowsView: View {
                 .foregroundStyle(model.failure != nil && hovered == nil ? Theme.orange : Theme.secondary)
                 .lineLimit(1)
                 .layoutPriority(1)
+            IconButton(symbol: "rectangle.3.group", label: "Scenes") { model.scenes.isShown = true }.padding(.trailing, -6)
         }
     }
 
