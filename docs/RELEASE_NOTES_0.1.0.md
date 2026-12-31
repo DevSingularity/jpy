@@ -3,9 +3,11 @@ The first version of jpy. It turns the notch of your Mac into a small panel with
 ## What it does
 
 - **Point at the notch and it opens.** Move away and it closes. While closed it can show a running timer or your next meeting. On a Mac without a notch, jpy draws a small black island at the top of the screen.
-- **You choose what is in it.** Calendar, Weather, Timer, Tasks, Clocks, Notes, Countdowns, Agents, Teleprompter, Pull requests, Script, Shelf, Clipboard, System, Mirror, Tools, Windows and Devices. A component you do not use does no work.
-- **Search** (⌥Space) opens apps, finds files, works out sums and units, and pastes your snippets.
+- **You choose what is in it.** Calendar, Weather, Timer, Tasks, Clocks, Notes, Countdowns, Agents, Teleprompter, Pull requests, Script, Shelf, Clipboard, System, Mirror, Tools, Windows, Devices and Capture. A component you do not use does no work.
+- **Search** (⌥Space) opens apps, finds files, works out sums, units and currencies, and pastes your snippets.
 - **Clipboard** (⇧⌘V) keeps what you copy and finds the words inside images. Copies that password managers mark as private are skipped.
+- **Capture** takes the text out of any picture or video on screen, reads QR codes and makes screenshots.
+- **Agents** shows what is left of your Codex and Claude Code limits, and which session waits for you.
 - **Setups** keep a whole arrangement under a name, such as Work or Travel.
 - **Any component opens in a window of its own**, from Search or with a shortcut.
 
@@ -27,12 +29,12 @@ jpy has no server, no account and no analytics. Your things stay on your Mac. Th
 
 ## Good to know
 
-- This is an early version.
-- Not tried with a real account yet: Todoist, TickTick, Linear and GitHub.
-- Not tried by hand yet: the teleprompter following your voice, and the camera in Mirror.
-- After an update, macOS forgets that jpy may use Accessibility. Remove jpy from that list and add it again. jpy tells you when this happens.
+- This is an early version. I have used it by hand on one MacBook with a notch and macOS 26.
+- Not tried with a real account yet: Google Calendar, Todoist, TickTick, Linear and GitHub.
+- Not tried by hand yet: the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, connecting headphones, locking the keyboard, and waiting sessions of Codex.
+- After an update, macOS forgets that jpy may use Accessibility, and it can forget Screen Recording too. Remove jpy from that list and add it again. jpy tells you when this happens.
 - jpy never updates itself. **Check for updates** in Settings opens the page with the new version.
 
 Something wrong? [Tell me what happened](https://github.com/DevSingularity/jpy/issues).
 
-Weather data by [Open-Meteo.com](https://open-meteo.com/), under CC BY 4.0. Air quality data by [CAMS](https://atmosphere.copernicus.eu/).
+Weather data by [Open-Meteo.com](https://open-meteo.com/), under CC BY 4.0. Air quality data by [CAMS](https://atmosphere.copernicus.eu/). Exchange rates by the [European Central Bank](https://www.ecb.europa.eu/).

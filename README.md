@@ -4,15 +4,15 @@ jpy turns the notch of your Mac into a small panel with your day, your clipboard
 
 ![The open panel with a calendar and the weather side by side](docs/images/open.jpg)
 
-Point at the notch and it opens. Move away and it closes. While it is closed it can still show a running timer or your next meeting. On a Mac without a notch, jpy draws a small black island at the top of the screen.
+Point at the notch and it opens. Move away and it closes. Closed, it can still show a running timer or your next meeting. On a Mac without a notch, jpy draws a small black island at the top of the screen.
 
 ![The closed notch with a running timer, and the calendar in a bubble beside it](docs/images/closed.jpg)
 
 ## Who it helps
 
-I made it for people who live by a calendar, copy and paste all day, sit in calls, work with people in other time zones, or code with Codex or Claude Code. You choose what is in it. A component you do not use does no work.
+I made it for people who live by a calendar, copy and paste all day, sit in calls, work across time zones, or code with Codex or Claude Code. You choose the parts, which jpy calls components. One you do not use does no work.
 
-This is an early version. See [what is not there yet](#not-there-yet) before you rely on it.
+This is an early version, so see [what is not there yet](#not-there-yet) before you rely on it.
 
 ## Install
 
@@ -43,21 +43,21 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Notes** | Quick notes and checklists |
 | **Countdowns** | The days until a date, or since one |
 | **Work** | |
-| **Agents** | What is left of your Codex and Claude Code limits, which projects used them, and your sessions of the last day |
+| **Agents** | What is left of your Codex and Claude Code limits, and which session waits for you |
 | **Teleprompter** | Your script right under the camera |
 | **Pull requests** | Reviews waiting for you, and whether your checks pass |
 | **Script** | The output of your own commands, and how far other programs are |
 | **Your Mac** | |
 | **Shelf** | Park files, links and text, then drag them out |
 | **Clipboard** | What you copied, ready to paste again |
-| **System** | What uses your CPU, memory, energy, disk and network, and how fast your connection is |
+| **System** | What keeps your Mac busy, and how fast your connection is |
 | **Mirror** | A quick look at yourself before a call |
-| **Tools** | Keep awake, dark mode, pick a colour, mute or choose the microphone, switch the sound output, lock the keyboard to clean it and more |
+| **Tools** | Keep awake, pick a colour, mute the microphone, lock the keyboard to clean it and more |
 | **Windows** | Snap windows into place, one or two at a time |
 | **Devices** | The battery of your headphones, mouse and keyboard, and headphones connected with one click |
-| **Capture** | Text, codes and pictures from anywhere on screen |
+| **Capture** | Text out of any picture or video, QR codes, and screenshots |
 
-jpy can also show volume and brightness in the notch instead of the macOS display. Turn on **Show volume and brightness in the notch** in Settings, **Alerts**. It needs Accessibility, the permission for pasting, to handle those keys.
+jpy can also show volume and brightness in the notch, in place of what macOS shows. That is one switch in Settings, **Alerts**.
 
 [docs/COMPONENTS.md](docs/COMPONENTS.md) shows every one, with what you can set and what it needs.
 
@@ -67,17 +67,17 @@ These two can take the place of a few other apps.
 
 ![Search](docs/images/search.jpg)
 
-**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, currencies, times and dates, translates, pastes your snippets and opens your web links. Give any result a keyword or a shortcut with ⌘K, and add a folder of your own scripts. It also runs your Apple Shortcuts by name. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "event lunch 1pm tomorrow", "join call", "good morning in german", "20 usd in eur", "port 3000". It can take over your snippets and quicklinks from Raycast. [How it compares](docs/SEARCH_COMPARED.md) also says what it does not do.
+**Search** (⌥Space) opens apps, finds files, pastes your snippets, and runs your scripts and Apple Shortcuts. It also understands what you type: "timer 10", "task call Sam tomorrow", "event lunch 1pm tomorrow", "20 usd in eur", "good morning in german", "port 3000". ⌘K gives any result a keyword or a shortcut. Snippets and quicklinks from Raycast can come along. [How it compares](docs/SEARCH_COMPARED.md) also says what it does not do.
 
 ![Clipboard history](docs/images/clipboard.jpg)
 
-**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, finds the words inside images, and pastes into the app in front. ⌘J pastes a copy in another form, such as a link without its tracking or a text in another language, and ⌘D chooses several copies to paste together. Some apps use the same keys to paste without formatting. Choose others in Settings, **Shortcuts**.
+**Clipboard** (⇧⌘V) keeps the text, links, images, files and colours you copy, and finds the words inside images. ⌘J pastes a copy in another form, such as a link without its tracking, and ⌘D chooses several to paste together. Some apps use ⇧⌘V to paste without formatting. You can choose other keys in Settings, **Shortcuts**.
 
 With Tools and Windows, that covers the everyday part of a launcher, a clipboard manager, a snippet app, a window manager and a keep awake app.
 
 ## Setups
 
-A setup keeps your pages, header, closed notch and options under a name, such as Work, Recording or Travel. Change something and the setup in use follows. Switch from the menu bar icon or in Settings, or let a setup come by itself with an external display or at set hours on weekdays. The one before comes back after that. When a display goes, jpy waits a quarter of a minute first, in case it is only slow to wake.
+A setup keeps your pages, header, closed notch and options under a name, such as Work, Recording or Travel. Switch from the menu bar icon, or let one come by itself with an external display or at set hours on weekdays.
 
 You can export one as a file to share. Names, places, commands, shortcuts, tokens, notes, copies and device names stay out of it.
 
@@ -127,9 +127,9 @@ These are all the places it keeps something:
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, TickTick, Linear and GitHub tokens. If you use the login of GitHub CLI, jpy keeps it in memory only and saves it nowhere |
 | `~/Pictures/jpy` | Zips, pictures and smaller files you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
-| The settings of Claude Code and Codex | Only if you add the lines for following sessions live: jpy's own hooks, and one copy of the file as it was. **Remove from Claude Code** and **Remove from Codex** take both out |
+| The settings of Claude Code and Codex | Only if you add the lines that say which session waits for you: jpy's own hooks, and one copy of the file as it was. **Remove from Claude Code** and **Remove from Codex** take the hooks out |
 
-Only your account can open the first folder, but nothing in it is encrypted. Clipboard history and the pictures from Capture are left out of Time Machine, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing. If you follow sessions live, both tools also tell jpy what a session does, over a connection that stays on this Mac. jpy keeps the folder and the state of a session in memory, and none of what you or the tool wrote.
+Only your account can open the first folder, but nothing in it is encrypted. Clipboard history and the pictures from Capture are left out of Time Machine, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing. If you turn on waiting sessions, both tools also tell jpy what a session does, over a connection that stays on this Mac. jpy keeps the folder and the state of a session in memory, and none of what you or the tool wrote.
 
 ### Permissions
 
@@ -152,8 +152,11 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 
 - Not notarized, and no Homebrew.
 - No music controls and no notifications from other apps.
-- **Not tried with a real account yet:** Todoist, TickTick, Linear and GitHub, and the login of GitHub CLI. They are tested with made-up answers only.
-- **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, and following live sessions of Codex. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
+- **Only one Mac so far.** I have used it by hand on one MacBook with a notch and macOS 26. The automatic tests do not prove how it feels on yours.
+- **Not tried with a real account yet:** Google Calendar, Todoist, TickTick, Linear and GitHub, and the login of GitHub CLI. They are tested with made-up answers only.
+- **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, connecting headphones, locking the keyboard, and waiting sessions of Codex. With Claude Code those worked.
+
+If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos. [docs/TRY_IT.md](docs/TRY_IT.md) is a list to go through.
 
 [docs/ROADMAP.md](docs/ROADMAP.md) says what comes next and why.
 
@@ -175,7 +178,7 @@ On the other Mac, open jpy and click **Open a backup…** in the same place. It 
 2. In Settings, **General**, click **Erase everything**. jpy removes what it keeps, takes its lines out of Claude Code and Codex, stops opening at login and quits. `~/Pictures/jpy` stays.
 3. Drag jpy from Applications to the Trash.
 
-Is the app already gone? Delete `~/Library/Application Support/jpy`, delete the entries called `dev.devsingularity.jpy` in Keychain Access, and run `defaults delete dev.devsingularity.jpy` in Terminal. Lines for live sessions do nothing without jpy. To take them out, delete the hooks with `jpy/agents/hook.pl` from `~/.claude/settings.json` and `~/.codex/hooks.json`. To clear jpy from the macOS list of permissions, run `tccutil reset All dev.devsingularity.jpy`.
+Is the app already gone? Delete `~/Library/Application Support/jpy`, delete the entries called `dev.devsingularity.jpy` in Keychain Access, and run `defaults delete dev.devsingularity.jpy` in Terminal. The lines for waiting sessions do nothing without jpy. To take them out, delete the hooks with `jpy/agents/hook.pl` from `~/.claude/settings.json` and `~/.codex/hooks.json`. To clear jpy from the macOS list of permissions, run `tccutil reset All dev.devsingularity.jpy`.
 
 ## Build it yourself
 

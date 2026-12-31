@@ -12,22 +12,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 
 ## Components
 
-| Component | Why it earns a place | Connects to |
-|---|---|---|
-| Calendar | Next event, join the call, quick add | macOS Calendar, Google through macOS, calendar links |
-| Weather, Timer, Shelf, Agents, System, Mirror | First release | |
-| Tasks | Today's list, tick things off | Reminders, Todoist, TickTick, Linear |
-| Pull requests | What waits for you, and whether checks pass | GitHub |
-| Clipboard | Recent copies, on this Mac only | |
-| Notes | Quick notes and checklists that are always there | |
-| Clocks | Other time zones, with a planner to find a time that suits both | |
-| Tools | Keep awake, dark mode, a clean desktop, pick a colour, mute or choose the microphone, switch the sound output, eject disks, lock the keyboard to clean it, and run your Apple Shortcuts | |
-| Teleprompter | Text right under the camera, so your eyes stay on it | |
-| Windows | Snap windows, the reason people buy window managers | |
-| Devices | Headphones, mouse and keyboard battery before they run out, and headphones back with one click | |
-| Countdowns | Days until a launch, a trip or a birthday | |
-| Capture | Text, codes and pictures from anywhere on screen | |
-| Script | Shows the output of your own commands as text or cards, and the progress of other programs | |
+[COMPONENTS.md](COMPONENTS.md) lists all of them with their options, and what each one needs. A new one has to do a job that people open another app for many times a day, and it has to be readable in a second.
 
 ## Make it yours
 
@@ -80,8 +65,9 @@ Not planned: hiding menu bar icons, because macOS 27 puts the ones that do not f
 
 ## Later
 
-Some things are finished or close to it, but wait on a branch of their own until they are tried on a real Mac. [PARKED.md](PARKED.md) says what could go wrong, how to try each one, and how to merge it:
+Two things are built, but wait on a branch of their own. [PARKED.md](PARKED.md) says what could go wrong, how to try each one, and how to merge it:
 
+- **Moving to Applications without a second warning** from macOS: `parked/move-without-asking-again`. It skips a security question, so it needs a decision first.
 - **Dragging a window from anywhere** while holding keys: `window-dragging`, with its open points in `docs/WINDOW_DRAGGING.md` there. That commit is already in this history and was taken out again, so bring it back by reverting 4f8eec4, not by merging.
 
 Slack and Gmail would need either an app that each of them reviews, or an access of your own that takes many steps to set up. Notifications have no public API. Music comes back as its own component.
