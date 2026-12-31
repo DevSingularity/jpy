@@ -185,6 +185,9 @@ private enum Sound {
 
     private let meter = FakeMeter(), state = NotchState()
 
+    /// The text moves in real time, and a busy machine can take minutes for one step.
+    private let endless = String(repeating: "The team worked on this project for months. ", count: 500)
+
     private func model(_ text: String = "Thanks for joining the launch today. The team worked on this project for months. We are very proud of it and of everybody who helped.") -> PrompterModel {
         let preferences = Preferences(defaults: nil)
         preferences.values.prompterOptions.scrolling = .speaking
@@ -197,7 +200,7 @@ private enum Sound {
     }
 
     @Test func movesWhileSomebodyTalksAndWaitsInSilence() async throws {
-        let model = model()
+        let model = model(endless)
         defer { model.stop() }
         #expect(meter.prepared == 0)
         model.toggle(holding: state)
@@ -263,7 +266,7 @@ private enum Sound {
 
     /// The mute button of a headset, or the one in Tools. The microphone goes on, with no sound at all in it.
     @Test func aMicrophoneThatIsMutedStopsTheText() async throws {
-        let model = model()
+        let model = model(endless)
         defer { model.stop() }
         model.toggle(holding: state)
         try await eventually("Listening starts") { model.phase == .playing }
