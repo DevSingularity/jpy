@@ -29,9 +29,9 @@ struct ShortcutsSettings: View {
         ShortcutGroup(title: "Open in a window", actions: ActivityID.library.map(HotKeyCenter.Action.component), quick: quick, preferences: preferences,
                       note: "Press again to close the window. The component does not need a place in the notch.")
         Section {
-            LabeledContent("Next or previous control", value: "Tab, Shift Tab")
+            LabeledContent("Next or previous button", value: "Tab, Shift Tab")
             LabeledContent("Move in a list, change a value", value: "Arrow keys")
-            LabeledContent("Press the control", value: "Space")
+            LabeledContent("Press the button", value: "Space")
             LabeledContent("One step back, then close", value: "Escape")
         } header: { Text("In the open notch") } footer: {
             if !NSApp.isFullKeyboardAccessEnabled {

@@ -57,12 +57,12 @@ struct SystemSettings: View {
 
     private var closedSection: some View {
         Section {
-            Picker("Right of the camera", selection: rightReading) {
-                ForEach(options.readings) { Text($0.title).tag($0) }
-            }
             Picker("Left of the camera", selection: Binding(get: { options.left }, set: { preferences.values.systemOptions.closedLeft = $0 })) {
                 Text("None").tag(SystemResource?.none)
                 ForEach(options.readings.filter { $0 != options.right }) { Text($0.title).tag(Optional($0)) }
+            }
+            Picker("Right of the camera", selection: rightReading) {
+                ForEach(options.readings) { Text($0.title).tag($0) }
             }
         } header: {
             Text("While closed")
