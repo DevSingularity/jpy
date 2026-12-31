@@ -175,7 +175,7 @@ Neither a real GitHub account nor the real `gh` has been tried by hand yet.
 
 ![Script](images/script.jpg)
 
-What your own commands print. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. A [card](#cards) can show more. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
+What your own commands print. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. A [card](#cards) can show more, and [scripts for xbar and SwiftBar](#scripts-for-xbar-and-swiftbar) work too. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
 
 Half a page shows one command, with an arrow to the next. A whole page and the window show up to four side by side: the first four in Settings, and always the chosen one.
 
@@ -224,6 +224,40 @@ Every field except `card` can be left out. Each is checked by itself, so a wrong
 | `link` | What a click on the title or the big fact opens |
 
 Links have to start with `https://`. A card can hold no command. Anything that is not such an object, also when there is a warning around it, is shown as plain text. In zsh, `$(( 0.5 * 2 ))` prints `1.`, which is no number in JSON, so use `printf %.2f`.
+
+### Scripts for xbar and SwiftBar
+
+Save the path of the script as a command, and Script reads the common part of [their](https://github.com/matryer/xbar-plugins/blob/main/CONTRIBUTING.md#plugin-api) [format](https://github.com/swiftbar/SwiftBar#plugin-api):
+
+```sh
+echo "3 open | color=orange sfimage=tray.full"
+echo "---"
+echo "Fix the login | href=https://example.com/1"
+echo "Update the guide | href=https://example.com/2 color=gray"
+echo "---"
+echo "Refresh | refresh=true"
+```
+
+The first line is the big fact. More titles above the first `---` come first in the rows, and each later `---` is a thin line. Submenus are shown flat, a little further in. A row may still have a value, as in `main | 4 min | color=green`.
+
+| Parameter | What it does |
+|---|---|
+| `href` | A click opens it, `http` and `https` only. On the title, a click on the title |
+| `refresh=true` | A click runs the saved command again |
+| `color` | A name or `#RGB`, `#RRGGBB`. Of two, the second. Dark ones are lightened until they can be read. With one colour for all of jpy, it is not used |
+| `sfimage` | An SF Symbol |
+| `length` | Cuts the row there. Pointing at it shows all of it |
+| `trim=false` | Keeps spaces at the start |
+| `disabled=true` | A click does nothing |
+| `dropdown=false`, `alternate=true` | The row is left out, unless it is the title |
+
+All others, such as `size`, `font` and pictures, are left out and never shown as text.
+
+**Output never decides what is run.** A row with `bash`, `shell` or `terminal` stays plain text with a small terminal sign, also when it has a link. A script can print what it got from the internet, so a click must not run it. Save such a command in Settings, where you can see it.
+
+Output counts as this format when a line after the first is only `---`, or when a line has nothing but parameters after a `|` and at least one that nobody prints by chance: `href` with an address, `color`, `refresh`, `sfimage`, `bash`, `terminal` and the like. `Free | 149 GB` and `Shoes | size=42` stay a label and its value. In this format only a percentage at the start makes a gauge, because many titles are a count.
+
+jpy runs these scripts as often as Settings says, not as their file name does, and keeps 16 KB of what they print. A script with large pictures in it may lose its last rows.
 
 ### Progress of other programs
 

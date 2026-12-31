@@ -81,6 +81,7 @@ final class ScriptModel: ActivityModel {
 
     func tint(for output: ScriptOutput) -> Color {
         if options.colorsByExitStatus, !output.status.succeeded { return Theme.red }
+        if let dye = output.card?.dye { return Color(ScriptDye(hex: dye, otherwise: ActivityID.script.tint)) }
         return output.card?.needsYou == true ? Theme.orange : ActivityID.script.tint
     }
 
@@ -215,8 +216,8 @@ final class ScriptModel: ActivityModel {
     }
 
     /// Plain text never does, so one look is enough. After a failure the card may come back.
-    private func mayNeedYou(_ command: ScriptCommand) -> Bool {
-        run(of: command)?.output.map { $0.card != nil || !$0.status.succeeded } ?? true
+    func mayNeedYou(_ command: ScriptCommand) -> Bool {
+        run(of: command)?.output.map { $0.card != nil && !$0.isMenu || !$0.status.succeeded } ?? true
     }
 
     private var followsProgress: Bool { !isDemo && active && options.showsProgress && (visible || preferences.followsWhileClosed(.script)) }
@@ -256,6 +257,9 @@ final class ScriptModel: ActivityModel {
     /// Long words, plain text, a failure and a card that needs you.
     func showOddSamples() { samples = Self.oddSamples }
 
+    /// What a script for xbar or SwiftBar prints.
+    func showMenuSamples() { samples = Self.menuSamples }
+
     static let samples: [(command: ScriptCommand, output: ScriptOutput)] = [
         (ScriptCommand(id: legacyID, name: "Disk space", command: ""), .demo),
         sample(2, "Git status", #"{"card":1,"title":"main","closed":"3","value":"3 changes","rows":[{"label":"README.md","value":"M"},{"label":"docs/guide.md","value":"M"},{"label":"notes.txt","value":"??"}]}"#),
@@ -268,6 +272,21 @@ final class ScriptModel: ActivityModel {
         sample(2, "Nightly", #"{"card":1,"closed":"3 failed","symbol":"hammer.fill","title":"Veröffentlichungsprüfung","value":"3 von 1.418 fehlgeschlagen","attention":true,"link":"https://example.com/a","rows":[{"label":"Benachrichtigungseinstellungen","value":"rot","link":"https://example.com/b"},{"label":"Kalender","link":"https://example.com/c"}]}"#),
         sample(3, "Temperature", #"{"card":1,"value":"-3.5°","chart":[4,2.5,0,-1,-3,-3.5]}"#),
         sample(4, "Quiet", "", .exited(3)),
+    ]
+
+    private static let menuSamples: [(command: ScriptCommand, output: ScriptOutput)] = [
+        sample(1, "Builds", """
+            2 failed | color=red sfimage=hammer.fill
+            ---
+            main | 4 min | color=green sfimage=checkmark.circle.fill href=https://example.com/main
+            release | failed | color=red sfimage=xmark.circle.fill href=https://example.com/release
+            Benachrichtigungseinstellungen überarbeiten und prüfen | length=34 href=https://example.com/a
+            ---
+            Refresh | refresh=true
+            Restart the runner | bash=/usr/local/bin/restart terminal=false
+            """),
+        sample(2, "Shop", "€1,204 | color=#1a7f37\n---\nOrders\n--Waiting to be sent | color=#8B0000\n--Returned | color=gray\nOpen the shop | href=https://example.com/shop"),
+        sample(3, "Weather", "68% rain | color=blue\n---\nForecast | 12 km/h | href=https://example.com\n---\nRestart the station | bash=/bin/restart\nRefresh | refresh=true"),
     ]
 
     private static func sample(_ number: UInt8, _ name: String, _ text: String, _ status: ScriptOutput.Status = .exited(0)) -> (command: ScriptCommand, output: ScriptOutput) {
