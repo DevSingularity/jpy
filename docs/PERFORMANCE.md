@@ -23,8 +23,10 @@ Millions of instructions on the main thread, for launch on all threads. The M5 t
 | From launch to a notch that answers | 736 | 735 | 850 |
 | From a click to the open panel, longest frame | 170 | 163 | 195 |
 | From the shortcut to Search, longest frame | 215 | 198 | 240 |
-| Typing "report" in Search, 500 apps and 200,000 files | 866 | 431 | 500 |
+| Typing "report" in Search, 500 apps and 200,000 files | 866 | 431, now 287 | 345 |
 | 120 steps through a history of 20,000 copies | 1104 | 1023 | 1250 |
+
+Typing is counted without a pause between the letters since 31 December. That made 431 into 287, nothing in Search changed. With pauses, the same build gave anything from 378 to 455, because macOS draws the files that arrive at a moment of its own.
 
 And one that is not a time: a letter typed right after the shortcut was lost until the field was drawn, and opened again within a third of a second, Search took no keys at all. Now the panel takes the keyboard first and keeps what is typed for the field.
 

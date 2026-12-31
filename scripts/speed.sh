@@ -13,7 +13,7 @@ limits='
 launch  850  From launch to a notch that answers
 open    195  From a click to the open panel
 search  240  From the shortcut to Search
-keys    500  Typing "report" in Search, 500 apps and 200,000 files
+keys    345  Typing "report" in Search, 500 apps and 200,000 files
 scroll  1250  120 steps through a history of 20,000 copies'
 
 build="${BUILD:-.build/live/release}"

@@ -412,16 +412,14 @@ extension Check {
 
         let (quick, host, window) = await fullSearch()
         var keys: [Work] = []
+        // Without a pause between the letters. In one, macOS draws the files that arrive at a moment of its own, and by chance that was counted or not.
         for _ in 0..<rounds {
-            var word = Work()
+            let start = Work.now
             for end in 1..."report".count {
-                let start = Work.now
                 quick.query = String("report".prefix(end))
                 host.layoutSubtreeIfNeeded()
-                word = word + (.now - start)
-                await wait(0.15)
             }
-            keys.append(word)
+            keys.append(.now - start)
             quick.query = ""
             host.layoutSubtreeIfNeeded()
             await wait(0.1)
