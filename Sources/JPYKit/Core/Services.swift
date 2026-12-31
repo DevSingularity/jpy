@@ -147,7 +147,7 @@ final class Services {
         case .prompter: PrompterView(model: prompter, state: state, size: size)
         case .script: ScriptView(model: script, state: state, size: size)
         case .countdown: CountdownView(model: countdown, state: state, size: size)
-        case .devices: DevicesView(model: devices, state: state, size: size)
+        case .devices: DevicesView(model: devices, state: state, size: size, mac: devices.options.showsCharging ? hardware.charging : nil)
         }
     }
 

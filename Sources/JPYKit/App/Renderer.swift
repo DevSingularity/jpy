@@ -33,6 +33,8 @@ enum Renderer {
         for (name, event) in HardwareMonitor.demoEvents {
             island("hud-\(name)", height: 60) { $0.preferences.values.replacesSystemAlerts = true; $0.hud.show(event, for: 60) }
         }
+        let charge = PowerReading(battery: BatteryStatus(level: 0.64, isCharging: true), isPluggedIn: true, charger: ChargerDetails(watts: 140, fullAt: Date(timeIntervalSince1970: 1_791_996_600)))
+        island("hud-power-full", height: 60) { $0.hud.show(HardwareMonitor.powerEvent(charge), for: 60) }
         island("hud-limit", height: 60) { $0.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
         for index in PreferenceValues().pages.indices {
             island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
@@ -178,6 +180,13 @@ enum Renderer {
             }
             for (name, state) in [("away", DevicesModel.DemoState.away), ("connecting", .connecting), ("failed", .failed)] { desk("devices-\(name)", .devices) { $0.devices.showDemo(state) } }
             desk("devices-now", .devices) { _ in }
+            for (name, count, charger) in [("charging", 4, ChargerDetails(watts: 68, fullAt: Date(timeIntervalSince1970: 1_791_996_600))), ("charging-early", 4, ChargerDetails(watts: 68)), ("charging-two", 2, ChargerDetails()), ("charging-none", 0, ChargerDetails(watts: 140))] {
+                desk("devices-\(name)", .devices) {
+                    $0.hardware.showDemo(charger)
+                    $0.preferences.values.devicesOptions.hidden = Set($0.devices.devices.dropFirst(count).map(\.id))
+                    if count == 0 { $0.devices.showDemo(.none) }
+                }
+            }
             for (name, title, repeats, isUsed) in [("new", "Dinner with Sofia", false, true), ("long", "Betriebsversammlung der Abteilungsleitungen im großen Saal", true, false), ("known", "Lisbon", false, true)] {
                 desk("countdown-event-\(name)", .countdown) {
                     if isUsed { $0.preferences.values.pages.append(Page(left: .countdown)) } else if !isHalf { $0.preferences.values.pages = [Page(left: .timer)] }

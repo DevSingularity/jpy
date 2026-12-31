@@ -77,6 +77,7 @@ import Testing
         panel("speed test") { $0.state.solo = .system; $0.system.speed.isShown = true },
         panel("speed test runs") { $0.state.solo = .system; $0.system.speed.isShown = true; $0.system.speed.loadDemo(.running) },
         panel("headphones away") { $0.state.solo = .devices; $0.devices.showDemo(.away) },
+        panel("devices while charging") { $0.state.solo = .devices; $0.hardware.showDemo(ChargerDetails(watts: 68, fullAt: Date())) },
         panel("headphones failed") { $0.state.solo = .devices; $0.devices.showDemo(.failed) },
         panel("own shortcuts") { services in
             services.state.solo = .tools

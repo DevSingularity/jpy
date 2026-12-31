@@ -36,9 +36,14 @@ import Testing
         expectFit(services, .timer)
     }
 
-    @Test(arguments: AppearanceOptions.Letters.allCases) func aCountdownFromAnEventFits(letters: AppearanceOptions.Letters) {
+    @Test(arguments: AppearanceOptions.Letters.allCases) func aChargingMacAndACountdownFromAnEventFit(letters: AppearanceOptions.Letters) {
         let services = Screen.demoServices()
         services.preferences.values.appearanceOptions.letters = letters
+        services.hardware.showDemo(ChargerDetails(watts: 140, fullAt: Date()), level: 1)
+        for hidden in 0...4 {
+            services.preferences.values.devicesOptions.hidden = Set(services.devices.devices.prefix(hidden).map(\.id))
+            expectFit(services, .devices)
+        }
         services.countdown.add(CountdownWish(title: String(repeating: "Betriebsversammlung ", count: 6), day: services.countdown.today.adding(400), isRepeating: true))
         #expect(services.countdown.answer != nil)
         services.preferences.values.pages = [Page(left: .countdown)]
