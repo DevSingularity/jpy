@@ -4,6 +4,8 @@ import Foundation
 enum QuickAction: Equatable {
     /// In seconds.
     case timer(Int)
+    /// nil is the length set in Timer, and a round without a name.
+    case focus(minutes: Int?, on: String?)
     case stopTimer
     /// Dates in the text are read by Tasks.
     case task(String)
@@ -18,7 +20,7 @@ enum QuickAction: Equatable {
 
     var activity: ActivityID {
         switch self {
-        case .timer, .stopTimer: .timer
+        case .timer, .focus, .stopTimer: .timer
         case .task: .tasks
         case .note: .notes
         case .event, .eventDraft: .calendar
@@ -29,6 +31,8 @@ enum QuickAction: Equatable {
     var title: String {
         switch self {
         case .timer(let seconds): "Start a timer for \(Self.length(seconds))"
+        case .focus(let minutes, let name):
+            "Focus" + (name.map { " on “\($0)”" } ?? "") + (minutes.map { " for \(Self.length($0 * 60))" } ?? "")
         case .stopTimer: "Stop the timer"
         case .task(let text): "Add “\(text)” as a task"
         case .note(let text): "Add “\(text)” as a note"
@@ -43,6 +47,7 @@ enum QuickAction: Equatable {
     var summary: String {
         switch self {
         case .timer: "Counts down beside the camera. Replaces a timer that is running."
+        case .focus: "A focus round. Replaces a timer that is running."
         case .stopTimer: "Clears the timer that is running."
         case .task: "For today, unless you type a date such as tomorrow at 5pm."
         case .note: "Goes at the end of the note you have open."
@@ -55,7 +60,7 @@ enum QuickAction: Equatable {
 
     var verb: String {
         switch self {
-        case .timer: "Start"
+        case .timer, .focus: "Start"
         case .stopTimer: "Stop"
         case .task, .note, .event: "Add"
         case .eventDraft: "Fill in"
@@ -82,8 +87,19 @@ enum QuickAction: Equatable {
         if let words = rest(["keep awake for", "keep awake", "awake for", "awake"]), let seconds = seconds(words) {
             return KeepAwake.Span.allCases.first { $0.seconds == TimeInterval(seconds) }.map(QuickAction.awake)
         }
+        if let words = rest(["focus for", "focus"]) { return focus(words) }
         let length = rest(["timer for", "timer", "countdown"]) ?? (key.hasSuffix(" timer") ? String(key.dropLast(6)) : nil)
         return length.flatMap(seconds).map(QuickAction.timer)
+    }
+
+    /// "25 on the report", "on the report" or only "25". Other words are more likely to name a file.
+    private static func focus(_ words: String) -> QuickAction? {
+        let parts = words.split(separator: " ", omittingEmptySubsequences: true)
+        let on = parts.firstIndex { $0.lowercased() == "on" }
+        let length = parts[..<(on ?? parts.endIndex)].joined(separator: " "), name = on.flatMap { RoundName.clean(parts[($0 + 1)...].joined(separator: " ")) }
+        if length.isEmpty { return name.map { .focus(minutes: nil, on: $0) } }
+        guard let time = seconds(length), FocusSession.limits.contains(time) else { return nil }
+        return .focus(minutes: time / 60, on: name)
     }
 
     /// "10" is minutes. Also "90s", "1h 30m", "1h30", "1.5 hours" and "1,5 hours".

@@ -28,7 +28,7 @@ actor EventReader: EventReading {
     }
 
     /// A store made before access was given can stay empty until jpy starts again, so it starts over.
-    private var current: EKEventStore {
+    var current: EKEventStore {
         if accessChanged() { store.reset() }
         return store
     }
@@ -120,7 +120,11 @@ actor EventReader: EventReading {
         event.isAllDay = new.isAllDay
         event.startDate = new.start
         event.endDate = new.end
-        try store.save(event, span: .thisEvent, commit: true)
+        do { try store.save(event, span: .thisEvent, commit: true) } catch {
+            // An event that failed stays in the store and would go along with the next one.
+            store.reset()
+            throw error
+        }
     }
 
     func syncAccounts() { store.refreshSourcesIfNecessary() }

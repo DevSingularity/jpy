@@ -9,6 +9,9 @@ extension Services {
             timer.setDuration(seconds)
             timer.startTimer()
             return true
+        case .focus(let minutes, let name):
+            timer.startFocus(minutes: minutes, on: name)
+            return true
         case .stopTimer:
             timer.cancelTimer()
             return true

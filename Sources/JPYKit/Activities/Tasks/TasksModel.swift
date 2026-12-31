@@ -66,6 +66,9 @@ final class TasksModel: ActivityModel {
     /// Opens the Connections page in Settings. The app sets it.
     var openConnections: (() -> Void)?
 
+    /// Starts a focus round with this name. Services sets it.
+    var startFocus: ((String) -> Void)?
+
     private var lists: [ConnectorID: TaskList] = [:]
     private var failures: [ConnectorID: TaskFailure] = [:]
     private var completions: [TaskItem.ID: Completion] = [:]
@@ -521,6 +524,13 @@ final class TasksModel: ActivityModel {
             guard (try? await pause(Pause.note)) != nil, !Task.isCancelled else { return }
             self?.note = nil
         }
+    }
+
+    var canFocus: Bool { startFocus != nil }
+
+    func focus(on item: TaskItem) {
+        startFocus?(item.title)
+        show(Note(text: "Focus round started", isFailure: false))
     }
 
     // MARK: Another day
