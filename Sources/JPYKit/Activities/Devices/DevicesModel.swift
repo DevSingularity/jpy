@@ -250,9 +250,10 @@ final class DevicesModel: ActivityModel {
 
     // MARK: Demo
 
-    enum DemoState { case away, connecting, failed }
+    enum DemoState { case away, connecting, failed, none }
 
     func showDemo(_ state: DemoState) {
+        if state == .none { report = DeviceReport(devices: []) }
         guard let speaker = devices.first(where: \.canConnect) else { return }
         if state == .away { report = DeviceReport(devices: devices.map { Device(id: $0.id, name: $0.name, kind: $0.kind, isConnected: false) }) }
         connecting = state == .connecting ? speaker.id : nil

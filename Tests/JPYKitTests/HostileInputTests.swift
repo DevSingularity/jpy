@@ -39,7 +39,7 @@ private let us = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE
                     _ = (day.start(in: .gmt), day.number, day.weekday)
                 }
             }
-            if case .timer(let seconds)? = QuickAction.parse(text, now: now) { #expect((1...Countdown.longest).contains(seconds)) }
+            if case .timer(let seconds, let name, _)? = QuickAction.parse(text, now: now) { #expect((1...Countdown.longest).contains(seconds) && (name?.count ?? 0) <= RoundName.limit) }
             if let due = entry.parse(text).due { _ = due.label(at: now, calendar: calendar) }
             if let event = QuickAdd.parse(text, on: now, now: now, calendar: calendar) { #expect(event.end >= event.start && !event.title.isEmpty) }
             if let color = ClipboardColor(text) { _ = (color.hex, color.rgb, color.hsl) }

@@ -25,7 +25,7 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         case .join: "The call that is on, or the next one within an hour."
         case .microphone: "The one macOS uses now. The notch says which it is."
         case .script: "Opens Teleprompter if you do not see it."
-        case .focus: "Uses the focus length you set in Timer. Replaces a timer that is running."
+        case .focus: "Uses the focus length you set in Timer. Timers you started go on."
         case .darkMode: "From light to dark for the whole Mac, or back."
         case .today: "Starts it when there is none yet. You choose how it is named in the settings of Notes."
         case .desktopIcons: "For a clean desktop before you share your screen. Your files stay where they are."

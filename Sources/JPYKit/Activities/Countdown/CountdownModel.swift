@@ -21,6 +21,8 @@ final class CountdownModel: ActivityModel {
     var deleted: Deleted? { gone.last }
     /// The form on the tile. nil shows the dates.
     var draft: CountdownDraft?
+    /// What came of "Count down to this" in Calendar.
+    private(set) var answer: Answer?
     /// Set from the tile for this visit only.
     var pageForNow: CountdownOptions.Page?
 
@@ -133,8 +135,8 @@ final class CountdownModel: ActivityModel {
 
     /// One step back: out of the form, then out of a page opened for this visit. False when there is nothing to leave.
     func escape() -> Bool {
-        guard isVisible, draft != nil || pageForNow != nil else { return false }
-        if draft != nil { draft = nil } else { pageForNow = nil }
+        guard isVisible, answer != nil || draft != nil || pageForNow != nil else { return false }
+        if answer != nil { answer = nil } else if draft != nil { draft = nil } else { pageForNow = nil }
         return true
     }
 
@@ -154,6 +156,31 @@ final class CountdownModel: ActivityModel {
 
     func commitDraft() {
         if let draft, commit(draft) { self.draft = nil }
+    }
+
+    /// Adds an event with the date it has now. A half typed date waits behind the answer.
+    func add(_ wish: CountdownWish) {
+        load()
+        if !isDemo { refresh() }
+        guard loadError == nil else { return }
+        let title = UntrustedText.line(wish.title, limit: 80) ?? "Event"
+        let plain = CountdownItem(title: title, day: wish.day, added: today, icon: CountdownIcon.suggested(for: title) ?? CountdownIcon.standard)
+        // Takes an emoji out of the name, as typing it does.
+        let item = CountdownDraft(editing: plain).item(today: today, locale: locale) ?? plain
+        let known = items.first { $0.title == item.title && $0.target(today: today) == item.day && !$0.countsUp }
+        if known == nil {
+            items.append(item)
+            save()
+        }
+        answer = Answer(item: known ?? item, wish: wish, isNew: known == nil)
+    }
+
+    func closeAnswer() { answer = nil }
+
+    func undoAnswer() {
+        if let answer, answer.isNew { items.removeAll { $0.id == answer.item.id } }
+        answer = nil
+        save()
     }
 
     func update(_ item: CountdownItem) {
@@ -240,7 +267,7 @@ final class CountdownModel: ActivityModel {
 
     private func leave() {
         if saveError != nil { save() }
-        pageForNow = nil
+        (pageForNow, answer) = (nil, nil)
         // A half typed name survives an accidental close.
         if draft?.text.trimmed == nil { draft = nil }
         let now = clock()

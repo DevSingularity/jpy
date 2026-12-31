@@ -53,6 +53,9 @@ import Testing
         panel("timer, naming, half") { $0.preferences.values.pages = [Page(left: .timer, right: .notes)]; $0.timer.cancelTimer(); ($0.timer.isFocusing, $0.timer.isNaming) = (true, true) },
         panel("timer, a round with a name") { $0.state.solo = .timer; $0.timer.startFocus(minutes: 25, on: "Quarterly report") },
         panel("timer, a round that is not in the calendar") { $0.state.solo = .timer; $0.timer.showDemoEnd(of: .focus(minutes: 25), on: "Quarterly report"); $0.timer.keeper.failure = .refused },
+        panel("timer, several") { $0.state.solo = .timer; $0.timer.showDemoOthers([("Pasta", 10, 245), (nil, 45, 0)]) },
+        panel("timer, several, naming, half") { $0.preferences.values.pages = [Page(left: .timer, right: .notes)]; $0.timer.showDemoOthers([("Pasta", 10, 245)], shows: 0); $0.timer.startNaming() },
+        panel("timer, one more, half") { $0.preferences.values.pages = [Page(left: .timer, right: .notes)]; $0.timer.add() },
         panel("timer, paused") { $0.state.solo = .timer; $0.timer.pauseTimer() },
         panel("stopwatch") { $0.state.solo = .timer; $0.timer.mode = .stopwatch },
         panel("clock list") { $0.state.solo = .clocks; $0.clocks.fullViewForNow = .list },
@@ -74,6 +77,7 @@ import Testing
         panel("speed test") { $0.state.solo = .system; $0.system.speed.isShown = true },
         panel("speed test runs") { $0.state.solo = .system; $0.system.speed.isShown = true; $0.system.speed.loadDemo(.running) },
         panel("headphones away") { $0.state.solo = .devices; $0.devices.showDemo(.away) },
+        panel("devices while charging") { $0.state.solo = .devices; $0.hardware.showDemo(ChargerDetails(watts: 68, fullAt: Date())) },
         panel("headphones failed") { $0.state.solo = .devices; $0.devices.showDemo(.failed) },
         panel("own shortcuts") { services in
             services.state.solo = .tools
@@ -88,6 +92,7 @@ import Testing
         panel("selected files") { $0.state.solo = .shelf; $0.shelf.selectAll() },
         panel("cleared shelf") { $0.state.solo = .shelf; $0.shelf.clear() },
         panel("no script") { $0.state.solo = .prompter; $0.prompter.text = "" },
+        panel("date from an event") { $0.state.solo = .countdown; $0.countdown.add(CountdownWish(title: "Dinner", day: $0.countdown.today.adding(9))) },
         panel("removed date") { $0.state.solo = .countdown; $0.countdown.delete($0.countdown.items[0].id) },
         Screen(name: "mirror controls", size: CGSize(width: Theme.fullWidth, height: Theme.contentHeight)) {
             AnyView(MirrorControls(model: MirrorModel(), size: .full))

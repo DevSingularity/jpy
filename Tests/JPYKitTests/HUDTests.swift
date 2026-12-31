@@ -90,6 +90,59 @@ struct HUDTests {
         #expect(power(0.15).justReachedLowBattery(from: power(0.15, plugged: true), threshold: 0.25))
     }
 
+    // MARK: Charger
+
+    private let source: [String: Any] = ["Type": "InternalBattery", "Current Capacity": 64, "Max Capacity": 100, "Power Source State": "AC Power", "Is Charging": true]
+    private let noon = Date(timeIntervalSinceReferenceDate: 800_000_100)
+
+    @Test func readsWhatMacOSKnowsAboutTheCharger() throws {
+        func minutes(_ value: Any?, _ change: [String: Any] = [:]) throws -> Date? {
+            var details = source.merging(change) { $1 }
+            details["Time to Full Charge"] = value
+            return try #require(PowerReading(details, at: noon)).charger.fullAt
+        }
+        let full = try #require(try minutes(83))
+        #expect((83 * 60..<88 * 60).contains(full.timeIntervalSince(noon)) && full.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 300) == 0)
+        for unknown in [nil, -1, 0, 65_535, "83"] as [Any?] { #expect(try minutes(unknown) == nil) }
+        #expect(try minutes(83, ["Is Charging": false]) == nil, "Held at 80%")
+        #expect(try minutes(83, ["Power Source State": "Battery Power"]) == nil)
+        #expect(PowerReading(source.merging(["Type": "UPS"]) { $1 }, at: noon) == nil && PowerReading([:], at: noon) == nil)
+        #expect(PowerReading.watts(["Watts": 68]) == 68)
+        for wrong in [["Watts": 0], ["Watts": -4], ["Watts": 90_000], ["Watts": "68"], [:]] as [[String: Any]] { #expect(PowerReading.watts(wrong) == nil) }
+    }
+
+    @MainActor @Test func saysOnlyTheKnownParts() throws {
+        let zone = try #require(TimeZone(identifier: "Europe/Berlin")), at = Date(timeIntervalSince1970: 1_791_996_600)
+        func text(_ watts: Int?, _ full: Date?, _ locale: String = "de_DE") -> String? { ChargerDetails(watts: watts, fullAt: full).text(locale: Locale(identifier: locale), zone: zone) }
+        #expect([text(68, at), text(68, nil), text(nil, at), text(nil, nil)] == ["68 W, full around 18:50", "68 W", "Full around 18:50", nil])
+        #expect(text(68, at, "en_US")?.replacing("\u{202F}", with: " ") == "68 W, full around 6:50 PM")
+        let charged = PowerReading(battery: BatteryStatus(level: 0.64, isCharging: true), isPluggedIn: true, charger: ChargerDetails(watts: 140, fullAt: at))
+        let event = HardwareMonitor.powerEvent(charged, locale: Locale(identifier: "de_DE"), zone: zone)
+        #expect(event.leading == "140 W" && event.text == "64%, full 18:50")
+    }
+
+    @MainActor @Test func theAlertAddsTheWattsOnceTheyAreKnown() {
+        let hud = HUDCenter(), monitor = HardwareMonitor(hud: hud, preferences: Preferences(defaults: nil))
+        func power(_ plugged: Bool, charging: Bool = true, watts: Int? = nil) -> PowerReading {
+            PowerReading(battery: BatteryStatus(level: 0.64, isCharging: plugged && charging), isPluggedIn: plugged, charger: ChargerDetails(watts: watts))
+        }
+        monitor.updatePower(power(true, watts: 68))
+        #expect(hud.current == nil && monitor.charger?.watts == 68, "Plugged in before jpy started")
+        monitor.updatePower(power(false))
+        #expect(hud.current?.leading == nil && hud.current?.text == "64%" && monitor.charger == nil && monitor.charging == nil)
+        monitor.updatePower(power(true))
+        #expect(hud.current?.symbol == "bolt.fill" && hud.current?.leading == nil && monitor.charging?.line == "Charging")
+        monitor.updatePower(power(true, watts: 68))
+        #expect(hud.current?.leading == "68 W" && monitor.charging?.line == "68 W")
+        monitor.updatePower(power(true, charging: false, watts: 68))
+        #expect(monitor.charging == nil, "Held at its limit, it does not charge")
+
+        let other = HUDEvent(kind: .volume, symbol: "speaker", tint: .white, level: 1, text: "100")
+        hud.show(other)
+        monitor.updatePower(power(true, watts: 96))
+        #expect(hud.current == other, "Too late, something else shows")
+    }
+
     @Test func identifiesHeadphonesWithoutTreatingBluetoothSpeakersAsHeadphones() {
         #expect(AudioOutput.isHeadphoneOutput(source: 0x6864_706e, model: nil))
         #expect(AudioOutput.isHeadphoneOutput(source: nil, model: "AirPodsPro1,1"))

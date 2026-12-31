@@ -13,6 +13,10 @@ struct DevicesSettings: View {
                 Text("Devices you pair with this Mac are listed here.").foregroundStyle(.secondary)
             }
             ForEach(model.paired) { row($0) }
+            Toggle(isOn: $preferences.values.devicesOptions.showsCharging) {
+                Text("This Mac while it charges")
+                Text("The watts of the charger and when the battery is full, once macOS knows it.")
+            }
         } header: { Text("Your devices") } footer: {
             SectionNote("Click a name to change it. Half a page fits four, a whole one seven. Without a tick, headphones offer no Connect either. The lowest battery is largest.")
         }

@@ -33,7 +33,7 @@ extension Services {
         }
         guard timer.announcesEnd, preferences.values.showsWhileClosed(.timer) || isVisiting(.timer) else { return nil }
         return ClosedContent(items: [CompactItem(activity: .timer, symbol: "bell.fill", tint: Theme.orange, text: TimerFormat.clock(0), spoken: "Time is up")],
-                             offer: ClosedOffer(title: "Dismiss", label: "Dismiss the timer", tint: Theme.orange, width: 62, action: timer.cancelTimer))
+                             offer: ClosedOffer(title: "Dismiss", label: "Dismiss the timer", tint: Theme.orange, width: 62, action: timer.dismissEnd))
     }
 }
 

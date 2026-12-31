@@ -22,7 +22,7 @@ extension Services {
         case .focus:
             visit(.timer)
             if timer.countdown.session != nil, timer.countdown.isUnderway {
-                timer.cancelTimer()
+                timer.stop(.main)
                 leave(.timer)
                 notice("Focus stopped", action)
             } else {
@@ -54,7 +54,7 @@ extension Services {
         notice(isOn == nil ? "\(labels.title) not available" : "\(labels.title) \(labels.state(isOn).lowercased())", action)
     }
 
-    func announceTimerEnd() { notice(timer.countdown.session?.isFocus == true ? "Focus over" : "Time is up", .focus, symbol: "bell.fill", name: timer.endedName) }
+    func announceTimerEnd() { notice(timer.ended == .main && timer.countdown.session?.isFocus == true ? "Focus over" : "Time is up", .focus, symbol: "bell.fill", name: timer.endedName) }
 
     /// A round on a task, without leaving the list.
     func focus(on name: String) {
@@ -68,6 +68,7 @@ extension Services {
     }
 
     func wireAgenda() {
+        quick.timers = { [timer] in QuickTimers(listed: timer.listed, hasRoom: timer.hasRoom) }
         guard !isDemo else { return }
         quick.notes.load = { [notes] in await notes.pages() }
         quick.notes.open = { [weak self] hit in self?.showNotes { $0.open(hit.url, at: hit.place) } }

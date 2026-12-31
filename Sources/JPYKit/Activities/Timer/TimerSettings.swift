@@ -23,6 +23,8 @@ struct TimerSettings: View {
                 ForEach(TimerOptions.ClosedText.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             .disabled(!preferences.values.showsWhileClosed(.timer))
+        } footer: {
+            SectionNote("Up to \(TimerModel.limit) timers can run side by side. Right-click a running one to add the next, or type “timer 10 pasta” in Search. The one that ends first shows while closed.")
         }
         MoreSettings {
             Section {

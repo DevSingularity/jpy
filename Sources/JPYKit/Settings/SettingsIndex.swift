@@ -99,7 +99,7 @@ enum SettingsIndex {
         ]),
         (.component(.timer), [
             ("Focus", "Pomodoro, Length"), ("Break", "Pomodoro, Length"), ("Long break", "Pomodoro, Rounds"), ("Long break length", ""), ("Start breaks by themselves", "Automatic"), ("Hold alerts during focus", "Do not disturb, Quiet, Notifications"), ("Keep rounds in your calendar", "Event, Log, History, Time tracking, Calendar"), ("Add preset", ""),
-            ("Sound", "Alarm, Ring"), ("Beside the camera", "While closed, End time"),
+            ("Sound", "Alarm, Ring"), ("Beside the camera", "While closed, End time, Name, Several timers"),
         ]),
         (.component(.tasks), [
             ("Group by", ""), ("Sort by", "Priority, Due"), ("Overdue first", ""), ("Show what you finished today", "Done, Completed"), ("Add to", "Default list, Reminders"), ("Due, unless you type a date", "Tomorrow"),
@@ -154,6 +154,6 @@ enum SettingsIndex {
             ("Usual length", "Keep awake, Caffeine"), ("Sound output", "Speakers, Headphones, Volume"), ("Keep the display on too", "Keep awake"), ("Stop on low battery", "Keep awake"), ("Pause while locked", "Keep awake, Lock screen, Sleep, Battery"), ("Copy colours as", "Colour format, Hex"),
         ]),
         (.component(.windows), [("Space between windows", "Gap, Margin"), ("Layouts on the tile", "Halves, Thirds, Quarters"), ("Left half", "Shortcut"), ("More layouts", "Shortcuts")]),
-        (.component(.devices), [("Low battery", "Warning"), ("Headphones connecting", "AirPods, Audio, Connected, Alert"), ("Beside the camera", "While closed"), ("Only when it is low", "While closed, Battery")]),
+        (.component(.devices), [("This Mac while it charges", "Charger, Watts, Power, Battery full"), ("Low battery", "Warning"), ("Headphones connecting", "AirPods, Audio, Connected, Alert"), ("Beside the camera", "While closed"), ("Only when it is low", "While closed, Battery")]),
     ]
 }
