@@ -31,7 +31,9 @@ MainActor.assumeIsolated {
             check.controller.start()
             await check.wait(1)
             await check.fullscreen()
-        case "windows": await check.windows()
+        case "windows":
+            await check.windows()
+            await check.scenes()
         case "search": await check.search()
         case "rounds": await check.rounds()
         case "keys": await check.keys()
