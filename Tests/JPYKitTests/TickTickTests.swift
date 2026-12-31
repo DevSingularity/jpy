@@ -101,6 +101,20 @@ private let projects = """
         #expect(try await source(transport).today(query).items.map(\.due) == [.day(at(11)), .time(at(11, 14)), .time(at(11, 9)), .day(at(12))])
     }
 
+    /// Made in Berlin, read in New York. There the 12th has already begun, here it is still tomorrow.
+    @Test func aWholeDayThatIsTomorrowHereIsNotForToday() async throws {
+        var newYork = berlin
+        newYork.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let transport = TickTickFixture([(#"/task/filter "startDate""#, "[]"), ("/task/filter", list(
+            task("tomorrow", #""isAllDay":true,"startDate":"2026-03-11T23:00:00+0000","dueDate":"2026-03-11T23:00:00+0000","timeZone":"Europe/Berlin""#),
+            task("today", #""isAllDay":true,"startDate":"2026-03-10T23:00:00+0000","dueDate":"2026-03-10T23:00:00+0000","timeZone":"Europe/Berlin""#)))])
+        var away = TaskQuery(now: at(11, 18), calendar: newYork)
+        #expect(try await source(transport).today(away).items.map(\.title) == ["today"])
+        away.includesAhead = true
+        let found = try await source(transport).today(away)
+        #expect(found.items.map(\.title) == ["today", "tomorrow"] && found.items.map(\.isAhead) == [false, true])
+    }
+
     @Test func looksAheadOnlyWhenAsked() async throws {
         let far = task("far", #""startDate":"2026-05-01T09:00:00+0000""#), today = task("today", #""startDate":"2026-03-11T09:00:00+0000""#), friday = task("friday", #""startDate":"2026-03-13T09:00:00+0000""#)
         let transport = TickTickFixture([(#"/task/filter "startDate":"2026-03-11T23:00:00+0000""#, list(friday)), (#"/task/filter "endDate":"2026-03-11T22:59:59+0000""#, list(today)),
