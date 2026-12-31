@@ -243,8 +243,9 @@ final class Services {
     var compactItems: [CompactItem] {
         // A download is there only while somebody waits for it, so it needs no place of its own.
         let items = ([.shelf] + preferences.values.compactOrder).compactMap { model(for: $0).compact }
-        let live = items.filter { !$0.needsAttention && $0.isLive }
-        return items.filter(\.needsAttention) + live + items.filter { !$0.needsAttention && !$0.isLive }
+        let urgent = items.filter(\.needsAttention), live = items.filter { !$0.needsAttention && $0.isLive }
+        // A call and the end of a timer are news for minutes, with a button. A session can wait for hours.
+        return urgent.filter { $0.activity != .agents } + urgent.filter { $0.activity == .agents } + live + items.filter { !$0.needsAttention && !$0.isLive }
     }
 
     func start() {
