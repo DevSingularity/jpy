@@ -40,7 +40,7 @@ import Testing
         #expect(day.compactOrder == [.calendar, .tasks, .weather])
 
         let clipboard = try layout(WelcomeNeed.clipboard.components)
-        #expect(sides(clipboard) == [[.shelf, .notes]])
+        #expect(sides(clipboard) == [[.shelf, .capture]])
         #expect(clipboard.pinned == [.clipboard])
         #expect(clipboard.compactOrder == [])
     }
@@ -134,6 +134,17 @@ import Testing
         #expect(values.showsWhileClosed(.clocks))
         #expect(WelcomeLayout(model.stage.preferences.values) == WelcomeLayout(values))
         #expect(model.stage.currentPage.left == .clocks)
+    }
+
+    @Test func captureIsOfferedWithoutAskingForTheScreen() {
+        let model = makeModel(.sample())
+        model.set(.capture, true, for: .clipboard)
+        #expect(model.permissions.isEmpty && model.asksLater)
+        model.go(to: .permissions)
+        let words = AccessibilityTree.read(WelcomeView(model: model) {}, size: WelcomeView.size).flatMap { [$0.label, $0.value] }
+        #expect(words.contains("Nothing to allow yet") && words.contains("macOS asks when you first capture something."), "\(words)")
+        model.set(.clipboard, true, for: .clipboard)
+        #expect(model.permissions == [.accessibility])
     }
 
     @Test func theIslandTurnsToWhatWasJustPicked() {

@@ -107,7 +107,9 @@ final class WelcomeModel {
 
     // MARK: Permissions
 
-    var permissions: [WelcomePermission] { WelcomePermission.needed(by: services.preferences.values) }
+    /// Screen Recording means opening jpy again, so it waits until somebody captures something.
+    var permissions: [WelcomePermission] { WelcomePermission.needed(by: services.preferences.values).filter { $0 != .screen } }
+    var asksLater: Bool { services.preferences.values.inUse.contains(.capture) }
 
     func refreshAccess() {
         let new = Dictionary(uniqueKeysWithValues: permissions.map { ($0, status(of: $0)) })

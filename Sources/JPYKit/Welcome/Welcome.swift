@@ -30,9 +30,9 @@ enum WelcomeNeed: String, CaseIterable, Identifiable {
         case .calls: "Join calls on time"
         case .zones: "Work with people in other time zones"
         case .focus: "Study or focus"
-        case .code: "Code with Codex or Claude"
+        case .code: "Code with Codex or Claude Code"
         case .camera: "Speak on camera"
-        case .clipboard: "Copy, paste and move files"
+        case .clipboard: "Copy, capture and move files"
         case .mac: "Keep an eye on my Mac"
         }
     }
@@ -45,7 +45,7 @@ enum WelcomeNeed: String, CaseIterable, Identifiable {
         case .focus: [.timer, .tasks, .notes]
         case .code: [.agents, .pulls, .clipboard, .windows]
         case .camera: [.prompter, .mirror]
-        case .clipboard: [.clipboard, .shelf, .notes]
+        case .clipboard: [.clipboard, .shelf, .capture]
         case .mac: [.system, .devices, .tools, .windows, .script]
         }
     }
