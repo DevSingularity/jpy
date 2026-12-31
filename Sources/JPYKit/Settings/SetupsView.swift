@@ -180,7 +180,7 @@ struct SetupReviewSheet: View {
                             LabeledContent("Page \(index + 1)", value: titles([page.left, page.right].compactMap { $0 }))
                         }
                     }
-                    if file.fields["pinned"] != nil { LabeledContent("Header shortcuts", value: titles(preview.pinned)) }
+                    if file.fields["pinned"] != nil { LabeledContent("In the header", value: titles(preview.pinned)) }
                     if file.fields["compactOrder"] != nil { LabeledContent("While closed", value: titles(preview.compactOrder)) }
                 } header: { Text(verbatim: file.name).font(.title3.weight(.semibold)).lineLimit(2) }
                 Section {

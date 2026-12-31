@@ -29,7 +29,7 @@ struct PagesView: View {
                             Spacer()
                             Toggle("Leave room for menu bar icons", isOn: $preferences.values.keepsRightSideFree).labelsHidden().toggleStyle(.switch).controlSize(.small)
                         }
-                        part("While open", note: "Swipe sideways to change pages. Up to \(PreferenceValues.pageLimit) pages and \(PreferenceValues.headerLimit) header shortcuts.") {
+                        part("While open", note: "Swipe sideways to change pages. Up to \(PreferenceValues.pageLimit) pages, and \(PreferenceValues.headerLimit) components in the header above them.") {
                             open
                         }
                     }
@@ -137,7 +137,7 @@ struct PagesView: View {
             .accessibilityHidden(true)
             HStack(spacing: 3) {
                 ForEach(0..<PreferenceValues.headerLimit, id: \.self) { index in
-                    place(.header(index), name: "Header shortcut \(index + 1)", radius: 9) {
+                    place(.header(index), name: "Header, place \(index + 1)", radius: 9) {
                         Image(systemName: $0.symbol).symbolRenderingMode(.monochrome).font(.system(size: 13, weight: .semibold)).foregroundStyle($0.tint)
                     }
                     .frame(width: 28, height: 28)
@@ -369,7 +369,7 @@ struct PagesView: View {
         var result = [
             put("New page", "plus.rectangle", .newPage),
             .more("Put on a page", "rectangle.split.2x1", pages),
-            .more("Header shortcut", "menubar.rectangle", places(PreferenceValues.headerLimit, values.pinned, { "Place \($0 + 1)" }, BoardSpot.header)),
+            .more("Put in the header", "menubar.rectangle", places(PreferenceValues.headerLimit, values.pinned, { "Place \($0 + 1)" }, BoardSpot.header)),
         ]
         if ActivityID.closedChoices.contains(activity) {
             result.append(.more("While closed", "capsule.fill", places(PreferenceValues.closedLimit, values.compactOrder, { ["Beside the camera", "In the bubble", "Next in line"][$0] }, BoardSpot.closed)))

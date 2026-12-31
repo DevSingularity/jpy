@@ -175,7 +175,7 @@ struct HUDTests {
             let items = AccessibilityTree.read(Form { page(values) }.formStyle(.grouped), size: CGSize(width: 540, height: 1100))
             let switches = items.filter { $0.role == "AXCheckBox" || $0.role == "AXSwitch" }
             #expect(switches.first?.label.hasPrefix("Show volume and brightness in the notch") == true, "\(switches.map(\.label))")
-            for name in ["Volume", "Display brightness", "Replace system alerts"] { #expect(try #require(switches.first { $0.label == name }).isEnabled == isOn, "\(name)") }
+            for name in ["Volume", "Display brightness", "Hide the ones macOS shows"] { #expect(try #require(switches.first { $0.label == name }).isEnabled == isOn, "\(name)") }
             #expect(items.contains { $0.label.hasPrefix("Allow ") } == isOn)
             #expect(items.contains { $0.role == "AXButton" && $0.label == "Open Devices" })
         }

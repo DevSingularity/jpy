@@ -81,7 +81,7 @@ struct WeatherSettings: View {
             Picker("Default forecast", selection: $preferences.values.weatherOptions.period) {
                 ForEach(WeatherPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            Picker("Beside the camera", selection: $preferences.values.weatherOptions.closed) {
+            Picker("What shows while closed", selection: $preferences.values.weatherOptions.closed) {
                 ForEach(WeatherClosedDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Picker("Jacket when it feels colder than", selection: $preferences.values.weatherOptions.jacketBelow) {

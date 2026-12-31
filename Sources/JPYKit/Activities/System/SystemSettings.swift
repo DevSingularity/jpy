@@ -37,7 +37,7 @@ struct SystemSettings: View {
 
     private var displaySection: some View {
         Section("Display") {
-            Picker("Open to", selection: Binding(get: { options.first }, set: { preferences.values.systemOptions.opensTo = $0 })) {
+            Picker("Opens with", selection: Binding(get: { options.first }, set: { preferences.values.systemOptions.opensTo = $0 })) {
                 ForEach(options.readings) { Text($0.title).tag($0) }
             }
             Picker("Refresh every", selection: $preferences.values.systemOptions.refresh) {
@@ -65,12 +65,12 @@ struct SystemSettings: View {
                 ForEach(options.readings.filter { $0 != options.right }) { Text($0.title).tag(Optional($0)) }
             }
         } header: {
-            Text("Closed notch")
+            Text("While closed")
         } footer: {
             if !preferences.values.showsWhileClosed(.system) {
                 SectionNote("Turn on While closed above to show these readings.")
             } else {
-                SectionNote("Both readings appear when System leads the closed notch. Change its priority under Pages.")
+                SectionNote("Both show while System is the first one there. Change the order under Pages.")
             }
         }
     }

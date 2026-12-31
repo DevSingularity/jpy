@@ -92,7 +92,7 @@ import Testing
         services.timer.showDemoEnd(of: .focus(minutes: 25))
         controller.fill([1])
         #expect(controller.alerts.shown.isEmpty && !controller.alerts.isLooking)
-        #expect(SettingsIndex.hits(for: "calls").contains { $0.row == "Except meetings and timers" })
+        #expect(SettingsIndex.hits(for: "calls").contains { $0.row == "Come back for meetings and timers" })
         #expect(SetupFile.rules["showsAlertsInFullscreen"] != nil)
     }
 

@@ -33,12 +33,12 @@ struct GeneralSettings: View {
                 }
             }
             .disabled(!preferences.values.opensOnHover)
-            Toggle("Tap the trackpad", isOn: $preferences.values.tapsTrackpad)
-            Toggle("Grow for files", isOn: $preferences.values.growsForFiles)
+            Toggle("Feel a tap when it opens", isOn: $preferences.values.tapsTrackpad)
+            Toggle("Grow when a file comes near", isOn: $preferences.values.growsForFiles)
         } header: {
             Text("Opening")
         } footer: {
-            SectionNote("A click or a two-finger swipe down always opens the notch, and a swipe up closes it. You feel a light tap when it opens. The closed notch grows when you drag a file close to it, so it is easier to hit.")
+            SectionNote("A click or a two-finger swipe down always opens the notch, and a swipe up closes it.")
         }
         Section {
             Picker("Show on", selection: $preferences.values.display) {
@@ -47,7 +47,7 @@ struct GeneralSettings: View {
                 Text("Every display").tag(DisplayChoice.every)
             }
             Toggle("Hide in full screen", isOn: $preferences.values.hidesInFullscreen)
-            Toggle("Except meetings and timers", isOn: $preferences.values.showsAlertsInFullscreen).disabled(!preferences.values.hidesInFullscreen)
+            Toggle("Come back for meetings and timers", isOn: $preferences.values.showsAlertsInFullscreen).disabled(!preferences.values.hidesInFullscreen)
             Toggle(isOn: $preferences.values.tucksAway) {
                 Text("Tuck away when empty")
                 Text("On a display without a camera, leaves a thin line at the top edge to point at.")
@@ -55,7 +55,7 @@ struct GeneralSettings: View {
         } header: {
             Text("Displays")
         } footer: {
-            SectionNote("In full screen, jpy comes back when a call or a meeting starts, and when a timer ends. It stays away during films and slides, and while macOS says the screen is recorded or shared.")
+            SectionNote("It never comes back during films and slides, or while macOS says the screen is recorded or shared.")
         }
         BackupSettings(services: services)
         DataSettings(services: services)

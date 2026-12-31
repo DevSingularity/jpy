@@ -11,7 +11,7 @@ struct ScriptView: View {
         Tile {
             if panes.isEmpty {
                 Notice(symbol: ActivityID.script.symbol, title: "Show what a command prints",
-                       message: "Choose a local example or enter your own shell command.",
+                       message: "Start from an example, or write your own.",
                        actionTitle: "Choose a command", action: model.openSettings)
             } else {
                 HStack(alignment: .top, spacing: panes.count > 2 ? 18 : 28) {

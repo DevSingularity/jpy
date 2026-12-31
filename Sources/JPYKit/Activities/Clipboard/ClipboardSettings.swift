@@ -94,7 +94,7 @@ struct ClipboardSettings: View {
                 Text("Pastes into the app in front").tag(true)
                 Text("Copies, and you paste").tag(false)
             } label: {
-                Text("Return")
+                Text("Return key")
                 Text("Command Return does the other one.")
             }
             if preferences.values.pastesDirectly || preferences.values.clipboardOptions.pasteNextShortcut != nil {
@@ -120,7 +120,7 @@ struct ClipboardSettings: View {
     private var keeping: some View {
         Section {
             ConfirmingPicker(title: "Keep copies for",
-                             options: [(7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"), (0, "Any time")],
+                             options: [(7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"), (0, "Forever")],
                              selection: $preferences.values.clipboardDays,
                              removals: { model.expired(days: $0, limit: limit).count }, noun: ("older copy", "older copies"), verb: "Delete")
                 .onChange(of: preferences.values.clipboardDays) { model.prune() }

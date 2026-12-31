@@ -45,8 +45,8 @@ struct AgentsView: View {
         case .loading:
             reading
         case .missing:
-            Notice(symbol: "terminal", title: "\(model.options.title(of: source)) not found", message: "Install it and start a session,\nor choose its folder.",
-                   actionTitle: model.openSettings == nil ? nil : "Customize", action: model.openSettings)
+            Notice(symbol: "terminal", title: "\(model.options.title(of: source)) not found", message: "Install it and start a session,\nor choose its folder in Settings.",
+                   actionTitle: model.openSettings == nil ? nil : "Open Settings", action: model.openSettings)
         case .unreadable:
             Notice(symbol: "exclamationmark.circle", title: "Could not read activity", message: "Check that jpy may open its session folder.")
         case .ready:

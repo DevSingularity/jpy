@@ -25,7 +25,7 @@ struct LibraryDetail: View {
                 if !activity.connectors.isEmpty {
                     HStack(alignment: .firstTextBaseline) {
                         fact("Works with", activity.connectors.map(\.title).spokenList(.and))
-                        Button("Connect") { navigation.section = .connections }
+                        Button("Open Connections") { navigation.section = .connections }
                     }
                 }
             }
@@ -39,7 +39,7 @@ struct LibraryDetail: View {
             caption(ActivityID.closedChoices.contains(activity) ? "While closed" : "Nothing while closed")
             // About as small as the whole page below it.
             OpenLook(activity: activity, size: .half, appearance: appearance).frame(maxWidth: Theme.halfWidth * 0.82)
-            caption("Half")
+            caption("Half a page")
             OpenLook(activity: activity, size: .full, appearance: appearance).frame(maxWidth: Theme.fullWidth)
             caption("Whole page")
         }

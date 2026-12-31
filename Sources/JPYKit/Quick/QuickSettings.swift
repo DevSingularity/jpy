@@ -140,8 +140,8 @@ struct QuickSettings: View {
                 Text("Turn this off if you often share your screen.")
             }
             Toggle(isOn: $model.options.offersCopied) {
-                Text("Offer what fits a copy")
-                Text("For five minutes after you copy a date or an address, Search offers Calendar or Maps. It is worked out on this Mac.")
+                Text("Offer Calendar or Maps for what you copied")
+                Text("For five minutes after a date or an address. It is worked out on this Mac.")
             }
             .disabled(!model.options.showsRecent)
             LabeledContent {

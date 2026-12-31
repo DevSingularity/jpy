@@ -20,7 +20,7 @@ struct TasksSettings: View {
             }
         }
         Section {
-            Picker("Add to", selection: options.destination) {
+            Picker("Add new tasks to", selection: options.destination) {
                 Text("Automatic").tag(String?.none)
                 ForEach(model.connected) { source in
                     let places = model.destinations.filter { $0.source == source }
@@ -29,7 +29,7 @@ struct TasksSettings: View {
                     }
                 }
             }
-            Picker("Beside the camera", selection: options.closed) {
+            Picker("What shows while closed", selection: options.closed) {
                 Text("How many are left").tag(TasksOptions.Closed.left)
                 Text("The next one due").tag(TasksOptions.Closed.next)
             }

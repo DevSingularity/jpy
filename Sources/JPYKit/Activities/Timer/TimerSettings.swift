@@ -19,7 +19,7 @@ struct TimerSettings: View {
                 Text("None").tag(String?.none)
                 ForEach(TimerOptions.sounds, id: \.self) { Text($0).tag(Optional($0)) }
             }
-            Picker("Beside the camera", selection: $preferences.values.timerOptions.closedText) {
+            Picker("What shows while closed", selection: $preferences.values.timerOptions.closedText) {
                 ForEach(TimerOptions.ClosedText.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             .disabled(!preferences.values.showsWhileClosed(.timer))
