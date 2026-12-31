@@ -176,7 +176,7 @@ private struct WaitingTool: CaptureTaking {
         #expect(closed == 1)
         #expect(model.phase == .idle)
         #expect(!FileManager.default.fileExists(atPath: file.path))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: store.folder.path).isEmpty)
+        #expect(try FileManager.default.subpathsOfDirectory(atPath: store.folder.path) == ["drafts"])
     }
 
     @Test func pictureGoesWhereItWasAskedTo() async throws {
