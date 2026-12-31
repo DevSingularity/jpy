@@ -24,6 +24,7 @@ extension HotKeyCenter.Action {
         case .pasteNext: "Paste one after another"
         case .act(let action): action.title
         case .window(let action): action.title
+        case .capture(let action): action.title
         case .component(let activity): "\(activity.title) window"
         case .result: "A result of Search"
         }
@@ -40,6 +41,7 @@ extension PreferenceValues {
             case .pasteNext: clipboardOptions.pasteNextShortcut
             case .act(let action): actionShortcuts[action]
             case .window(let action): windowsOptions.shortcuts[action]
+            case .capture(let action): captureOptions.shortcuts[action]
             case .component(let activity): standaloneOptions.shortcuts[activity]
             case .result(let id): searchHandles[id]?.shortcut
             }
@@ -51,16 +53,17 @@ extension PreferenceValues {
             case .pasteNext: clipboardOptions.pasteNextShortcut = newValue
             case .act(let action): actionShortcuts[action] = newValue
             case .window(let action): windowsOptions.shortcuts[action] = newValue
+            case .capture(let action): captureOptions.shortcuts[action] = newValue
             case .component(let activity): standaloneOptions.shortcuts[activity] = newValue
             case .result(let id): searchHandles.change(id, name: action.title) { $0.shortcut = newValue }
             }
         }
     }
 
-    /// Windows and Clipboard only answer while they are in use. Everything else always does.
+    /// Windows, Capture and Clipboard only answer while they are in use. Everything else always does.
     func activeShortcut(_ action: HotKeyCenter.Action) -> HotKey? {
         switch action {
-        case .pasteNext where !running.contains(.clipboard), .window where !inUse.contains(.windows): nil
+        case .pasteNext where !running.contains(.clipboard), .window where !inUse.contains(.windows), .capture where !inUse.contains(.capture): nil
         default: self[shortcut: action]
         }
     }

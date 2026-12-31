@@ -19,7 +19,7 @@ import Testing
     private let defaults = MemoryDefaults()
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-windows-\(UUID().uuidString)")
 
-    /// Real models, which do nothing before they start. Only Clocks, System, Timer, Mirror a Shelf in memory and a Teleprompter with its own folder are opened, and none of them reads the user's files.
+    /// Real models, which do nothing before they start. Only Clocks, System, Timer, Mirror, Capture, a Shelf in memory and a Teleprompter with its own folder are opened, and none of them reads the user's files.
     init() {
         TestWindows.refusesOtherProcesses
         let preferences = Preferences(defaults: nil)
@@ -203,6 +203,23 @@ import Testing
         #expect(!services.clocks.isTicking)
         windows.toggle(.clocks)
         #expect(services.clocks.isTicking)
+    }
+
+    /// Shown again without the keyboard, which stays with the app the text goes into.
+    @Test func theCaptureWindowStaysOutOfThePicture() async throws {
+        defer { clean() }
+        services.capture.loadDemo(reading: nil)
+        windows.show(.capture)
+        #expect(desk.presented.count == 1 && desk.focused.count == 1)
+        services.capture.loadDemo(reading: nil, phase: .selecting)
+        windows.clickedElsewhere()
+        #expect(windows.open[.capture] != nil, "Selecting is not leaving")
+        try await Task.sleep(for: .milliseconds(20))
+        services.capture.loadDemo(reading: CaptureDemo.reading)
+        try await eventually("it is back") { desk.presented.count == 2 }
+        #expect(desk.focused.count == 1)
+        windows.clickedElsewhere()
+        #expect(windows.open.isEmpty)
     }
 
     @Test func theNotchAndAWindowShareOneRun() {

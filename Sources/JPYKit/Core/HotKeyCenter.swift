@@ -5,12 +5,13 @@ import Carbon.HIToolbox
 @MainActor
 final class HotKeyCenter {
     enum Action: Hashable, CaseIterable {
-        case quick, clipboard, pasteNext, window(WindowAction), component(ActivityID), act(GlobalAction)
+        case quick, clipboard, pasteNext, window(WindowAction), capture(CaptureAction), component(ActivityID), act(GlobalAction)
         /// A result of Search, by its identifier.
         case result(String)
 
         /// Without the results of Search, which differ for each person.
-        static let allCases: [Action] = [.quick, .clipboard, .pasteNext] + GlobalAction.allCases.map(Action.act) + WindowAction.allCases.map(Action.window) + ActivityID.allCases.map(Action.component)
+        static let allCases: [Action] = [.quick, .clipboard, .pasteNext] + GlobalAction.allCases.map(Action.act) + WindowAction.allCases.map(Action.window)
+            + CaptureAction.allCases.map(Action.capture) + ActivityID.allCases.map(Action.component)
 
     }
 

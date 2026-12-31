@@ -1,14 +1,11 @@
 # Parked work
 
-Three things are built but not in jpy. Each waits on a branch of its own, because it can only be proven on a real Mac, or because it carries a risk that needs a decision first.
+Two things are built but not in jpy. Each waits on a branch of its own, because it can only be proven on a real Mac, or because it carries a risk that needs a decision first.
 
 | Branch | What it does | Why it waits | Risk of trying it |
 |---|---|---|---|
-| [`parked/capture`](#capture) | Grabs text, codes and pictures from the screen | Nobody has tried it on a real screen | Low |
 | [`parked/move-without-asking-again`](#moving-without-the-second-question) | Spares people a second macOS warning after installing | It skips a security question of macOS | Low to try, but a decision to ship |
 | [`window-dragging`](#dragging-windows) | Moves a window by holding keys | It can block your clicks, and the fixes are barely tested | High |
-
-Try them in that order. The first is the closest to ready.
 
 ## Before you try any of them
 
@@ -25,7 +22,7 @@ A trial build uses the same settings, notes and permissions as your normal jpy. 
 3. Go to the jpy project and get a second folder for the trial, with the name of the branch at the end:
    ```sh
    git fetch
-   git worktree add --detach ../jpy-try origin/parked/capture
+   git worktree add --detach ../jpy-try origin/parked/move-without-asking-again
    cd ../jpy-try
    scripts/package.sh
    open dist/jpy.app
@@ -43,53 +40,6 @@ git worktree remove --force ../jpy-try
 ```
 
 Run the last line from the jpy project. Then open your normal jpy.
-
----
-
-## Capture
-
-Branch `parked/capture`. It has everything `build/v1` had on 30 December 2026.
-
-**What it does.** Select part of the screen and its text lands on your clipboard, also from a video or a slide. It reads QR and bar codes, and takes pictures of an area, a window or the screen. The last ten pictures stay on the tile to copy or drag out. It uses the macOS screenshot tool to select, and reads everything on this Mac.
-
-**Why it waits.** The tests use drawn pictures and a stand-in for the screenshot tool. The real selection, the permission and several displays have never been tried.
-
-**What could go wrong**
-
-- jpy could show up in its own picture, or stay hidden afterwards. It hides while you select and comes back when you are done. If the notch stays away, quit jpy and open it again.
-- macOS could keep refusing although jpy is allowed, most likely after an update.
-- A picture can hold something private. The last ten are kept unencrypted in `~/Library/Application Support/jpy/captures`. Pictures made to read text or a code are deleted at once.
-- Grabbed text goes to the clipboard, so the clipboard history keeps it too.
-
-**How to try it**
-
-1. Follow [Before you try](#before-you-try-any-of-them) with `parked/capture`.
-2. Press ⌥Space, type "capture" and press Return. Capture opens in a window.
-3. Click **Grab text**. macOS asks for Screen Recording. Allow it in System Settings, then quit jpy and open `dist/jpy.app` again.
-4. Open Capture again, click **Grab text** and select some words in a picture. The window should vanish while you select and return with the words. Paste them somewhere.
-5. Press Escape during a selection. Nothing should change, and your clipboard should be as it was.
-6. Try a QR code. Its link should show, and open only when you click it.
-7. Take an area, a window and the screen. Look for jpy in each picture. It should not be there.
-8. Click the small timer until it says 3s, then take an area. The notch should count down. Take another and press the button again while it counts. It should stop.
-9. Add Capture to a page in Settings, set a shortcut for **Grab text**, and use it from another app and from a full screen app.
-10. With a second display, take the screen while the pointer is on each one. You should get the display with the pointer.
-
-**How to merge it.** An ordinary merge. The branch already undoes the commit that took Capture out.
-
-```sh
-git switch build/v1
-git merge origin/parked/capture
-scripts/test.sh
-```
-
-Six files conflict today:
-
-- `QuickItem.swift`: both sides add to the same lists, so keep both. In `primaryTitle`, keep the shorter side from `build/v1`, and give `verb` a case for Capture: `case .capture: "Capture"`.
-- `NotchController.swift`: keep the lines from `build/v1` that hide the notch from recordings, without `trackPrivacy()` and `sharingType`. Add `pictureWatch` and the check for `.selecting` from the branch.
-- `PreferenceFields.swift`: keep the line from `build/v1` and add `captureOptions.shortcuts`.
-- `README.md`, `ROADMAP.md` and `screenshots.sh`: keep `build/v1`, and add what the branch says about Capture. Script is finished now.
-
-It brings its own section for `COMPONENTS.md` and its lines for the README. Run `scripts/screenshots.sh` for the pictures in the docs. The welcome does not mention Capture yet, on purpose: asking for Screen Recording in the first minute puts people off. Add it to a need in `Welcome.swift` if you disagree.
 
 ---
 
@@ -172,4 +122,4 @@ git revert 4f8eec4
 
 ## When something is merged
 
-Take its section out of this file and its line out of [ROADMAP.md](ROADMAP.md), then delete the branch. Until then, keep a branch easy to pick up by merging `build/v1` into it now and then. That works for `parked/capture`. The other two are only markers for a commit to undo.
+Take its section out of this file and its line out of [ROADMAP.md](ROADMAP.md), then delete the branch. Both branches are only markers for a commit to undo.

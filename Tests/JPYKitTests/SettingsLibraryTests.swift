@@ -38,6 +38,7 @@ import Testing
             case .reminders: .tasks
             case .accessibility: .windows
             case .camera: .mirror
+            case .screen: .capture
             }
             #expect(activity.need?.question != nil, "\(activity)")
         }

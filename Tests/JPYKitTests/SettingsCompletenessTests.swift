@@ -65,7 +65,7 @@ import Testing
         "agentsOptions.showsProject": "privacy", "agentsOptions.followsSessions": "privacy", "tasksOptions.closed": "privacy", "countdownOptions.closed": "privacy", "prompterOptions.hidesFromScreenSharing": "privacy",
         "clipboardOptions.keepsHistory": "privacy", "mirrorOptions.photos": "privacy",
         "pastesDirectly": "needs a permission", "replacesSystemHUD": "needs a permission", "prompterOptions.followsVoice": "needs a permission", "prompterOptions.movesWhileSpeaking": "needs a permission", "shelfOptions.showsDownloads": "needs a permission",
-        "agentsOptions.accounts": "folders of this Mac", "toolsOptions.shortcuts": "identifiers", "shelfOptions.keepsAfterDragOut": "deletes", "scriptMinutes": "belongs to a command",
+        "agentsOptions.accounts": "folders of this Mac", "toolsOptions.shortcuts": "identifiers", "shelfOptions.keepsAfterDragOut": "deletes", "captureOptions.folder": "identifiers", "scriptMinutes": "belongs to a command",
         "scriptOptions.showsProgress": "makes a folder",
     ]
 

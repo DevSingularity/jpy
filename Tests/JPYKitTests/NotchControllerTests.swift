@@ -47,6 +47,17 @@ import Testing
         #expect(services.state.phase == .closed && !controller.isWatching)
     }
 
+    @Test func theNotchStaysOutOfItsOwnPicturesAndComesBack() {
+        #expect(!controller.isPictured)
+        services.capture.loadDemo(reading: nil, phase: .selecting)
+        #expect(controller.isPictured)
+        // Nobody is there to finish the selection.
+        controller.closeWhenNobodyIsThere()
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        #expect(!controller.isPictured && services.capture.phase == .idle)
+    }
+
     @Test func draggingOverSearchShowsTheShelf() {
         controller.toggle(.quick)
         controller.dragEntered()

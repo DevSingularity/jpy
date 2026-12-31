@@ -55,6 +55,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Tools** | Keep awake, dark mode, pick a colour, mute or choose the microphone, switch the sound output, lock the keyboard to clean it and more |
 | **Windows** | Snap windows into place, one or two at a time |
 | **Devices** | The battery of your headphones, mouse and keyboard, and headphones connected with one click |
+| **Capture** | Text, codes and pictures from anywhere on screen |
 
 jpy can also show volume and brightness in the notch instead of the macOS display. Turn on **Show volume and brightness in the notch** in Settings, **Alerts**. It needs Accessibility, the permission for pasting, to handle those keys.
 
@@ -121,14 +122,14 @@ These are all the places it keeps something:
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/jpy` | Notes, unless you choose a folder for them, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, drafts of both, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
+| `~/Library/Application Support/jpy` | Notes, unless you choose a folder for them, scripts, countdowns, the shelf and its own copies, the last pictures you captured, clipboard history, snippets, links, drafts of both, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
 | `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, the running timers with their names, how fast your devices use their battery, the result of your last speed test, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, TickTick, Linear and GitHub tokens. If you use the login of GitHub CLI, jpy keeps it in memory only and saves it nowhere |
 | `~/Pictures/jpy` | Zips, pictures and smaller files you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
 | The settings of Claude Code and Codex | Only if you add the lines for following sessions live: jpy's own hooks, and one copy of the file as it was. **Remove from Claude Code** and **Remove from Codex** take both out |
 
-Only your account can open the first folder, but nothing in it is encrypted. Clipboard history is left out of backups, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing. If you follow sessions live, both tools also tell jpy what a session does, over a connection that stays on this Mac. jpy keeps the folder and the state of a session in memory, and none of what you or the tool wrote.
+Only your account can open the first folder, but nothing in it is encrypted. Clipboard history and the pictures from Capture are left out of Time Machine, the rest is not. Copies that password managers mark as private are skipped, and you can name apps to ignore. Agents only reads the logs of Codex and Claude Code on this Mac and sends nothing. If you follow sessions live, both tools also tell jpy what a session does, over a connection that stays on this Mac. jpy keeps the folder and the state of a session in memory, and none of what you or the tool wrote.
 
 ### Permissions
 
@@ -143,6 +144,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 | Speech Recognition | Teleprompter, only when it follows your voice, on this Mac |
 | Bluetooth | Connecting headphones and speakers. macOS asks when you first press **Connect** in Devices, not before |
 | Accessibility | Moving windows, pasting into the app in front, replacing the system volume and brightness display, and locking the keyboard while you clean it. macOS 27 calls it Device Control and Data Access, and macOS 27.3 System & App Protection Override |
+| Screen Recording | Capture, only when you use it |
 | Paste from Other Apps | Clipboard. Newer versions of macOS may ask at your first copy. Set jpy to **Allow** in System Settings, because a yes in the question covers one copy only |
 | Downloads folder | Showing downloads on the shelf, once you turn them on |
 
@@ -150,7 +152,6 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 
 - Not notarized, and no Homebrew.
 - No music controls and no notifications from other apps.
-- No screen capture.
 - **Not tried with a real account yet:** Todoist, TickTick, Linear and GitHub, and the login of GitHub CLI. They are tested with made-up answers only.
 - **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, and following live sessions of Codex. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
 
@@ -164,7 +165,7 @@ Because jpy is not notarized, macOS also forgets Accessibility after an update, 
 
 ## Back up, or move to another Mac
 
-In Settings, **General**, click **Save a backup…**. One file holds your settings, notes, scripts, countdowns, saved links, snippets, picked colours and focus times. It is not locked, so keep it somewhere only you can open. Your clipboard history, the shelf and connected accounts are not in it.
+In Settings, **General**, click **Save a backup…**. One file holds your settings, notes, scripts, countdowns, saved links, snippets, picked colours and focus times. It is not locked, so keep it somewhere only you can open. Your clipboard history, the shelf, captured pictures and connected accounts are not in it.
 
 On the other Mac, open jpy and click **Open a backup…** in the same place. It replaces what is there, after keeping a backup of that in jpy's folder. jpy quits, and you open it again. Then connect your accounts, and allow what General lists. Open only backups you made yourself, because one can hold commands that jpy runs.
 

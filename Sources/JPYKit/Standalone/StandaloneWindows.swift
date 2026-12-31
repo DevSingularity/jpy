@@ -105,8 +105,16 @@ final class StandaloneWindows {
                 window?.hideFromCapture(hides)
             }
         }
+        if activity == .capture {
+            // Not in jpy's own pictures. It comes back without taking the keyboard, so the text can be pasted at once.
+            window.privacy = ChoiceWatch { [services] in services.capture.phase == .selecting } onChange: { [weak self, weak window] hides in
+                guard let self, let window else { return }
+                if hides { window.panel.orderOut(nil) } else { screen.present(window.panel) }
+            }
+        } else {
+            screen.present(window.panel)
+        }
         syncWatching()
-        screen.present(window.panel)
     }
 
     /// For a shaken file. The app it comes from keeps the keyboard.
@@ -192,9 +200,10 @@ final class StandaloneWindows {
         for window in open.values where !window.isPinned && !isHeld(window) { close(window.activity) }
     }
 
-    /// Menus, pickers, text being typed, and the camera question sit outside the window or need it to stay.
+    /// Menus, pickers, text being typed, the camera question and a selection on screen sit outside the window or need it to stay.
     private func isHeld(_ window: StandaloneWindow) -> Bool {
         window.state.holds > 0 || window.activity == .mirror && services.mirror.phase == .starting
+            || window.activity == .capture && services.capture.phase == .selecting
     }
 
     // MARK: Placing

@@ -45,6 +45,8 @@ final class NotchController {
     private var isOpeningClick = false
     private var eventMonitor: Any?
     private var choiceWatch: ChoiceWatch<Choices>?
+    /// Keeps the notch out of jpy's own pictures.
+    private var pictureWatch: ChoiceWatch<Bool>?
     private var fullscreen: FullscreenWatch?
     private var filled: Set<CGDirectDisplayID> = []
     private(set) lazy var alerts = FullscreenAlerts(services: services, filled: { [weak self] in self?.filled ?? [] }) { [weak self] in
@@ -94,6 +96,7 @@ final class NotchController {
         isStarted = true
         choiceWatch = ChoiceWatch { [services] in Choices(services.preferences.values) } onChange: { [weak self] in self?.apply($0) }
         privacy = ChoiceWatch { [services] in services.hidesFromCapture } onChange: { [weak self] in self?.scriptIsShown($0) }
+        pictureWatch = ChoiceWatch { [weak self] in self?.isPictured == true } onChange: { [weak self] _ in self?.islands.values.forEach { self?.arrange($0) } }
         alerts.start()
         services.devices.canBeSeen = { [weak self] in self?.isInSight ?? true }
         services.hardware.canBeSeen = { [weak self] in self?.isInSight ?? true }
@@ -174,12 +177,15 @@ final class NotchController {
         island.panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle,
                                            hides && !isOver ? .fullScreenNone : .fullScreenAuxiliary]
         if hidesFromCapture { island.hideFromCapture(true) }
-        if isFilled, !isOver {
+        if isFilled && !isOver || isPictured {
             island.panel.orderOut(nil)
         } else {
             island.panel.orderFrontRegardless()
         }
     }
+
+    /// jpy stays out of its own pictures.
+    var isPictured: Bool { services.capture.phase == .selecting }
 
     private func apply(_ choices: Choices) {
         if choices.hidesInFullscreen, fullscreen == nil {
@@ -275,6 +281,7 @@ final class NotchController {
         // The lock screen gets the release of the button, so nobody else says that the file is gone.
         fileMoved(isNear: false)
         noteSight(isGone: true)
+        services.capture.callOff()
     }
 
     /// Displays can come back a moment after the Mac does, so the second look catches what the first one missed.

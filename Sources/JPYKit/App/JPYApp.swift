@@ -9,6 +9,7 @@ public enum JPYApp {
     /// `--render <dir>` writes every screen as PNG with sample data, `--film <dir>` every frame of its movements. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
         ClipboardImageReader.answer(arguments)
+        CaptureReader.answer(arguments)
         ShelfSmallerProcess.answer(arguments)
         // Info.plist sets it for the memory of jpy, which has read it by now. The commands of a Script component run without it.
         unsetenv("MallocSpaceEfficient")
@@ -159,6 +160,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.showSettings(.search)
         }
         services.windows.pauseShortcuts = pause
+        services.capture.pauseShortcuts = pause
+        services.capture.closePanel = { [weak self] in self?.notch?.close() }
+        services.capture.openSettings = { [weak self] in self?.showSettings(.component(.capture)) }
         services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
         services.bring = { [weak self] activity in
@@ -234,6 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.preferences.flush()
         feedback?.model.save()
         ScriptRunner.commands.endAll()
+        services.capture.callOff()
         // Notices an answer given since the start, for after the next update.
         if notch != nil, !services.isDemo { AccessMemory.shared.refresh() }
     }
@@ -298,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             values[shortcut: action].map { (action, ShortcutRules.free(insteadOf: $0, others: values.namedShortcuts(except: action), system: system, isTaken: ShortcutRules.isTaken)) }
         })
         services.windows.unavailableShortcuts = Set(WindowAction.allCases.filter { hotKeys.unavailable.contains(.window($0)) })
+        services.capture.unavailableShortcuts = Set(CaptureAction.allCases.filter { hotKeys.unavailable.contains(.capture($0)) })
     }
 
     private func perform(_ action: HotKeyCenter.Action) {
@@ -311,7 +317,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .asks: if services.state.phase == .open, services.state.tall == .quick { services.quick.askWaiting() } else { notch?.toggle(.quick) }
             case .says(let text): services.quick.say(text, true)
             }
-        case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
+        case .window(let action): if !services.windows.performShortcut(action) { showAccess(.windows) }
+        case .capture(let action): if !services.capture.perform(action) { showAccess(.capture) }
         case .component(let activity): services.standalone.toggle(activity)
         case .act(let action): run(action)
         }
@@ -340,10 +347,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         services.state.solo = activity
     }
 
-    /// Without Accessibility access nothing can move, so show the tile that asks for it.
-    private func showWindowsAccess() {
+    /// Without permission nothing can happen, so show the tile that asks for it.
+    private func showAccess(_ activity: ActivityID) {
         notch?.open()
-        services.state.solo = .windows
+        services.state.solo = activity
         services.state.tall = nil
     }
 
@@ -366,7 +373,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showFeedback(nil)
         case .window(let action):
             if services.windows.perform(action) { return notch?.close() ?? () }
-            showWindowsAccess()
+            showAccess(.windows)
+        case .capture(let action):
+            if !services.capture.perform(action) { showAccess(.capture) }
         case .act(let action):
             // The notch shows what happened once it is closed.
             if ![.script, .today, .speedTest].contains(action) { notch?.close() }

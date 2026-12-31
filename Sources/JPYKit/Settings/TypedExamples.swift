@@ -14,6 +14,7 @@ extension ActivityID {
         case .system: ["speed test"]
         case .devices: ["connect headphones"]
         case .tools: ["awake until 6pm", "mute"]
+        case .capture: ["grab text", "screenshot"]
         default: []
         }
     }

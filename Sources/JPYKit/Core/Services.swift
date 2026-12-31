@@ -25,6 +25,7 @@ final class Services {
     let prompter: PrompterModel
     let script: ScriptModel
     let countdown: CountdownModel
+    let capture: CaptureModel
     let devices: DevicesModel
     let connections: Connections
     let hardware: HardwareMonitor
@@ -71,6 +72,7 @@ final class Services {
         self.tools = tools ?? ToolsModel(preferences: preferences)
         windows = WindowsModel(preferences: preferences)
         devices = DevicesModel(preferences: preferences)
+        capture = CaptureModel(preferences: preferences)
         countdown = CountdownModel(preferences: preferences)
         script = ScriptModel(preferences: preferences)
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
@@ -107,6 +109,7 @@ final class Services {
         case .prompter: prompter
         case .script: script
         case .countdown: countdown
+        case .capture: capture
         case .devices: devices
         }
     }
@@ -147,6 +150,7 @@ final class Services {
         case .prompter: PrompterView(model: prompter, state: state, size: size)
         case .script: ScriptView(model: script, state: state, size: size)
         case .countdown: CountdownView(model: countdown, state: state, size: size)
+        case .capture: CaptureView(model: capture, state: state, size: size)
         case .devices: DevicesView(model: devices, state: state, size: size, mac: devices.options.showsCharging ? hardware.charging : nil)
         }
     }
@@ -259,6 +263,11 @@ final class Services {
         tasks.startFocus = { [weak self] in self?.focus(on: $0) }
         system.speed.ended = { [weak self] in self?.speedTestEnded($0) }
         tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
+        capture.reveal = { [weak self] in self?.reveal(.capture) }
+        capture.announce = { [hud] event, seconds in
+            hud.show(event, for: seconds)
+            AccessibilityNotification.Announcement(event.text).post()
+        }
         tools.shortcuts.say = { [hud] in
             let event = HUDEvent($0, $1)
             hud.show(event, for: 4)

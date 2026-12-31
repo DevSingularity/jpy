@@ -31,8 +31,8 @@ final class JPYStatus {
     /// Never allowed and never asked for. Only an offer.
     private(set) var optional: [Attention] = []
     private(set) var isAsking = false
-    /// macOS never says that somebody refused Accessibility, and asking again can show nothing.
-    private var askedForAccessibility = false
+    /// macOS never says that somebody refused these two, and asking again can show nothing.
+    private var asked: Set<WelcomePermission> = []
     @ObservationIgnored private let services: Services
     @ObservationIgnored private let access: WelcomeAccess
     @ObservationIgnored private let login: LoginItem?
@@ -74,13 +74,13 @@ final class JPYStatus {
         isAsking = true
         await access.request(permission)
         isAsking = false
-        if permission == .accessibility { askedForAccessibility = true }
+        if [.accessibility, .screen].contains(permission) { asked.insert(permission) }
         refresh()
     }
 
     private func status(of permission: WelcomePermission) -> WelcomePermission.Status {
         let status = access.status(permission)
-        return permission == .accessibility && status == .notAsked && askedForAccessibility ? .denied : status
+        return status == .notAsked && asked.contains(permission) ? .denied : status
     }
 
     static func items(for values: PreferenceValues, status: (WelcomePermission) -> WelcomePermission.Status, isForgotten: Bool = false,

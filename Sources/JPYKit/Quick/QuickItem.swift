@@ -2,12 +2,13 @@ import Foundation
 
 /// What Search asks the rest of jpy to do.
 enum QuickCommand: Hashable {
-    case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, feedback, lockScreen, window(WindowAction), act(GlobalAction), setup(Setup.ID, name: String)
+    case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, feedback, lockScreen, window(WindowAction), capture(CaptureAction), act(GlobalAction), setup(Setup.ID, name: String)
     case sleep, emptyClipboard, quit(AppEntry), restart(AppEntry), end(PortProgram), ejectDisks, volume(VolumeChange), output(OutputDevice), connect(Device)
 
     static let all: [QuickCommand] = [.clipboard, .settings, .library, .feedback, .lockScreen, .sleep, .emptyClipboard, .ejectDisks, .volume(.up), .volume(.down), .volume(.mute)] + GlobalAction.allCases.map(QuickCommand.act)
         + ActivityID.allCases.map { .open($0) }
         + WindowAction.allCases.map(QuickCommand.window)
+        + CaptureAction.allCases.map(QuickCommand.capture)
 
     var id: String {
         switch self {
@@ -18,6 +19,7 @@ enum QuickCommand: Hashable {
         case .feedback: "feedback"
         case .lockScreen: "lock"
         case .window(let action): "window.\(action.rawValue)"
+        case .capture(let action): "capture.\(action.rawValue)"
         case .act(let action): "act.\(action.rawValue)"
         case .setup(let id, _): "setup.\(id.uuidString)"
         case .sleep: "sleep"
@@ -45,6 +47,7 @@ enum QuickCommand: Hashable {
         case .window(.nextDisplay): "Move to next display"
         case .window(.restore): "Restore window"
         case .window(let action): action.title
+        case .capture(let action): action.title
         case .act(let action): action.title
         case .setup(_, let name): "Use \(name)"
         case .sleep: "Put this Mac to sleep"
@@ -63,6 +66,7 @@ enum QuickCommand: Hashable {
         switch self {
         case .open(_, let place): place == .notch ? "In the notch" : "In a window"
         case .window: "Front window"
+        case .capture: "Screen"
         case .lockScreen, .sleep, .ejectDisks: "Mac"
         case .volume: "Sound"
         case .output: "Sound output"
@@ -85,6 +89,7 @@ enum QuickCommand: Hashable {
         case .feedback: "Report a bug, ask for something or say anything, with pictures and videos."
         case .lockScreen: "Locks this Mac at once. Your apps keep running."
         case .window(let action): action.summary
+        case .capture(let action): action.summary
         case .act(let action): action.summary
         case .setup: "Changes your pages and options to this setup. The one you leave remembers how it was."
         case .sleep: "Sleeps at once, also while Tools keeps it awake. Nothing is closed."
@@ -122,6 +127,7 @@ enum QuickCommand: Hashable {
         case .clipboard, .settings, .library, .feedback: "Open"
         case .lockScreen: "Lock"
         case .window: "Move"
+        case .capture: "Capture"
         case .act(.join): "Join"
         case .act(.today): "Open"
         case .act: "Switch"
@@ -158,6 +164,7 @@ enum QuickCommand: Hashable {
         case .feedback: "bubble.left.fill"
         case .lockScreen: "lock.fill"
         case .window: ActivityID.windows.symbol
+        case .capture(let action): action.symbol
         case .act(let action): action.symbol
         case .setup: SettingsSection.setups.symbol
         case .sleep: "moon.fill"
@@ -187,6 +194,7 @@ enum QuickCommand: Hashable {
         case .volume(let change): change.aliases
         case .output(let device): [device.name, "Sound output \(device.name)", "Switch sound to \(device.name)"]
         case .window(let action): ["Window \(action.title)", "Snap \(action.title)"] + action.aliases
+        case .capture(let action): action.keywords
         case .act(let action): action.aliases
         case .setup(_, let name): [name, "Setup \(name)", "Switch to \(name)"]
         }
@@ -419,6 +427,7 @@ extension ActivityID {
         case .script: ["Shell command", "Terminal"]
         case .devices: ["Battery", "Bluetooth", "Headphones", "AirPods"]
         case .countdown: ["Days until", "Birthday", "Anniversary"]
+        case .capture: ["Screenshots", "OCR", "QR codes"]
         }
     }
 }

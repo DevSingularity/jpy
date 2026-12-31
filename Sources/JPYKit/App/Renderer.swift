@@ -180,6 +180,18 @@ enum Renderer {
                     show(services)
                 }
             }
+            func capture(_ name: String, _ show: (CaptureModel) -> Void) { desk("capture-\(name)", .capture) { show($0.capture) } }
+            capture("pictures") { $0.loadDemo(reading: nil) }
+            capture("link") { $0.loadDemo(reading: CaptureDemo.link) }
+            capture("long") { $0.loadDemo(reading: CaptureDemo.long) }
+            capture("long-link") { $0.loadDemo(reading: CaptureDemo.longLink) }
+            capture("loading") { $0.loadDemo(reading: nil, phase: .reading) }
+            capture("not-saved") { $0.loadDemo(reading: nil, problem: .notSaved) }
+            for look in Look.allCases { desk("capture-look-\(look.rawValue)", .capture) { $0.preferences.values.appearanceOptions = look.options; $0.capture.loadDemo(reading: CaptureDemo.link) } }
+            capture("empty") { $0.loadDemo(reading: nil, isEmpty: true) }
+            capture("permission") { $0.loadDemo(reading: nil, needsPermission: true) }
+            capture("failed") { $0.loadDemo(reading: nil, problem: .noText, last: .text) }
+            capture("countdown") { $0.preferences.values.captureOptions.delay = 5; $0.loadDemo(reading: nil, phase: .waiting(4)) }
             desk("tools-switches", .tools) { $0.preferences.values.toolsOptions.tools = [.darkMode, .desktopIcons, .awake] }
             desk("tools-six", .tools) { $0.preferences.values.toolsOptions.tools = [.awake, .darkMode, .desktopIcons, .microphone, .output, .color] }
             desk("windows-first", .windows) { _ in }
@@ -514,6 +526,10 @@ enum Renderer {
         following.preferences.values.agentsOptions.followsSessions = true
         write(Form { AgentLiveSettings(model: following.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 900), to: folder.appending(path: "settings-agents-following.png"))
+        let capture = demoServices()
+        capture.preferences.values.captureOptions.destination = .folder
+        write(Form { CaptureSettings(model: capture.capture, preferences: capture.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 1300), to: folder.appending(path: "settings-capture-whole.png"))
         let clipboard = demoServices()
         clipboard.clipboard.keptPictures = 12
         write(Form { ClipboardSettings(model: clipboard.clipboard, preferences: clipboard.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),

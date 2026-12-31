@@ -121,6 +121,7 @@ struct PreferenceValues: Codable, Equatable {
     var hudOptions = HUDOptions()
     var devicesOptions = DevicesOptions()
     var countdownOptions = CountdownOptions()
+    var captureOptions = CaptureOptions()
     var standaloneOptions = StandaloneOptions()
     var appearanceOptions = AppearanceOptions()
 

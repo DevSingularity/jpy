@@ -12,6 +12,8 @@ import Testing
                     #expect(action.activity == activity, "\(text)")
                 } else if let command = GlobalAction.allCases.first(where: { $0.aliases.contains { $0.lowercased() == text } }) {
                     #expect(command.activity == activity, "\(text)")
+                } else if CaptureAction.allCases.contains(where: { $0.title.lowercased() == text || $0.keywords.contains(text) }) {
+                    #expect(activity == .capture, "\(text)")
                 } else if QuickDevices.wanted(text) != nil {
                     #expect(activity == .devices, "\(text)")
                 } else {

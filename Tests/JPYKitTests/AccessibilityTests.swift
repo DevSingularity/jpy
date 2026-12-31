@@ -96,6 +96,12 @@ import Testing
         panel("no script") { $0.state.solo = .prompter; $0.prompter.text = "" },
         panel("date from an event") { $0.state.solo = .countdown; $0.countdown.add(CountdownWish(title: "Dinner", day: $0.countdown.today.adding(9))) },
         panel("removed date") { $0.state.solo = .countdown; $0.countdown.delete($0.countdown.items[0].id) },
+        panel("captured pictures") { $0.state.solo = .capture; $0.capture.loadDemo(reading: nil) },
+        panel("captured code, half") { $0.preferences.values.pages = [Page(left: .capture, right: .devices)]; $0.capture.loadDemo(reading: CaptureDemo.link) },
+        panel("nothing captured") { $0.state.solo = .capture; $0.capture.loadDemo(reading: nil, isEmpty: true) },
+        panel("capture without access") { $0.state.solo = .capture; $0.capture.loadDemo(reading: nil, needsPermission: true) },
+        panel("capture failed") { $0.state.solo = .capture; $0.capture.loadDemo(reading: nil, problem: .noText) },
+        panel("capture counting down") { $0.state.solo = .capture; $0.capture.loadDemo(reading: nil, phase: .waiting(4)) },
         Screen(name: "mirror controls", size: CGSize(width: Theme.fullWidth, height: Theme.contentHeight)) {
             AnyView(MirrorControls(model: MirrorModel(), size: .full))
         },

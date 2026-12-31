@@ -26,6 +26,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Windows | Snap windows, the reason people buy window managers | |
 | Devices | Headphones, mouse and keyboard battery before they run out, and headphones back with one click | |
 | Countdowns | Days until a launch, a trip or a birthday | |
+| Capture | Text, codes and pictures from anywhere on screen | |
 | Script | Shows the output of your own commands as text or cards, and the progress of other programs | |
 
 ## Make it yours
@@ -82,6 +83,5 @@ Not planned: hiding menu bar icons, because macOS 27 puts the ones that do not f
 Some things are finished or close to it, but wait on a branch of their own until they are tried on a real Mac. [PARKED.md](PARKED.md) says what could go wrong, how to try each one, and how to merge it:
 
 - **Dragging a window from anywhere** while holding keys: `window-dragging`, with its open points in `docs/WINDOW_DRAGGING.md` there. That commit is already in this history and was taken out again, so bring it back by reverting 4f8eec4, not by merging.
-- **Capture**, for text, codes and pictures from anywhere on screen: `parked/capture`.
 
 Slack and Gmail would need either an app that each of them reviews, or an access of your own that takes many steps to set up. Notifications have no public API. Music comes back as its own component.

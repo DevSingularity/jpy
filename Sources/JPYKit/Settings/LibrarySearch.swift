@@ -51,6 +51,7 @@ private extension ActivityID {
         case .script: ["xbar", "SwiftBar", "Bash", "zsh", "Custom widget"]
         case .devices: ["Batteries", "Mouse", "Keyboard", "Connect headphones"]
         case .countdown: ["Event countdown", "Holiday", "Deadline"]
+        case .capture: ["Screenshot", "OCR", "TextSniper", "QR code", "Barcode", "Snipping tool"]
         }
     }
 }
