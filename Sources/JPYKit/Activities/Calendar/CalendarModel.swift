@@ -39,6 +39,7 @@ final class CalendarModel: ActivityModel {
     private var skipped: Set<CalendarEvent.ID> = []
     /// Opens the note with this heading, or starts it. Services sets it.
     @ObservationIgnored var writeNote: (_ heading: String, _ known: [String]) -> Void = { _, _ in }
+    @ObservationIgnored var countDown: (CountdownWish) -> Void = { _ in }
 
     private struct Window {
         var interval: DateInterval
@@ -372,6 +373,16 @@ final class CalendarModel: ActivityModel {
         // A note from before there was another event of that name belongs to the first one.
         let isFirst = starts.allSatisfy { $0 >= event.start }
         writeNote(starts.contains { $0 != event.start } ? timed : heading, isFirst ? [timed, heading] : [timed])
+    }
+
+    /// Today is on the tile anyway, and what is over has nothing left to count.
+    func canCountDown(to event: CalendarEvent) -> Bool { calendar.startOfDay(for: event.start) > today }
+
+    func startCountdown(to event: CalendarEvent) {
+        let kind = list?.sources.first { $0.id == event.calendarID }?.account.kind
+        // Nobody moves a birthday or a public holiday.
+        let canMove = kind != .birthdays && kind != .subscribed
+        countDown(CountdownWish(title: event.title, day: WallDay(event.start, in: calendar.timeZone), canMove: canMove, isRepeating: event.isRepeating && canMove))
     }
 
     func copyLink(_ meeting: MeetingLink, to pasteboard: NSPasteboard = Clipboard.general) {

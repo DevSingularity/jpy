@@ -131,6 +131,8 @@ final class QuickModel {
     @ObservationIgnored var agendaSource: QuickAgendaSource?
     /// Headphones and speakers. Until it is set, Search leaves them out.
     @ObservationIgnored var devices: QuickDevices?
+    /// The timers that run now. Until it is set, Search knows of none.
+    @ObservationIgnored var timers: () -> QuickTimers = { QuickTimers() }
     /// Looked up when somebody first types "connect", once per visit.
     @ObservationIgnored private var away: [Device]?
     /// From the Shortcuts app. Until it is set, Search leaves them out.
@@ -496,7 +498,7 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, scripts: scripts, shortcuts: shortcuts?.all ?? [], files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, late: late.found, copied: copied, running: { [self] in runningApps() }, outputs: outputs, away: { [self] in awayDevices() }, pictures: pictures, notes: notes.hits(for: query),
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, late: late.found, copied: copied, running: { [self] in runningApps() }, outputs: outputs, away: { [self] in awayDevices() }, timers: timers(), pictures: pictures, notes: notes.hits(for: query),
                      keywords: Dictionary(preferences.values.searchHandles.filter { !$0.keyword.isEmpty }.map { ($0.id, $0.keyword) }) { first, _ in first }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
                      place: preferences.values.place, now: now)

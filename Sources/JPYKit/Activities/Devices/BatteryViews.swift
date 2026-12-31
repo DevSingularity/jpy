@@ -139,6 +139,44 @@ struct DeviceRow: View {
     }
 }
 
+struct MacCharging: Equatable {
+    var level: Double
+    var details: ChargerDetails
+
+    var percent: Int { Int((level * 100).rounded()) }
+    var line: String { details.text() ?? "Charging" }
+    /// What fits a narrow row: the time says more than the watts.
+    var lines: [String] {
+        [details.text(), details.text(isShort: true), ChargerDetails(fullAt: details.fullAt).text(isShort: true)].compactMap { $0 } + ["Charging"]
+    }
+    var spoken: String {
+        ["\(percent) percent", "charging", details.watts.map { "\($0) watts" }, details.fullText()].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// This Mac, only while it charges. The bolt says so, the ring how far it is.
+struct MacRow: View {
+    let mac: MacCharging
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "bolt.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 32, height: 32)
+                .background { Ring(progress: mac.level, tint: Theme.green) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("This Mac, \(mac.percent)%").font(.islandTitle).contentTransition(.numericText())
+                // By place: without the time two of them are the same, and SwiftUI ends the app over that.
+                ViewThatFits(in: .horizontal) { ForEach(Array(mac.lines.enumerated()), id: \.offset) { Text($0.element).fixedSize() } }
+                    .font(.islandCaption).foregroundStyle(Theme.secondary)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .frame(height: 36)
+        .help("This Mac, \(mac.line)")
+        .spoken("This Mac", value: mac.spoken)
+    }
+}
+
 /// Headphones or a speaker that is away. The whole row connects it.
 struct ConnectRow: View {
     let device: Device

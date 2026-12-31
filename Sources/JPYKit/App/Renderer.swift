@@ -33,6 +33,8 @@ enum Renderer {
         for (name, event) in HardwareMonitor.demoEvents {
             island("hud-\(name)", height: 60) { $0.preferences.values.replacesSystemAlerts = true; $0.hud.show(event, for: 60) }
         }
+        let charge = PowerReading(battery: BatteryStatus(level: 0.64, isCharging: true), isPluggedIn: true, charger: ChargerDetails(watts: 140, fullAt: Date(timeIntervalSince1970: 1_791_996_600)))
+        island("hud-power-full", height: 60) { $0.hud.show(HardwareMonitor.powerEvent(charge), for: 60) }
         island("hud-limit", height: 60) { $0.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 60) }
         for index in PreferenceValues().pages.indices {
             island("page-\(index + 1)") { $0.state.phase = .open; $0.state.pageIndex = index }
@@ -96,6 +98,7 @@ enum Renderer {
             }
             calendar("month") { $0.toggleMonth() }
             calendar("event") { $0.showDemoEvent() }
+            calendar("event-later") { $0.move(by: 2); $0.open($0.agenda()?.first?.events.first) }
         }
         for isHalf in [true, false] {
             func weather(_ name: String, _ show: (Services) -> Void) {
@@ -189,6 +192,19 @@ enum Renderer {
             }
             for (name, state) in [("away", DevicesModel.DemoState.away), ("connecting", .connecting), ("failed", .failed)] { desk("devices-\(name)", .devices) { $0.devices.showDemo(state) } }
             desk("devices-now", .devices) { _ in }
+            for (name, count, charger) in [("charging", 4, ChargerDetails(watts: 68, fullAt: Date(timeIntervalSince1970: 1_791_996_600))), ("charging-early", 4, ChargerDetails(watts: 68)), ("charging-two", 2, ChargerDetails()), ("charging-none", 0, ChargerDetails(watts: 140))] {
+                desk("devices-\(name)", .devices) {
+                    $0.hardware.showDemo(charger)
+                    $0.preferences.values.devicesOptions.hidden = Set($0.devices.devices.dropFirst(count).map(\.id))
+                    if count == 0 { $0.devices.showDemo(.none) }
+                }
+            }
+            for (name, title, repeats, isUsed) in [("new", "Dinner with Sofia", false, true), ("long", "Betriebsversammlung der Abteilungsleitungen im großen Saal", true, false), ("known", "Lisbon", false, true)] {
+                desk("countdown-event-\(name)", .countdown) {
+                    if isUsed { $0.preferences.values.pages.append(Page(left: .countdown)) } else if !isHalf { $0.preferences.values.pages = [Page(left: .timer)] }
+                    $0.countdown.add(CountdownWish(title: title, day: $0.countdown.today.adding(12), isRepeating: repeats))
+                }
+            }
             for (name, state) in [("rows", DevicesModel.DemoState.connecting), ("failed", .failed)] {
                 desk("devices-long-\(name)", .devices) {
                     let names = ["Kopfhörer von Annegret Schwarzenberger", "Schreibtischmaus im Arbeitszimmer", "Bildschirmtastatur für unterwegs", "Küchenlautsprecher mit Unterhaltungselektronik"]
@@ -248,6 +264,18 @@ enum Renderer {
             scene("timer-break", .timer) { $0.timer.showDemoRound(.rest(minutes: 5)) }
             scene("timer-over", .timer) { $0.timer.showDemoEnd(of: nil) }
             scene("timer-break-over", .timer) { $0.timer.showDemoEnd(of: .rest(minutes: 5)) }
+            for (name, names) in [("", ["Pasta", nil, "Laundry"]), ("-long", ["Kartoffelgratin mit Rosmarin", "Wäschetrockner im Keller", "Donaudampfschifffahrt"])] as [(String, [String?])] {
+                let others = [(names[0], 10, 245.0), (names[1], 90, 3899), (names[2], 45, 0)]
+                scene("timers\(name)", .timer) { $0.timer.showDemoOthers(others) }
+                scene("timers-round\(name)", .timer) { $0.timer.showDemoRound(.focus(minutes: 25), on: "Quarterly report"); $0.timer.showDemoOthers(others + [(nil, 5, 100)]) }
+                scene("timers-side\(name)", .timer) { $0.timer.showDemoOthers(others, shows: 0) }
+                scene("timers-over\(name)", .timer) { $0.timer.showDemoOthers(others, shows: 2) }
+                scene("timers-naming\(name)", .timer) { $0.timer.showDemoOthers(others, shows: 0); $0.timer.startNaming() }
+            }
+            scene("timers-two", .timer) { $0.timer.showDemoOthers([("Pasta", 10, 245)]) }
+            scene("timers-adding", .timer) { $0.timer.showDemoOthers([("Pasta", 10, 245)]); $0.timer.add() }
+            scene("timers-adding-round", .timer) { $0.timer.showDemoRound(.focus(minutes: 25)); $0.timer.add() }
+            scene("timers-mono", .timer) { $0.preferences.values.appearanceOptions = Look.mono.options; $0.timer.showDemoOthers([("Pasta", 10, 245), (nil, 45, 0)]) }
             scene("clocks-unmarked", .clocks) { $0.clocks.clearTimes() }
             scene("clocks-suggested", .clocks) { $0.clocks.clearTimes(); $0.clocks.suggest(around: []) }
         }
@@ -458,6 +486,15 @@ enum Renderer {
             island("closed-named-\(isOver ? "over" : "round")", height: 60) {
                 ($0.preferences.values.compactOrder, $0.preferences.values.timerOptions.closedText) = ([.timer], .nameAndTime)
                 if isOver { $0.timer.showDemoEnd(of: .focus(minutes: 25), on: "Quarterly report") } else { $0.timer.showDemoRound(.focus(minutes: 25), on: "Quarterly report") }
+            }
+        }
+        island("closed-timers", height: 60) { $0.preferences.values.compactOrder = [.timer]; $0.timer.showDemoOthers([("Pasta", 10, 245)]) }
+        for (name, query, count) in [("add", "timer 10 pasta", 2), ("full", "timer 10", 4), ("stop", "stop timer", 3)] {
+            island("quick-timers-\(name)", height: 440) { services in
+                (services.state.phase, services.state.tall) = (.open, .quick)
+                services.timer.showDemoOthers(Array([("Pasta", 10, 245.0), (nil, 90, 3899), ("Laundry", 45, 2000)].prefix(count - 1)))
+                services.quick.timers = { [timer = services.timer] in QuickTimers(listed: timer.listed, hasRoom: timer.hasRoom) }
+                services.quick.query = query
             }
         }
         renderRoundCalendar(to: folder)
@@ -676,10 +713,12 @@ enum Renderer {
             scene("progress\(side)", half: half) { $0.script.progress.loadDemo(entries) }
             for (index, name) in ["running", "bare", "failed", "done"].enumerated() { scene("progress-\(name)\(side)", half: half) { $0.script.progress.loadDemo([entries[index]]) } }
             scene("odd\(side)", half: half) { $0.script.showOddSamples() }
+            scene("menu\(side)", half: half) { $0.script.showMenuSamples() }
         }
         scene("closed-chosen", isClosed: true) { _ in }
         scene("closed-symbol", isClosed: true) { $0.preferences.values.scriptOptions.selectedID = ScriptModel.samples[1].command.id }
         scene("closed-needs-you", isClosed: true) { $0.script.showOddSamples() }
+        scene("closed-menu", isClosed: true) { $0.script.showMenuSamples() }
         for (index, name) in ["running", "bare"].enumerated() { scene("closed-\(name)", isClosed: true) { $0.script.progress.loadDemo([entries[index]]) } }
         scene("closed-failed", isClosed: true) { $0.script.progress.loadDemo([entries[2]], justOver: entries[2]) }
         scene("closed-done", isClosed: true) { $0.script.progress.loadDemo([entries[3]], justOver: entries[3]) }

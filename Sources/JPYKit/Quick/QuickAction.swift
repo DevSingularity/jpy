@@ -2,11 +2,16 @@ import Foundation
 
 /// Something a component does with what was typed: "timer 10", "task call Sam tomorrow", "note buy milk".
 enum QuickAction: Equatable {
-    /// In seconds.
-    case timer(Int)
+    /// In seconds, beside so many others.
+    case timer(Int, name: String? = nil, beside: Int = 0)
     /// nil is the length set in Timer, and a round without a name.
     case focus(minutes: Int?, on: String?)
+    /// There are as many as jpy keeps, so this only shows them.
+    case timersFull
     case stopTimer
+    /// With several running, each is offered by its name, and then all of them.
+    case stopOne(ListedTimer)
+    case stopAll(Int)
     /// Dates in the text are read by Tasks.
     case task(String)
     case note(String)
@@ -20,7 +25,7 @@ enum QuickAction: Equatable {
 
     var activity: ActivityID {
         switch self {
-        case .timer, .focus, .stopTimer: .timer
+        case .timer, .focus, .timersFull, .stopTimer, .stopOne, .stopAll: .timer
         case .task: .tasks
         case .note: .notes
         case .event, .eventDraft: .calendar
@@ -30,10 +35,14 @@ enum QuickAction: Equatable {
 
     var title: String {
         switch self {
-        case .timer(let seconds): "Start a timer for \(Self.length(seconds))"
+        case .timer(let seconds, let name, let others):
+            "Start \(others == 0 ? "a" : "another") timer" + (name.map { " “\($0)”" } ?? "") + " for \(Self.length(seconds))"
         case .focus(let minutes, let name):
             "Focus" + (name.map { " on “\($0)”" } ?? "") + (minutes.map { " for \(Self.length($0 * 60))" } ?? "")
         case .stopTimer: "Stop the timer"
+        case .timersFull: "Start another timer"
+        case .stopOne(let timer): "Stop \(timer.title)"
+        case .stopAll(let count): "Stop all \(count) timers"
         case .task(let text): "Add “\(text)” as a task"
         case .note(let text): "Add “\(text)” as a note"
         case .event(_, let event): "Add “\(event.title)” to Calendar"
@@ -46,9 +55,14 @@ enum QuickAction: Equatable {
 
     var summary: String {
         switch self {
-        case .timer: "Counts down beside the camera. Replaces a timer that is running."
-        case .focus: "A focus round. Replaces a timer that is running."
+        case .timer(_, _, 0): "Counts down beside the camera."
+        case .timer(_, _, let others):
+            "Runs beside the \(others == 1 ? "timer" : "\(others) timers") you have. The one that ends next shows beside the camera."
+        case .focus: "A focus round, with a break after it. Timers you started go on."
         case .stopTimer: "Clears the timer that is running."
+        case .timersFull: "jpy keeps \(TimerModel.limit) at once. Return shows them, so you can stop one first."
+        case .stopOne(let timer): "\(timer.left). The others go on."
+        case .stopAll: "Clears every timer that is running or paused."
         case .task: "For today, unless you type a date such as tomorrow at 5pm."
         case .note: "Goes at the end of the note you have open."
         case .event(_, let event): Self.when(event)
@@ -61,7 +75,8 @@ enum QuickAction: Equatable {
     var verb: String {
         switch self {
         case .timer, .focus: "Start"
-        case .stopTimer: "Stop"
+        case .timersFull: "Show timers"
+        case .stopTimer, .stopOne, .stopAll: "Stop"
         case .task, .note, .event: "Add"
         case .eventDraft: "Fill in"
         case .awake, .awakeUntil: "Keep awake"
@@ -89,7 +104,18 @@ enum QuickAction: Equatable {
         }
         if let words = rest(["focus for", "focus"]) { return focus(words) }
         let length = rest(["timer for", "timer", "countdown"]) ?? (key.hasSuffix(" timer") ? String(key.dropLast(6)) : nil)
-        return length.flatMap(seconds).map(QuickAction.timer)
+        return length.flatMap(seconds).map { .timer($0) } ?? rest(["timer for", "timer"]).flatMap(timer)
+    }
+
+    /// "10 pasta" or "1h 30m for the roast". The longest start that is a length counts as one.
+    private static func timer(_ words: String) -> QuickAction? {
+        let parts = words.split(separator: " ", omittingEmptySubsequences: true)
+        for count in (1..<max(parts.count, 1)).reversed() {
+            guard let time = seconds(parts[..<count].joined()) else { continue }
+            let rest = parts[count...].first?.lowercased() == "for" ? parts[(count + 1)...] : parts[count...]
+            return RoundName.clean(rest.joined(separator: " ")).map { .timer(time, name: $0) }
+        }
+        return nil
     }
 
     /// "25 on the report", "on the report" or only "25". Other words are more likely to name a file.

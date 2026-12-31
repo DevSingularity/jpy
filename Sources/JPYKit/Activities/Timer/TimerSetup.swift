@@ -9,20 +9,23 @@ struct TimerSetupControls: View {
     private var presets: [Int] { isFull ? TimerModel.presets : TimerModel.fewPresets }
 
     var body: some View {
-        if model.isFocusing, model.isNaming {
-            RoundNameField(model: model).padding(.trailing, 4)
+        if model.setsRound, model.isNaming {
+            TimerNameField(question: RoundNameButton.question, text: $model.name, submit: model.startFocus) { model.isNaming = false }.padding(.trailing, 4)
         } else {
             choices
         }
-        MainButton(title: "Start", symbol: "play.fill", size: size, action: model.isFocusing ? model.startFocus : model.startTimer)
-            .disabled(!model.isFocusing && model.countdown.duration == 0)
+        MainButton(title: "Start", symbol: "play.fill", size: size, action: model.setsRound ? model.startFocus : model.startTimer)
+            .disabled(!model.setsRound && model.shown.duration == 0)
     }
 
     @ViewBuilder
     private var choices: some View {
-        SetupChip(title: "Focus", width: 52, isSelected: model.isFocusing) { model.isFocusing.toggle() }
-            .help(model.isFocusing ? "Back to a single timer" : "Rounds of focus with a break after each")
-        if model.isFocusing {
+        if model.isAdding { IconButton(symbol: "chevron.left", label: "Back to your timers") { _ = model.escape() } }
+        if model.offersRound {
+            SetupChip(title: "Focus", width: 52, isSelected: model.isFocusing) { model.isFocusing.toggle() }
+                .help(model.isFocusing ? "Back to a single timer" : "Rounds of focus with a break after each")
+        }
+        if model.setsRound {
             if model.options.presets.isEmpty {
                 FocusTotal(model: model, detail: isFull ? .rounds : .today).padding(.leading, 6)
                 Spacer(minLength: 0)
@@ -39,14 +42,14 @@ struct TimerSetupControls: View {
             }
         } else {
             ForEach(presets, id: \.self) { minutes in
-                SetupChip(title: isFull ? "\(minutes) min" : "\(minutes)m", width: isFull ? 54 : 40, isSelected: model.countdown.duration == minutes * 60) {
+                SetupChip(title: isFull ? "\(minutes) min" : "\(minutes)m", width: isFull ? 54 : 40, isSelected: model.shown.duration == minutes * 60) {
                     model.startTimer(minutes: minutes)
                 }
                 .help(minutes == 1 ? "Start 1 minute" : "Start \(minutes) minutes")
                 .accessibilityLabel(minutes == 1 ? "Start 1 minute" : "Start \(minutes) minutes")
             }
         }
-        if !model.isFocusing { Spacer(minLength: 0) }
+        if !model.setsRound { Spacer(minLength: 0) }
     }
 }
 
@@ -152,7 +155,7 @@ struct DurationHero: View {
     var body: some View {
         HStack(spacing: 2) {
             ForEach(TimerUnit.allCases) { unit in
-                let value = unit.component(of: model.countdown.duration)
+                let value = unit.component(of: model.shown.duration)
                 HeroPart(value: String(format: "%02d", value), unit: unit.symbol, label: unit.name, isSelected: unit == model.unit) { model.unit = unit }
             }
         }

@@ -100,7 +100,8 @@ private enum Sound {
     }
 
     @Test func aMicrophoneThatIsOffSaysNothing() {
-        #expect(Sound.levels([Float](repeating: 0, count: 16_000)).isEmpty)
+        let off = Sound.levels([Float](repeating: 0, count: 16_000))
+        #expect(off.count == 50 && off.allSatisfy { $0 == -.infinity } && !moves(off).contains(true))
         #expect(Sound.levels([Float](repeating: 0.5, count: 16_000)).allSatisfy { $0 < 0 && $0.isFinite })
         #expect(moves([]).isEmpty)
     }
@@ -176,7 +177,8 @@ private enum Sound {
             }
         }
 
-        func hear(_ levels: [Double]) { continuation?.yield(Sound.room(levels, at: -60)) }
+        func hear(_ levels: [Double]) { send(Sound.room(levels, at: -60)) }
+        func send(_ levels: [Double]) { continuation?.yield(levels) }
         func talk() { hear(Sound.silence(1) + Sound.voice("English").prefix(60)) }
         func fail(_ problem: VoiceProblem) { continuation?.finish(throwing: problem) }
     }
@@ -257,6 +259,21 @@ private enum Sound {
         model.setScrolling(.speaking)
         try await eventually("It asks once") { meter.prepared == 1 }
         #expect(!meter.isListening && model.phase == .paused && !model.options.followsVoice && model.options.movesWhileSpeaking)
+    }
+
+    /// The mute button of a headset, or the one in Tools. The microphone goes on, with no sound at all in it.
+    @Test func aMicrophoneThatIsMutedStopsTheText() async throws {
+        let model = model()
+        defer { model.stop() }
+        model.toggle(holding: state)
+        try await eventually("Listening starts") { model.phase == .playing }
+        meter.talk()
+        try await eventually("It moves") { model.isTalking == true && model.isMoving }
+        for _ in 0..<30 { meter.send(Sound.levels([Float](repeating: 0, count: 1600))) }
+        try await eventually("It waits") { model.isTalking == false && model.isResting }
+        #expect(model.phase == .playing)
+        meter.talk()
+        try await eventually("It goes on") { model.isTalking == true && model.isMoving }
     }
 
     @Test func aProblemNeverLeavesTheReaderStuck() async throws {

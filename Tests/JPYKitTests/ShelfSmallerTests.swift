@@ -303,7 +303,57 @@ import Testing
         #expect(names(in: target).isEmpty && names(in: made).isEmpty)
     }
 
+    /// A shut pipe asks it to tidy up, also when jpy erases everything and is gone before it can do so itself.
+    @Test func whatIsStoppedTidiesUpByItself() async throws {
+        let queue = queue(helper: try program("touch \"$4/out.m4a\" '\(folder.path)/began'; cat > /dev/null; touch '\(folder.path)/tidied'"))
+        queue.add([try sound("Voice.wav", seconds: 1)], for: .message)
+        try await eventually("began") { names(in: folder).contains("began") }
+        queue.stop()
+        try await eventually("cleans up") { names(in: work).isEmpty }
+        #expect(names(in: folder).contains("tidied"))
+    }
+
     // MARK: On the shelf
+
+    /// The size of a link is the length of the path in it.
+    @Test func aLinkIsAsLargeAsItsFile() async throws {
+        let link = folder.appending(path: "Link.wav")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: try sound("Voice.wav", seconds: 20))
+        let ended = try await outcome(of: queue(), [link])
+        #expect(ended.left.isEmpty && ended.after * 5 < ended.before && names(in: made) == ["Link small.m4a"])
+    }
+
+    /// A video from Photos exists only on the shelf. Nobody needs its card any more once a smaller one is on its way.
+    @Test func aReceivedFileStaysUntilTheSmallerOneIsThere() async throws {
+        let queue = queue(), model = shelf(queue), store = folder.appending(path: "store")
+        model.setVisible(true)
+        model.receive(try Data(contentsOf: try sound("Voice.wav", seconds: 20)), named: "Voice.wav")
+        let first = try sound("First.wav", seconds: 20), received = try #require(model.items.first?.file?.url)
+        var ended: ShelfSmallerQueue.Outcome?
+        let onEnd = queue.onEnd
+        queue.onEnd = { ended = $0; onEnd($0) }
+        model.makeSmaller([first, received], for: .message)
+        model.clear()
+        model.setVisible(false)
+        try await eventually("ends") { ended != nil }
+        #expect(ended?.left == [] && names(in: made) == ["First small.m4a", "Voice small.m4a"])
+        let left = FileManager.default.enumerator(atPath: store.path)?.compactMap { $0 as? String } ?? []
+        #expect(!left.contains { $0.hasSuffix("Voice.wav") }, "Then it goes, as it would have")
+    }
+
+    @Test func anotherSetupLetsItFinish() async throws {
+        let preferences = Preferences(defaults: nil), queue = queue()
+        (preferences.values.pages, preferences.values.pinned, preferences.values.compactOrder, preferences.values.clipboardShortcut) = ([], [.shelf], [], nil)
+        preferences.values.shelfOptions.showsDownloads = false
+        let model = shelf(queue), services = Services(preferences: preferences, shelf: model)
+        services.syncRunning()
+        model.makeSmaller([try sound("Voice.wav", seconds: 5)], for: .message)
+        preferences.values.pinned = []
+        services.syncRunning()
+        try await eventually("is over") { !queue.isWorking }
+        #expect(names(in: made) == ["Voice small.m4a"])
+        try await eventually("goes") { !services.isVisiting(.shelf) }
+    }
 
     @Test func onlyWhatCanGetSmallerIsOffered() throws {
         let text = folder.appending(path: "Text.txt")

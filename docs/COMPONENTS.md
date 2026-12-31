@@ -39,7 +39,7 @@ While the display is off, the Mac is locked or a full screen app covers every di
 
 Your week, the next event, and a button to join its call. The button also shows beside the camera, from a minute before the start until you join, for up to ten minutes. For the two minutes before that there is a button for Mirror instead, if Mirror is in jpy and no other app uses the camera. Type "Lunch 1pm tomorrow" to add an event.
 
-Click the month to see all of it and jump to a day. When the last event of today is over, tomorrow shows below it. The list says where an event is when there is room for it. Click an event for its place, people and notes, with links you can open. **Do not announce** there is for a call you skip or a block of focus time. The closed notch goes on to the next event. Nothing changes in your calendar. The note button starts a note of your own with the name and date of the event, and opens the same one next time. When two events on one day have the same name, the time is in there too, so each has its own. You can also copy the link to the call. A right-click on an event does these things too. To move or cancel an event, open it in Calendar from there.
+Click the month to see all of it and jump to a day. When the last event of today is over, tomorrow shows below it. The list says where an event is when there is room for it. Click an event for its place, people and notes, with links you can open. **Do not announce** there is for a call you skip or a block of focus time. The closed notch goes on to the next event. Nothing changes in your calendar. The note button starts a note of your own with the name and date of the event, and opens the same one next time. When two events on one day have the same name, the time is in there too, so each has its own. You can also copy the link to the call. **Count down to this**, for an event on a later day, adds its date to [Countdowns](#countdowns). A right-click on an event does these things too. To move or cancel an event, open it in Calendar from there.
 
 **An alert you cannot miss.** Off to start with. In Settings, Calendar, "Alert on every display", choose the start or 1, 2 or 5 minutes before it. A large card then lies over every display, with the title, the time, the place and who is in it. **Join** opens the call, **Snooze** brings the card back in a minute or at the start, and **Dismiss**, Escape or a click beside the card closes it. The app in front keeps the keyboard, so a Return meant for a mail closes nothing. Several events at one time share one card. It ends by itself three minutes after the start, and one that is more than a minute old after sleep does not appear. It comes for every event with a time, or only for those with a call or people. All-day, declined and hidden events, time shown as free, and events set to **Do not announce** never bring it, and working hours count for it too. A focus round does not hold it back. Calendar has to be in jpy for it, on a page, in the header or while closed.
 
@@ -66,6 +66,8 @@ The weather now and in the coming hours or days, for any city. It says whether t
 A timer that starts with one press on a length, or that you set by dragging a tape, a stopwatch, and focus rounds with breaks. The time left stays in the closed notch, and **+5 min** makes it longer, also right after it ended. A round says where you are before the long break, and a break can be skipped. Breaks start by themselves, and when one ends the notch offers the next round for a minute. A whole page also shows your focus this week and the total of last week, until a timer runs. jpy keeps only the time per day, for 90 days, on this Mac. Time while the Mac sleeps does not count, and a round that loses more than two minutes to sleep is not counted as one. A shorter sleep changes nothing. If a timer ended more than a minute before jpy could say so, because the Mac slept or jpy was not running, the notch shows when it ended and makes no sound. A timer that still runs goes on when jpy starts again, also one from a shortcut or Search while Timer has no place in the notch.
 
 During a focus round, alerts from Agents, Pull requests and Countdowns and low device batteries wait. They come one after another when the round is over, the last three at most. Alerts wait in the same way, for up to eight hours, while the panel is open, while the Mac is locked and while every display is in full screen. Calls, and what you do yourself, still show at once.
+
+**More than one timer.** Up to four run side by side, and one focus round beside them. Type "timer 10 pasta" in Search, or right-click a running timer and choose **Add a timer**. The others then stand under the large one, each with its name or its length. Click one to make it the large one, which is the one the buttons work on. The closed notch shows the one that ends next, with its name if it has one. Each rings at its own end, and says its name. "stop timer" offers each by name, and all of them at once. A timer that is over stays until you dismiss it or start another. All of them go on after a restart, and one timer alone looks as it always did. The name is saved with the timer and goes with it.
 
 **A name for a round.** Press **Focus**, then **What are you working on?**, type a few words and press Return. A right-click on a task in Tasks offers **Focus on this**, and Search understands "focus 25 on the report". The name stands beside the time left, and the end of the round says it. The round after the break goes on with the same name until you dismiss or cancel the timer, or start another kind. A round needs no name, and without one nothing changes. jpy saves the name only with the running timer, so it is still there after a restart, and lets go of it once the round is over.
 
@@ -125,6 +127,8 @@ Notes and checklists. The checklist button turns lines into things to tick, and 
 
 The days until dates you look forward to, or since something began. Type "Lisbon 14 March", "Launch in 3 weeks" or "No sugar since 1 May". The notch reminds you at 9 in the morning the day before, and on the day. It can also show how much of the day, week, month and year has passed.
 
+An event in Calendar can become one too: right-click on it, or open it, and choose **Count down to this**. It takes the date the event has at that moment and does not follow it, so when the event moves, change the date here as well. Of a series it takes that one day.
+
 **Options:** a name, icon and colour for each date, repeat every year, say it the day before, count in days, weeks or weekdays, hours on the last day, the order, keep dates that are over, what the tile opens with, and what to show while closed.
 
 **Needs:** nothing.
@@ -149,7 +153,7 @@ Moved the folder of Codex or Claude Code, or more than one account? Add each fol
 
 Your script right under the camera. It scrolls at a steady speed, moves while you speak, or follows your voice word by word. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. To record in takes, let it stop after each part: it waits at the next one, stays open and counts down again when you play. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Move while I speak** works in any language. The text moves at your words a minute while you talk and waits while you are silent. A short pause between words does not stop it, and it starts and stops softly. jpy only measures how loud the microphone is, understands no word and keeps nothing. It finds the level of the room by itself, so a fan or typing hardly ever moves the text, but somebody else talking near you does. It needs up to a second and a half to notice that you began, and about a second to notice that you stopped.
+**Move while I speak** works in any language. The text moves at your words a minute while you talk and waits while you are silent. A short pause between words does not stop it, and it starts and stops softly. jpy only measures how loud the microphone is, understands no word and keeps nothing. It finds the level of the room by itself, so a fan or typing hardly ever moves the text, but somebody else talking near you does. It needs up to a second and a half to notice that you began, and about a second to notice that you stopped. Muting the microphone counts as silence.
 
 **Options:** steady speed, moving while you speak or following your voice, words a minute, a count down before it starts, pause when you point at it, stop after each part, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
 
@@ -175,7 +179,7 @@ Neither a real GitHub account nor the real `gh` has been tried by hand yet.
 
 ![Script](images/script.jpg)
 
-What your own commands print. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. A [card](#cards) can show more. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
+What your own commands print. The first line is large and the rest goes below it. Start the first line with a number from 0 to 100 for a gauge, and write `label | value` on the others for rows. A [card](#cards) can show more, and [scripts for xbar and SwiftBar](#scripts-for-xbar-and-swiftbar) work too. Disk space, Git status and battery health are there as examples to start from. None of them uses the internet.
 
 Half a page shows one command, with an arrow to the next. A whole page and the window show up to four side by side: the first four in Settings, and always the chosen one.
 
@@ -224,6 +228,40 @@ Every field except `card` can be left out. Each is checked by itself, so a wrong
 | `link` | What a click on the title or the big fact opens |
 
 Links have to start with `https://`. A card can hold no command. Anything that is not such an object, also when there is a warning around it, is shown as plain text. In zsh, `$(( 0.5 * 2 ))` prints `1.`, which is no number in JSON, so use `printf %.2f`.
+
+### Scripts for xbar and SwiftBar
+
+Save the path of the script as a command, and Script reads the common part of [their](https://github.com/matryer/xbar-plugins/blob/main/CONTRIBUTING.md#plugin-api) [format](https://github.com/swiftbar/SwiftBar#plugin-api):
+
+```sh
+echo "3 open | color=orange sfimage=tray.full"
+echo "---"
+echo "Fix the login | href=https://example.com/1"
+echo "Update the guide | href=https://example.com/2 color=gray"
+echo "---"
+echo "Refresh | refresh=true"
+```
+
+The first line is the big fact. More titles above the first `---` come first in the rows, and each later `---` is a thin line. Submenus are shown flat, a little further in. A row may still have a value, as in `main | 4 min | color=green`.
+
+| Parameter | What it does |
+|---|---|
+| `href` | A click opens it, `http` and `https` only. On the title, a click on the title |
+| `refresh=true` | A click runs the saved command again |
+| `color` | A name or `#RGB`, `#RRGGBB`. Of two, the second. Dark ones are lightened until they can be read. With one colour for all of jpy, it is not used |
+| `sfimage` | An SF Symbol |
+| `length` | Cuts the row there. Pointing at it shows all of it |
+| `trim=false` | Keeps spaces at the start |
+| `disabled=true` | A click does nothing |
+| `dropdown=false`, `alternate=true` | The row is left out, unless it is the title |
+
+All others, such as `size`, `font` and pictures, are left out and never shown as text.
+
+**Output never decides what is run.** A row with `bash`, `shell` or `terminal` stays plain text with a small terminal sign, also when it has a link. A script can print what it got from the internet, so a click must not run it. Save such a command in Settings, where you can see it.
+
+Output counts as this format when a line after the first is only `---`, or when a line has nothing but parameters after a `|` and at least one that nobody prints by chance: `href` with an address, `color`, `refresh`, `sfimage`, `bash`, `terminal` and the like. `Free | 149 GB` and `Shoes | size=42` stay a label and its value. In this format only a percentage at the start makes a gauge, because many titles are a count.
+
+jpy runs these scripts as often as Settings says, not as their file name does, and keeps 16 KB of what they print. A script with large pictures in it may lose its last rows.
 
 ### Progress of other programs
 
@@ -278,7 +316,7 @@ A PDF keeps its text, links and pages. macOS can turn letters into others that o
 
 While it works, the closed notch shows a ring with the percentage, then a tick with the new size. For a PDF it says "Working", because macOS does not tell how far it is. If something downloads at the same time, this comes first, because you just asked for it, and the ring of the download is back right after. The open shelf shows both.
 
-A second jpy does the work with a low priority, so a damaged file cannot stop the notch, and it is ended after ten minutes without any progress. In Low Power Mode it does not wait: macOS slows the Mac down, and jpy leaves the fast cores alone. If you quit, that file is given up and nothing half done stays. It goes on when you close the shelf.
+A second jpy does the work with a low priority, so a damaged file cannot stop the notch, and it is ended after ten minutes without any progress. In Low Power Mode it does not wait: macOS slows the Mac down, and jpy leaves the fast cores alone. If you quit, that file is given up and nothing half done stays. It goes on when you close the shelf, and also when you change to a setup without the shelf.
 
 **Options:** clear after a day, a week, a month or never, keep things after you drag them out, always copy, show downloads, open while you drag a file (never, when shaken or always), and extra places to drop on: AirDrop, Copy path and Zip.
 
@@ -366,7 +404,9 @@ Snap the front window to a half, a quarter, a third, the centre or the whole scr
 
 The battery of your Bluetooth headphones, mouse, keyboard and more, with the lowest one large. Headphones and speakers that are away show **Connect**, and "connect headphones" or "connect" and a name does the same in Search. When it does not work, it says what to check. There is no Disconnect, because macOS often connects them again by itself. After a while it also says about how many hours of use are left. Not every device reports its battery. A low battery warns once, with the hours left when they are known, and a last time at half that level. A warning you could not see, because the Mac was locked or an app filled the display, comes later.
 
-**Options:** which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect (also without Devices in the notch, then without name and battery), which device to show while closed, and whether it shows only when it is low.
+While the battery of this Mac charges, it has a row too, with the watts of the charger and about when it is full. macOS needs a minute or more after plugging in to work out the time, and does not always tell it. When it holds the battery at a limit, such as 80%, nothing charges and the row is gone.
+
+**Options:** the row for this Mac, which devices, their order and names, a warning for a low battery (below 20% to start with), a note when headphones connect (also without Devices in the notch, then without name and battery), which device to show while closed, and whether it shows only when it is low.
 
 **Needs:** nothing to show batteries, it reads what macOS already knows. Bluetooth for Connect: macOS asks the first time you press it, never before. If you say no, macOS may hide the batteries from jpy as well. If Bluetooth access for jpy is off in System Settings, the tile says so.
 
@@ -420,7 +460,7 @@ Copy "Dinner with Ana Friday 7pm" or an address, open Search within five minutes
 
 ![The volume shown in the notch](images/alert.jpg)
 
-Charging, volume and brightness, shown in the notch. Volume and brightness are off until you turn on **Show volume and brightness in the notch**, first in Settings, Alerts. It replaces the display of macOS and asks for the permission that takes. In full screen and while jpy is open the keys still get the display of macOS, because the closed notch is not there to show it. Agents, Devices and Countdowns show their warnings there too, each with its own option.
+Charging, volume and brightness, shown in the notch. Plugging in also says how many watts the charger gives, and when the battery is full if macOS already knows. Volume and brightness are off until you turn on **Show volume and brightness in the notch**, first in Settings, Alerts. It replaces the display of macOS and asks for the permission that takes. In full screen and while jpy is open the keys still get the display of macOS, because the closed notch is not there to show it. Agents, Devices and Countdowns show their warnings there too, each with its own option.
 
 **Options:** volume and brightness in the notch, both or one of them, and whether they replace the ones macOS shows. Power connected or disconnected, low battery and at what level, and keyboard light, each on or off. A bar or only the number, and how long they stay. Headphones connecting is an option of [Devices](#devices).
 

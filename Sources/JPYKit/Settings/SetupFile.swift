@@ -62,7 +62,7 @@ struct SetupFile {
         "windowsOptions.layouts": .list, "windowsOptions.gap": .within(0...32), "windowsOptions.cyclesSizes": .any,
         "prompterOptions.textSize": .any, "prompterOptions.columnWidth": .any, "prompterOptions.lineSpacing": .any, "prompterOptions.highlight": .any,
         "prompterOptions.isMirrored": .any, "prompterOptions.countdown": .oneOf(PrompterOptions.countdowns), "prompterOptions.pausesOnHover": .any, "prompterOptions.usesClicker": .any, "prompterOptions.stopsAfterParts": .any,
-        "devicesOptions.warnBelow": .oneOf(DevicesOptions.warnings), "devicesOptions.announcesHeadphones": .any, "devicesOptions.closedOnlyWhenLow": .any,
+        "devicesOptions.warnBelow": .oneOf(DevicesOptions.warnings), "devicesOptions.announcesHeadphones": .any, "devicesOptions.closedOnlyWhenLow": .any, "devicesOptions.showsCharging": .any,
         "captureOptions.actions": .list, "captureOptions.joinsLines": .any, "captureOptions.hasSound": .any, "captureOptions.destination": .any, "captureOptions.format": .any,
         "captureOptions.includesPointer": .any, "captureOptions.delay": .oneOf(CaptureOptions.delays),
         "appearanceOptions.colours": .any, "appearanceOptions.accent": .any, "appearanceOptions.ownColours": .any, "appearanceOptions.letters": .any,

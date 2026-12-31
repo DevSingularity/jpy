@@ -21,13 +21,15 @@ struct TickTickSource: TaskSource {
         async let open = tasks(until: query.day.end)
         async let projects = read([Project].self, "/open/v1/project")
         let found = try await open
-        var list = try await TaskList(items: found.map { $0.item(query.calendar) }, places: [Self.inbox] + projects.compactMap(\.place), hasMore: found.count >= Self.answerLimit)
+        // A whole day from another time zone can have begun there and still be tomorrow here.
+        let begun = found.filter { ($0.begins(query.calendar) ?? .distantPast) < query.day.end }
+        var list = try await TaskList(items: begun.map { $0.item(query.calendar) }, places: [Self.inbox] + projects.compactMap(\.place), hasMore: found.count >= Self.answerLimit)
         if query.includesAhead {
             // There is no way to ask for tasks without a date, so they are picked out of all of them.
             async let dated = tasks(from: query.day.end, until: query.calendar.dateInterval(of: .day, for: query.lastDayAhead)?.end ?? query.lastDayAhead)
             async let all = tasks()
             let (week, whole) = try await (dated, all)
-            list.look(ahead: (week + whole.filter { $0.end == nil }).map { $0.item(query.calendar) }, query, hasMore: max(week.count, whole.count) >= Self.answerLimit)
+            list.look(ahead: (found + week + whole.filter { $0.end == nil }).map { $0.item(query.calendar) }, query, hasMore: max(week.count, whole.count) >= Self.answerLimit)
         }
         if query.includesDone {
             let day = Wanted(startDate: Moment.text(query.day.start), endDate: Self.lastMoment(before: query.day.end))
@@ -59,7 +61,7 @@ struct TickTickSource: TaskSource {
         let now = try await read(Entry.self, Address(item).path)
         guard !now.isRepeating else { throw TaskFailure.repeats }
         var change = Change(at: Address(item))
-        change.set(due, calendar, before: now)
+        change.set(due, calendar, before: now, length: now.isAllDay == true ? item.length : now.length)
         try await send(change)
     }
 
@@ -144,14 +146,14 @@ private struct Change: Encodable {
     init(at address: Address) { (id, projectId) = (address.task, address.project) }
 
     /// A task over several days keeps its length.
-    mutating func set(_ due: TaskDue, _ calendar: Calendar, before: Entry? = nil) {
+    mutating func set(_ due: TaskDue, _ calendar: Calendar, before: Entry? = nil, length: TimeInterval = 0) {
         let zone = before?.zone ?? calendar.timeZone, there = Calendar.gregorian(in: zone)
         if before?.zone == nil { timeZone = zone.identifier }
         let start: Date, end: Date
         switch due {
         case .time(let time):
             end = before?.isFloating == true ? time.sameClock(in: zone, from: calendar.timeZone) : time
-            start = end.addingTimeInterval(-(before?.length ?? 0))
+            start = end.addingTimeInterval(-length)
         case .day(let day):
             let last = there.startOfDay(for: day.sameClock(in: zone, from: calendar.timeZone))
             let days = before.flatMap { task in task.start.flatMap { start in task.end.flatMap { there.dateComponents([.day], from: there.startOfDay(for: start), to: there.startOfDay(for: $0)).day } } } ?? 0
@@ -193,14 +195,19 @@ private struct Entry: Decodable {
         return TaskItem(source: .ticktick, key: "\(project)/\(id)", title: title.flatMap { UntrustedText.line($0, limit: 500) } ?? "Untitled task", due: due(calendar),
                         priority: priority, isRepeating: isRepeating,
                         links: ["ticktick://widget.view.task.in.project/\(project)/\(id)", "https://ticktick.com/webapp/#p/\(list)/tasks/\(id)"].compactMap(URL.init),
-                        place: TaskPlace.id(.ticktick, list), note: TaskItem.note(content) ?? TaskItem.note(desc))
+                        place: TaskPlace.id(.ticktick, list), note: TaskItem.note(content) ?? TaskItem.note(desc), length: isAllDay == true ? 0 : length)
+    }
+
+    func begins(_ calendar: Calendar) -> Date? { start.map { here($0, calendar) } }
+
+    private func due(_ calendar: Calendar) -> TaskDue? {
+        guard let date = end.map({ here($0, calendar) }) else { return nil }
+        return isAllDay == true ? .day(calendar.startOfDay(for: date)) : .time(date)
     }
 
     /// A whole day, and a time that travels along, are what a clock in the zone of the task shows, wherever the person is.
-    private func due(_ calendar: Calendar) -> TaskDue? {
-        guard let end else { return nil }
-        let isDay = isAllDay == true, here = isDay || isFloating == true ? end.sameClock(in: calendar.timeZone, from: zone ?? calendar.timeZone) : end
-        return isDay ? .day(calendar.startOfDay(for: here)) : .time(here)
+    private func here(_ date: Date, _ calendar: Calendar) -> Date {
+        isAllDay == true || isFloating == true ? date.sameClock(in: calendar.timeZone, from: zone ?? calendar.timeZone) : date
     }
 }
 

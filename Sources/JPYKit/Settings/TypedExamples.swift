@@ -4,7 +4,7 @@ extension ActivityID {
     /// What Search understands about this component, ready to type.
     var typed: [String] {
         switch self {
-        case .timer: ["timer 10", "focus 25 on the report"]
+        case .timer: ["timer 10 pasta", "focus 25 on the report"]
         case .calendar: ["join call", "event lunch 1pm tomorrow"]
         case .prompter: ["play script"]
         case .tasks: ["task call Sam tomorrow"]

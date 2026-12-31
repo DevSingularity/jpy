@@ -2,14 +2,13 @@ import Testing
 @testable import JPYKit
 
 @MainActor @Suite struct QuickActionsTests {
-    @Test func aTypedTimerReplacesTheRunningOne() {
+    @Test func aTypedTimerRunsBesideTheOthers() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         #expect(services.perform(.timer(600)))
         #expect(services.perform(.timer(90)))
-        #expect(services.timer.countdown.isRunning)
-        #expect(services.timer.countdown.duration == 90)
+        #expect(services.timer.countdown.isRunning && services.timer.countdown.duration == 600 && services.timer.shown.duration == 90)
         #expect(services.perform(.stopTimer))
-        #expect(!services.timer.countdown.isRunning)
+        #expect(!services.timer.isRunning && services.timer.others.isEmpty)
     }
 
     @Test func aTypedTaskLeavesAHalfTypedOneAlone() {

@@ -5,7 +5,7 @@ struct CountdownPane: View {
     let size: ActivitySize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var countdown: Countdown { model.countdown }
+    private var countdown: Countdown { model.shown }
     private var secondsLeft: Int { countdown.secondsLeft(at: model.now) }
 
     var body: some View {
@@ -13,8 +13,8 @@ struct CountdownPane: View {
             hero
         } middle: {
             if countdown.phase != .idle {
-                timeLeftTape
-            } else if model.isFocusing {
+                if model.beside.isEmpty { timeLeftTape } else { OtherTimers(model: model, size: size) }
+            } else if model.setsRound {
                 TapeDial(seconds: model.focusLength, scale: TapeScale(unit: .minute, limits: FocusSession.limits),
                          label: model.setsBreak ? "Break length" : "Focus length", set: model.setFocusLength, start: model.startFocus)
             } else {
@@ -22,18 +22,29 @@ struct CountdownPane: View {
                          label: "Timer length, \(model.unit.name.lowercased())", set: model.setDuration, start: model.startTimer)
             }
         } controls: {
-            if countdown.phase == .idle { TimerSetupControls(model: model, size: size) } else { controls }
+            if countdown.phase == .idle {
+                TimerSetupControls(model: model, size: size)
+            } else if model.isNaming {
+                TimerNameField(question: "Name of this timer", text: Bindable(model).label, submit: model.saveName) { model.isNaming = false }.padding(.trailing, 4)
+                MainButton(title: "Save", symbol: "checkmark", size: size, action: model.saveName)
+            } else {
+                controls
+            }
         }
     }
 
     @ViewBuilder
     private var hero: some View {
         switch countdown.phase {
-        case .idle: if model.isFocusing { FocusHero(model: model) } else { DurationHero(model: model) }
+        case .idle: if model.setsRound { FocusHero(model: model) } else { DurationHero(model: model) }
         case .running, .paused:
             HStack(spacing: 12) {
                 clock.fixedSize()
-                if let words = countdown.name ?? model.keeper.failure?.line { beside(words) }
+                if let words = countdown.name ?? (model.place == .main ? model.keeper.failure?.line : nil) {
+                    beside(words)
+                } else if countdown.session == nil, !model.beside.isEmpty {
+                    IconButton(symbol: "pencil", label: "Name this timer", action: model.startNaming)
+                }
             }
         case .finished: finished
         }
@@ -64,7 +75,7 @@ struct CountdownPane: View {
     /// One big word, or a smaller one above the name and what the calendar said.
     @ViewBuilder
     private var finished: some View {
-        let name = model.endedName ?? (countdown.session?.isFocus == false ? RoundName.clean(model.name).map { "Next: \($0)" } : nil), failure = model.keeper.failure
+        let name = model.endedName ?? (countdown.session?.isFocus == false ? RoundName.clean(model.name).map { "Next: \($0)" } : nil), failure = model.place == .main ? model.keeper.failure : nil
         if name == nil, failure == nil {
             Text(finishedTitle).font(.islandHero).minimumScaleFactor(0.8).lineLimit(1)
         } else {

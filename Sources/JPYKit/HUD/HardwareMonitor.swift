@@ -6,6 +6,10 @@ import SwiftUI
 @MainActor @Observable
 final class HardwareMonitor {
     private(set) var battery: BatteryStatus?
+    /// Set only while the battery is charging.
+    private(set) var charger: ChargerDetails?
+    /// This Mac's row in Devices.
+    var charging: MacCharging? { battery.flatMap { battery in charger.map { MacCharging(level: battery.level, details: $0) } } }
     private(set) var access = AppAccess.Reach.nothing
     private(set) var hasAsked = false
     /// The keys belong to no app, so some apps are not enough.
@@ -35,6 +39,8 @@ final class HardwareMonitor {
     @ObservationIgnored private var powerSource: PowerSourceWatch?
     @ObservationIgnored private var powerRead: Task<Void, Never>?
     @ObservationIgnored private var previousPower: PowerReading?
+    /// The alert about the charger that shows now.
+    @ObservationIgnored private var saidPower: HUDEvent?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var accessObserver: NSObjectProtocol?
     @ObservationIgnored private var mediaTap: MediaKeyTap?
@@ -310,18 +316,28 @@ final class HardwareMonitor {
         show(Self.brightnessEvent(level))
     }
 
-    private func updatePower(_ reading: PowerReading?) {
+    func updatePower(_ reading: PowerReading?) {
         let previous = previousPower
         previousPower = reading
         if battery != reading?.battery { battery = reading?.battery }
+        let charger = reading.flatMap { $0.battery.isCharging ? $0.charger : nil }
+        if self.charger != charger { self.charger = charger }
 
         guard let reading, let previous else { return }
         let options = preferences.values.hudOptions
         if options.lowBattery && reading.justReachedLowBattery(from: previous, threshold: options.threshold) {
             show(Self.lowBatteryEvent(reading.battery.level))
         } else if previous.isPluggedIn != reading.isPluggedIn && preferences.values.showsChargingHUD {
-            show(Self.powerEvent(level: reading.battery.level, pluggedIn: reading.isPluggedIn))
+            sayPower(reading)
+        } else if reading.isPluggedIn, reading.charger != previous.charger, let saidPower, hud.current == saidPower {
+            // The charger tells its watts a moment after it is plugged in.
+            sayPower(reading)
         }
+    }
+
+    private func sayPower(_ reading: PowerReading) {
+        show(Self.powerEvent(reading))
+        saidPower = hud.current
     }
 
     private func show(_ event: HUDEvent) {
@@ -356,11 +372,14 @@ final class HardwareMonitor {
                  text: "\(Int((level * 100).rounded()))%")
     }
 
-    private static func powerEvent(level: Double, pluggedIn: Bool) -> HUDEvent {
+    static func powerEvent(_ reading: PowerReading, locale: Locale = .current, zone: TimeZone = .current) -> HUDEvent {
+        let level = reading.battery.level, pluggedIn = reading.isPluggedIn
         let iconLevel = Int((level * 4).rounded()) * 25
+        let full = pluggedIn ? reading.charger.fullText(isShort: true, locale: locale, zone: zone) : nil
         return HUDEvent(kind: .power, symbol: pluggedIn ? "bolt.fill" : "battery.\(iconLevel)percent",
                         tint: pluggedIn ? Theme.green : Theme.primary, level: nil,
-                        text: "\(Int((level * 100).rounded()))%")
+                        text: ["\(Int((level * 100).rounded()))%", full].compactMap { $0 }.joined(separator: ", "),
+                        leading: pluggedIn ? reading.charger.watts.map { "\($0) W" } : nil)
     }
 
     func loadDemo() {
@@ -368,11 +387,15 @@ final class HardwareMonitor {
         battery = BatteryStatus(level: 0.8, isCharging: false)
     }
 
+    func showDemo(_ charger: ChargerDetails, level: Double = 0.64) {
+        (battery, self.charger) = (BatteryStatus(level: level, isCharging: true), charger)
+    }
+
     static let demoEvents: [(String, HUDEvent)] = [
         ("volume", volumeEvent(AudioState(level: 1, isMuted: false))),
         ("brightness", brightnessEvent(0.63)),
         ("keyboard-light", keyboardEvent(0.38)),
-        ("power", powerEvent(level: 0.82, pluggedIn: true)),
+        ("power", powerEvent(PowerReading(battery: BatteryStatus(level: 0.82, isCharging: true), isPluggedIn: true, charger: ChargerDetails(watts: 70)))),
         ("headphones", headphoneEvent(connected: true)),
         ("low-battery", lowBatteryEvent(0.2)),
     ]

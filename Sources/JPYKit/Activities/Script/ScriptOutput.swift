@@ -47,6 +47,8 @@ struct ScriptOutput: Equatable, Sendable {
     let truncated: Bool
     /// nil for plain text, and for JSON that is no card.
     let card: ScriptCard?
+    /// The card was made from lines for xbar or SwiftBar. It never needs anybody.
+    let isMenu: Bool
 
     init(text: String, status: Status, truncated: Bool = false) {
         var clean = text
@@ -58,7 +60,11 @@ struct ScriptOutput: Equatable, Sendable {
         self.text = clean
         self.status = status
         self.truncated = truncated
-        card = ScriptCard(clean)
+        let own = ScriptCard(clean)
+        var menu = own == nil ? MenuLines.card(clean, truncated: truncated) : nil
+        // A menu bar often starts with a count, such as 5 mails, which is no share of anything.
+        if let title = menu?.value { menu?.gauge = Self.gauge(title, needsPercent: true) }
+        (card, isMenu) = (own ?? menu, menu != nil)
     }
 
     /// Plain text becomes a card too: the first line is its big fact, the others are its rows.
@@ -72,8 +78,10 @@ struct ScriptOutput: Equatable, Sendable {
         text.components(separatedBy: "\n").dropFirst().map(Line.init)
     }
 
-    var gauge: Double? {
-        guard let range = hero.range(of: #"^\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?=$|[\s%])"#, options: .regularExpression),
+    var gauge: Double? { Self.gauge(hero) }
+
+    private static func gauge(_ hero: String, needsPercent: Bool = false) -> Double? {
+        guard let range = hero.range(of: #"^\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?=\#(needsPercent ? #"\s?%"# : #"$|[\s%]"#))"#, options: .regularExpression),
               let number = Double(hero[range].trimmingCharacters(in: .whitespaces)), number.isFinite else { return nil }
         return min(max(number / 100, 0), 1)
     }

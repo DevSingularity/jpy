@@ -218,7 +218,7 @@ final class PullsModel: ActivityModel {
                     self.failureCount = min(self.failureCount + 1, 7)
                     let backoff = Date().addingTimeInterval(Self.pause(after: failure, count: self.failureCount))
                     switch failure {
-                    case .badToken, .missingRights, .cli:
+                    case _ where failure.needsLogin:
                         self.status = .failed(failure)
                         self.work = nil
                         return
@@ -226,7 +226,7 @@ final class PullsModel: ActivityModel {
                         let retry = max(until, backoff)
                         self.retryAt = retry
                         self.status = .failed(.rateLimited(retry))
-                    case .offline, .unavailable:
+                    default:
                         self.retryAt = backoff
                         self.status = .failed(failure)
                     }

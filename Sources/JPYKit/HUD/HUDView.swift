@@ -51,7 +51,7 @@ struct HUDView: View {
             else { [event.leading, event.text].compactMap { $0 }.joined(separator: ". ") }
         case .power:
             if event.tint == Theme.red { "Low battery, \(event.text)" }
-            else if event.symbol == "bolt.fill" { "Power connected, battery \(event.text)" }
+            else if event.symbol == "bolt.fill" { ["Power connected", event.leading?.replacing(" W", with: " watts"), "battery \(event.text)"].compactMap { $0 }.joined(separator: ", ") }
             else { "Power disconnected, battery \(event.text)" }
         }
     }
