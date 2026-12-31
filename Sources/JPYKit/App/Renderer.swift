@@ -477,6 +477,10 @@ enum Renderer {
         agents.agents.showDemoAccounts(["Private", "Work"])
         write(Form { AgentsSettings(model: agents.agents) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 1300), to: folder.appending(path: "settings-agents-whole.png"))
+        let capture = demoServices()
+        capture.preferences.values.captureOptions.destination = .folder
+        write(Form { CaptureSettings(model: capture.capture, preferences: capture.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+              size: CGSize(width: 540, height: 1300), to: folder.appending(path: "settings-capture-whole.png"))
         let clipboard = demoServices()
         clipboard.clipboard.keptPictures = 12
         write(Form { ClipboardSettings(model: clipboard.clipboard, preferences: clipboard.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),

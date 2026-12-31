@@ -49,48 +49,46 @@ Run the last line from the jpy project. Then open your normal jpy.
 
 ## Capture
 
-Branch `parked/capture`. It has everything `build/v1` had on 30 December 2026.
+Branch `parked/capture`. The newest version is `w3-capture`, which so far is only on this Mac. It has everything `build/v1` had on 31 December 2026.
 
-**What it does.** Select part of the screen and its text lands on your clipboard, also from a video or a slide. It reads QR and bar codes, and takes pictures of an area, a window or the screen. The last ten pictures stay on the tile to copy or drag out. It uses the macOS screenshot tool to select, and reads everything on this Mac.
+**What it does.** Select part of the screen and its text lands on your clipboard, also from a video or a slide. It shows what QR and bar codes say, and takes pictures of an area, a window or the screen. The last ten pictures stay on the tile to copy or drag out. It uses the macOS screenshot tool to select, and reads everything on this Mac. It is on no page until you add it.
 
-**Why it waits.** The tests use drawn pictures and a stand-in for the screenshot tool. The real selection, the permission and several displays have never been tried.
+**Why it waits.** The tests use drawn pictures and small scripts in place of the screenshot tool. The real selection, the permission and several displays have never been tried.
 
 **What could go wrong**
 
-- jpy could show up in its own picture, or stay hidden afterwards. It hides while you select and comes back when you are done. If the notch stays away, quit jpy and open it again.
-- macOS could keep refusing although jpy is allowed, most likely after an update.
-- A picture can hold something private. The last ten are kept unencrypted in `~/Library/Application Support/jpy/captures`. Pictures made to read text or a code are deleted at once.
-- Grabbed text goes to the clipboard, so the clipboard history keeps it too.
+- **jpy shows up in its own picture.** It hides while you select. Tests prove that it decides to, not that macOS is quick enough.
+- **The notch stays away after a picture.** It comes back when the selection ends, when you ask for another one, when the Mac locks, and after two minutes at the latest (10 seconds for the whole screen). If it does not, quit jpy from its menu bar icon and open it again.
+- **macOS keeps refusing** although jpy is on in the list, most likely after an update. Remove jpy from the list with the minus button and add it again.
+- **A picture holds something private.** The last ten are kept, not encrypted, in `~/Library/Application Support/jpy/captures`. Time Machine leaves them out. Pictures made to read text or a code are deleted at once, or before the next one if jpy crashed.
+- **Grabbed text stays in the clipboard history**, as anything you copy does.
 
-**How to try it**
+**Try it in five minutes**
 
-1. Follow [Before you try](#before-you-try-any-of-them) with `parked/capture`.
-2. Press ⌥Space, type "capture" and press Return. Capture opens in a window.
-3. Click **Grab text**. macOS asks for Screen Recording. Allow it in System Settings, then quit jpy and open `dist/jpy.app` again.
-4. Open Capture again, click **Grab text** and select some words in a picture. The window should vanish while you select and return with the words. Paste them somewhere.
-5. Press Escape during a selection. Nothing should change, and your clipboard should be as it was.
-6. Try a QR code. Its link should show, and open only when you click it.
-7. Take an area, a window and the screen. Look for jpy in each picture. It should not be there.
-8. Click the small timer until it says 3s, then take an area. The notch should count down. Take another and press the button again while it counts. It should stop.
-9. Add Capture to a page in Settings, set a shortcut for **Grab text**, and use it from another app and from a full screen app.
-10. With a second display, take the screen while the pointer is on each one. You should get the display with the pointer.
+1. Follow [Before you try](#before-you-try-any-of-them), but write `w3-capture` instead of `origin/parked/capture`. The build takes some minutes, and nobody has to watch it.
+2. Press ⌥Space, type "grab text" and press Return. macOS asks for Screen Recording. Allow it in System Settings, and let macOS reopen jpy, or open `dist/jpy.app` again yourself.
+3. Do the same again and select some words in a picture. The notch should vanish while you select, come back and show the first words. Paste them somewhere.
+4. Press Escape during a selection. Nothing should change, and the last thing you copied should still be there.
+5. Type "capture the screen" in Search. Open Capture from Search, right-click the new picture and choose **Open**. jpy should not be in it.
+6. Type "read a code" and select a QR code on a web page. The notch should open and show what it says. Nothing should open or be copied by itself.
 
-**How to merge it.** An ordinary merge. The branch already undoes the commit that took Capture out.
+**If you have more time**
+
+- Take an area and a window, also with the Capture window open. Look for jpy in each picture.
+- Click the small timer until it says 3s, then take an area. The notch should count down. Take another one while it counts. It should stop.
+- Set a shortcut for **Grab text** in Settings, and use it from another app and from a full screen app.
+- With a second display, take the screen while the pointer is on each one. You should get the display with the pointer.
+- Turn jpy off in the Screen Recording list while it runs, then grab text. The tile should say what to do.
+
+**How to merge it.** An ordinary merge, without conflicts on 31 December.
 
 ```sh
 git switch build/v1
-git merge origin/parked/capture
+git merge w3-capture
 scripts/test.sh
 ```
 
-Six files conflict today:
-
-- `QuickItem.swift`: both sides add to the same lists, so keep both. In `primaryTitle`, keep the shorter side from `build/v1`, and give `verb` a case for Capture: `case .capture: "Capture"`.
-- `NotchController.swift`: keep the lines from `build/v1` that hide the notch from recordings, without `trackPrivacy()` and `sharingType`. Add `pictureWatch` and the check for `.selecting` from the branch.
-- `PreferenceFields.swift`: keep the line from `build/v1` and add `captureOptions.shortcuts`.
-- `README.md`, `ROADMAP.md` and `screenshots.sh`: keep `build/v1`, and add what the branch says about Capture. Script is finished now.
-
-It brings its own section for `COMPONENTS.md` and its lines for the README. Run `scripts/screenshots.sh` for the pictures in the docs. The welcome does not mention Capture yet, on purpose: asking for Screen Recording in the first minute puts people off. Add it to a need in `Welcome.swift` if you disagree.
+Then run `scripts/screenshots.sh` for the pictures in the docs, and take **Capture** out of "Not tried by hand yet" in the README. The welcome does not mention Capture, on purpose: asking for Screen Recording in the first minute puts people off. Add it to a need in `Welcome.swift` if you disagree.
 
 ---
 

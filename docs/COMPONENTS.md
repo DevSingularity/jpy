@@ -374,13 +374,15 @@ The battery of your Bluetooth headphones, mouse, keyboard and more, with the low
 
 ![Capture](images/capture.jpg)
 
-Grab text out of a picture, a video or a slide, read a QR or bar code, or take a picture of an area, a window or the screen. You select with the selection macOS uses for its own screenshots. Text goes to the clipboard, and the notch shows the first words. A code is only shown, and a link in it opens when you click it. jpy leaves the notch and the Capture window out of its pictures.
+Grab text out of a picture, a video or a slide, read a QR or bar code, or take a picture of an area, a window or the screen. You select with the selection macOS uses for its own screenshots. Text goes to the clipboard, and the notch shows the first words. A code is only shown: you copy it or open its link with a click. jpy leaves the notch and the Capture window out of its pictures. Escape ends a selection, and so does asking for another one. One that nobody finishes ends after two minutes, or when the Mac locks.
 
-The last pictures stay on the tile. Click one to copy it, drag it out, or right-click it to grab its text or delete it. The picture made to read text or a code is deleted at once.
+The last pictures stay on the tile. Click one to copy it, drag it out, or right-click it to grab its text or delete it. If you keep fewer, jpy asks and then deletes the older ones. If the folder you chose is gone, the picture lands on your clipboard. The picture made to read text or a code is deleted at once.
+
+Kept pictures are in jpy's own folder, not encrypted. Only your account can open them, and Time Machine and jpy's backups leave them out. Grabbed text is a copy like any other, so the clipboard history keeps it.
 
 **Options:** what is on the tile, join lines that were only broken to fit, where pictures go (clipboard, shelf or a folder), PNG or JPEG, wait 3, 5 or 10 seconds first, include the pointer, how many pictures to keep, the camera sound, and a shortcut for each.
 
-**Needs:** Screen Recording. macOS asks the first time you capture, and jpy has to be opened again afterwards. After an update macOS can forget it while its list still shows jpy as allowed: remove jpy from the list, then add it again. Without it, press ⌃⇧⌘4, select, and Capture reads the text from the clipboard. All reading happens on this Mac.
+**Needs:** Screen Recording, which newer versions of macOS call Screen & System Audio Recording. macOS asks the first time you capture, and jpy has to be opened again afterwards. After an update macOS can forget it while its list still shows jpy as allowed: remove jpy from the list, then add it again. Without it, press ⌃⇧⌘4, select, and **Read it** in Capture reads the text from the clipboard. Now and then macOS may ask again whether jpy may still see the screen. All reading happens on this Mac.
 
 ---
 

@@ -9,6 +9,8 @@ struct CaptureView: View {
         Tile {
             if model.needsPermission {
                 CapturePermission(model: model)
+            } else if let problem = model.problem {
+                CaptureTrouble(problem: problem, model: model)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     CaptureBar(model: model)
@@ -24,11 +26,9 @@ struct CaptureView: View {
         if model.phase == .reading {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Loading text").font(.islandBody).foregroundStyle(Theme.secondary)
+                Text(model.last?.isPicture == true ? "Loading picture" : "Loading text").font(.islandBody).foregroundStyle(Theme.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let problem = model.problem {
-            CaptureTrouble(problem: problem, model: model)
         } else if let reading = model.reading {
             HStack(spacing: 18) {
                 CaptureReadingCard(reading: reading, model: model, isAlone: size == .half || !hasPictures)
