@@ -4,7 +4,8 @@ import PDFKit
 import Testing
 @testable import JPYKit
 
-@MainActor @Suite final class ShelfSmallerTests {
+/// One after another, because each starts an encoder and other tests measure time.
+@MainActor @Suite(.serialized) final class ShelfSmallerTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-small-\(UUID().uuidString)")
     private var made: URL { folder.appending(path: "Pictures/jpy") }
     private var work: URL { folder.appending(path: "work") }
@@ -75,7 +76,11 @@ import Testing
         head += little(176_400, 4) + little(4, 2) + little(16, 2) + Data("data".utf8) + little(bytes, 4)
         try head.write(to: url)
         let file = try FileHandle(forWritingTo: url)
-        if isNoise { try file.write(contentsOf: head + Data((0..<bytes).map { _ in UInt8.random(in: 0...255) })) } else { try file.truncate(atOffset: UInt64(head.count + bytes)) }
+        if isNoise {
+            var noise = Data(count: bytes)
+            noise.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+            try file.write(contentsOf: head + noise)
+        } else { try file.truncate(atOffset: UInt64(head.count + bytes)) }
         try file.close()
         return url
     }
