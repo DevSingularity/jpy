@@ -50,6 +50,9 @@ import Testing
     static let working: [Screen] = [
         panel("timer, setting") { $0.state.solo = .timer; $0.timer.cancelTimer() },
         panel("timer, setting, half") { $0.preferences.values.pages = [Page(left: .timer)]; $0.timer.cancelTimer(); $0.timer.isFocusing = true },
+        panel("timer, naming, half") { $0.preferences.values.pages = [Page(left: .timer, right: .notes)]; $0.timer.cancelTimer(); ($0.timer.isFocusing, $0.timer.isNaming) = (true, true) },
+        panel("timer, a round with a name") { $0.state.solo = .timer; $0.timer.startFocus(minutes: 25, on: "Quarterly report") },
+        panel("timer, a round that is not in the calendar") { $0.state.solo = .timer; $0.timer.showDemoEnd(of: .focus(minutes: 25), on: "Quarterly report"); $0.timer.keeper.failure = .refused },
         panel("timer, paused") { $0.state.solo = .timer; $0.timer.pauseTimer() },
         panel("stopwatch") { $0.state.solo = .timer; $0.timer.mode = .stopwatch },
         panel("clock list") { $0.state.solo = .clocks; $0.clocks.fullViewForNow = .list },

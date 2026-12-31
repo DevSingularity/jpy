@@ -71,23 +71,19 @@ private struct VoiceNotice: View {
             Image(systemName: "mic.slash.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.secondary)
             Text(problem.title).font(.islandTitle).lineLimit(1)
             Text(problem.message).font(.islandCaption).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
-            // Side by side they do not fit into half a page.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { buttons.fixedSize() }
-                VStack(spacing: 6) { buttons.fixedSize() }
+            HStack(spacing: 6) {
+                if let url = problem.settingsURL {
+                    Button("Open System Settings") { openURL(url); model.dismissVoiceProblem() }.buttonStyle(IslandButtonStyle())
+                } else {
+                    Button("Try again") { model.dismissVoiceProblem(); model.toggle(holding: state) }.buttonStyle(IslandButtonStyle())
+                }
+                Button(problem.instead == .steady ? "Scroll steadily" : problem.instead.title) { model.scroll(problem.instead, holding: state) }.buttonStyle(IslandButtonStyle(kind: .filled))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    @ViewBuilder private var buttons: some View {
-        if let url = problem.settingsURL {
-            Button("Open System Settings") { openURL(url); model.dismissVoiceProblem() }.buttonStyle(IslandButtonStyle())
-        } else {
-            Button("Try again") { model.dismissVoiceProblem(); model.toggle(holding: state) }.buttonStyle(IslandButtonStyle())
-        }
-        Button(problem.instead == .steady ? "Scroll steadily" : problem.instead.title) { model.scroll(problem.instead, holding: state) }.buttonStyle(IslandButtonStyle(kind: .filled))
     }
 }
 

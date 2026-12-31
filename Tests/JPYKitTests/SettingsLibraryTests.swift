@@ -43,7 +43,7 @@ import Testing
         }
         #expect([ActivityID.prompter, .devices, .tools].allSatisfy { $0.need?.question != nil })
         #expect(ActivityID.allCases.filter { $0.need == nil }.allSatisfy { $0.connectors.isEmpty })
-        #expect(ActivityID.pulls.need?.text.contains("GitHub") == true && ActivityID.timer.need == nil)
+        #expect(ActivityID.pulls.need?.text.contains("GitHub") == true && ActivityID.notes.need == nil)
     }
 
     @Test func aCardSaysWhereItIsInUse() {

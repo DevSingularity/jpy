@@ -98,7 +98,7 @@ enum SettingsIndex {
             ("Rain amount", "Millimeters, Inches, Unit"), ("Air quality index", "US AQI, European AQI"), ("Air quality data by CAMS", "Air quality, Attribution"),
         ]),
         (.component(.timer), [
-            ("Focus", "Pomodoro, Length"), ("Break", "Pomodoro, Length"), ("Long break", "Pomodoro, Rounds"), ("Long break length", ""), ("Start breaks by themselves", "Automatic"), ("Hold alerts during focus", "Do not disturb, Quiet, Notifications"), ("Add preset", ""),
+            ("Focus", "Pomodoro, Length"), ("Break", "Pomodoro, Length"), ("Long break", "Pomodoro, Rounds"), ("Long break length", ""), ("Start breaks by themselves", "Automatic"), ("Hold alerts during focus", "Do not disturb, Quiet, Notifications"), ("Keep rounds in your calendar", "Event, Log, History, Time tracking, Calendar"), ("Add preset", ""),
             ("Sound", "Alarm, Ring"), ("Beside the camera", "While closed, End time"),
         ]),
         (.component(.tasks), [

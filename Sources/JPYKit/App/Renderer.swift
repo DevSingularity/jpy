@@ -222,6 +222,17 @@ enum Renderer {
             scene("timer-idle", .timer) { $0.timer.cancelTimer() }
             scene("timer-focus-idle", .timer) { $0.timer.cancelTimer(); $0.timer.isFocusing = true; $0.preferences.values.timerOptions.presets = [FocusPreset(name: "Deep work", focus: 50, rest: 10), FocusPreset(name: "Short", focus: 15, rest: 3)] }
             scene("timer-focus", .timer) { $0.timer.showDemoRound(.focus(minutes: 25)) }
+            for (name, letters) in [("", "Quarterly report"), ("-long", "Steuererklärung für Donaudampfschifffahrtsgesellschaft vorbereiten")] {
+                scene("timer-named\(name)", .timer) { $0.timer.showDemoRound(.focus(minutes: 25), on: letters) }
+                scene("timer-named-hours\(name)", .timer) { $0.timer.showDemoRound(.focus(minutes: 90), on: letters, secondsLeft: 3899) }
+                scene("timer-named-over\(name)", .timer) { $0.timer.showDemoEnd(of: .focus(minutes: 25), on: letters) }
+                scene("timer-named-unwritten\(name)", .timer) { $0.timer.showDemoEnd(of: .focus(minutes: 25), on: letters); $0.timer.keeper.failure = .refused }
+                scene("timer-named-idle\(name)", .timer) { $0.timer.cancelTimer(); ($0.timer.isFocusing, $0.timer.name) = (true, letters) }
+                scene("timer-naming\(name)", .timer) { $0.timer.cancelTimer(); ($0.timer.isFocusing, $0.timer.isNaming, $0.timer.name) = (true, true, name.isEmpty ? "" : letters) }
+            }
+            scene("timer-named-next", .timer) { $0.timer.showDemoEnd(of: .rest(minutes: 5), on: "Quarterly report") }
+            scene("timer-break-unwritten", .timer) { $0.timer.showDemoRound(.rest(minutes: 5)); $0.timer.keeper.failure = .noAccess }
+            scene("timer-named-mono", .timer) { $0.preferences.values.appearanceOptions = Look.mono.options; $0.timer.cancelTimer(); ($0.timer.isFocusing, $0.timer.name) = (true, "Quarterly report") }
             scene("timer-break", .timer) { $0.timer.showDemoRound(.rest(minutes: 5)) }
             scene("timer-over", .timer) { $0.timer.showDemoEnd(of: nil) }
             scene("timer-break-over", .timer) { $0.timer.showDemoEnd(of: .rest(minutes: 5)) }
@@ -431,6 +442,13 @@ enum Renderer {
                 }
             }
         }
+        for isOver in [true, false] {
+            island("closed-named-\(isOver ? "over" : "round")", height: 60) {
+                ($0.preferences.values.compactOrder, $0.preferences.values.timerOptions.closedText) = ([.timer], .nameAndTime)
+                if isOver { $0.timer.showDemoEnd(of: .focus(minutes: 25), on: "Quarterly report") } else { $0.timer.showDemoRound(.focus(minutes: 25), on: "Quarterly report") }
+            }
+        }
+        renderRoundCalendar(to: folder)
         renderMeetingAlert(to: folder)
         renderShortcuts(to: folder)
         renderGeneral(to: folder)
@@ -682,6 +700,18 @@ enum Renderer {
             services.preferences.values.prompterOptions.scrolling = scrolling
             write(Form { PrompterSettings(model: services.prompter, preferences: services.preferences) }.formStyle(.grouped).frame(width: 540, height: 900).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
                   size: CGSize(width: 540, height: 900), to: folder.appending(path: "scrolling-\(scrolling).png"))
+        }
+    }
+
+    /// What Settings says about the calendar for rounds, for each answer of macOS.
+    private static func renderRoundCalendar(to folder: URL) {
+        for (name, access, failure) in [("off", nil, nil), ("adds", .writeOnly, nil), ("chooses", .granted, nil), ("asks", .notAsked, nil), ("denied", .denied, nil), ("failed", .granted, .calendarGone)] as [(String, CalendarAccess?, RoundFailure?)] {
+            let keeper = RoundKeeper(SampleRoundCalendar(answer: access ?? .notAsked))
+            keeper.failure = failure
+            var options = TimerOptions()
+            (options.keepsRounds, options.roundCalendar) = (access != nil, access != .granted ? nil : failure == nil ? "Focus" : "Gone")
+            write(Form { RoundCalendarSettings(keeper: keeper, options: .constant(options)) }.formStyle(.grouped).frame(width: 540, height: 220)
+                .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark), size: CGSize(width: 540, height: 220), to: folder.appending(path: "round-calendar-\(name).png"))
         }
     }
 

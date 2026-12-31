@@ -121,7 +121,7 @@ These are all the places it keeps something:
 | Where | What |
 |---|---|
 | `~/Library/Application Support/jpy` | Notes, unless you choose a folder for them, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, drafts of both, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
-| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, the result of your last speed test, and small things such as the last update check |
+| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, the running timer with the name of its focus round, how fast your devices use their battery, the result of your last speed test, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
@@ -134,7 +134,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 
 | Permission | Used for |
 |---|---|
-| Calendar | Showing your events and adding the ones you type |
+| Calendar | Showing your events and adding the ones you type. Timer needs it only if you keep focus rounds in your calendar, and then only to add events |
 | Reminders | Showing, adding, moving and completing tasks |
 | Camera | Mirror, only while it is on |
 | Microphone | Teleprompter, only when it moves while you speak or follows your voice, on this Mac |
