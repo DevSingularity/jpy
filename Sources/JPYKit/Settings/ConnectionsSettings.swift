@@ -24,7 +24,7 @@ struct ConnectorRow: View {
     let connections: Connections
     @State var isEditing = false
     @State var failure: String?
-    @State private var isAsking = false
+    @State private var asking: Task<Void, Never>?
     @State private var input = ""
     @State private var note: String?
     @Environment(\.openURL) private var openURL
@@ -87,31 +87,34 @@ struct ConnectorRow: View {
         }
     }
 
+    private var isAsking: Bool { asking != nil }
     private var usesCLI: Bool { connector == .github && connections.usesGitHubCLI }
 
     private var cliLogin: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Or use the login that GitHub CLI already has. It can also change your repositories, but jpy only reads. jpy never saves it, and asks for it again after each start.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button(isAsking ? "Asking GitHub CLI" : "Use my GitHub CLI login") { Task { await useCLI() } }.disabled(isAsking)
+            Button(isAsking ? "Asking GitHub CLI" : "Use my GitHub CLI login") { asking = Task { await useCLI() } }.disabled(isAsking)
         }
         .padding(.top, 4)
     }
 
     private func useCLI() async {
-        (isAsking, failure) = (true, nil)
-        defer { isAsking = false }
-        do {
-            try await connections.connectGitHubCLI()
-            if isEditing { toggleEditor() }
-        } catch is CancellationError {} catch {
-            failure = ((error as? GitHubCLI.Failure) ?? .noAnswer).text
-        }
+        failure = nil
+        var problem: (any Error)?
+        do { try await connections.connectGitHubCLI() } catch { problem = error }
+        // After Cancel another one may be asking already.
+        guard !Task.isCancelled else { return }
+        asking = nil
+        if problem == nil, isEditing { toggleEditor() }
+        if let problem, !(problem is CancellationError) { failure = ((problem as? GitHubCLI.Failure) ?? .noAnswer).text }
     }
 
     private var trimmed: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func toggleEditor() {
+        asking?.cancel()
+        asking = nil
         isEditing.toggle()
         input = ""
         failure = nil

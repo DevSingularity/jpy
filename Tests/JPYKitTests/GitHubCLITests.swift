@@ -123,6 +123,18 @@ import Testing
         #expect(store.secret(for: .github) == nil)
     }
 
+    @MainActor @Test func cancelWhileItIsAskedConnectsNothing() async throws {
+        let standIn = try StandIn("")
+        try standIn.answer("while [ ! -e '\(standIn.folder.path)/go' ]; do sleep 0.02; done; echo gho_fixture")
+        let connections = Connections(store: MemorySecretStore(), defaults: nil, cli: standIn.cli)
+        let asking = Task { try await connections.connectGitHubCLI() }
+        try await eventually("asked") { standIn.calls.count == 1 }
+        asking.cancel()
+        try Data().write(to: standIn.folder.appending(path: "go"))
+        _ = await asking.result
+        #expect(connections.connected.isEmpty && !connections.usesGitHubCLI)
+    }
+
     /// Right after a login the Mac can be too busy to answer. That passes by itself, so Settings asks for nothing and jpy tries again.
     @Test func aToolThatGivesNoAnswerIsNotALoginThatIsOver() {
         #expect(!PullFailure.cli(.noAnswer).needsLogin)

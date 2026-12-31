@@ -139,9 +139,9 @@ final class Connections {
 
     /// Connects when the tool has a login. Throws a `GitHubCLI.Failure` otherwise.
     func connectGitHubCLI() async throws {
-        let asked = revision, token = try await askGitHubCLI()
-        // Somebody pasted a token in the meantime.
-        guard asked == revision else { throw CancellationError() }
+        let token = try await askGitHubCLI()
+        // Somebody pressed Cancel or pasted a token in the meantime.
+        guard !Task.isCancelled, !connected.contains(.github) else { throw CancellationError() }
         cache[.github] = token
         usesGitHubCLI = true
         change { $0.insert(.github) }
