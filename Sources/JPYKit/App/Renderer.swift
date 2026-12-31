@@ -454,6 +454,7 @@ enum Renderer {
         renderGeneral(to: folder)
         renderLibrary(to: folder)
         renderShortcutSettings(to: folder)
+        renderConnections(to: folder)
         renderSetups(to: folder)
         let search = demoServices()
         search.preferences.values.searchHandles = [QuickHandle(id: "app:/System/Applications/Mail.app", name: "Mail", keyword: "m", shortcut: HotKey(keyCode: 46, modifiers: [.control, .option]))]
@@ -515,6 +516,40 @@ enum Renderer {
     }
 
     /// The cards, what a search finds, one up close, and the row of colours, in every look and also on a light Mac.
+    private static func renderConnections(to folder: URL) {
+        // Any program that is there. Nothing here runs it.
+        let cli = GitHubCLI(places: [URL(filePath: "/usr/bin/true")])
+        func row(_ name: String, _ service: ConnectorID, failure: String? = nil) {
+            let connections = Connections(store: MemorySecretStore(), defaults: nil, cli: cli)
+            for isDark in [true, false] {
+                write(Form { ConnectorRow(connector: service, connections: connections, isEditing: true, failure: failure) }.formStyle(.grouped)
+                    .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, isDark ? .dark : .light),
+                      size: CGSize(width: 560, height: 300), to: folder.appending(path: "connect-\(name)\(isDark ? "" : "-light").png"), isDark: isDark)
+            }
+        }
+        for isHalf in [true, false] {
+            let services = demoServices()
+            services.tasks.showDemoTickTick()
+            services.preferences.values.pages = [Page(left: .tasks, right: isHalf ? .timer : nil)]
+            services.state.phase = .open
+            write(NotchRootView(services: services).frame(width: 760, height: 240).background(alignment: .top) { Desktop() },
+                  size: CGSize(width: 760, height: 240), to: folder.appending(path: "tasks-ticktick\(isHalf ? "-half" : "").png"))
+        }
+        row("github", .github)
+        row("ticktick", .ticktick)
+        row("github-failed", .github, failure: GitHubCLI.Failure.noLogin.text)
+        for isHalf in [true, false] {
+            for (name, failure) in [("cli", PullFailure.cli(.noLogin)), ("cli-old", .cli(.tooOld))] {
+                let services = demoServices()
+                services.pulls.showDemo(failure)
+                services.preferences.values.pages = [Page(left: .pulls, right: isHalf ? .timer : nil)]
+                services.state.phase = .open
+                write(NotchRootView(services: services).frame(width: 760, height: 240).background(alignment: .top) { Desktop() },
+                      size: CGSize(width: 760, height: 240), to: folder.appending(path: "pulls-\(name)\(isHalf ? "-half" : "").png"))
+            }
+        }
+    }
+
     private static func renderLibrary(to folder: URL) {
         func scene(_ name: String, size: CGSize, isDark: Bool = true, @ViewBuilder _ content: () -> some View) {
             let view = content().frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))

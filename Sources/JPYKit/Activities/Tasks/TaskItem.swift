@@ -57,11 +57,13 @@ struct TaskItem: Identifiable, Equatable, Sendable {
     var note: String?
     /// Not for today: due in the next seven days, or without a date.
     var isAhead = false
+    /// False when the service cannot say where a finished task goes back to.
+    var knowsStateBefore = true
 
     var id: String { "\(source.rawValue)/\(key)" }
 
-    /// False once a repeating task has moved on, or when the state before is unknown.
-    var canReopen: Bool { !isRepeating && (source != .linear || workflow != nil) }
+    /// A repeating task has moved on to its next date.
+    var canReopen: Bool { !isRepeating && knowsStateBefore }
     /// A repeating task follows its own rule, which a new date would break or shift.
     var canMove: Bool { due != nil && !isRepeating }
 
@@ -72,7 +74,7 @@ struct TaskItem: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A Reminders list, a Todoist project or a Linear team.
+/// A list, a project or a team.
 struct TaskPlace: Identifiable, Equatable, Sendable {
     var source: ConnectorID
     /// The service's own identifier.
@@ -83,10 +85,10 @@ struct TaskPlace: Identifiable, Equatable, Sendable {
     var isDefault = false
     /// Linear leaves new issues unassigned otherwise.
     var assignee: String?
+    /// False where due dates have no time.
+    var keepsTime = true
 
     var id: String { Self.id(source, key) }
-    /// Linear due dates have no time.
-    var keepsTime: Bool { source != .linear }
 
     static func id(_ source: ConnectorID, _ key: String) -> String { "\(source.rawValue)/\(key)" }
 }

@@ -1,5 +1,9 @@
 import EventKit
 
+extension ConnectorID {
+    static let reminders = ConnectorID(rawValue: "reminders", title: "Reminders", symbol: "checklist", summary: "Your Apple Reminders lists.", method: .system, component: .tasks)
+}
+
 enum RemindersAccess: Equatable, Sendable {
     case notAsked, denied, restricted, granted
 }

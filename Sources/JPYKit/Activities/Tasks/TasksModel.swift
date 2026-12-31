@@ -145,7 +145,7 @@ final class TasksModel: ActivityModel {
     // MARK: What the view shows
 
     var connected: [ConnectorID] {
-        demoSources ?? (access == .granted ? [.reminders] : []) + [.todoist, .linear].filter(connections.connected.contains)
+        demoSources ?? (access == .granted ? [.reminders] : []) + ConnectorID.allCases.filter { $0.tasks != nil && connections.connected.contains($0) }
     }
 
     var phase: Phase {
@@ -300,7 +300,7 @@ final class TasksModel: ActivityModel {
     }
 
     private func connectionsChanged() {
-        for id in [ConnectorID.todoist, .linear] {
+        for id in ConnectorID.allCases where id.tasks != nil {
             loads.removeValue(forKey: id)?.cancel()
             loading.remove(id)
             (failures[id], loadedAt[id]) = (nil, nil)
@@ -395,9 +395,9 @@ final class TasksModel: ActivityModel {
     }
 
     private func source(_ id: ConnectorID) throws -> any TaskSource {
-        if id == .reminders { return reminders }
+        guard let connect = id.tasks else { return reminders }
         guard let token = connections.token(for: id) else { throw TaskFailure.missingToken }
-        return id == .linear ? LinearSource(token: token, transport: transport) : TodoistSource(token: token, transport: transport)
+        return connect(token, transport)
     }
 
     /// Open tasks for Search. Reminders is read on this Mac when its list is old. The others are only shown when they are already loaded.
@@ -778,10 +778,21 @@ final class TasksModel: ActivityModel {
 
 extension TasksModel {
     func loadDemo() {
-        demoSources = [.reminders, .todoist, .linear]
         access = .granted
         let day = calendar.date(from: DateComponents(year: 2026, month: 3, day: 11)) ?? now
         now = calendar.date(bySettingHour: 10, minute: 12, second: 0, of: day) ?? day
         lists = TasksDemo.lists(on: day, calendar: calendar)
+        demoSources = ConnectorID.allCases.filter { lists[$0] != nil }
+    }
+
+    /// One service with more tasks than it hands out at once, and long names.
+    func showDemoTickTick() {
+        let place = TaskPlace(source: .ticktick, key: "inbox", title: "Eingang", isDefault: true)
+        let titles = ["Steuererklärung für das vergangene Jahr abgeben", "Geburtstagsgeschenk für Großmutter besorgen", "Zahnarzttermin bestätigen", "Paket abholen"]
+        let items = titles.enumerated().map { index, title in
+            TaskItem(source: .ticktick, key: title, title: title, due: index == 0 ? .day(now.addingTimeInterval(-86_400)) : .time(now.addingTimeInterval(Double(index) * 5400)),
+                     priority: index == 0 ? .high : .none, place: place.id)
+        }
+        (lists, demoSources) = ([.ticktick: TaskList(items: items, places: [place], hasMore: true)], [.ticktick])
     }
 }

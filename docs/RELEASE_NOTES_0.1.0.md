@@ -28,7 +28,7 @@ jpy has no server, no account and no analytics. Your things stay on your Mac. Th
 ## Good to know
 
 - This is an early version.
-- Not tried with a real account yet: Todoist, Linear and GitHub.
+- Not tried with a real account yet: Todoist, TickTick, Linear and GitHub.
 - Not tried by hand yet: the teleprompter following your voice, and the camera in Mirror.
 - After an update, macOS forgets that jpy may use Accessibility. Remove jpy from that list and add it again. jpy tells you when this happens.
 - jpy never updates itself. **Check for updates** in Settings opens the page with the new version.

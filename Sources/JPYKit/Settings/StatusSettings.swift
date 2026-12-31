@@ -77,6 +77,7 @@ struct StatusSettings: View {
         case .forgotten: AccessMemory.explanation
         case .copiesBlocked: "Keeps what you copy. Without it, the clipboard history stays empty."
         case .shortcutsTaken: "Another app has the same keys, so jpy does not get them."
+        case .refused(.github) where services.connections.usesGitHubCLI: "jpy could not use your GitHub CLI login. Run gh auth login in Terminal, and your pull requests come back."
         case .refused(let service): "\(service.title) does not accept your token any more. Replace it, and your things come back."
         case .loginBlocked: "macOS does not open jpy yet. Turn on jpy under Login Items."
         }

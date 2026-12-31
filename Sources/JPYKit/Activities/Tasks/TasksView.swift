@@ -67,7 +67,8 @@ private struct TasksConnectNotice: View {
 
     private var message: String {
         let place = model.openConnections == nil ? "in Settings, Connections" : "in Connections"
-        return model.canAskForReminders ? "Start with Reminders, or connect\nTodoist or Linear \(place)." : "You can also connect Todoist or\nLinear \(place)."
+        let others = ActivityID.tasks.connectors.filter { $0.tasks != nil }.map(\.title).spokenList(.or)
+        return model.canAskForReminders ? "Start with Reminders, or connect\n\(others) \(place)." : "You can also connect\n\(others) \(place)."
     }
 }
 

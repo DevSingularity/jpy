@@ -97,8 +97,20 @@ struct PullsView: View {
                actionTitle: action, action: model.openConnections)
     }
 
+    private func loginNotice(_ message: String) -> Notice {
+        Notice(symbol: "exclamationmark.circle", title: "Could not sign in to GitHub", message: message, actionTitle: "Try again", action: model.retry)
+    }
+
     private func failureNotice(_ failure: PullFailure) -> Notice {
         switch failure {
+        case .cli(.notInstalled):
+            connectionNotice("Could not sign in to GitHub", GitHubCLI.Failure.notInstalled.text, action: "Open Connections")
+        case .cli(let failure):
+            loginNotice(failure.text)
+        case .badToken where model.usesCLI:
+            loginNotice("Your GitHub CLI login is over. Run gh auth login in Terminal.")
+        case .missingRights where model.usesCLI:
+            connectionNotice("GitHub access needed", "Your GitHub CLI login cannot read pull requests in those repositories.", action: "Open Connections")
         case .badToken:
             connectionNotice("Could not sign in to GitHub", "Replace your GitHub token in Connections.", action: "Open Connections")
         case .missingRights:

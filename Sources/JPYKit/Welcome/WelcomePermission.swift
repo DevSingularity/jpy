@@ -46,7 +46,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         switch self {
         case .accessibility where status == .denied: AppAccess.system.howTo
         case .calendar: "Shows your events and adds the ones you type. Without it, Calendar stays empty."
-        case .reminders: "Shows today's reminders and ticks them off. You can use Todoist or Linear instead."
+        case .reminders: "Shows today's reminders and ticks them off. You can use \(ActivityID.tasks.connectors.filter { $0.tasks != nil }.map(\.title).spokenList(.or)) instead."
         case .camera: "Mirror shows your picture. The camera is on only while you look at it."
         case .accessibility where values.replacesSystemAlerts: "Shows volume and brightness in the notch instead of the display of macOS. Without it, both show."
         case .accessibility:

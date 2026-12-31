@@ -13,4 +13,4 @@ The tests cover what a machine can prove. These ten things need a person at a re
 9. **Teleprompter by voice:** choose **Follow my voice**, allow the microphone and speech recognition, read aloud and stop halfway, and the script should keep up with you and wait when you stop.
 10. **Teleprompter in any language:** choose **Move while I speak**, allow the microphone, read a few sentences and stop, and the script should start softly, go on through short pauses and wait when you are silent.
 11. **Apple Shortcuts:** type the name of a harmless one in Search and press Return, and a note beside the camera should say how it went. Run a long one and press Return on it again, and it should stop.
-12. **Accounts:** connect Todoist, Linear or GitHub, and your own tasks or pull requests should appear, and a Todoist task you tick off in jpy should be done there too.
+12. **Accounts:** connect Todoist, TickTick, Linear or GitHub, and your own tasks or pull requests should appear, and a Todoist or TickTick task you tick off in jpy should be done there too.

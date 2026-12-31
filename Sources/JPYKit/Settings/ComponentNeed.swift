@@ -12,12 +12,12 @@ extension ActivityID {
     var need: ComponentNeed? {
         switch self {
         case .calendar: ComponentNeed(text: "Needs Calendar.", question: "macOS asks when you press Allow calendar access.")
-        case .tasks: ComponentNeed(text: "Needs Reminders, Todoist or Linear.", question: "macOS asks when you press Use Reminders.")
+        case .tasks: ComponentNeed(text: "Needs \(connectors.map(\.title).spokenList(.or)).", question: "macOS asks when you press Use Reminders.")
         case .mirror: ComponentNeed(text: "Needs the camera.", question: "macOS asks when you press Start.")
         case .windows: ComponentNeed(text: "Needs \(AppAccess.system.name).", question: "macOS asks when you press Allow access.")
         case .prompter: ComponentNeed(text: "Needs the microphone only to move with your voice.", question: "macOS asks when you choose that.")
         case .weather: ComponentNeed(text: "Needs the internet.")
-        case .pulls: ComponentNeed(text: "Needs a GitHub token.")
+        case .pulls: ComponentNeed(text: "Needs a GitHub token, or the login of GitHub CLI.")
         case .agents: ComponentNeed(text: "Needs Codex or Claude Code on this Mac.")
         case .script: ComponentNeed(text: "Needs a command of your own.")
         case .clipboard: ComponentNeed(text: "Needs \(AppAccess.system.name) only to paste for you.")

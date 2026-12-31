@@ -38,7 +38,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **Calendar** | Your week, the next event, and a button to join the call |
 | **Weather** | Now and the coming hours or days, for any city |
 | **Timer** | Timer, stopwatch and focus rounds |
-| **Tasks** | Today's list from Reminders, Todoist and Linear |
+| **Tasks** | Today's list from Reminders, Todoist, TickTick and Linear |
 | **Clocks** | Other time zones, and a time that suits both sides |
 | **Notes** | Quick notes and checklists |
 | **Countdowns** | The days until a date, or since one |
@@ -108,8 +108,9 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 | `air-quality-api.open-meteo.com` | You turned on air quality, and Weather is on screen | The same coordinates |
 | `geocoding-api.open-meteo.com` | You search for a city | The text you typed |
 | `api.todoist.com` | You connected Todoist | Your token, filters, and the tasks you add, complete or move |
+| `api.ticktick.com` | You connected TickTick | Your token, dates to look between, and the tasks you add, complete or move |
 | `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add, complete or move |
-| `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token, and searches for your pull requests, with the owners and repositories you named |
+| `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token or the login of GitHub CLI, and searches for your pull requests, with the owners and repositories you named |
 | `mensura.cdn-apple.com` | You press **Start** or **Test again** in System's speed test, or run "speed test" from Search or a shortcut | Data without a meaning, back and forth for up to a minute, by a tool that macOS brings along. It is a server of Apple, and it can send the test to another one nearby |
 | `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
 | `www.ecb.europa.eu` | The first time each day you ask Search for a currency, and again if that failed | Nothing about you or your question, only a request for the exchange rates of the day |
@@ -122,7 +123,7 @@ These are all the places it keeps something:
 |---|---|
 | `~/Library/Application Support/jpy` | Notes, unless you choose a folder for them, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, drafts of both, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
 | `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, the running timer with the name of its focus round, how fast your devices use their battery, the result of your last speed test, and small things such as the last update check |
-| Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
+| Keychain, `dev.devsingularity.jpy` | Your Todoist, TickTick, Linear and GitHub tokens. If you use the login of GitHub CLI, jpy keeps it in memory only and saves it nowhere |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
 
@@ -149,7 +150,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 - Not notarized, and no Homebrew.
 - No music controls and no notifications from other apps.
 - No screen capture.
-- **Not tried with a real account yet:** Todoist, Linear and GitHub. They are tested with made-up answers only.
+- **Not tried with a real account yet:** Todoist, TickTick, Linear and GitHub, and the login of GitHub CLI. They are tested with made-up answers only.
 - **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, and the camera in Mirror. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
 
 [docs/ROADMAP.md](docs/ROADMAP.md) says what comes next and why.

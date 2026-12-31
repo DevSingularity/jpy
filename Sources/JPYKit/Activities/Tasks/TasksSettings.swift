@@ -59,7 +59,7 @@ struct TasksSettings: View {
                     if let open = model.openConnections { Button("Connections", action: open) }
                 }
             }
-        } header: { Text("Lists") } footer: { SectionNote("Tasks come from Reminders, Todoist and Linear.") }
+        } header: { Text("Lists") } footer: { SectionNote("Tasks come from \(ActivityID.tasks.connectors.map(\.title).spokenList(.and)).") }
     }
 
     private var lists: some View {
