@@ -113,8 +113,8 @@ import Testing
             try await eventually("the marker arrived") { path("Marker.txt", on: model) != folder.appending(path: "Marker.txt").path }
 
             for (name, data) in before {
-                let path = try #require(path(name, on: model), "\(name) left the shelf after \(mishap)")
-                #expect(FileManager.default.contents(atPath: path) == data, "\(name) after \(mishap)")
+                let place = try #require(path(name, on: model), "\(name) left the shelf after \(mishap)")
+                #expect(FileManager.default.contents(atPath: place) == data, "\(name) after \(mishap)")
             }
             model.setVisible(true)
             model.setVisible(false)
