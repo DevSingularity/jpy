@@ -199,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ("menu bar icon", { [self] in if report == nil { installStatusItem() } }),
             ("menu", { [self] in installMainMenu() }),
             ("access checked", { if !isDemo { AccessMemory.shared.refresh() } }),
+            ("rests removed", { [services] in if !isDemo { Task { await services.shelf.smaller.tidy() } } }),
         ]
         Task {
             for (name, step) in steps {

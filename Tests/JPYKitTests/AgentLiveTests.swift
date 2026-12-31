@@ -154,6 +154,25 @@ struct AgentLiveTests {
         #expect(try await stage.run(ask()) == "")
     }
 
+    /// Heard while the main thread was busy with switching it off.
+    @Test func aReportOnItsWayDoesNotOutliveListening() async throws {
+        let stage = Stage()
+        defer { stage.end() }
+        stage.live.start()
+        let process = Process(), input = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", stage.helper.command(for: .claude)]
+        process.standardInput = input
+        try process.run()
+        try input.fileHandleForWriting.write(contentsOf: Data(ask().utf8))
+        try input.fileHandleForWriting.close()
+        process.waitUntilExit()
+        stage.live.stop()
+        // Everything that was on its way to the main thread is there before this.
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        #expect(stage.live.sessions.isEmpty && stage.sounds == 0)
+    }
+
     @Test func aCrashedAppLeavesNothingInTheWay() async throws {
         let stage = Stage()
         defer { stage.end() }

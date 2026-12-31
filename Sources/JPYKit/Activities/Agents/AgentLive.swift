@@ -54,7 +54,8 @@ final class AgentLive {
         guard socket == nil else { return }
         // The main queue keeps their order, which separate tasks would not promise.
         let socket = AgentSocket(path: helper.socket.path) { [weak self] event in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.receive(event) } }
+            // One can still be on its way here when jpy stops listening, and nobody would take it off the list again.
+            DispatchQueue.main.async { MainActor.assumeIsolated { if self?.isListening == true { self?.receive(event) } } }
         }
         do {
             try helper.install()

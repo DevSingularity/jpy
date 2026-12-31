@@ -99,6 +99,19 @@ private let monitor = NotchDisplay(id: 2, frame: CGRect(x: 1470, y: -200, width:
         #expect(services.offer(in: [item]) == nil, "Fourteen minutes late")
     }
 
+    /// It can wait for hours, and then nobody would see Join or Break.
+    @MainActor @Test func aWaitingSessionLeavesTheFrontToACallAndTheEndOfATimer() {
+        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+        services.loadDemo()
+        services.preferences.values.compactOrder = [.agents, .calendar, .timer]
+        services.agents.showDemoWaiting()
+        #expect(services.compactItems.map(\.activity) == [.agents, .calendar, .timer], "Before a countdown and the next event")
+        services.timer.showDemoEnd(of: .focus(minutes: 25))
+        #expect(services.compactItems.prefix(2).map(\.activity) == [.timer, .agents] && services.offer(in: services.compactItems)?.title == "Break")
+        services.calendar.showDemoCall(minutesLate: 0)
+        #expect(services.compactItems.map(\.activity) == [.calendar, .timer, .agents] && services.offer(in: services.compactItems)?.title == "Join")
+    }
+
     @MainActor @Test func aBreakOrTheNextRoundIsOneClickAway() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()

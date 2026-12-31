@@ -73,7 +73,11 @@ final class TimerModel: ActivityModel {
     }
 
     var compact: CompactItem? {
-        if let ended { return item("Done", symbol: "bell.fill", leading: endedName(run(at: ended))) }
+        if let ended {
+            var done = item("Done", symbol: "bell.fill", leading: endedName(run(at: ended)))
+            done.needsAttention = true
+            return done
+        }
         if let next = running.first {
             let run = run(at: next), left = "\(TimerFormat.spoken(run.secondsLeft(at: now))) left", more = running.count - 1
             // With several, a time alone does not say which one it is.
