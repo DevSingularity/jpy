@@ -20,7 +20,7 @@ import Testing
         .component(.clocks): ["New York", "London", "Tokyo"],
         .component(.countdown): ["Lisbon", "Version 2 launch", "Maya's birthday", "Morning runs"],
         .component(.clipboard): ["Passwords", "Keychain Access", "1Password", "Bitwarden"],
-        .component(.script): ["Disk space", "Git status", "Visitors", "Battery health", "card"],
+        .component(.script): ["Disk space", "Git status", "Visitors", "Battery health", "card", "scripts for xbar and SwiftBar"],
         .component(.windows): Set(WindowAction.allCases.map(\.title)),
         .shortcuts: Set((1...40).map { "\($0) without a shortcut" }),
         .alerts: ["Open Devices"],
