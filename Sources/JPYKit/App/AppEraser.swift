@@ -16,7 +16,7 @@ struct AppEraser {
         var left = removeHooks().map { "jpy’s lines in \($0.path)" }
         left += removeFolders().map { "the folder \($0.path)" }
         let tokens = ConnectorID.allCases.filter { (try? secrets.setSecret(nil, for: $0)) == nil }
-        if !tokens.isEmpty { left.append("the token for \(tokens.map(\.title).formatted(.list(type: .and))), in Keychain Access under dev.devsingularity.jpy") }
+        if !tokens.isEmpty { left.append("the token for \(tokens.map(\.title).spokenList(.and)), in Keychain Access under dev.devsingularity.jpy") }
         do { try removeLoginItem() } catch { left.append("the login item, in System Settings under General") }
         clearDefaults()
         return left
@@ -64,7 +64,7 @@ struct AppEraser {
         live(accounts: accounts).erase { left in
             let alert = NSAlert()
             alert.messageText = "Some things are still there"
-            alert.informativeText = "jpy could not remove \(left.formatted(.list(type: .and))). Remove it by hand."
+            alert.informativeText = "jpy could not remove \(left.spokenList(.and)). Remove it by hand."
             alert.addButton(withTitle: "Quit")
             alert.runModal()
         }

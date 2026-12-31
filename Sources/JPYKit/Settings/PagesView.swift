@@ -303,7 +303,7 @@ struct PagesView: View {
     }
 
     private func number(_ id: Page.ID) -> Int { (values.pages.firstIndex { $0.id == id } ?? 0) + 1 }
-    private func name(_ page: Page) -> String { [page.left, page.right].compactMap { $0?.title }.formatted(.list(type: .and)) }
+    private func name(_ page: Page) -> String { [page.left, page.right].compactMap { $0?.title }.spokenList(.and) }
 
     // MARK: Menus
 

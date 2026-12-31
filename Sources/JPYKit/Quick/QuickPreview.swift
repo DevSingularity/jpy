@@ -65,7 +65,7 @@ struct QuickPreview: View {
         if link.sendsCopy, !query.isEmpty || link.blanks.isEmpty { return "\(model.preview(link, query))\nWith what you copied." }
         if link.isFile { return [link.address, link.app.map { "Opens in \($0)." }].compactMap { $0 }.joined(separator: "\n") }
         if link.opensApp { return "Opens another app, not a website." }
-        if query.isEmpty, !link.isOnlyQuery, link.takesQuery { return "Return asks for \(link.blanks.map { $0.title.lowercased() }.formatted(.list(type: .and)))." }
+        if query.isEmpty, !link.isOnlyQuery, link.takesQuery { return "Return asks for \(link.blanks.map { $0.title.lowercased() }.spokenList(.and))." }
         guard query.isEmpty, link.takesQuery, !link.keyword.isEmpty else { return link.url(for: "")?.host() ?? link.address }
         return "Type \(link.keyword) and what to look for."
     }

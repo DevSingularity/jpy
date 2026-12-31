@@ -206,7 +206,7 @@ struct SetupReviewSheet: View {
         .frame(width: 460, height: 480)
     }
 
-    private func titles(_ list: [ActivityID]) -> String { list.isEmpty ? "None" : list.map(\.title).formatted(.list(type: .and)) }
+    private func titles(_ list: [ActivityID]) -> String { list.isEmpty ? "None" : list.map(\.title).spokenList(.and) }
     private func options(_ count: Int) -> String { count == 1 ? "1 option" : "\(count) options" }
 
     private func finish(_ switches: Bool) {
@@ -230,7 +230,7 @@ private struct ArrangementStrip: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(values.pages.map { [$0.left, $0.right].compactMap { $0?.title }.formatted(.list(type: .and)) }.joined(separator: ", "))
+        .accessibilityLabel(values.pages.map { [$0.left, $0.right].compactMap { $0?.title }.spokenList(.and) }.joined(separator: ", "))
     }
 }
 
