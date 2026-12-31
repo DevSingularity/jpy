@@ -38,6 +38,14 @@ struct AudioOutput {
         mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain
     )
+    private static let dataSourceAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyDataSource, mScope: kAudioDevicePropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    private static let modelAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyModelUID, mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
 
     static var defaultDevice: AudioDeviceID? {
         var device = AudioDeviceID(kAudioObjectUnknown)
@@ -75,18 +83,66 @@ struct AudioOutput {
         (volumes + mutes).compactMap { AudioListener(object: device, address: $0, change: change) }
     }
 
+    var usesHeadphones: Bool {
+        let source = read(Self.dataSourceAddress, defaultValue: UInt32.zero)
+        if source == 0x6864_706e { return true }
+        if source == 0x6973_706b { return false }
+        if streamHasHeadphones { return true }
+        let model = read(Self.modelAddress, defaultValue: nil as Unmanaged<CFString>?) ?? nil
+        return Self.isHeadphoneOutput(source: source, model: model.map { $0.takeRetainedValue() as String })
+    }
+
+    static func isHeadphoneOutput(source: UInt32?, model: String?) -> Bool {
+        // The HAL uses 'hdpn' for an analog headphone port.
+        if source == 0x6864_706e { return true }
+        if source == 0x6973_706b { return false }
+        guard let model else { return false }
+        return ["airpods", "headphone", "headset", "earbud"].contains { model.localizedCaseInsensitiveContains($0) }
+    }
+
+    private var streamHasHeadphones: Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
+                                                  mScope: kAudioDevicePropertyScopeOutput,
+                                                  mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr,
+              size >= MemoryLayout<AudioStreamID>.stride else { return false }
+        var streams = [AudioStreamID](repeating: 0, count: Int(size) / MemoryLayout<AudioStreamID>.stride)
+        guard streams.withUnsafeMutableBytes({
+            AudioObjectGetPropertyData(device, &address, 0, nil, &size, $0.baseAddress!)
+        }) == noErr else { return false }
+
+        let terminal = AudioObjectPropertyAddress(mSelector: kAudioStreamPropertyTerminalType,
+                                                   mScope: kAudioObjectPropertyScopeGlobal,
+                                                   mElement: kAudioObjectPropertyElementMain)
+        return streams.contains { stream in
+            read(terminal, defaultValue: UInt32.zero, object: stream) == kAudioStreamTerminalTypeHeadphones
+        }
+    }
+
+    func observeHeadphoneSource(change: @escaping @MainActor () -> Void) -> AudioListener? {
+        AudioListener(object: device, address: Self.dataSourceAddress, change: change)
+    }
+
     func apply(_ key: MediaKey.Key, fine: Bool) -> Bool {
         guard !volumes.isEmpty, volumes.allSatisfy(isSettable), let state else { return false }
         if key == .mute { return setMute(!state.isMuted) }
+        let up = key == .volumeUp
+        return move(from: state, to: MediaKey.steppedLevel(state.level, up: up, fine: fine), unmutes: up)
+    }
 
+    func set(_ level: Double) -> Bool {
+        guard !volumes.isEmpty, volumes.allSatisfy(isSettable), let state else { return false }
+        return move(from: state, to: level, unmutes: level > 0)
+    }
+
+    private func move(from state: AudioState, to target: Double, unmutes: Bool) -> Bool {
         let old = volumes.compactMap { read($0, defaultValue: Float32.zero) }
         guard old.count == volumes.count else { return false }
-        let up = key == .volumeUp
-        let target = MediaKey.steppedLevel(state.level, up: up, fine: fine)
         let delta = Float32(target - state.level)
         let next = old.map { min(max($0 + delta, 0), 1) }
         guard writeAll(volumes, from: old, to: next) else { return false }
-        if up, state.isMuted, !setMute(false) {
+        if unmutes, state.isMuted, !setMute(false) {
             _ = writeAll(volumes, from: next, to: old)
             return false
         }
@@ -106,12 +162,12 @@ struct AudioOutput {
         return AudioObjectIsPropertySettable(device, &address, &settable) == noErr && settable.boolValue
     }
 
-    private func read<Value>(_ address: AudioObjectPropertyAddress, defaultValue: Value) -> Value? {
+    private func read<Value>(_ address: AudioObjectPropertyAddress, defaultValue: Value, object: AudioObjectID? = nil) -> Value? {
         var address = address
         var size = UInt32(MemoryLayout<Value>.size)
         var value = defaultValue
         let result = withUnsafeMutableBytes(of: &value) {
-            AudioObjectGetPropertyData(device, &address, 0, nil, &size, $0.baseAddress!)
+            AudioObjectGetPropertyData(object ?? device, &address, 0, nil, &size, $0.baseAddress!)
         }
         return result == noErr && size == MemoryLayout<Value>.size ? value : nil
     }

@@ -16,12 +16,16 @@ struct ShortcutsSettings: View {
             ForEach(GlobalAction.allCases) { recorder(.act($0)) }
             recorder(.pasteNext)
         } header: { Text("Do") } footer: {
-            SectionNote("The first four also work when their component is not in the notch, and cost nothing until you press them. Paste one after another starts with your newest copy, and each press pastes the one before it.")
+            SectionNote("All but the last also work when their component is not in the notch, and cost nothing until you press them. Paste one after another starts with your newest copy, and each press pastes the one before it.")
         }
         ShortcutGroup(title: "Move the front window", actions: WindowAction.allCases.map(HotKeyCenter.Action.window), quick: quick, preferences: preferences,
                       note: preferences.values.inUse.contains(.windows) ? nil : "They work once Windows is on a page or in the header.")
         ShortcutGroup(title: "Capture", actions: CaptureAction.allCases.map(HotKeyCenter.Action.capture), quick: quick, preferences: preferences,
                       note: preferences.values.inUse.contains(.capture) ? nil : "They work once Capture is on a page or in the header.")
+        let results = preferences.values.shortcutActions.filter { if case .result = $0 { true } else { false } }
+        if !results.isEmpty {
+            ShortcutGroup(title: "Results of Search", actions: results, quick: quick, preferences: preferences, note: "Press Command K on a result in Search to add one.")
+        }
         ShortcutGroup(title: "Open in a window", actions: ActivityID.library.map(HotKeyCenter.Action.component), quick: quick, preferences: preferences,
                       note: "Press again to close the window. The component does not need a place in the notch.")
         Section {

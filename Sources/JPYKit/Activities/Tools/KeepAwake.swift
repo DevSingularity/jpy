@@ -66,10 +66,12 @@ final class KeepAwake {
     }
 
     struct Session: Equatable {
-        /// nil when a reason ends it.
+        /// nil when a time of day or a reason ends it.
         var span: Span?
         var end: Date?
         var reason: Reason?
+        /// How long it was at the start, for one until a time of day.
+        var length: TimeInterval?
     }
 
     private(set) var session: Session?
@@ -87,6 +89,10 @@ final class KeepAwake {
 
     /// Percent on battery below which it stops. Zero means never.
     @ObservationIgnored var batteryFloor = 0 { didSet { if batteryFloor != oldValue { watchBattery() } } }
+    /// A locked Mac may sleep. The session goes on once it is unlocked.
+    @ObservationIgnored var sleepsWhileLocked = false { didSet { if sleepsWhileLocked != oldValue { watchLock() } } }
+    @ObservationIgnored private var isLocked = false
+    @ObservationIgnored private var lockWatch: [NSObjectProtocol] = []
     /// Off, it sleeps straight through to the end.
     @ObservationIgnored var showsTime = false { didSet { if showsTime != oldValue, !isDemo { check() } } }
 
@@ -94,6 +100,8 @@ final class KeepAwake {
     @ObservationIgnored private let battery: any BatteryReading
     @ObservationIgnored private let running: any RunningApps
     @ObservationIgnored private let defaults: UserDefaults?
+    /// The one that hears when the Mac is locked.
+    @ObservationIgnored private let center: NotificationCenter
     @ObservationIgnored private var assertion: UInt32?
     @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -101,11 +109,13 @@ final class KeepAwake {
 
     static let displayKey = "tools.keepsDisplayOn"
 
-    init(power: any PowerAsserting = SystemPower(), battery: any BatteryReading = Battery(), running: any RunningApps = WorkspaceApps(), defaults: UserDefaults?) {
+    init(power: any PowerAsserting = SystemPower(), battery: any BatteryReading = Battery(), running: any RunningApps = WorkspaceApps(), defaults: UserDefaults?,
+         center: NotificationCenter = DistributedNotificationCenter.default()) {
         self.power = power
         self.battery = battery
         self.running = running
         self.defaults = defaults
+        self.center = center
         keepsDisplayOn = defaults?.object(forKey: Self.displayKey) as? Bool ?? false
     }
 
@@ -129,6 +139,22 @@ final class KeepAwake {
     }
 
     func turnOn(_ span: Span) { begin(Session(span: span, end: span.seconds.map { Date() + $0 })) }
+
+    /// A time of day, such as six in the evening.
+    func turnOn(until end: Date) {
+        let length = end.timeIntervalSinceNow
+        guard length > 0 else { return }
+        begin(Session(end: end, length: length))
+    }
+
+    /// The next full hours, to choose one.
+    nonisolated static func hours(after now: Date, calendar: Calendar = .current) -> [Date] {
+        var hours: [Date] = []
+        while hours.count < 12, let next = calendar.nextDate(after: hours.last ?? now, matching: DateComponents(minute: 0), matchingPolicy: .nextTime) { hours.append(next) }
+        return hours
+    }
+
+    nonisolated static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 
     /// Only for something that is true now, so it cannot start and never end.
     func turnOn(while reason: Reason) {
@@ -161,6 +187,38 @@ final class KeepAwake {
             running.stopListening()
         }
         watchBattery()
+        watchLock()
+    }
+
+    static let locked = Notification.Name("com.apple.screenIsLocked"), unlocked = Notification.Name("com.apple.screenIsUnlocked")
+
+    /// Listens only while a session could be paused.
+    private func watchLock() {
+        guard !isDemo else { return }
+        if sleepsWhileLocked, session != nil {
+            guard lockWatch.isEmpty else { return }
+            lockWatch = [Self.locked, Self.unlocked].map { name in
+                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.lockChanged(to: name == Self.locked) }
+                }
+            }
+        } else {
+            lockWatch.forEach(center.removeObserver)
+            lockWatch = []
+            lockChanged(to: false)
+        }
+    }
+
+    private func lockChanged(to locked: Bool) {
+        guard locked != isLocked else { return }
+        isLocked = locked
+        guard session != nil else { return }
+        if locked {
+            if let assertion { power.release(assertion) }
+            assertion = nil
+        } else if !renewAssertion() {
+            turnOff()
+        }
     }
 
     private func appsChanged() {
@@ -223,6 +281,7 @@ final class KeepAwake {
 
     /// Takes the new assertion before giving back the old one, so there is no gap.
     private func renewAssertion() -> Bool {
+        guard !isLocked else { return true }
         let new = power.create(keepsDisplayOn: keepsDisplayOn)
         wasRefused = new == nil
         guard let new else { return false }
@@ -259,6 +318,13 @@ final class KeepAwake {
         return stoppedByBattery ? "Battery low" : nil
     }
 
+    /// What ends it, when that is not one of the usual lengths.
+    var ending: String? {
+        if let reason = session?.reason { return reason.text }
+        guard session?.length != nil, let end = session?.end else { return nil }
+        return "Until \(Self.time(end))"
+    }
+
     /// "1h 20m", or "On" without an end. nil while off.
     var timeLeft: String? {
         guard let session else { return nil }
@@ -273,7 +339,7 @@ final class KeepAwake {
     }
 
     var fractionLeft: Double? {
-        guard let end = session?.end, let seconds = session?.span?.seconds else { return nil }
+        guard let end = session?.end, let seconds = session?.span?.seconds ?? session?.length else { return nil }
         return min(max(end.timeIntervalSince(now) / seconds, 0), 1)
     }
 

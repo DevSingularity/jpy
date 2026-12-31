@@ -16,9 +16,13 @@ struct MirrorSettings: View {
                     Text("Not connected").tag(Optional(chosen))
                 }
             }
-            Picker("Shape", selection: options.shape) {
+            Picker(selection: options.shape) {
+                Text("Whole picture").tag(MirrorOptions.Shape.whole)
                 Text("Fill the tile").tag(MirrorOptions.Shape.tile)
                 Text("Circle").tag(MirrorOptions.Shape.circle)
+            } label: {
+                Text("Shape")
+                Text("Filling the tile cuts off the top and bottom.")
             }
             Toggle(isOn: options.isFlipped) {
                 Text("Flip the picture")

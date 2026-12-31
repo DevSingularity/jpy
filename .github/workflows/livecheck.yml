@@ -1,0 +1,45 @@
+name: Live check
+
+# macOS updates break notch apps, so this looks every week whether or not anything was pushed.
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/livecheck.yml", "scripts/livecheck.sh", "scripts/livecheck/**", "scripts/speed.sh"]
+
+permissions:
+  contents: read
+
+jobs:
+  livecheck:
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub names its macOS 27 image after Xcode. Add the next beta here when there is one.
+        image: [macos-latest, xcode-27]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: sw_vers
+      - run: scripts/livecheck.sh
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: livecheck-${{ matrix.image }}
+          path: ${{ runner.temp }}/jpy-livecheck.*/**/*.png
+
+  # Its own job, so slower is not taken for broken. GitHub's Macs count no instructions, so this one is timed and allows more.
+  speed:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: scripts/speed.sh

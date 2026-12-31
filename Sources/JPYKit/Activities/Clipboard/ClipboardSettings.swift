@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 struct ClipboardSettings: View {
     let model: ClipboardModel
     @Bindable var preferences: Preferences
-    @State private var canPaste = Paster.canPaste
     @State private var asksToClear = false
 
     var body: some View {
@@ -25,9 +24,9 @@ struct ClipboardSettings: View {
             }
         } footer: {
             if preferences.values.running.contains(.clipboard) {
-                SectionNote("Set its shortcuts under Search.")
+                SectionNote("Set its shortcuts under Shortcuts.")
             } else {
-                SectionNote("Starts once Clipboard is on a page or has a shortcut under Search.")
+                SectionNote("Starts once Clipboard is on a page or has a shortcut under Shortcuts.")
             }
         }
         pasting
@@ -100,18 +99,20 @@ struct ClipboardSettings: View {
             }
             if preferences.values.pastesDirectly || preferences.values.clipboardOptions.pasteNextShortcut != nil {
                 LabeledContent {
-                    if !canPaste { Button("Allow") { requestAccessibility() } }
+                    if !model.canPaste { Button("Allow", action: model.turnOnPasting) }
                 } label: {
                     Label {
-                        Text(canPaste ? "Accessibility is allowed" : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "Pasting needs Accessibility")
+                        Text(model.canPaste ? allowed : AccessMemory.shared.isForgotten ? AccessMemory.explanation
+                             : model.isAwaitingAccess ? AppAccess.system.howTo : "Pasting needs \(AppAccess.system.name)")
+                        if !model.canPaste { Text("Until then jpy copies, and Command V pastes.") }
                     } icon: {
-                        Image(systemName: canPaste ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(canPaste ? .green : .orange)
+                        Image(systemName: model.canPaste ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(model.canPaste ? .green : .orange)
                     }
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in canPaste = Paster.canPaste }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.accessChanged() }
     }
 
     private var limit: Int { preferences.values.clipboardOptions.limit }
@@ -140,6 +141,15 @@ struct ClipboardSettings: View {
                 }
                 Button("Clear everything", role: .destructive) { model.clear(keepsPinned: false) }
             } message: { Text("You cannot undo this.") }
+            if model.keptPictures > 0 {
+                LabeledContent {
+                    Button("Show in Finder", action: model.showKeptPictures)
+                    Button("OK", action: model.noteKeptPictures)
+                } label: {
+                    Text(model.keptPictures == 1 ? "1 picture kept" : "\(model.keptPictures.formatted()) pictures kept")
+                    Text("The file with your history was missing. Its pictures are in a folder beside it.")
+                }
+            }
         } footer: {
             SectionNote("Pinned copies always stay and never count.")
         }
@@ -181,9 +191,9 @@ struct ClipboardSettings: View {
         }
     }
 
-    private func requestAccessibility() {
-        // Shows the system prompt, which leads to the right settings pane.
-        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+    private var allowed: String {
+        let access = AppAccess.system
+        return access.reach == .chosenApps ? "Pastes into the apps you chose in \(access.name). In others jpy copies." : "\(access.name) is allowed"
     }
 }
 

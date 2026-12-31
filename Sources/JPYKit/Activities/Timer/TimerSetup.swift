@@ -9,28 +9,44 @@ struct TimerSetupControls: View {
     private var presets: [Int] { isFull ? TimerModel.presets : TimerModel.fewPresets }
 
     var body: some View {
+        if model.isFocusing, model.isNaming {
+            RoundNameField(model: model).padding(.trailing, 4)
+        } else {
+            choices
+        }
+        MainButton(title: "Start", symbol: "play.fill", size: size, action: model.isFocusing ? model.startFocus : model.startTimer)
+            .disabled(!model.isFocusing && model.countdown.duration == 0)
+    }
+
+    @ViewBuilder
+    private var choices: some View {
         SetupChip(title: "Focus", width: 52, isSelected: model.isFocusing) { model.isFocusing.toggle() }
             .help(model.isFocusing ? "Back to a single timer" : "Rounds of focus with a break after each")
         if model.isFocusing {
             if model.options.presets.isEmpty {
                 FocusTotal(model: model, detail: isFull ? .rounds : .today).padding(.leading, 6)
+                Spacer(minLength: 0)
+                RoundNameButton(model: model, isFull: isFull)
             } else {
                 if isFull { Rectangle().fill(Theme.track).frame(width: 1, height: 16).padding(.horizontal, 4) }
-                PresetPicker(model: model, isFull: isFull)
-                Spacer(minLength: 4)
-                FocusTotal(model: model, detail: isFull ? .today : .none).padding(.trailing, 4)
+                PresetPicker(model: model, isFull: isFull).layoutPriority(1)
+                Spacer(minLength: 0)
+                RoundNameButton(model: model, isFull: isFull)
+                ViewThatFits(in: .horizontal) {
+                    FocusTotal(model: model, detail: isFull ? .today : .none).padding(.trailing, isFull ? 4 : 0)
+                    Color.clear.frame(width: 0, height: 0)
+                }
             }
         } else {
             ForEach(presets, id: \.self) { minutes in
                 SetupChip(title: isFull ? "\(minutes) min" : "\(minutes)m", width: isFull ? 54 : 40, isSelected: model.countdown.duration == minutes * 60) {
-                    model.setDuration(minutes * 60)
+                    model.startTimer(minutes: minutes)
                 }
-                .accessibilityLabel("\(minutes) minutes")
+                .help(minutes == 1 ? "Start 1 minute" : "Start \(minutes) minutes")
+                .accessibilityLabel(minutes == 1 ? "Start 1 minute" : "Start \(minutes) minutes")
             }
         }
-        Spacer(minLength: 0)
-        MainButton(title: "Start", symbol: "play.fill", size: size, action: model.isFocusing ? model.startFocus : model.startTimer)
-            .disabled(!model.isFocusing && model.countdown.duration == 0)
+        if !model.isFocusing { Spacer(minLength: 0) }
     }
 }
 
@@ -79,12 +95,14 @@ private struct PresetPicker: View {
     var body: some View {
         if isFull {
             ForEach(model.options.presets) { preset in
-                SetupChip(title: preset.title, isSelected: model.preset == preset) { model.use(preset) }.help(lengths(preset))
+                SetupChip(title: preset.title, isSelected: model.preset == preset) { model.startFocus(preset) }
+                    .help("Start \(lengths(preset))")
+                    .accessibilityLabel("Start \(preset.title)")
             }
         } else {
             Menu {
                 ForEach(model.options.presets) { preset in
-                    Button("\(preset.title), \(lengths(preset))") { model.use(preset) }
+                    Button("Start \(preset.title), \(lengths(preset))") { model.startFocus(preset) }
                 }
             } label: {
                 HStack(spacing: 4) {

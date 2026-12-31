@@ -15,7 +15,9 @@ enum ScriptText {
 
     /// "# Pricing" names the part that follows. It is shown, never read out.
     static func heading(_ paragraph: String) -> String? {
-        paragraph.wholeMatch(of: #/\s*#{1,6}\s+(\S.*?)\s*/#).map { String($0.1) }
+        let text = paragraph.trimmingCharacters(in: .whitespacesAndNewlines), marks = text.prefix { $0 == "#" }.count
+        guard (1...6).contains(marks), text.dropFirst(marks).first?.isWhitespace == true else { return nil }
+        return text.dropFirst(marks).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func cues(in text: NSString) -> [NSRange] {
@@ -26,8 +28,11 @@ enum ScriptText {
     static func tokens(in text: NSString) -> [Token] {
         let cues = cues(in: text)
         var marks = cues.map { Token(range: $0, kind: .cue) }
+        // Both come in order, so the cues before a word are behind every later word too.
+        var next = 0
         text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byWords, .substringNotRequired]) { _, range, _, _ in
-            if !cues.contains(where: { NSIntersectionRange($0, range).length > 0 }) { marks.append(Token(range: range, kind: .word)) }
+            while next < cues.count, NSMaxRange(cues[next]) <= range.location { next += 1 }
+            if next == cues.count || NSIntersectionRange(cues[next], range).length == 0 { marks.append(Token(range: range, kind: .word)) }
         }
         marks.sort { $0.range.location < $1.range.location }
 

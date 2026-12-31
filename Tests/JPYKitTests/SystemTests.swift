@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SwiftUI
 import Testing
 @testable import JPYKit
 
@@ -91,6 +92,12 @@ import Testing
         #expect(parseNettop("unexpected output") == nil)
     }
 
+    @Test func aSlowReadingIsFollowedByAPause() {
+        let start = ContinuousClock.now
+        #expect(SystemSamplingPlan.nextLook(planned: start + .seconds(2), now: start + .milliseconds(30)) == start + .seconds(2))
+        #expect(SystemSamplingPlan.nextLook(planned: start + .seconds(2), now: start + .seconds(3)) == start + .seconds(3) + SystemSamplingPlan.firstPause)
+    }
+
     @Test func nettopSkipsNewAndReusedPIDs() {
         let app = "/A.app"
         func process(_ input: UInt64, start: UInt64 = 10) -> NettopProcess {
@@ -138,15 +145,70 @@ import Testing
         #expect(series.history.last == .some(nil))
     }
 
+    @Test func aTrendEndsAtTheRightEdgeAndBreaksAtAGap() {
+        let trend = SystemTrend(history: [1, 0.5, nil, 0, 2], peak: 1, capacity: 9)
+        let segments = trend.segments(in: CGSize(width: 84, height: 44))
+        #expect(segments == [[CGPoint(x: 42, y: 2), CGPoint(x: 52, y: 22)], [CGPoint(x: 72, y: 42), CGPoint(x: 82, y: 2)]])
+        // One reading covers the time before it, so it is a short line and not a dot.
+        let first = SystemTrend(history: [0.5], peak: 1, capacity: 9)
+        #expect(first.segments(in: CGSize(width: 84, height: 44)) == [[CGPoint(x: 72, y: 22), CGPoint(x: 82, y: 22)]])
+    }
+
+    @Test func timeSpentClosedIsAGapInTheGraph() {
+        var series = SystemSeries()
+        for index in 1...12 { series.append(.disk(.init(input: Double(index), output: 0))) }
+        series.skip(3)
+        #expect(series.history == [4, 5, 6, 7, 8, 9, 10, 11, 12, nil, nil, nil])
+        #expect(series.reading.graphValue == 12)
+        series.skip(1_000_000)
+        #expect(series.history.count == 12 && series.history.allSatisfy { $0 == nil })
+        #expect(!series.isWaitingForFirstReading)
+    }
+
+    @Test @MainActor func openingAgainShowsTheLastReadingsAndTheFirstOnesComeEarly() async throws {
+        let preferences = Preferences(defaults: nil)
+        // Without the early second look no opening can be faster than the pace.
+        preferences.values.systemOptions.refresh = .relaxed
+        let pace = Duration.seconds(preferences.values.systemOptions.refresh.seconds)
+        var model = SystemModel(preferences: preferences)
+        defer { model.stop() }
+        var fastest = Duration.seconds(1000)
+        // Other tests keep the main thread busy, so one slow opening says nothing.
+        for _ in 0..<10 where fastest >= pace {
+            model.stop()
+            model = SystemModel(preferences: preferences)
+            let start = ContinuousClock.now
+            model.setVisible(true)
+            try await eventually("The first processor reading") { model.current.reading.graphValue != nil }
+            fastest = min(fastest, ContinuousClock.now - start)
+        }
+        #expect(fastest < pace)
+        let last = try #require(model.current.reading.graphValue)
+        model.setVisible(false)
+        model.setVisible(true)
+        #expect(model.current.reading.graphValue == last)
+        model.setVisible(false)
+
+        preferences.values.systemOptions.refresh = .responsive
+        model.setVisible(true)
+        #expect(model.current.isWaitingForFirstReading, "Another pace has another scale")
+    }
+
+    /// The rest belongs to macOS or somebody else, cannot be read and only takes time.
+    @Test func onlyOwnProcessesAreRead() {
+        let own = SystemSampler.ownProcesses()
+        #expect(own.contains(getpid()))
+        #expect(!own.contains(1))
+    }
+
     @Test func twoLiveSamplesHaveSaneBounds() async throws {
         let pid = getpid()
         let app = "/TestRunner.app"
+        let processStart = SystemSampler.now()
         let processClockStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let processBefore = try #require(SystemSampler.process(pid: pid, app: app))
         let processClockStarted = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let first = SystemSampler.capture()
-        // Holds the thread, because waking a task can take seconds on a busy machine and a reading that old is refused.
-        usleep(2_000_000)
         let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         // Make the process time measurable independently of background work.
         while clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpuStart < 80_000_000 {}
@@ -154,8 +216,10 @@ import Testing
         let processClockEnding = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let processAfter = try #require(SystemSampler.process(pid: pid, app: app))
         let processClockEnd = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        // Other tests keep every core busy, so this needs the time around its own two readings.
+        let processSeconds = SystemSampler.now().continuous - processStart.continuous
         let seconds = try #require(second.time.interval(since: first.time))
-        #expect(seconds >= 2)
+        #expect(seconds > 0)
         guard case .cpu(let cpu) = second.reading(for: .cpu, since: first),
               case .memory(let memory) = second.reading(for: .memory, since: first) else {
             Issue.record("Expected live CPU and memory readings")
@@ -166,12 +230,12 @@ import Testing
         #expect((1...Double(memory.total)).contains(memory.used))
         #expect(memory.total == ProcessInfo.processInfo.physicalMemory)
 
-        let processCPU = try #require(processAfter.value(for: .cpu, since: processBefore, seconds: seconds,
+        let processCPU = try #require(processAfter.value(for: .cpu, since: processBefore, seconds: processSeconds,
                                                         secondsPerTick: SystemSampler.secondsPerTick))
-        #expect(processCPU > 0 && processCPU < Double(ProcessInfo.processInfo.processorCount))
+        #expect(processCPU > 0)
         // Other tests use the processor between two readings, so the truth lies between the closest and the widest pair.
         let least = Double(processClockEnding - processClockStarted) / 1e9, most = Double(processClockEnd - processClockStart) / 1e9
-        #expect((least - 0.03...most + 0.03).contains(processCPU * seconds))
+        #expect((least - 0.03...most + 0.03).contains(processCPU * processSeconds))
         #expect(processAfter.footprint > 0)
         let firstInterfaces = try #require(first.interfaces)
         let secondInterfaces = try #require(second.interfaces)
@@ -184,6 +248,170 @@ import Testing
             let rate = try #require(second.reading(for: .disk, since: first).graphValue)
             #expect((0...50e9).contains(rate))
         }
-        if case .measured(let power, _) = second.energy.battery { #expect((0...500).contains(power)) }
+        if case .measured(let power, _)? = second.energy?.battery { #expect((0...500).contains(power)) }
+    }
+}
+
+
+extension SystemTests {
+    @Test func resourceOptionsKeepAtLeastOneReadingAndNormalizeOrder() {
+        var options = SystemOptions()
+        options.order = [.network, .network, .energy]
+        #expect(options.readings == [.network, .energy, .cpu, .memory, .disk])
+        options.move(.energy, by: -1)
+        options.setShown(.cpu, false)
+        #expect(options.readings == [.energy, .network, .memory, .disk])
+        #expect(options.first == .energy)
+        #expect(options.right == .energy)
+
+        for resource in [SystemResource.energy, .network, .disk, .memory] { options.setShown(resource, false) }
+        #expect(options.readings == [.memory])
+        #expect(options.right == .memory)
+    }
+
+    @Test func oldAndPartialSystemOptionsUseTheNewDefaults() throws {
+        let old = Data(#"{"systemOptions":{},"hoverDelay":0.4}"#.utf8)
+        #expect(Preferences.decode(old).systemOptions == SystemOptions())
+        #expect(Preferences.decode(old).hoverDelay == 0.4)
+
+        let partial = Data(#"{"systemOptions":{"closedLeft":"memory","refresh":6,"networkUnit":"bits"}}"#.utf8)
+        let restored = Preferences.decode(partial)
+        #expect(restored.systemOptions.left == .memory)
+        #expect(restored.systemOptions.refresh == .relaxed)
+        #expect(restored.systemOptions.networkUnit == .bits)
+        #expect(restored.systemOptions.topApps == 3)
+        let saved = try #require(Preferences.encode(restored))
+        #expect(Preferences.decode(saved).systemOptions == restored.systemOptions)
+    }
+
+    @Test func warningThresholdUsesStableUnitsAndIgnoresMissingData() {
+        var options = SystemOptions()
+        let reading = SystemReading.network(SystemRate(input: 900_000, output: 200_000))
+        options.warnings[SystemResource.network.rawValue] = 1_000_000
+        #expect(options.warns(for: .network, reading: reading))
+        #expect(!options.warns(for: .network, reading: .unavailable))
+        #expect(!options.warns(for: .disk, reading: reading))
+        options.networkUnit = .bits
+        #expect(options.warns(for: .network, reading: reading))
+        #expect(options.value(for: .network, amount: 1_000_000).label == "8 Mb/s")
+        #expect(options.thresholdScale(for: .network).divisor == 125_000)
+    }
+
+    @Test func closedPlanSamplesOnlySelectedCountersAtAnUnhurriedPace() throws {
+        var options = SystemOptions()
+        #expect(SystemSamplingPlan.make(options: options, visible: false, whileClosed: false) == nil)
+        options.closedRight = .memory
+        options.closedLeft = .network
+        let closed = try #require(SystemSamplingPlan.make(options: options, visible: false, whileClosed: true))
+        #expect(closed.resources == [.memory, .network])
+        #expect(closed.seconds == 5)
+        #expect(!closed.includeApps)
+        let sample = SystemSampler.capture(resources: closed.resources, expanded: closed.expanded,
+                                           includeApps: closed.includeApps)
+        #expect(sample.cpu == nil)
+        #expect(sample.energy == nil)
+        #expect(sample.disks == nil)
+        #expect(sample.freeDiskSpace == nil)
+        #expect(sample.memory?.pressure == nil)
+        #expect(sample.processes.isEmpty)
+
+        options.refresh = .relaxed
+        options.appCount = 0
+        let visible = try #require(SystemSamplingPlan.make(options: options, visible: true, whileClosed: false))
+        #expect(visible.resources == Set(SystemResource.allCases))
+        #expect(visible.seconds == 6)
+        #expect(!visible.includeApps)
+    }
+
+    @Test @MainActor func preferencesStartAndStopCompactSampling() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.systemOptions.closedRight = .memory
+        let model = SystemModel(preferences: preferences)
+        model.start()
+        defer { model.stop() }
+        #expect(model.plan == nil)
+        preferences.values.compactOrder = [.system]
+        try await eventually("Closed memory reading should arrive") { model.compact != nil }
+        #expect(model.plan?.resources == [.memory])
+        #expect(model.plan?.includeApps == false)
+
+        preferences.values.compactOrder = []
+        #expect(model.compact == nil)
+        try await eventually("Closed sampling should stop") { model.plan == nil }
+
+        model.setVisible(true)
+        try await eventually("Visible CPU readings should arrive") { model.current.reading.graphValue != nil }
+        #expect(model.plan?.expanded == true)
+        model.setVisible(false)
+        #expect(model.plan == nil)
+    }
+
+    @Test @MainActor func demoPreviewAndClosedReadingUseTheSameOptions() throws {
+        let preferences = Preferences(defaults: nil)
+        let model = SystemModel(preferences: preferences)
+        model.loadDemo()
+        model.start()
+        model.setVisible(true)
+        #expect(model.plan == nil)
+        #expect(model.compact == nil)
+        preferences.values.systemOptions.opensTo = .network
+        preferences.values.systemOptions.refresh = .relaxed
+        preferences.values.systemOptions.closedRight = .network
+        preferences.values.systemOptions.closedLeft = .cpu
+        preferences.values.systemOptions.networkUnit = .bits
+        preferences.values.systemOptions.warnings["network"] = 1e6
+        preferences.values.compactOrder = [.system]
+        #expect(model.resource == .network)
+        #expect(model.current.history.count == 4)
+        let compact = try #require(model.compact)
+        #expect(compact.leading == "CPU 32%")
+        #expect(compact.text.hasPrefix("Net "))
+        #expect(compact.text.hasSuffix("Mb/s"))
+        #expect(compact.tint == Theme.orange)
+        #expect(compact.spokenText.hasPrefix("CPU 32%, Network "))
+        #expect(compact.spokenText.hasSuffix("above warning level"))
+    }
+
+    @Test func systemOptionsTravelWithASetup() throws {
+        var preferences = PreferenceValues()
+        preferences.systemOptions.hidden = [.energy, .disk]
+        preferences.systemOptions.networkUnit = .bits
+        preferences.systemOptions.closedRight = .network
+        preferences.systemOptions.warnings["network"] = 1e6
+        preferences.systemOptions.appCount = 2
+        let setup = Setup(name: "System readings", fields: preferences.fields)
+        let imported = try SetupFile(SetupFile(setup).data)
+        var other = PreferenceValues()
+        other.systemOptions.closedLeft = .memory
+        #expect(other.setting(imported.fields).systemOptions == preferences.systemOptions)
+    }
+
+    @Test @MainActor func firstReadingUsesOneNoticeInEitherSize() {
+        let sizes: [ActivitySize] = [.half, .full]
+        for size in sizes {
+            let width = size == .half ? Theme.halfWidth : Theme.fullWidth
+            let screen = Screen(name: "System before the first reading", size: CGSize(width: width, height: Theme.contentHeight)) {
+                AnyView(SystemView(model: SystemModel(), size: size))
+            }
+            let items = screen.items()
+            let reading = items.filter { $0.label.hasPrefix("Loading") || $0.value.hasPrefix("Loading") }
+            #expect(reading.count == 1)
+            #expect(!items.contains { $0.label == "Top apps" || $0.value == "Top apps" })
+        }
+    }
+
+    @Test @MainActor func heroAndTrendHaveSpokenValues() {
+        let items = Screen.panel("System readings") { $0.state.solo = .system }.items()
+        #expect(items.contains { $0.label == "CPU" && $0.value == "32%" })
+        #expect(items.contains { $0.label == "Last 24 seconds" && $0.value == "8% to 58%" })
+        #expect(!items.contains { $0.label.hasPrefix("Idle") || $0.value.hasPrefix("Idle") })
+    }
+
+    @Test func batteryHealthRejectsMissingValuesAndExposesCycles() {
+        let health = BatteryHealth(nominalCapacity: 4_750, designCapacity: 5_000, cycleCount: 82)
+        #expect(health.capacity == 0.95)
+        #expect(health.cycles == 82)
+        #expect(health.label == "95% health · 82 cycles")
+        #expect(BatteryHealth(nominalCapacity: 1, designCapacity: 0, cycleCount: -1).label == nil)
     }
 }

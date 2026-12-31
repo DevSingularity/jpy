@@ -62,6 +62,9 @@ struct ScriptLayout: Equatable {
         max(0, (lines.firstIndex { $0.top > position } ?? lines.count) - 1)
     }
 
+    /// Where the line before this word ends, without the heading and the space that may follow.
+    func end(beforeWord word: Int) -> Double { lines.last { $0.words > 0 && $0.firstWord < word }.map { $0.top + 1 } ?? 0 }
+
     /// The part with this word.
     func part(at word: Int) -> Int? { parts.lastIndex { $0.word <= word } }
 
@@ -90,10 +93,10 @@ struct ScriptLayout: Equatable {
             }
             let followsHeading = lines.last?.isHeading == true
             let tokens = ScriptText.tokens(in: paragraph)
-            let typesetter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: paragraph as String, attributes: attributes))
+            var breaker = LineBreaker(text: paragraph, attributes: attributes, width: width)
             var start = 0, token = 0
             while start < paragraph.length {
-                let range = NSRange(location: start, length: max(1, CTTypesetterSuggestLineBreak(typesetter, start, width)))
+                let range = breaker.line(from: start)
                 var pieces: [Piece] = [], words = 0
                 while token < tokens.count, tokens[token].range.location < NSMaxRange(range) {
                     let shared = NSIntersectionRange(tokens[token].range, range)
@@ -107,7 +110,7 @@ struct ScriptLayout: Equatable {
                 }
                 let line = paragraph.substring(with: range).trimmingCharacters(in: .whitespaces)
                 let gap = start == 0 && !lines.isEmpty && !followsHeading ? paragraphGap : 0
-                if let last = pieces.indices.last { pieces[last].text = pieces[last].text.replacing(#/\s+$/#, with: "") }
+                if let last = pieces.indices.last { while pieces[last].text.last?.isWhitespace == true { pieces[last].text.removeLast() } }
                 if !line.isEmpty {
                     lines.append(Line(text: line, words: words, top: (lines.last.map { $0.top + 1 } ?? 0) + gap,
                                       firstWord: lines.last.map { $0.firstWord + $0.words } ?? 0, pieces: pieces))
@@ -125,5 +128,36 @@ struct ScriptLayout: Equatable {
                 list.append(part)
             }
         return ScriptLayout(lines: lines, parts: parts)
+    }
+}
+
+/// Core Text reads the whole text again for every line, so a very long paragraph goes in piece by piece.
+struct LineBreaker {
+    let text: NSString
+    let attributes: [NSAttributedString.Key: Any]
+    let width: Double
+    private let pieceLength: Int
+    private var piece = NSRange(location: 0, length: 0)
+    private var typesetter: CTTypesetter?
+
+    init(text: NSString, attributes: [NSAttributedString.Key: Any], width: Double, pieceLength: Int = 2000) {
+        (self.text, self.attributes, self.width, self.pieceLength) = (text, attributes, width, pieceLength)
+    }
+
+    mutating func line(from start: Int) -> NSRange {
+        var length = pieceLength
+        while true {
+            if let line = fitting(from: start) { return line }
+            piece = NSRange(location: start, length: min(length, text.length - start))
+            typesetter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: text.substring(with: piece), attributes: attributes))
+            length *= 4
+        }
+    }
+
+    /// nil when the line reaches the end of the piece, since it could go on behind it.
+    private func fitting(from start: Int) -> NSRange? {
+        guard let typesetter, NSLocationInRange(start, piece) else { return nil }
+        let line = NSRange(location: start, length: max(1, CTTypesetterSuggestLineBreak(typesetter, start - piece.location, width)))
+        return NSMaxRange(line) < NSMaxRange(piece) || NSMaxRange(piece) == text.length ? line : nil
     }
 }

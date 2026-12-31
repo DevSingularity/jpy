@@ -3,11 +3,11 @@ The first version of jpy. It turns the notch of your Mac into a small panel with
 ## What it does
 
 - **Point at the notch and it opens.** Move away and it closes. While closed it can show a running timer or your next meeting. On a Mac without a notch, jpy draws a small black island at the top of the screen.
-- **You choose what is in it.** Calendar, Weather, Timer, Tasks, Clocks, Notes, Countdowns, Agents, Teleprompter, Shelf, Clipboard, System, Mirror, Tools, Windows and Devices. A component you do not use does no work.
+- **You choose what is in it.** Calendar, Weather, Timer, Tasks, Clocks, Notes, Countdowns, Agents, Teleprompter, Pull requests, Script, Shelf, Clipboard, System, Mirror, Tools, Windows and Devices. A component you do not use does no work.
 - **Search** (⌥Space) opens apps, finds files, works out sums and units, and pastes your snippets.
 - **Clipboard** (⇧⌘V) keeps what you copy and finds the words inside images. Copies that password managers mark as private are skipped.
 - **Setups** keep a whole arrangement under a name, such as Work or Travel.
-- **Any component opens in a window of its own**, from Search, a shortcut or a link.
+- **Any component opens in a window of its own**, from Search or with a shortcut.
 
 [Every component, with pictures](https://github.com/DevSingularity/jpy/blob/main/docs/COMPONENTS.md)
 
@@ -28,11 +28,11 @@ jpy has no server, no account and no analytics. Your things stay on your Mac. Th
 ## Good to know
 
 - This is an early version.
-- **Pull requests** and **Script** are in the Library, but still empty.
-- Not tried by hand yet: the teleprompter following your voice, the camera, and real Todoist and Linear accounts.
+- Not tried with a real account yet: Todoist, TickTick, Linear and GitHub.
+- Not tried by hand yet: the teleprompter following your voice, and the camera in Mirror.
 - After an update, macOS forgets that jpy may use Accessibility. Remove jpy from that list and add it again. jpy tells you when this happens.
 - jpy never updates itself. **Check for updates** in Settings opens the page with the new version.
 
 Something wrong? [Tell me what happened](https://github.com/DevSingularity/jpy/issues).
 
-Weather data by [Open-Meteo.com](https://open-meteo.com/), under CC BY 4.0.
+Weather data by [Open-Meteo.com](https://open-meteo.com/), under CC BY 4.0. Air quality data by [CAMS](https://atmosphere.copernicus.eu/).

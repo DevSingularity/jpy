@@ -28,6 +28,10 @@ final class ClocksModel: ActivityModel {
     /// The block being drawn right now.
     private(set) var draft: DateInterval?
     private(set) var copied: Copied?
+    /// What came of asking for times, until something else is marked.
+    private(set) var suggestion: String?
+    /// When you have something planned. nil when jpy may not know.
+    @ObservationIgnored var busy: @MainActor (DateInterval) async -> [DateInterval]? = { _ in nil }
     /// Set from the tile for this visit only. The option decides again next time.
     var fullViewForNow: ClocksOptions.FullView?
     var isAdding = false
@@ -151,6 +155,7 @@ final class ClocksModel: ActivityModel {
             window.start.addingTimeInterval((date.timeIntervalSince(window.start) / ClockMath.stepSeconds).rounded() * ClockMath.stepSeconds)
         }.map { min(max($0, window.start), window.end) }
         let block = DateInterval(start: edges.min()!, end: edges.max()!)
+        suggestion = nil
         if block != draft { draft = block }
     }
 
@@ -163,7 +168,7 @@ final class ClocksModel: ActivityModel {
     }
 
     func pointAt(_ date: Date) {
-        if let block = free.block(at: date), block != noted { noted = block }
+        if let block = free.block(at: date), block != noted { (noted, suggestion) = (block, nil) }
     }
 
     /// Falls back to the first block of the day when the noted one is gone or on another day.
@@ -173,14 +178,38 @@ final class ClocksModel: ActivityModel {
     }
 
     func removeFree(at date: Date) {
+        suggestion = nil
         if let block = free.block(at: date) { free.remove(block) }
     }
 
     /// For the keyboard: marks the hour from the slider on, or clears the block under it.
     func toggleFreeHour() {
+        suggestion = nil
         let start = ClockMath.snap(targetDate, in: day)
         if let block = free.block(at: start) { return free.remove(block) }
         free.add(DateInterval(start: start, end: min(start.addingTimeInterval(3600), day.end)))
+    }
+
+    /// Marks the next times that suit both, ready to copy.
+    func suggestTimes() async {
+        let windows = TimeSuggestion.windows(from: now, in: localTimeZone)
+        suggest(around: await busy(DateInterval(start: now, end: windows[windows.count - 1].end)))
+    }
+
+    /// nil when nobody could look into the calendar.
+    func suggest(around planned: [DateInterval]?) {
+        guard let them, free.blocks.isEmpty else { return }
+        let times = TimeSuggestion.times(home: home, them: them, now: now, busy: planned ?? [])
+        times.forEach { free.add($0) }
+        guard let first = times.first, let last = times.last else { return suggestion = "No time in the next two weeks suits both" }
+        (pickedDate, noted) = (first.start, first)
+        suggestion = "Marked \(times.count == 1 ? "1 time" : "\(times.count) times") until \(format.day(last.start, in: localTimeZone))"
+            + (planned == nil ? ". Your calendar was not checked" : ", around your calendar")
+    }
+
+    func clearTimes() {
+        free.clear()
+        (noted, suggestion) = (nil, nil)
     }
 
     // MARK: Sharing
@@ -263,7 +292,7 @@ final class ClocksModel: ActivityModel {
     func start() {
         guard !isStarted, !isDemo else { return }
         isStarted = true
-        watch = ChoiceWatch { [preferences] in preferences.values.showsWhileClosed(.clocks) } onChange: { [weak self] _ in self?.syncTicking() }
+        watch = ChoiceWatch { [preferences] in preferences.followsWhileClosed(.clocks) } onChange: { [weak self] _ in self?.syncTicking() }
     }
 
     func stop() {
@@ -279,6 +308,7 @@ final class ClocksModel: ActivityModel {
             cancelAdding()
             pickedDate = nil
             draft = nil
+            suggestion = nil
             fullViewForNow = nil
         }
         syncTicking()
@@ -298,7 +328,7 @@ final class ClocksModel: ActivityModel {
     }
 
     private func syncTicking() {
-        guard isVisible || isStarted && preferences.values.showsWhileClosed(.clocks) else { return stopTicking() }
+        guard isVisible || isStarted && preferences.followsWhileClosed(.clocks) else { return stopTicking() }
         refresh()
         guard minuteTask == nil else { return }
         minuteTask = Task { [weak self] in

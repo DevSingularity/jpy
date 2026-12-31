@@ -14,6 +14,8 @@ import Testing
                     #expect(command.activity == activity, "\(text)")
                 } else if CaptureAction.allCases.contains(where: { $0.title.lowercased() == text || $0.keywords.contains(text) }) {
                     #expect(activity == .capture, "\(text)")
+                } else if QuickDevices.wanted(text) != nil {
+                    #expect(activity == .devices, "\(text)")
                 } else {
                     #expect(time.answer(text) != nil, "\(text)")
                 }

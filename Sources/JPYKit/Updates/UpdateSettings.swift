@@ -1,26 +1,22 @@
 import SwiftUI
 
-/// A form section. `isDemo` keeps pictures and the demo off the network.
+/// Rows of a form section. `isDemo` keeps pictures and the demo off the network.
 struct UpdateSettings: View {
     let model: UpdateModel
     @Bindable var preferences: Preferences
     var isDemo = false
     @Environment(\.openURL) private var openURL
 
-    var body: some View {
-        Section {
-            LabeledContent {
-                Button(model.isChecking ? "Checking" : "Check for updates") { Task { await model.check() } }
-                    .disabled(model.isChecking || isDemo)
-            } label: {
-                Text(model.current.map { "Version \($0.description)" } ?? "Development build")
-                if let status { Text(status) }
-            }
-            if let release = model.available ?? (model.current == nil ? model.newest : nil) { newer(release) }
-            Toggle("Check once a week", isOn: $preferences.values.checksForUpdates)
-        } footer: {
-            SectionNote("GitHub sees your IP address, and nothing else about you. Updates are never installed for you.")
+    @ViewBuilder var body: some View {
+        LabeledContent {
+            Button(model.isChecking ? "Checking" : "Check for updates") { Task { await model.check() } }
+                .disabled(model.isChecking || isDemo)
+        } label: {
+            Text(model.current.map { "Version \($0.description)" } ?? "Development build")
+            if let status { Text(status) }
         }
+        if let release = model.available ?? (model.current == nil ? model.newest : nil) { newer(release) }
+        Toggle("Check once a week", isOn: $preferences.values.checksForUpdates)
     }
 
     private var status: String? {

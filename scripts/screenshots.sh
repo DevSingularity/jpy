@@ -9,7 +9,7 @@ trap 'rm -rf "$scenes"' EXIT
 
 swift build
 # Only the scenes used below.
-solo=(calendar weather timer shelf agents system mirror tasks notes clocks tools windows prompter devices countdown capture)
+solo=(calendar weather timer shelf agents system mirror tasks notes clocks tools windows prompter devices countdown pulls script capture)
 export JPY_SCENES="page-1 closed-two hud-volume quick clipboard window-clocks ${solo[*]/#/solo-}"
 # A fixed place and language, so a second run gives the same pictures. Only the clipboard sample follows today's date.
 TZ=America/Los_Angeles .build/debug/jpy --render "$scenes" -AppleLocale en_US -AppleLanguages "(en)"

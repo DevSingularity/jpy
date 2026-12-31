@@ -6,8 +6,8 @@ import Testing
 @MainActor @Suite(.serialized) struct SettingsCompletenessTests {
     /// On every component's page, or the button beside a row that is indexed.
     private static let shared: Set<String> = [
-        "Half", "Whole page", "On a page", "While closed", "In its own window", "More", "Allow", "Show in Finder", "Erase everything", "Forget", "Refresh now", "Open System Settings", "Connect", "Add",
-        "Copy undo", "Copy command", "What it does", "Choose file…", "Add link", "Add snippet", "Name", "Start", "End", "Weather data by Open-Meteo.com",
+        "Half", "Whole page", "On a page", "While closed", "In its own window", "More", "Allow", "Show in Finder", "Erase everything", "Forget", "Refresh now", "Open GitHub", "Save a backup…", "Open a backup…", "Open System Settings", "Connect", "Add",
+        "Copy undo", "Copy command", "What it does", "Choose file…", "Download", "Add link", "Add snippet", "Name", "Start", "End", "Weather data by Open-Meteo.com",
         "The usual one", "Same as this Mac", "Another colour", "Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Violet",
     ]
     /// People's own things, from the demo.
@@ -20,8 +20,10 @@ import Testing
         .component(.clocks): ["New York", "London", "Tokyo"],
         .component(.countdown): ["Lisbon", "Version 2 launch", "Maya's birthday", "Morning runs"],
         .component(.clipboard): ["Passwords", "Keychain Access", "1Password", "Bitwarden"],
+        .component(.script): ["Disk space", "Git status", "Visitors", "Battery health", "card"],
         .component(.windows): Set(WindowAction.allCases.map(\.title)),
         .shortcuts: Set((1...40).map { "\($0) without a shortcut" }),
+        .alerts: ["Open Devices"],
         .component(.devices): ["Desk mouse", "Maya's earbuds", "Keyboard", "Kitchen speaker"],
     ]
     /// Not lists of options: a gallery, a board, a manager and a page to read.
@@ -59,10 +61,12 @@ import Testing
         "devicesOptions.closedDevice": "identifiers", "devicesOptions.hidden": "identifiers", "devicesOptions.order": "identifiers", "mirrorOptions.camera": "identifiers",
         "clocksOptions.closedLeft": "places", "clocksOptions.closedRight": "places", "clocksOptions.plannerPlace": "places", "temperatureUnit": "places",
         "calendarOptions.keepsWorkingHours": "personal hours", "calendarOptions.workStart": "personal hours", "calendarOptions.workEnd": "personal hours",
+        "calendarOptions.callBrowser": "identifiers",
         "agentsOptions.showsProject": "privacy", "tasksOptions.closed": "privacy", "countdownOptions.closed": "privacy", "prompterOptions.hidesFromScreenSharing": "privacy",
         "clipboardOptions.keepsHistory": "privacy", "mirrorOptions.photos": "privacy",
-        "pastesDirectly": "needs a permission", "replacesSystemHUD": "needs a permission", "prompterOptions.followsVoice": "needs a permission",
-        "shelfOptions.keepsAfterDragOut": "deletes", "captureOptions.kept": "deletes", "captureOptions.folder": "identifiers", "scriptMinutes": "belongs to a command",
+        "pastesDirectly": "needs a permission", "replacesSystemHUD": "needs a permission", "prompterOptions.followsVoice": "needs a permission", "prompterOptions.movesWhileSpeaking": "needs a permission", "shelfOptions.showsDownloads": "needs a permission",
+        "agentsOptions.accounts": "folders of this Mac", "toolsOptions.shortcuts": "identifiers", "shelfOptions.keepsAfterDragOut": "deletes", "captureOptions.kept": "deletes", "captureOptions.folder": "identifiers", "scriptMinutes": "belongs to a command",
+        "scriptOptions.showsProgress": "makes a folder",
     ]
 
     @Test func everyOptionIsSharedPersonalOrLeftOutOnPurpose() {
@@ -92,6 +96,22 @@ import Testing
         #expect(preferences.values.setups.first { $0.id == preferences.values.activeSetup }?.name == "Work")
         menu.performActionForItem(at: 3)
         #expect(opened == 1)
+    }
+
+    /// Weather has six and a link to its data. The tools to choose from are one list, and so are your calendars.
+    @Test(arguments: [(.weather, 7), (.system, 7), (.calendar, 8), (.tools, 10)] as [(ActivityID, Int)])
+    func aLongPageShowsWhatPeopleChangeAndSearchFindsTheRest(activity: ActivityID, inSight: Int) throws {
+        let section = SettingsSection.component(activity), navigation = SettingsNavigation()
+        navigation.section = section
+        func rows() -> Set<String> {
+            let shown = Set(AccessibilityTree.read(SettingsPage(services: Screen.demoServices(), navigation: navigation), size: CGSize(width: 560, height: 1400)).flatMap { [$0.label, $0.value] })
+            return Set(SettingsIndex.rows.filter { $0.section == section }.compactMap(\.row)).intersection(shown)
+        }
+        let closed = rows()
+        #expect(closed.count == inSight, "\(closed.sorted())")
+        let hidden = try #require(SettingsIndex.rows.first { $0.section == section && !closed.contains($0.row ?? "") })
+        navigation.open(hidden)
+        #expect(rows().contains(hidden.row ?? ""))
     }
 
     @Test func moreOpensForAResultAndClosesOnAnotherPage() throws {

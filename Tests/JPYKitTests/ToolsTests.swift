@@ -30,8 +30,15 @@ private final class FakeDevice: InputDevice {
 
 @MainActor private final class FakeInputs: AudioInputs {
     var current: (any InputDevice)? { didSet { onChange?() } }
+    var all: [any InputDevice]
+    var refuses = false
     var onChange: (@MainActor () -> Void)?
-    init(_ device: FakeDevice?) { current = device }
+    init(_ device: FakeDevice?, others: FakeDevice...) { (current, all) = (device, [device].compactMap { $0 } + others) }
+    func select(_ id: String) -> Bool {
+        guard !refuses, let next = all.first(where: { $0.id == id }) else { return false }
+        current = next
+        return true
+    }
     func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
     func stopListening() { onChange = nil }
 }
@@ -86,8 +93,36 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
     }
 }
 
+@MainActor private final class FakeSwitch: SwitchAccess {
+    var isOn: Bool?
+    var isStuck = false
+    var onChange: (@MainActor () -> Void)?
+    init(_ isOn: Bool?) { self.isOn = isOn }
+    func set(_ isOn: Bool) { if !isStuck { self.isOn = isOn } }
+    func listen(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    func stopListening() { onChange = nil }
+}
+
 @MainActor @Suite struct ToolsTests {
     // MARK: Keep awake
+
+    @Test func anotherSetupDoesNotLetTheMacSleep() {
+        let preferences = Preferences(defaults: nil), power = FakePower()
+        (preferences.values.pages, preferences.values.pinned, preferences.values.compactOrder) = ([], [.tools], [])
+        preferences.values.clipboardShortcut = nil
+        let awake = KeepAwake(power: power, battery: FakeBattery(nil), running: FakeApps(), defaults: nil)
+        let tools = ToolsModel(awake: awake, colors: ColorPicker(defaults: nil, sample: { _ in }, write: { _ in }),
+                               microphone: Microphone(inputs: FakeInputs(nil), defaults: nil), preferences: preferences)
+        let services = Services(preferences: preferences, tools: tools)
+        services.syncRunning()
+        awake.turnOn(.twoHours)
+        preferences.values.pinned = []
+        services.syncRunning()
+        #expect(power.live.count == 1 && awake.session != nil)
+        awake.turnOff()
+        services.leave(.tools)
+        #expect(!services.isVisiting(.tools))
+    }
 
     @Test func onlyOneAssertionLives() {
         let power = FakePower(), awake = KeepAwake(power: power, defaults: nil)
@@ -313,6 +348,23 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
         #expect(inputs.onChange == nil)
     }
 
+    @Test func choosesTheMicrophoneAndShowsWhatTheMacUses() {
+        let inputs = FakeInputs(FakeDevice("Built-in", mute: false), others: FakeDevice("Buds", mute: true)), microphone = Microphone(inputs: inputs, defaults: nil)
+        microphone.setVisible(true)
+        #expect(microphone.choices.map(\.name) == ["Built-in", "Buds"] && microphone.current?.name == "Built-in")
+        microphone.select(microphone.choices[1])
+        #expect(inputs.current?.id == "Buds" && microphone.status == .ready(name: "Buds", isMuted: true))
+        inputs.refuses = true
+        microphone.select(microphone.choices[0])
+        #expect(microphone.current?.name == "Buds" && microphone.refused?.name == "Built-in", "It never shows what was only asked for")
+        inputs.current = inputs.all[0]
+        #expect(microphone.refused == nil && microphone.current?.name == "Built-in")
+        inputs.current = nil
+        #expect(microphone.current == nil)
+        microphone.setVisible(false)
+        #expect(inputs.onChange == nil)
+    }
+
     // MARK: All together
 
     @Test func demoLeavesTheMacAlone() {
@@ -334,7 +386,40 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
     private func model(_ awake: KeepAwake, inputs: FakeInputs, disks: FakeDisks = FakeDisks()) -> ToolsModel {
         ToolsModel(awake: awake, colors: ColorPicker(defaults: nil, sample: { _ in }, write: { _ in }),
                    microphone: Microphone(inputs: inputs, defaults: nil), output: SoundOutput(outputs: FakeOutputs("Speakers")), ejector: DiskEjector(access: disks),
-                   plainText: PlainText(pasteboard: .withUniqueName()), preferences: Preferences(defaults: nil))
+                   plainText: PlainText(pasteboard: .withUniqueName()), darkMode: FakeSwitch(false), desktopIcons: FakeSwitch(false), preferences: Preferences(defaults: nil))
+    }
+
+    @Test func aSwitchShowsWhatMacOSSays() {
+        let access = FakeSwitch(false), model = MacSwitch(access)
+        #expect(model.isOn == nil && access.onChange == nil)
+        model.setVisible(true)
+        #expect(model.isOn == false)
+        access.isOn = true
+        access.onChange?()
+        #expect(model.isOn == true)
+        #expect(model.toggle() == false && access.isOn == false)
+        access.isStuck = true
+        #expect(model.toggle() == false && model.isOn == false, "Refused, so it does not pretend.")
+        access.isOn = nil
+        #expect(model.toggle() == nil)
+        model.setVisible(false)
+        #expect(access.onChange == nil)
+        #expect(HiddenDesktopIcons.key(stageManager: true) != HiddenDesktopIcons.key(stageManager: false))
+    }
+
+    /// Writing it would do nothing, and the button would look broken.
+    @Test func aSettingTheCompanyManagesIsNotOffered() {
+        #expect(HiddenDesktopIcons(isManaged: { _ in true }).isOn == nil)
+        #expect(HiddenDesktopIcons(isManaged: { _ in false }).isOn != nil)
+        #expect(MacSwitch(HiddenDesktopIcons(isManaged: { _ in true })).toggle() == nil)
+    }
+
+    @Test func noMoreToolsThanFit() {
+        var options = ToolsOptions()
+        ToolsOptions.Tool.allCases.forEach { options.set($0, shown: true) }
+        #expect(options.tools.count == ToolsOptions.limit && ToolsOptions.Tool.allCases.count > ToolsOptions.limit)
+        options.tools = ToolsOptions.Tool.allCases
+        #expect(options.shown.count == ToolsOptions.limit)
     }
 
     @Test func savedOptionsFromBeforeStillLoad() {
@@ -352,6 +437,31 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
         #expect(options.tools == [.awake, .color, .disks, .microphone])
         ToolsOptions.Tool.allCases.forEach { options.set($0, shown: false) }
         #expect(options.tools.count == 1)
+    }
+
+    @Test func aLockedMacMaySleepAndTheSessionGoesOnAfter() {
+        let power = FakePower(), center = NotificationCenter()
+        let awake = KeepAwake(power: power, battery: FakeBattery(nil), running: FakeApps(), defaults: nil, center: center)
+        func lock(_ locks: Bool) { center.post(name: locks ? KeepAwake.locked : KeepAwake.unlocked, object: nil) }
+        awake.turnOn(.endless)
+        lock(true)
+        #expect(power.live.count == 1, "A download goes on, unless told otherwise")
+        lock(false)
+        awake.sleepsWhileLocked = true
+        lock(true)
+        #expect(power.live.isEmpty && awake.session != nil)
+        awake.setKeepsDisplayOn(true)
+        #expect(power.live.isEmpty, "Nor does another choice wake it")
+        lock(false)
+        #expect(power.live.count == 1 && awake.session?.span == .endless)
+        lock(true)
+        awake.sleepsWhileLocked = false
+        #expect(power.live.count == 1)
+        awake.sleepsWhileLocked = true
+        lock(true)
+        awake.turnOff()
+        lock(false)
+        #expect(power.live.isEmpty && awake.session == nil)
     }
 
     @Test func lowBatteryEndsKeepAwake() {
@@ -393,6 +503,29 @@ private final class FakeDisks: DiskAccess, @unchecked Sendable {
         try await eventually("a hidden tool stops") { inputs.onChange == nil && model.awake.session == nil }
         #expect(power.live.isEmpty)
         model.stop()
+    }
+
+    @Test func staysAwakeUntilATimeOfDay() async throws {
+        let power = FakePower(), awake = KeepAwake(power: power, battery: FakeBattery(nil), defaults: nil), end = Date() + 5400
+        awake.turnOn(until: end)
+        #expect(awake.session == .init(end: end, length: awake.session?.length) && awake.ending == "Until \(KeepAwake.time(end))")
+        #expect(awake.timeLeft == "1h 30m" && (awake.fractionLeft ?? 0) > 0.99)
+        awake.turnOn(.hour)
+        #expect(awake.ending == nil && power.live.count == 1)
+        awake.turnOn(until: Date() - 1)
+        #expect(awake.session?.span == .hour, "A time that is over changes nothing")
+        awake.turnOn(until: Date() + 0.1)
+        try await eventually("ends") { awake.session == nil && power.live.isEmpty }
+    }
+
+    @Test func theHoursToChooseAreFullAndInOrder() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Berlin"))
+        // The night the clocks go forward, so there is no two o'clock.
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 28, hour: 22, minute: 40)))
+        let hours = KeepAwake.hours(after: now, calendar: calendar)
+        #expect(hours.count == 12 && hours.map { calendar.component(.hour, from: $0) }.prefix(5) == [23, 0, 1, 3, 4])
+        #expect(hours.allSatisfy { calendar.component(.minute, from: $0) == 0 } && hours == hours.sorted())
     }
 
     @Test func endsOnTimeWithoutShowingIt() async throws {

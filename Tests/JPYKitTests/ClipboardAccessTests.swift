@@ -62,6 +62,16 @@ private final class SlowProvider: NSObject, NSPasteboardItemDataProvider {
         model.stop()
     }
 
+    @Test func historyDisabledDuringLoadStaysOff() async {
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, playSound: {})
+        model.start()
+        defer { model.stop() }
+        model.isWaiting = true
+        await model.loaded()
+        copy("before consent", on: model)
+        #expect(!model.isWatching && model.items.isEmpty)
+    }
+
     @Test func saysOnceThatMacOSBlocksCopies() async {
         let model = await started()
         var warnings = 0
@@ -79,7 +89,14 @@ private final class SlowProvider: NSObject, NSPasteboardItemDataProvider {
     @Test func testsCannotReachTheRealClipboard() async {
         #expect(!Clipboard.isLive)
         #if compiler(>=6.2)
-        await #expect(processExitsWith: .failure) { _ = Clipboard.general }
+        // On a very busy Mac the other process was sometimes reported as ending well. Without the lock it would be every time.
+        var isRefused = false
+        for _ in 0..<5 where !isRefused {
+            await withKnownIssue("Reported wrongly", isIntermittent: true) {
+                isRefused = await #expect(processExitsWith: .failure) { _ = Clipboard.general } != nil
+            }
+        }
+        #expect(isRefused)
         #endif
     }
 

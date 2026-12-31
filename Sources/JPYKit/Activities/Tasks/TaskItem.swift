@@ -55,11 +55,15 @@ struct TaskItem: Identifiable, Equatable, Sendable {
     var place: TaskPlace.ID?
     /// What somebody wrote below the title.
     var note: String?
+    /// Not for today: due in the next seven days, or without a date.
+    var isAhead = false
+    /// False when the service cannot say where a finished task goes back to.
+    var knowsStateBefore = true
 
     var id: String { "\(source.rawValue)/\(key)" }
 
-    /// False once a repeating task has moved on, or when the state before is unknown.
-    var canReopen: Bool { !isRepeating && (source != .linear || workflow != nil) }
+    /// A repeating task has moved on to its next date.
+    var canReopen: Bool { !isRepeating && knowsStateBefore }
     /// A repeating task follows its own rule, which a new date would break or shift.
     var canMove: Bool { due != nil && !isRepeating }
 
@@ -70,7 +74,7 @@ struct TaskItem: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A Reminders list, a Todoist project or a Linear team.
+/// A list, a project or a team.
 struct TaskPlace: Identifiable, Equatable, Sendable {
     var source: ConnectorID
     /// The service's own identifier.
@@ -81,10 +85,10 @@ struct TaskPlace: Identifiable, Equatable, Sendable {
     var isDefault = false
     /// Linear leaves new issues unassigned otherwise.
     var assignee: String?
+    /// False where due dates have no time.
+    var keepsTime = true
 
     var id: String { Self.id(source, key) }
-    /// Linear due dates have no time.
-    var keepsTime: Bool { source != .linear }
 
     static func id(_ source: ConnectorID, _ key: String) -> String { "\(source.rawValue)/\(key)" }
 }
@@ -100,8 +104,15 @@ struct TaskQuery: Sendable {
     var now: Date
     var calendar: Calendar
     var includesDone = false
+    var includesAhead = false
 
     var day: DateInterval { calendar.dateInterval(of: .day, for: now) ?? DateInterval(start: now, duration: 86400) }
+    var lastDayAhead: Date { DayStrip.shift(now, by: 7, calendar: calendar) ?? day.end }
+
+    func isAhead(_ due: TaskDue?) -> Bool {
+        guard let date = due?.date else { return true }
+        return date >= day.end && calendar.startOfDay(for: date) <= calendar.startOfDay(for: lastDayAhead)
+    }
 }
 
 struct TaskList: Equatable, Sendable {
@@ -109,6 +120,25 @@ struct TaskList: Equatable, Sendable {
     var places: [TaskPlace]
     /// Finished today, newest first.
     var done: [TaskItem] = []
+    /// The service has more open tasks than were read.
+    var hasMore = false
+    var includesAhead = false
+    var hasMoreAhead = false
+
+    /// Tasks without a date can pile up for years, and every row on screen costs work.
+    static let aheadLimit = 50
+
+    /// Adds what is ahead, the nearest first. What is in today's list already stays only there.
+    mutating func look(ahead found: [TaskItem], _ query: TaskQuery, hasMore: Bool = false) {
+        let known = Set(items.map(\.id))
+        let ahead = found.filter { !known.contains($0.id) && query.isAhead($0.due) }.inReadingOrder(at: query.now, calendar: query.calendar)
+        items += ahead.prefix(Self.aheadLimit).map { item in
+            var item = item
+            item.isAhead = true
+            return item
+        }
+        (includesAhead, hasMoreAhead) = (true, hasMore || ahead.count > Self.aheadLimit)
+    }
 }
 
 /// Rows under one heading. No title means no heading.

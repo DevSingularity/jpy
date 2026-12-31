@@ -1,4 +1,6 @@
 import Foundation
+import os
+import EventKit
 import Testing
 @testable import JPYKit
 
@@ -51,8 +53,10 @@ private final class FakeReminders: RemindersProvider, @unchecked Sendable {
     private var done: [TaskItem]
     private var log: [String] = []
     private let completeFails: Bool
-    private let moveFails: Bool
+    var moveFails: Bool
     private let places: [TaskPlace]
+    /// Waits before it moves this task.
+    var hold: (key: String, gate: Gate)?
 
     init(_ open: [TaskItem] = [], done: [TaskItem] = [], access: RemindersAccess = .granted, completeFails: Bool = false, moveFails: Bool = false,
          places: [TaskPlace] = [home, errands]) {
@@ -70,8 +74,12 @@ private final class FakeReminders: RemindersProvider, @unchecked Sendable {
 
     func requestAccess() async { note("ask") }
     func today(_ query: TaskQuery) async -> TaskList {
-        note(query.includesDone ? "today with done" : "today")
-        return lock.withLock { TaskList(items: open, places: places, done: query.includesDone ? done : []) }
+        note("today" + (query.includesDone ? " with done" : "") + (query.includesAhead ? " and ahead" : ""))
+        return lock.withLock {
+            var list = TaskList(items: open.filter { $0.due.map { $0.date < query.day.end } ?? false }, places: places, done: query.includesDone ? done : [])
+            if query.includesAhead { list.look(ahead: open, query) }
+            return list
+        }
     }
     func complete(_ item: TaskItem) async throws {
         note("complete \(item.key)")
@@ -86,12 +94,13 @@ private final class FakeReminders: RemindersProvider, @unchecked Sendable {
     }
     func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws {
         note("move \(item.key) to \(due.label(at: noon, calendar: calendar, locale: Locale(identifier: "en_GB")))")
+        if let hold, hold.key == item.key { await hold.gate.wait() }
         if moveFails { throw TaskFailure.notFound }
         lock.withLock {
             open.removeAll { $0.id == item.id }
             var moved = item
-            moved.due = due
-            if due.date < at(12) { open.append(moved) }
+            (moved.due, moved.isAhead) = (due, false)
+            open.append(moved)
         }
     }
     func add(_ draft: TaskDraft, to place: TaskPlace, calendar: Calendar) async { note("add \(draft.title) to \(place.title)") }
@@ -183,6 +192,29 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(values["until"] == "2026-03-12T04:00:00Z")
     }
 
+    @Test func aListThatGoesOnSaysSo() async throws {
+        let transport = FakeTransport { request in
+            if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
+            let cursor = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "cursor" }?.value
+            let page = Int(cursor ?? "1") ?? 1
+            return .init(body: todoistPage([todoistTask(String(page))], next: String(page + 1)))
+        }
+        let list = try await TodoistSource(token: "fixture", transport: transport).today(query)
+        #expect(list.items.count == 5 && list.hasMore)
+        let short = FakeTransport(todoist(todoistTask("a")))
+        #expect(try await !TodoistSource(token: "fixture", transport: short).today(query).hasMore)
+        let linear = linearPage.replacing(#""hasNextPage":false"#, with: #""hasNextPage":true"#).replacing(#""endCursor":null"#, with: #""endCursor":"next""#)
+        #expect(try await LinearSource(token: "fixture", transport: FakeTransport { _ in .init(body: linear) }).today(query).hasMore)
+    }
+
+    @Test func aDayThatComesEveryFourYearsIsFound() throws {
+        var calendar = Calendar.gregorian(in: .gmt)
+        calendar.locale = Locale(identifier: "en_US")
+        let now = try #require(ISO8601DateFormatter().date(from: "2025-03-01T10:00:00Z")), leap = try #require(ISO8601DateFormatter().date(from: "2028-02-29T00:00:00Z"))
+        #expect(QuickEntry(now: now, calendar: calendar).parse("Book trip 29 February").due == .day(leap))
+        #expect(QuickEntry(now: now, calendar: calendar).parse("Book trip 30 February").due == nil)
+    }
+
     @Test func todoistReadsEveryPage() async throws {
         let transport = FakeTransport { request in
             if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
@@ -207,6 +239,34 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         let first = try #require(transport.requests.first { $0.url!.path().hasSuffix("/filter") })
         #expect(first.url?.host() == "api.todoist.com")
         #expect(URLComponents(url: first.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "(today | overdue) & !assigned to: others")
+    }
+
+    @Test func servicesReadAheadOnlyWhenAsked() async throws {
+        var ahead = query
+        ahead.includesAhead = true
+        let todoist = FakeTransport { request in
+            if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
+            let isAhead = request.url!.query()?.contains("no%20date") == true
+            return .init(body: todoistPage(isAhead ? [todoistTask("a"), todoistTask("b", date: "2026-03-14"), todoistTask("c", date: nil), todoistTask("late", date: "2026-03-01")] : [todoistTask("a")]))
+        }
+        let source = TodoistSource(token: "secret", transport: todoist)
+        #expect(try await source.today(query).items.map(\.key) == ["a"])
+        #expect(todoist.requests.count == 2)
+        let items = try await source.today(ahead).items
+        #expect(items.map(\.key) == ["a", "b", "c"] && items.map(\.isAhead) == [false, true, true])
+
+        let linear = FakeTransport { _ in .init(body: linearPage.replacingOccurrences(of: "2026-03-10", with: "2026-03-13")) }
+        _ = try await LinearSource(token: "secret", transport: linear).today(query)
+        #expect(linear.requests.count == 1)
+        _ = try await LinearSource(token: "secret", transport: linear).today(ahead)
+        let body = linear.requests.last.flatMap(\.httpBody).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        #expect(linear.requests.count == 3 && body.contains(#""null":true"#) && body.contains(#""lte":"2026-03-18""#) && body.contains(#""started""#))
+    }
+
+    @Test func aLongListWithoutDatesIsCut() {
+        var list = TaskList(items: [], places: [])
+        list.look(ahead: (1...300).map { reminder("\($0)", nil) } + [reminder("soon", .day(at(12)))], query)
+        #expect(list.items.count == TaskList.aheadLimit && list.items.first?.key == "soon" && list.hasMoreAhead)
     }
 
     @Test func tokensStayInTheHeaderOfTheirOwnHost() async throws {
@@ -273,7 +333,10 @@ private let query = TaskQuery(now: noon, calendar: newYork)
     }
 
     @Test func movingATaskThatIsGoneSaysSo() async throws {
-        let transport = FakeTransport { request in .init(body: #"{"sync_status":{"\#(addCommand(request)!.uuid)":{"error_code":22,"http_code":404}}}"#) }
+        // Gone between the look at it and the move.
+        let transport = FakeTransport { request in
+            addCommand(request).map { .init(body: #"{"sync_status":{"\#($0.uuid)":{"error_code":22,"http_code":404}}}"#) } ?? .init()
+        }
         await #expect(throws: TaskFailure.notFound) {
             try await TodoistSource(token: "t", transport: transport).move(reminder("a"), to: .day(at(12)), calendar: newYork)
         }
@@ -323,6 +386,15 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         try await LinearSource(token: "k", transport: linear).move(TaskItem(source: .linear, key: "i1", title: "Fix"), to: .day(at(12)), calendar: newYork)
         let sent = try #require(JSONSerialization.jsonObject(with: linear.requests[0].httpBody!) as? [String: Any])["variables"] as? [String: String]
         #expect(sent == ["id": "i1", "due": "2026-03-12"])
+    }
+
+    @Test func todoistLeavesATaskThatRepeatsByNow() async throws {
+        let transport = FakeTransport { request in
+            request.url!.path().hasSuffix("/tasks/a") ? .init(body: todoistTask("a", recurring: true)) : todoist()(request)
+        }
+        let task = TaskItem(source: .todoist, key: "a", title: "A", due: .day(at(11)))
+        await #expect(throws: TaskFailure.repeats) { try await TodoistSource(token: "t", transport: transport).move(task, to: .day(at(12)), calendar: newYork) }
+        #expect(transport.requests.compactMap(addCommand).isEmpty)
     }
 
     @Test func notesComeAlong() async throws {
@@ -452,6 +524,18 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(label(.day(at(13))) == "Fri")
     }
 
+    /// A stand-in for macOS. The question itself, which sets the first answer after a refusal, cannot be asked in a test.
+    @Test func theRemindersStoreNoticesAccessGivenLater() async {
+        let answer = OSAllocatedUnfairLock(initialState: EKAuthorizationStatus.denied)
+        let source = RemindersSource { answer.withLock { $0 } }
+        #expect(source.access == .denied)
+        #expect(await !source.accessChanged(), "The first answer is no change")
+        answer.withLock { $0 = .fullAccess }
+        #expect(source.access == .granted)
+        #expect(await source.accessChanged())
+        #expect(await !source.accessChanged(), "Once is enough")
+    }
+
     @Test func movingKeepsTheTimeUnlessItIsOver() {
         func moved(_ due: TaskDue, _ day: Int) -> TaskDue { due.moved(to: at(day, 5), now: noon, calendar: newYork) }
         #expect(moved(.day(at(9)), 12) == .day(at(12)))
@@ -518,6 +602,21 @@ private let query = TaskQuery(now: noon, calendar: newYork)
                        _ transport: FakeTransport = FakeTransport(todoist()), _ preferences: Preferences? = nil, folder: URL? = nil) -> TasksModel {
         TasksModel(connections: connections, reminders: reminders, transport: transport, calendar: newYork,
                    clock: { [clock] in clock.now }, pause: { [gate] _ in await gate.wait() }, preferences: preferences, folder: folder)
+    }
+
+    @Test func oneSyncOfRemindersIsReadOnce() async throws {
+        let reminders = FakeReminders([reminder("Milk")])
+        let model = model(connections(), reminders)
+        model.start()
+        model.setVisible(true)
+        try await eventually("first read") { model.items.count == 1 }
+        for _ in 1...5 {
+            model.remindersChanged()
+            for _ in 1...5 { await Task.yield() }
+        }
+        gate.release()
+        try await eventually("read again") { reminders.all.count > 1 && model.loading.isEmpty }
+        #expect(reminders.all == ["today", "today"])
     }
 
     @Test func nothingHappensUntilShown() async throws {
@@ -627,11 +726,94 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         try await eventually("said") { model.note?.text == "Moved to tomorrow" }
         model.undoMove()
         try await eventually("back") { model.note?.text == "Moved back" }
-        #expect(model.items.first { $0.key == "a" }?.due == a.due && model.note?.move == nil)
+        #expect(model.items.first { $0.key == "a" }?.due == a.due && model.note?.moves.isEmpty == true)
         model.move(a, to: at(11))
         try await eventually("today") { model.note?.text == "Moved to today, at any time" }
         #expect(model.items.count == 2)
         #expect(reminders.writes.count == 3)
+        model.setVisible(false)
+    }
+
+    @Test func aTaskOnItsWayDoesNotComeBackWithTheOneBeforeIt() async throws {
+        let reminders = FakeReminders([reminder("a"), reminder("b"), reminder("c")])
+        let model = model(connections(), reminders), held = Gate()
+        reminders.hold = ("b", held)
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 3 }
+        for key in ["a", "b"] { model.move(try #require(model.items.first { $0.key == key }), to: at(12)) }
+        try await eventually("both sent") { reminders.writes.count == 2 }
+        // Time for a list that is read too early to arrive.
+        for _ in 0..<30 {
+            #expect(model.items.map(\.key) == ["c"])
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        held.release()
+        try await eventually("read again") { reminders.all.last == "today" }
+        #expect(model.items.map(\.key) == ["c"])
+        model.setVisible(false)
+    }
+
+    @Test func severalTasksMoveTogetherAndComeBackTogether() async throws {
+        var daily = reminder("daily")
+        daily.isRepeating = true
+        let reminders = FakeReminders([reminder("old", .day(at(9))), reminder("late", .time(at(10, 9))), reminder("call", .time(at(11, 15))), daily])
+        let model = model(connections(), reminders)
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 4 }
+        #expect(model.sweeps.map(\.name) == ["Move 2 from earlier days to today", "Move 3 to tomorrow"])
+        model.move(model.sweeps[0].items, to: model.sweeps[0].day)
+        try await eventually("today") { model.note?.text == "Moved 2 to today, 1 at any time" }
+        #expect(model.items.count == 4 && !model.items.contains(where: model.isOverdue))
+        model.undoMove()
+        try await eventually("back") { model.note?.text == "Moved back" }
+        #expect(model.items.filter(model.isOverdue).map(\.key).sorted() == ["late", "old"])
+        model.move(model.sweeps[1].items, to: model.sweeps[1].day)
+        #expect(model.items.map(\.key) == ["daily"] && model.sweeps.isEmpty)
+        try await eventually("tomorrow") { model.note?.text == "Moved 3 to tomorrow" }
+        #expect(reminders.writes.filter { $0.hasPrefix("move") }.count == 7)
+        model.setVisible(false)
+    }
+
+    @Test func whatCouldNotMoveStaysAndTheRestCanComeBack() async throws {
+        let model = model(connections(.todoist), FakeReminders([reminder("a")], moveFails: true),
+                          FakeTransport { addCommand($0) == nil ? todoist(todoistTask("b"))($0) : .init(body: #"{"sync_status":{"\#(addCommand($0)!.uuid)":"ok"}}"#) })
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 2 }
+        model.move(model.items, to: at(12))
+        try await eventually("said") { model.note?.text.hasPrefix("Could not move 1 of 2.") == true }
+        #expect(model.items.contains { $0.key == "a" } && model.note?.moves.map(\.after.key) == ["b"])
+        model.setVisible(false)
+    }
+
+    /// Each request can take fifteen seconds to give up.
+    @Test func aServiceThatIsGoneIsAskedOnceForTheWholeMove() async throws {
+        let transport = FakeTransport(todoist(todoistTask("a"), todoistTask("b"), todoistTask("c")))
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 3 }
+        transport.respond { _ in .init(error: URLError(.timedOut)) }
+        model.move(model.items, to: at(12))
+        try await eventually("said") { model.note?.text == "Could not move 3 of 3. Could not reach Todoist." }
+        let asked = transport.requests.map { $0.url!.path() }
+        #expect(asked.filter { ["a", "b", "c"].contains($0.split(separator: "/").last ?? "") }.count == 1 && !asked.contains { $0.hasSuffix("/sync") })
+        #expect(model.items.count == 3)
+        model.setVisible(false)
+    }
+
+    @Test func anUndoThatDidNotArriveCanBePressedAgain() async throws {
+        let reminders = FakeReminders([reminder("a"), reminder("b")]), model = model(connections(), reminders)
+        model.setVisible(true)
+        try await eventually("loaded") { model.items.count == 2 }
+        model.move(model.items, to: at(12))
+        try await eventually("moved") { model.note?.text == "Moved 2 to tomorrow" }
+        reminders.moveFails = true
+        model.undoMove()
+        try await eventually("said") { model.note?.text.hasPrefix("Could not move 2 of 2 back.") == true }
+        #expect(model.items.isEmpty)
+        reminders.moveFails = false
+        model.undoMove()
+        try await eventually("back") { model.note?.text == "Moved back" }
+        #expect(model.items.map(\.key).sorted() == ["a", "b"] && model.items.allSatisfy { $0.due == .day(at(11)) })
         model.setVisible(false)
     }
 
@@ -652,7 +834,7 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         model.move(model.items[0], to: at(13))
         #expect(model.items.isEmpty)
         try await eventually("failed") { model.note?.isFailure == true }
-        #expect(model.items.map(\.due) == [.day(at(11))] && model.note?.move == nil)
+        #expect(model.items.map(\.due) == [.day(at(11))] && model.note?.moves.isEmpty == true)
         model.setVisible(false)
     }
 
@@ -828,6 +1010,33 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(sent().contains("2026-03-14"))
     }
 
+    @Test func moreTasksThanAreReadIsSaidOnScreen() async throws {
+        let transport = FakeTransport { request in
+            if request.url!.path().hasSuffix("/projects") { return .init(body: projects) }
+            let cursor = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "cursor" }?.value
+            let page = Int(cursor ?? "1") ?? 1
+            return .init(body: todoistPage([todoistTask(String(page))], next: String(page + 1)))
+        }
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        try await eventually("loaded") { model.items.count == 5 }
+        #expect(model.problems.map(\.text) == ["Todoist has more than these 5 tasks. The rest is only there."])
+        #expect(model.problems.allSatisfy { !$0.canRetry && !$0.needsToken } && model.phase == .ready)
+    }
+
+    @Test func anOpenListIsReadAgainOnceItIsOld() async throws {
+        let transport = FakeTransport(todoist(todoistTask("a")))
+        let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        try await eventually("loaded") { model.items.map(\.key) == ["a"] }
+        transport.respond(todoist(todoistTask("b")))
+        clock.now += TasksModel.freshness
+        model.tick()
+        try await eventually("read again") { model.items.map(\.key) == ["b"] }
+    }
+
     @Test func listsAreReadAgainAfterMidnight() async throws {
         let transport = FakeTransport(todoist())
         let model = model(connections(.todoist), FakeReminders(access: .notAsked), transport)
@@ -897,6 +1106,48 @@ private let query = TaskQuery(now: noon, calendar: newYork)
         #expect(model.openItems.map(\.key) == ["a", "old"])
         try await eventually("reopened") { reminders.writes == ["undo old"] }
         model.stop()
+    }
+
+    @Test func tasksAheadAndWithoutADateHaveAPlace() async throws {
+        let preferences = Preferences(defaults: nil)
+        preferences.values.compactOrder = [.tasks]
+        let reminders = FakeReminders([reminder("today"), reminder("someday", nil), reminder("friday", .day(at(13))), reminder("in a week", .day(at(18))), reminder("far", .day(at(19)))])
+        let model = model(connections(), reminders, FakeTransport(todoist()), preferences)
+        model.start()
+        model.setVisible(true)
+        defer { model.stop() }
+        try await eventually("today first") { model.items.map(\.key) == ["today"] && model.groups.flatMap(\.items).map(\.key) == ["today"] }
+        model.lookAhead(true)
+        try await eventually("read ahead") { model.groups.flatMap(\.items).map(\.key) == ["friday", "in a week", "someday"] }
+        #expect(model.groups.map(\.title) == [nil, "No date"])
+        #expect(model.items.map(\.key) == ["today"] && model.compact?.text == "1")
+
+        model.toggle(model.groups[1].items[0])
+        try await eventually("ticked and gone") { gate.release(); return reminders.writes == ["complete someday"] && model.groups.map(\.title) == [nil] }
+        model.undoLast()
+        try await eventually("taken back") { reminders.writes.last == "undo someday" && model.loading.isEmpty }
+        #expect(model.groups.map(\.title) == [nil, "No date"] && model.items.map(\.key) == ["today"])
+
+        model.move(model.groups[0].items[0], to: noon)
+        #expect(model.items.map(\.key).contains("friday") && model.groups.flatMap(\.items).map(\.key) == ["in a week", "someday"])
+        try await eventually("arrived") { reminders.writes.contains("move friday to Today") && model.loading.isEmpty }
+
+        model.setVisible(false)
+        model.setVisible(true)
+        #expect(!model.looksAhead && model.items.count == 2)
+    }
+
+    @Test func aRepeatingTaskAheadCanBeTickedAfterTodaysOne() async throws {
+        let reminders = FakeReminders([reminder("water", .day(at(12)), repeating: true)], done: [reminder("water", repeating: true)])
+        let preferences = Preferences(defaults: nil)
+        preferences.values.tasksOptions.showsDone = true
+        let model = model(connections(), reminders, FakeTransport(todoist()), preferences)
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        model.lookAhead(true)
+        try await eventually("read") { model.groups.flatMap(\.items).count == 1 }
+        model.toggle(model.groups[0].items[0])
+        #expect(model.canUndo)
     }
 
     @Test func newTasksGoWhereChosen() async throws {

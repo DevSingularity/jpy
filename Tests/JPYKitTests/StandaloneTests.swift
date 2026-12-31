@@ -19,10 +19,12 @@ import Testing
     private let defaults = MemoryDefaults()
     private let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-windows-\(UUID().uuidString)")
 
-    /// Real models, which do nothing before they start. Only Clocks, System, Timer, Mirror and Capture are opened, and none of them reads the user's files.
+    /// Real models, which do nothing before they start. Only Clocks, System, Timer, Mirror, Capture, a Shelf in memory and a Teleprompter with its own folder are opened, and none of them reads the user's files.
     init() {
         TestWindows.refusesOtherProcesses
-        services = Services(preferences: Preferences(defaults: nil))
+        let preferences = Preferences(defaults: nil)
+        services = Services(preferences: preferences, timer: TimerModel(preferences: preferences, defaults: defaults), shelf: ShelfModel(store: nil, preferences: preferences),
+                            prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil))
         windows = Self.make(services, defaults, desk)
     }
 
@@ -40,6 +42,143 @@ import Testing
     private func key(_ code: UInt16, _ characters: String = "\u{1B}", _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
         try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
                                       characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+    }
+
+    // MARK: Hiding from recordings
+
+    /// macOS hides a window only once, so each time it is shown again a new one has to take over.
+    @Test func hidingTheScriptAgainGetsANewWindow() async throws {
+        defer { clean(); try? FileManager.default.removeItem(at: folder) }
+        func hide(_ hides: Bool) { services.preferences.values.prompterOptions.hidesFromScreenSharing = hides }
+        hide(true)
+        windows.show(.prompter)
+        services.prompter.paste((1...80).map { "Line \($0) of the script." }.joined(separator: "\n"))
+        services.prompter.move(by: 7)
+        services.prompter.isEditing = true
+        desk.pointer = CGPoint(x: 600, y: 600)
+        windows.drag(.prompter)
+        desk.pointer = CGPoint(x: 640, y: 560)
+        windows.drag(.prompter)
+        windows.drop(.prompter)
+        var old = try panel(.prompter)
+        try await eventually("the editor") { old.contentView?.layoutSubtreeIfNeeded(); return editor(in: old.contentView) != nil }
+        let text = try #require(editor(in: old.contentView)), frame = old.frame, position = services.prompter.position(at: .now)
+        old.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: 12, length: 4))
+        #expect(old.sharingType == .none && position > 0)
+        for _ in 1...2 {
+            hide(false)
+            try await eventually("a new window") { windows.open[.prompter]?.panel !== old }
+            let new = try panel(.prompter)
+            #expect(new.sharingType != .none && new.frame == frame && old.contentView !== text.superview && !old.isVisible)
+            #expect(new.firstResponder === text && text.selectedRange() == NSRange(location: 12, length: 4))
+            #expect(windows.open[.prompter]?.isPinned == true && services.prompter.isEditing)
+            #expect(services.prompter.position(at: .now) == position)
+            hide(true)
+            try await eventually("hidden") { new.sharingType == .none }
+            #expect(try panel(.prompter) === new, "Hiding needs no other window")
+            old = new
+        }
+        windows.togglePin(.prompter)
+        services.prompter.isEditing = false
+        old.sendEvent(try key(53))
+        #expect(windows.open.isEmpty, "Escape still reaches it")
+    }
+
+    /// Everything a person does with the script window, and once more after jpy was quit.
+    @Test func theScriptWindowKeepsItsPlacePinAndText() async throws {
+        defer { clean(); try? FileManager.default.removeItem(at: folder) }
+        services.preferences.values.prompterOptions.hidesFromScreenSharing = true
+        windows.show(.prompter)
+        let first = try panel(.prompter), start = first.frame
+        #expect(windows.open[.prompter]?.isPinned == true && start.maxY == desk.areas[0].maxY)
+        services.prompter.isEditing = true
+        try await eventually("the editor") { first.contentView?.layoutSubtreeIfNeeded(); return editor(in: first.contentView) != nil }
+        first.makeFirstResponder(try #require(editor(in: first.contentView)))
+        for (code, letter) in [(4, "h"), (34, "i")] as [(UInt16, String)] { first.sendEvent(try key(code, letter)) }
+        #expect(services.prompter.text == "hi")
+
+        windows.drag(.prompter)
+        desk.pointer = CGPoint(x: 430, y: 380)
+        windows.drag(.prompter)
+        windows.drop(.prompter)
+        let moved = start.offsetBy(dx: -70, dy: -120)
+        #expect(first.frame == moved)
+        windows.togglePin(.prompter)
+        windows.close(.prompter)
+        windows.show(.prompter)
+        let second = try panel(.prompter)
+        #expect(second !== first && second.frame == moved && second.sharingType == .none && windows.open[.prompter]?.isPinned == false)
+        windows.togglePin(.prompter)
+        windows.close(.prompter)
+
+        let preferences = Preferences(defaults: nil)
+        let later = Services(preferences: preferences, timer: TimerModel(preferences: preferences, defaults: defaults),
+                             prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil))
+        let again = Self.make(later, defaults, desk)
+        again.show(.prompter)
+        #expect(again.open[.prompter]?.panel.frame == moved && again.open[.prompter]?.isPinned == true)
+        try await eventually("the text is back") { later.prompter.text == "hi" }
+        again.close(.prompter)
+    }
+
+    private func editor(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        return view as? NSTextView ?? view.subviews.lazy.compactMap { editor(in: $0) }.first
+    }
+
+    // MARK: Shaking a file
+
+    private func dropped(_ text: String) -> NSPasteboard {
+        let pasteboard = NSPasteboard.withUniqueName()
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        return pasteboard
+    }
+
+    @Test func aShakeOpensTheShelfBesideThePointerAndLeavesTheKeyboard() async throws {
+        defer { clean() }
+        windows.showShelf(besideDragAt: CGPoint(x: 300, y: 500))
+        let frame = try panel(.shelf).frame
+        #expect(frame.minX == 332 && frame.minY < 500 && frame.maxY > 500)
+        #expect(desk.presented.count == 1 && desk.focused.isEmpty)
+        windows.dragEnded()
+        try await eventually("it leaves, because nothing was dropped") { windows.open.isEmpty }
+        windows.show(.shelf)
+        #expect(try panel(.shelf).frame.midX == desk.areas[0].midX, "Its own place was not touched")
+    }
+
+    @Test func theShelfStaysAfterADrop() async throws {
+        defer { clean() }
+        windows.showShelf(besideDragAt: CGPoint(x: 300, y: 500))
+        windows.dragEnded()
+        // The drop can arrive after the button is up.
+        let pasteboard = dropped("jpy")
+        defer { pasteboard.releaseGlobally() }
+        #expect(services.shelf.accept(pasteboard))
+        try await eventually("the wait is over") { !windows.isWaitingForDrop }
+        #expect(windows.open[.shelf] != nil)
+    }
+
+    @Test func aShelfThatWasOpenComesAndStays() throws {
+        defer { clean() }
+        windows.show(.shelf)
+        windows.showShelf(besideDragAt: CGPoint(x: 3000, y: 700))
+        #expect(try panel(.shelf).frame.minX == 3032)
+        windows.dragEnded()
+        #expect(!windows.isWaitingForDrop && windows.open[.shelf] != nil)
+    }
+
+    @Test func theShelfNeverOpensUnderThePointer() {
+        let size = StandaloneView.size(isTall: false), small = CGRect(x: 0, y: 0, width: 1024, height: 740)
+        for area in desk.areas + [small] {
+            for x in stride(from: area.minX, through: area.maxX, by: 64) {
+                for y in stride(from: area.minY, through: area.maxY, by: 40) {
+                    let frame = WindowPlacement.frame(size: size, beside: CGPoint(x: x, y: y), areas: [area], main: area)
+                    #expect(area.contains(frame) && !frame.contains(CGPoint(x: x, y: y)), "\(x), \(y) in \(area)")
+                }
+            }
+        }
     }
 
     // MARK: Running
@@ -130,7 +269,6 @@ import Testing
         services.preferences.values.compactOrder = []
         defer {
             services.timer.stop()
-            for key in [TimerModel.storageKey, TimerModel.focusKey] { UserDefaults.standard.removeObject(forKey: key) }
             clean()
         }
         windows.show(.timer)
@@ -276,6 +414,24 @@ import Testing
         #expect(!services.clocks.isTicking)
     }
 
+    /// Undo is the only way back to a file that jpy alone has.
+    @Test func thePinnedShelfKeepsItsUndoWhileTheDisplayIsOff() throws {
+        defer { clean() }
+        windows.show(.shelf)
+        try #require(windows.open[.shelf]?.isPinned == true)
+        let pasteboard = dropped("jpy")
+        defer { pasteboard.releaseGlobally() }
+        #expect(services.shelf.accept(pasteboard))
+        services.shelf.clear()
+        windows.rest(.displayOff)
+        windows.wake(.displayOff)
+        services.shelf.undoRemove()
+        #expect(services.shelf.items.count == 1)
+        services.shelf.clear()
+        windows.close(.shelf)
+        #expect(services.shelf.undoable == nil, "Closing it ends the undo as before")
+    }
+
     @Test func theCameraWaitsForItsButton() {
         defer { clean() }
         windows.show(.mirror)
@@ -385,7 +541,6 @@ import Testing
         #expect(!restored.namedShortcuts(except: .component(.clocks)).contains { $0.key == key })
         values.standaloneOptions.shortcuts[.clocks] = nil
         #expect(Preferences.decode(Preferences.encode(values)).standaloneOptions.shortcuts.isEmpty)
-        #expect(HotKeyCenter.Action(id: HotKeyCenter.Action.component(.clocks).id) == .component(.clocks))
     }
 
     // MARK: Search

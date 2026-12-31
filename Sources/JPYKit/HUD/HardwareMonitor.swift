@@ -1,5 +1,4 @@
 import AppKit
-import IOKit.ps
 import Observation
 import SwiftUI
 
@@ -7,23 +6,40 @@ import SwiftUI
 @MainActor @Observable
 final class HardwareMonitor {
     private(set) var battery: BatteryStatus?
-    private(set) var accessibilityGranted = false
+    private(set) var access = AppAccess.Reach.nothing
+    private(set) var hasAsked = false
+    /// The keys belong to no app, so some apps are not enough.
+    var accessibilityGranted: Bool { access == .everyApp }
     private(set) var mediaKeyTapAvailable = false
     private(set) var isRunning = false
     private let hud: HUDCenter
     private let preferences: Preferences
 
+    /// Set by the notch. The keys go to macOS and its own display when nothing here could show what they did.
+    @ObservationIgnored var canBeSeen: () -> Bool = { true }
     @ObservationIgnored private var demo = false
     @ObservationIgnored private var output: AudioOutput?
     @ObservationIgnored private var audioState: AudioState?
     @ObservationIgnored private var routeListener: AudioListener?
     @ObservationIgnored private var outputListeners: [AudioListener] = []
+    @ObservationIgnored private var headphoneListener: AudioListener?
+    @ObservationIgnored private var headphoneState: Bool?
+    @ObservationIgnored private var watchesVolume = false
     @ObservationIgnored private var display: DisplayBrightness?
+    @ObservationIgnored private var displayObserver: NSObjectProtocol?
+    @ObservationIgnored private var displaySetup: Task<Void, Never>?
+    @ObservationIgnored private var audioSetup: Task<Void, Never>?
     @ObservationIgnored private var brightness: Double?
-    @ObservationIgnored private var powerSource: CFRunLoopSource?
-    @ObservationIgnored private var pluggedIn: Bool?
+    @ObservationIgnored private var keyboardLight: KeyboardLight?
+    @ObservationIgnored private var watchesKeyboardLight = false
+    @ObservationIgnored private var powerSource: PowerSourceWatch?
+    @ObservationIgnored private var powerRead: Task<Void, Never>?
+    @ObservationIgnored private var previousPower: PowerReading?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var accessObserver: NSObjectProtocol?
     @ObservationIgnored private var mediaTap: MediaKeyTap?
+    @ObservationIgnored private var trustCheck: Task<Void, Never>?
+    @ObservationIgnored private var wantedReplacement = false
 
     init(hud: HUDCenter, preferences: Preferences) {
         self.hud = hud
@@ -31,50 +47,107 @@ final class HardwareMonitor {
     }
 
     deinit {
-        if let powerSource { CFRunLoopSourceInvalidate(powerSource) }
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        if let accessObserver { DistributedNotificationCenter.default().removeObserver(accessObserver) }
+        if let displayObserver { NotificationCenter.default.removeObserver(displayObserver) }
     }
 
     func start() {
         guard !isRunning, !demo else { return }
         isRunning = true
-        routeListener = AudioOutput.observeDefault { [weak self] in self?.switchOutput() }
-        switchOutput()
-
-        if let display = DisplayBrightness() {
-            self.display = display
-            observers.append(display.observe { [weak self] in self?.brightnessChanged() })
-            updateDisplay()
-            observe(NSApplication.didChangeScreenParametersNotification) { [weak self] in self?.updateDisplay() }
+        Task { [weak self] in
+            let changed: @MainActor () -> Void = { [weak self] in self?.readPower() }
+            let initial = await Task.detached(priority: .utility) {
+                (PowerSourceWatch(changed: changed), PowerReading.read())
+            }.value
+            guard let self else { return }
+            self.powerSource = initial.0
+            initial.0?.start()
+            self.updatePower(initial.1)
         }
-
-        updatePower()
-        if let source = IOPSNotificationCreateRunLoopSource({ context in
-            guard let context else { return }
-            MainActor.assumeIsolated {
-                Unmanaged<HardwareMonitor>.fromOpaque(context).takeUnretainedValue().updatePower()
-            }
-        }, Unmanaged.passUnretained(self).toOpaque())?.takeRetainedValue() {
-            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-            powerSource = source
-        }
-
-        checkAccessibility()
+        observe(NSApplication.didChangeScreenParametersNotification) { [weak self] in self?.updateDisplay() }
         observe(NSApplication.didBecomeActiveNotification) { [weak self] in self?.checkAccessibility() }
+        // Sent when the Accessibility list changes, a moment before the new answer is ready.
+        accessObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                self?.checkAccessibility()
+            }
+        }
+        syncPreferences()
         trackPreferences()
+    }
+
+    private func readPower() {
+        powerRead?.cancel()
+        powerRead = Task { [weak self] in
+            let reading = await Task.detached(priority: .utility) { PowerReading.read() }.value
+            guard !Task.isCancelled else { return }
+            self?.updatePower(reading)
+        }
+    }
+
+    private func setDisplayMonitoring(_ enabled: Bool) {
+        if enabled {
+            guard display == nil, displaySetup == nil else { return }
+            displaySetup = Task { [weak self] in
+                let display = await Task.detached(priority: .utility) { DisplayBrightness() }.value
+                guard !Task.isCancelled, let self, let display else { return }
+                self.display = display
+                self.displayObserver = display.observe { [weak self] in self?.brightnessChanged() }
+                self.updateDisplay()
+            }
+        } else {
+            displaySetup?.cancel()
+            displaySetup = nil
+            if let displayObserver { NotificationCenter.default.removeObserver(displayObserver) }
+            displayObserver = nil
+            display = nil
+            brightness = nil
+        }
+    }
+
+    private func setAudioMonitoring(_ enabled: Bool) {
+        if enabled {
+            guard routeListener == nil, audioSetup == nil else { return }
+            audioSetup = Task { [weak self] in
+                let changed: @MainActor () -> Void = { [weak self] in self?.switchOutput() }
+                let initial = await Task.detached(priority: .utility) {
+                    (AudioOutput.observeDefault(change: changed), AudioOutput.defaultDevice.map(AudioOutput.init))
+                }.value
+                guard !Task.isCancelled, let self else { return }
+                self.routeListener = initial.0
+                if self.output == nil {
+                    self.setOutput(initial.1)
+                    self.headphoneState = self.showsHeadphones ? self.output?.usesHeadphones : nil
+                }
+            }
+        } else {
+            audioSetup?.cancel()
+            audioSetup = nil
+            routeListener = nil
+            setOutput(nil)
+        }
     }
 
     func checkAccessibility() {
         guard isRunning else { return }
-        let granted = AXIsProcessTrusted()
-        if accessibilityGranted != granted { accessibilityGranted = granted }
-        updateTap()
+        guard trustCheck == nil else { return }
+        trustCheck = Task { [weak self] in
+            let access = await Task.detached(priority: .utility) { AppAccess.system.reach }.value
+            guard let self else { return }
+            self.trustCheck = nil
+            if self.access != access { self.access = access }
+            self.updateTap()
+        }
     }
 
     func requestAccessibility() {
         guard isRunning else { return }
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        hasAsked = true
+        AppAccess.system.request()
         checkAccessibility()
     }
 
@@ -91,10 +164,20 @@ final class HardwareMonitor {
     private func trackPreferences() {
         withObservationTracking { _ = preferences.values } onChange: { [weak self] in
             Task { @MainActor in
-                self?.checkAccessibility()
+                self?.syncPreferences()
                 self?.trackPreferences()
             }
         }
+    }
+
+    private func syncPreferences() {
+        let values = preferences.values
+        if values.replacesSystemAlerts && !wantedReplacement { checkAccessibility() }
+        wantedReplacement = values.replacesSystemAlerts
+        syncAlerts()
+        setAudioMonitoring(watchesVolume || showsHeadphones)
+        setDisplayMonitoring(values.showsLevels && values.hudOptions.brightness)
+        updateTap()
     }
 
     private func updateTap() {
@@ -113,7 +196,13 @@ final class HardwareMonitor {
         if mediaKeyTapAvailable != available { mediaKeyTapAvailable = available }
     }
 
+    func takes(_ key: MediaKey.Key) -> Bool {
+        let options = preferences.values.hudOptions
+        return [.brightnessUp, .brightnessDown].contains(key) ? options.brightness && canBeSeen() : options.volume && canBeSeen()
+    }
+
     private func handle(_ key: MediaKey.Key, fine: Bool, pointer: CGPoint) -> Bool {
+        guard takes(key) else { return false }
         switch key {
         case .volumeUp, .volumeDown, .mute:
             switchOutput()
@@ -133,10 +222,64 @@ final class HardwareMonitor {
     private func switchOutput() {
         let device = AudioOutput.defaultDevice
         guard device != output?.device else { return }
+        setOutput(device.map(AudioOutput.init))
+        if showsHeadphones { headphonesChanged() }
+    }
+
+    private func setOutput(_ output: AudioOutput?) {
         outputListeners = []
-        output = device.map(AudioOutput.init)
+        headphoneListener = nil
+        self.output = output
         audioState = output?.state
+        if watchesVolume { listenToVolume() }
+        if showsHeadphones { listenToHeadphones() }
+    }
+
+    private var showsHeadphones: Bool {
+        preferences.values.showsHUD && preferences.values.hudOptions.headphones
+    }
+
+    private func syncAlerts() {
+        let values = preferences.values
+        let volume = values.showsLevels && values.hudOptions.volume
+        if volume != watchesVolume {
+            watchesVolume = volume
+            audioState = output?.state
+            if volume { listenToVolume() } else { outputListeners = [] }
+        }
+        if showsHeadphones {
+            if headphoneState == nil {
+                headphoneState = output?.usesHeadphones
+                listenToHeadphones()
+            }
+        } else {
+            headphoneListener = nil
+            headphoneState = nil
+        }
+        let keyboard = values.showsHUD && values.hudOptions.keyboardLight
+        if keyboard != watchesKeyboardLight {
+            watchesKeyboardLight = keyboard
+            keyboardLight = keyboard ? KeyboardLight { [weak self] level in
+                guard let self, self.preferences.values.hudOptions.keyboardLight else { return }
+                self.show(Self.keyboardEvent(level))
+            } : nil
+        }
+    }
+
+    private func listenToVolume() {
         outputListeners = output?.observe { [weak self] in self?.audioChanged() } ?? []
+    }
+
+    private func listenToHeadphones() {
+        headphoneListener = output?.observeHeadphoneSource { [weak self] in self?.headphonesChanged() }
+    }
+
+    private func headphonesChanged() {
+        guard showsHeadphones else { return }
+        let next = output?.usesHeadphones == true
+        defer { headphoneState = next }
+        guard let before = headphoneState, before != next else { return }
+        show(Self.headphoneEvent(connected: next))
     }
 
     private func audioChanged() {
@@ -147,7 +290,8 @@ final class HardwareMonitor {
         }
         let state = output.state
         defer { audioState = state }
-        guard let previous = audioState, let state, previous != state else { return }
+        guard preferences.values.showsLevels, preferences.values.hudOptions.volume,
+              let previous = audioState, let state, previous != state else { return }
         if previous.isMuted != state.isMuted || abs(previous.level - state.level) >= 0.001 {
             show(Self.volumeEvent(state))
         }
@@ -161,23 +305,29 @@ final class HardwareMonitor {
     private func brightnessChanged() {
         let level = display?.level
         defer { brightness = level }
-        guard let previous = brightness, let level, DisplayBrightness.isClearStep(from: previous, to: level) else { return }
+        guard preferences.values.showsLevels, preferences.values.hudOptions.brightness, let previous = brightness, let level,
+              DisplayBrightness.isClearStep(from: previous, to: level) else { return }
         show(Self.brightnessEvent(level))
     }
 
-    private func updatePower() {
-        let reading = PowerReading.read()
-        let previous = pluggedIn
-        pluggedIn = reading?.isPluggedIn
+    private func updatePower(_ reading: PowerReading?) {
+        let previous = previousPower
+        previousPower = reading
         if battery != reading?.battery { battery = reading?.battery }
 
-        guard let reading, let previous, previous != reading.isPluggedIn, preferences.values.showsChargingHUD else { return }
-        show(Self.powerEvent(level: reading.battery.level, pluggedIn: reading.isPluggedIn))
+        guard let reading, let previous else { return }
+        let options = preferences.values.hudOptions
+        if options.lowBattery && reading.justReachedLowBattery(from: previous, threshold: options.threshold) {
+            show(Self.lowBatteryEvent(reading.battery.level))
+        } else if previous.isPluggedIn != reading.isPluggedIn && preferences.values.showsChargingHUD {
+            show(Self.powerEvent(level: reading.battery.level, pluggedIn: reading.isPluggedIn))
+        }
     }
 
     private func show(_ event: HUDEvent) {
-        let shows = event.kind == .power ? preferences.values.showsHUD : preferences.values.showsLevels
-        if shows { hud.show(event) }
+        let values = preferences.values
+        guard values.showsHUD else { return }
+        hud.show(values.hudOptions.style.apply(to: event), for: values.hudOptions.duration.seconds)
     }
 
     private static func volumeEvent(_ state: AudioState) -> HUDEvent {
@@ -189,6 +339,21 @@ final class HardwareMonitor {
     private static func brightnessEvent(_ level: Double) -> HUDEvent {
         HUDEvent(kind: .brightness, symbol: "sun.max.fill", tint: Theme.yellow, level: level,
                  text: String(Int((level * 100).rounded())))
+    }
+
+    private static func keyboardEvent(_ level: Double) -> HUDEvent {
+        HUDEvent(kind: .limit, symbol: "light.max", tint: Theme.yellow, level: level,
+                 text: String(Int((level * 100).rounded())))
+    }
+
+    private static func headphoneEvent(connected: Bool) -> HUDEvent {
+        HUDEvent(kind: .limit, symbol: "headphones", tint: Theme.primary, level: nil,
+                 text: connected ? "Connected" : "Disconnected")
+    }
+
+    private static func lowBatteryEvent(_ level: Double) -> HUDEvent {
+        HUDEvent(kind: .power, symbol: "battery.25percent", tint: Theme.red, level: nil,
+                 text: "\(Int((level * 100).rounded()))%")
     }
 
     private static func powerEvent(level: Double, pluggedIn: Bool) -> HUDEvent {
@@ -206,6 +371,9 @@ final class HardwareMonitor {
     static let demoEvents: [(String, HUDEvent)] = [
         ("volume", volumeEvent(AudioState(level: 1, isMuted: false))),
         ("brightness", brightnessEvent(0.63)),
+        ("keyboard-light", keyboardEvent(0.38)),
         ("power", powerEvent(level: 0.82, pluggedIn: true)),
+        ("headphones", headphoneEvent(connected: true)),
+        ("low-battery", lowBatteryEvent(0.2)),
     ]
 }

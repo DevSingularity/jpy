@@ -50,19 +50,21 @@ struct RaycastImport: Equatable, Identifiable {
                 foundLinks += 1
                 guard !name.isEmpty, !link.isEmpty else { empty += 1; continue }
                 guard let address = Self.address(link) else { unusable.append(name); continue }
-                guard addresses.insert([name, address]).inserted else { known += 1; continue }
-                links.append(QuickLink(name: name, address: address))
+                // An earlier version wrote a single blank as {query}.
+                let old = Template(address, for: .link).blanks.count == 1 ? address.replacing(Self.blank, with: QuickLink.placeholder) : address
+                guard !addresses.contains([name, old]), addresses.insert([name, address]).inserted else { known += 1; continue }
+                let app = entry.openWith?.trimmingCharacters(in: .whitespacesAndNewlines)
+                links.append(QuickLink(name: name, address: address, app: app?.isEmpty == false ? app : nil))
             } else {
                 foundSnippets += 1
-                guard !name.isEmpty, let text = entry.text.map(Self.text), !text.isEmpty else { empty += 1; continue }
+                guard !name.isEmpty, let text = entry.text, !text.isEmpty else { empty += 1; continue }
                 guard texts.insert([name, text]).inserted else { known += 1; continue }
                 var keyword = entry.keyword?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if !keyword.isEmpty, !keywords.insert(keyword.lowercased()).inserted {
                     keyword = ""
                     takenKeywords += 1
                 }
-                let filled = Set(Snippet.Placeholder.allCases.map(\.token))
-                if text.matches(of: Self.placeholder).contains(where: { !filled.contains(String($0.output)) }) { unfilled += 1 }
+                if text.matches(of: Self.placeholder).contains(where: { Template(String($0.output), for: .snippet).isPlain }) { unfilled += 1 }
                 snippets.append(Snippet(name: name, keyword: keyword, text: text))
             }
         }
@@ -70,9 +72,9 @@ struct RaycastImport: Equatable, Identifiable {
 
     /// A field of another type counts as missing, so one odd entry does not spoil the file.
     private struct Entry: Decodable {
-        var name, text, keyword, link: String?
+        var name, text, keyword, link, openWith: String?
 
-        private enum Key: CodingKey { case name, text, keyword, link }
+        private enum Key: CodingKey { case name, text, keyword, link, openWith }
 
         init(from decoder: any Decoder) throws {
             let values = try decoder.container(keyedBy: Key.self)
@@ -80,6 +82,7 @@ struct RaycastImport: Equatable, Identifiable {
             text = try? values.decode(String.self, forKey: .text)
             keyword = try? values.decode(String.self, forKey: .keyword)
             link = try? values.decode(String.self, forKey: .link)
+            openWith = try? values.decode(String.self, forKey: .openWith)
         }
     }
 
@@ -88,21 +91,17 @@ struct RaycastImport: Equatable, Identifiable {
         #/\{(?:argument|browser-tab|calculator|clipboard|date|datetime|day|selection|snippet|time|uuid)(?=[\s}|])[^{}]*\}/#
     }
 
-    /// The cursor ends up behind the text anyway.
-    private static func text(_ text: String) -> String {
-        text.replacingOccurrences(of: "{datetime}", with: "{date} {time}").replacingOccurrences(of: "{cursor}", with: "")
-    }
+    private static var blank: Regex<Substring> { #/\{[^{}]*\}/# }
 
-    /// One blank to fill in becomes the query. nil for several blanks, files, folders and anything else jpy does not open.
+    /// nil for what only Raycast can fill in or open.
     private static func address(_ link: String) -> String? {
-        let blanks = Set(link.matches(of: #/\{[^{}]*\}/#).map { String($0.output) })
-        guard blanks.count <= 1 else { return nil }
         var address = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let blank = blanks.first {
+        for blank in Set(address.matches(of: blank).map { String($0.output) }) where Template(blank, for: .link).isPlain {
             // Older exports use a name of their own, such as {Query}.
-            guard blank.hasPrefix("{argument") || !blank.contains(placeholder) && blank.contains(#/^\{[\w ]+\}$/#) else { return nil }
-            address = address.replacingOccurrences(of: blank, with: QuickLink.placeholder)
+            guard !blank.contains(placeholder), blank.contains(#/^\{[\w ]+\}$/#) else { return nil }
+            address = address.replacingOccurrences(of: blank, with: "{argument name=\"\(blank.dropFirst().dropLast())\"}")
         }
+        if address.lowercased().hasPrefix("file://"), let url = URL(string: address) { address = url.path(percentEncoded: false) }
         return QuickLink(name: "Link", address: address).isComplete ? address : nil
     }
 }

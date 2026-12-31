@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Security
 import Testing
@@ -34,10 +35,41 @@ import Testing
         try await eventually("saved by itself") { Preferences(defaults: defaults).values.hoverDelay == 0.7 }
     }
 
+    /// Every option that is a switch, a number or a list, changed the moment before jpy quits. Words are checked where they belong.
+    @MainActor @Test func everyChoiceSurvivesARestart() {
+        let defaults = MemoryDefaults(), preferences = Preferences(defaults: defaults), usual = PreferenceValues()
+        let services = Services(preferences: preferences, isDemo: true), app = AppDelegate(isDemo: true, services: services)
+        for (path, value) in usual.fields where !["setups", "activeSetup"].contains(path) {
+            let changed: Any? = switch value {
+            case _ where path == "systemOptions.refresh": SystemRefresh.relaxed.rawValue
+            case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID(): !number.boolValue
+            case let number as NSNumber: number.doubleValue + 1
+            case let list as [Any] where !list.isEmpty: Array(list.dropLast())
+            default: nil
+            }
+            let before = preferences.values
+            guard let changed else { continue }
+            preferences.values = before.setting([path: changed])
+            #expect(preferences.values != before, "\(path) took no other value")
+        }
+        let chosen = preferences.values
+        app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        #expect(chosen != usual && Preferences(defaults: defaults).values == chosen)
+    }
+
     @Test func oneUnreadablePreferenceOnlyLosesItself() {
         let values = Preferences.decode(Data(#"{"hoverDelay":0.5,"display":"projector"}"#.utf8))
         #expect(values.hoverDelay == 0.5)
         #expect(values.display == .notch)
+    }
+
+    @Test func anUnknownOptionKeepsOtherOptionsInTheSameComponent() {
+        let values = Preferences.decode(Data(#"{"notesOptions":{"textSize":"futureSize","counter":"characters","checksSpelling":true}}"#.utf8))
+        #expect(values.notesOptions.textSize == .standard)
+        #expect(values.notesOptions.counter == .characters)
+        #expect(values.notesOptions.checksSpelling)
+        let names = Preferences.decode(Data(#"{"clocksOptions":{"homeName":"Mum's","timeFormat":"decimal"}}"#.utf8))
+        #expect(names.clocksOptions.homeName == "Mum's", "What a person typed cannot be chosen again.")
     }
 
     @Test func absurdNumbersOnlyLoseThemselves() {
@@ -88,6 +120,14 @@ import Testing
         #expect(NotchLayout.closed(.sample, items: [item], hud: nil).wing > narrow)
     }
 
+    @Test(arguments: [nil, "CPU 7%"]) func theClosedNotchStaysWhereItIsWhileAPercentageChanges(leading: String?) {
+        let sizes = ["7%", "12%", "85%"].map { text in
+            let item = CompactItem(activity: .system, symbol: "cpu", tint: Theme.green, text: text, leading: leading.map { _ in "CPU " + text })
+            return NotchLayout.closed(.sample, items: [item], hud: nil).size
+        }
+        #expect(Set(sizes.map(\.width)).count == 1)
+    }
+
     @MainActor @Test func onlyAnOpenScriptIsHiddenFromCapture() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.state.solo = .prompter
@@ -103,8 +143,9 @@ import Testing
 
     @Test func everyShortcutHasItsOwnNumber() {
         let actions = HotKeyCenter.Action.allCases
-        #expect(Set(actions.map(\.id)).count == actions.count)
-        #expect(actions.allSatisfy { HotKeyCenter.Action(id: $0.id) == $0 })
+        var numbers = HotKeyCenter.Numbers()
+        #expect(Set(actions.map { numbers.number(of: $0) }).count == actions.count)
+        #expect(actions.allSatisfy { numbers.action(numbers.number(of: $0)) == $0 })
     }
 
     @Test func idleIslandMatchesTheNotch() {
@@ -185,12 +226,12 @@ import Testing
         #expect(CalendarLink("file:///etc/passwd") == nil)
     }
 
-    @MainActor @Test func powerAlertsHaveTheirOwnSwitch() {
-        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        #expect(!services.preferences.values.showsLevels)
+    @MainActor @Test func onlyVolumeAndBrightnessWaitForReplacingTheirs() {
         for (name, event) in HardwareMonitor.demoEvents {
+            let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+            #expect(!services.preferences.values.showsLevels)
             services.hud.show(event)
-            #expect((services.visibleHUD != nil) == (name == "power"))
+            #expect((services.visibleHUD != nil) == !["volume", "brightness"].contains(name), "\(name)")
         }
     }
 

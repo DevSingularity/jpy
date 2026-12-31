@@ -33,7 +33,13 @@ extension ClipboardSequence.Step {
         .clipboard(next.map { "Next: \(Self.short($0))" } ?? "Last one", leading: Self.short(item))
     }
 
-    var spoken: String { "Pasted \(item.title.prefix(80)). \(next.map { "Next is \($0.title.prefix(80))." } ?? "That was the last one.")" }
+    /// For when macOS does not let jpy press the keys: the copy is ready, and the next press brings the one after it.
+    var copied: HUDEvent { .clipboard(next == nil ? "⌘V, last one" : "⌘V, then next", leading: Self.short(item)) }
+
+    func spoken(pastes: Bool) -> String {
+        guard pastes else { return "Copied \(item.title.prefix(80)). Command V pastes it.\(next == nil ? " That is the last one." : "")" }
+        return "Pasted \(item.title.prefix(80)). \(next.map { "Next is \($0.title.prefix(80))." } ?? "That was the last one.")"
+    }
 
     private static func short(_ item: ClipboardItem) -> String {
         let title = item.kind == .image && item.name == nil ? "Image" : item.title
@@ -46,23 +52,31 @@ extension HUDEvent {
     static func clipboard(_ text: String, leading: String? = nil, symbol: String = "doc.on.clipboard.fill", tint: Color = Theme.cyan) -> HUDEvent {
         HUDEvent(kind: .paste, symbol: symbol, tint: tint, text: text, leading: leading)
     }
+
+    static let onlyCopied = clipboard("⌘V pastes it", leading: "Copied")
 }
 
 extension ClipboardModel {
     /// Presses wait for each other, so fast ones never paste the wrong copy.
     func pasteNext(with paster: Paster, notify: @escaping (HUDEvent) -> Void) {
         guard !isDemo else { return }
-        guard Paster.canPaste else { return notify(.clipboard("Allow Accessibility", leading: "Not pasted", symbol: "lock.fill", tint: Theme.orange)) }
+        let paster = paster.pressingPaste
         lastTurn = Task { [before = lastTurn] in
             await before?.value
             await caughtUp()
             guard let step = sequence.step(through: items, now: .now) else { return notify(.clipboard("No older copies")) }
             let plain = options.isPlain(step.item.kind), payload = await payload(for: step.item)
-            paster.pressingPaste.paste { ClipboardWriter.write(step.item, payload, plain: plain, to: $0) }
-            notify(step.notice)
-            AccessibilityNotification.Announcement(step.spoken).post()
-            // `Paster` presses the keys after 80 ms, and the app then reads the pasteboard in its own time.
-            try? await Task.sleep(for: .milliseconds(250))
+            let write = { ClipboardWriter.write(step.item, payload, plain: plain, to: $0) }
+            var pastes = canPaste
+            if pastes { pastes = await paster.paste(write).value } else {
+                put(write)
+                dueOffer()
+                paster.dismiss()
+            }
+            notify(pastes ? step.notice : step.copied)
+            AccessibilityNotification.Announcement(step.spoken(pastes: pastes)).post()
+            // The app reads the pasteboard in its own time.
+            try? await Task.sleep(for: .milliseconds(170))
         }
     }
 }

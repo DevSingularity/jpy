@@ -127,7 +127,9 @@ enum ClipboardRetention {
         let cutoff = days > 0 ? now.addingTimeInterval(-Double(days) * 86_400) : .distantPast
         var imageBytes = items.reduce(0) { $1.kind == .image && $1.isPinned ? $0 + $1.bytes : $0 }
         var expired = Set<String>(), kept = 0
-        for item in items.sorted(by: { $0.place > $1.place }) where !item.isPinned {
+        // The history is kept in this order, and sorting all of it for each new copy takes longer than a frame.
+        let isOrdered = items.indices.dropFirst().allSatisfy { items[$0 - 1].place >= items[$0].place }
+        for item in isOrdered ? items : items.sorted(by: { $0.place > $1.place }) where !item.isPinned {
             if item.kind == .image { imageBytes += item.bytes }
             if item.place < cutoff || (limit > 0 && kept >= limit) || (item.kind == .image && imageBytes > imageLimit) { expired.insert(item.id) } else { kept += 1 }
         }

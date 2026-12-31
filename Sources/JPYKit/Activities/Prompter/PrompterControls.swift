@@ -9,6 +9,7 @@ struct PrompterControls: View {
     private var showsAll: Bool { model.showsControls }
     private var isMoving: Bool { model.phase != .paused && model.phase != .peeking }
     private var followsVoice: Bool { model.options.followsVoice }
+    private var usesMicrophone: Bool { model.options.scrolling != .steady }
 
     var body: some View {
         HStack(spacing: isFull ? 4 : 0) {
@@ -26,10 +27,8 @@ struct PrompterControls: View {
             play
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    IconButton(symbol: followsVoice ? "mic.fill" : "mic", label: "Follow my voice",
-                               tint: followsVoice ? Theme.primary : Theme.secondary, isSelected: followsVoice) {
-                        model.setFollowsVoice(!followsVoice)
-                    }
+                    MenuButton(symbol: usesMicrophone ? "mic.fill" : "mic", label: "Scrolling", state: state, isSelected: usesMicrophone, items: scrolling)
+                        .accessibilityValue(model.options.scrolling.title)
                     // The voice sets the pace, and a half tile has no room to spare.
                     if isFull || !followsVoice { pace }
                 }
@@ -39,6 +38,14 @@ struct PrompterControls: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .animation(Theme.content, value: showsAll)
+    }
+
+    private func scrolling() -> [NSMenuItem] {
+        [.sectionHeader(title: "Scrolling")] + PrompterOptions.Scrolling.allCases.map { scrolling in
+            let item = ActionMenuItem(title: scrolling.title) { model.setScrolling(scrolling) }
+            item.state = model.options.scrolling == scrolling ? .on : .off
+            return item
+        }
     }
 
     /// The count takes the place of the button, where it covers no text.
@@ -107,7 +114,7 @@ struct PrompterControls: View {
             Text(isFull ? "Getting ready" : "Ready…").font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
                 .frame(width: isFull ? 84 : 40, alignment: .trailing)
         } else {
-            TimelineView(.animation(minimumInterval: 0.5, paused: model.phase != .playing)) { context in
+            TimelineView(.animation(minimumInterval: 0.5, paused: !model.isMoving)) { context in
                 let seconds = Int(model.timeLeft(at: model.phase == .playing ? context.date : Date()).rounded(.up))
                 // Minutes only on a half tile, so an hour still fits.
                 Text(isFull ? "\(TimerFormat.clock(seconds)) left" : String(format: "%d:%02d", seconds / 60, seconds % 60))
@@ -115,7 +122,7 @@ struct PrompterControls: View {
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
                     .frame(width: isFull ? 84 : 40, alignment: .trailing)
-                    .overlay(alignment: .leading) { if isListening { live } }
+                    .overlay(alignment: .leading) { if model.isListening { live } }
                     .accessibilityLabel("Time left")
                     .accessibilityValue(TimerFormat.spoken(seconds))
             }
@@ -124,13 +131,13 @@ struct PrompterControls: View {
 }
 
 private extension PrompterControls {
-    var isListening: Bool { model.phase == .playing && model.cursor != nil }
-
-    /// Nobody should have to wonder whether the microphone is on.
+    /// Quieter while the text waits for a voice.
     var live: some View {
-        Image(systemName: "mic.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.primary)
+        let waits = model.isTalking == false
+        return Image(systemName: "mic.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(waits ? Theme.tertiary : Theme.primary)
+            .animation(Theme.content, value: waits)
             .offset(x: isFull ? -2 : -16)
-            .accessibilityLabel("Microphone on")
+            .accessibilityLabel(waits ? "Microphone on, waiting for your voice" : "Microphone on")
     }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import Testing
 @testable import JPYKit
 
@@ -12,6 +13,34 @@ import Testing
     }
 
     // MARK: Cues
+
+    /// Cues beside each other, one inside a word, and words before, between and after.
+    @Test func cuesInOneParagraphAreFoundInOrder() {
+        let text = "One [a] [b c]two th[d]ree [e]" as NSString
+        let found = ScriptText.tokens(in: text).map { text.substring(with: $0.range).trimmingCharacters(in: .whitespaces) + ($0.kind == .cue ? "!" : "") }.filter { !$0.isEmpty }
+        #expect(found == ["One", "[a]!", "[b c]!", "two", "th", "[d]!", "ree", "[e]!"])
+    }
+
+    /// Plain words break as in one piece. With emoji and Chinese, Core Text judges a long text a little differently, so there each line only has to fit.
+    @Test(arguments: [(true, ["one", "[pause]", "extraordinarily", "a", "naïve  ", "well-known,"]), (false, ["one", "京都の桜はとても", "👩‍👩‍👧", "שלום", String(repeating: "x", count: 90)])])
+    func aLongParagraphBreaksInPieces(isPlain: Bool, words: [String]) {
+        let text = (0..<900).map { words[($0 * 7 + $0 / 11) % words.count] }.joined(separator: " ") as NSString
+        let attributes: [NSAttributedString.Key: Any] = [.font: ScriptLayout.font(size: 24)]
+        func lines(_ pieceLength: Int) -> [NSRange] {
+            var breaker = LineBreaker(text: text, attributes: attributes, width: 300, pieceLength: pieceLength), found: [NSRange] = [], start = 0
+            while start < text.length {
+                found.append(breaker.line(from: start))
+                start = NSMaxRange(found[found.count - 1])
+            }
+            return found
+        }
+        func width(_ line: NSRange) -> Double {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text.substring(with: line), attributes: attributes))
+            return CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
+        }
+        let whole = lines(1_000_000), pieces = [16, 300, 2000].map(lines)
+        #expect(whole.count > 150 && pieces.allSatisfy { isPlain ? $0 == whole : $0.count <= whole.count && $0.allSatisfy { width($0) <= 300 } })
+    }
 
     @Test func cuesAreShownButNotRead() {
         let text = "Hello [pause] there. [look at Ana]\n\"Quoted\" words, and a [half open"

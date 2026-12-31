@@ -39,6 +39,33 @@ struct ClipboardEmptyNotice: View {
     }
 }
 
+/// Offered once. Any answer, or using a copy instead, is the last word.
+struct ClipboardPasteOffer: View {
+    let model: ClipboardModel
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "return").font(.islandCaption).foregroundStyle(Theme.cyan).accessibilityHidden(true)
+            Text("Return can paste for you. jpy needs \(AppAccess.system.shortName) to press ⌘V.").font(.islandCaption).lineLimit(1)
+            Spacer(minLength: 0)
+            button("No thanks", action: model.settleOffer)
+            button("Turn on") {
+                // The question from macOS would open behind the panel.
+                dismiss()
+                model.turnOnPasting()
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+    }
+
+    private func button(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).font(.islandCaption).fixedSize().padding(.horizontal, 10).frame(height: 24) }
+            .buttonStyle(ChipStyle())
+    }
+}
+
 /// One line above a history that misses something. Empty while copies are kept.
 struct ClipboardPausedBanner: View {
     let model: ClipboardModel

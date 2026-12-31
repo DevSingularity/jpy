@@ -25,7 +25,7 @@ struct MirrorView: View {
             .onHover { hovering = $0 }
             .animation(Theme.content, value: showsControls)
         } else if model.phase == .off {
-            MirrorIdle(options: model.options, start: model.turnOn)
+            MirrorIdle(options: model.options, asksFirst: model.asksFirst, start: model.turnOn)
         } else {
             Tile { notice }
         }
@@ -46,7 +46,7 @@ struct MirrorView: View {
                    actionTitle: "Open System Settings", action: openPrivacySettings)
         case .problem(let problem):
             Notice(symbol: "video.slash.fill", title: problem.title, message: problem.message,
-                   actionTitle: "Try again", action: model.turnOn)
+                   actionTitle: "Try again", action: model.turnOn, isFault: problem == .failed)
         }
     }
 

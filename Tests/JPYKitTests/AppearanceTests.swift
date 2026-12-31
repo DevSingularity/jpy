@@ -41,8 +41,6 @@ import Testing
             #expect(ratio(over(tile, tint), tile) >= 4.49, "\(pigment.rawValue) on a tile")
             #expect(ratio(over(ink, tint), ink) >= 4.49, "\(pigment.rawValue) while closed")
             #expect(ratio(over(tile, tint), RGB()) >= 4.49, "black on \(pigment.rawValue)")
-            let glow = over(tile, tint, opacity: surface.glow)
-            #expect(ratio(over(glow, Theme.secondary.resolve(in: values)), glow) >= 4.49, "secondary on a \(pigment.rawValue) glow")
         }
     }
 

@@ -5,9 +5,10 @@ import SwiftUI
 /// Component windows and Search. Places and pins stay in memory.
 extension Check {
     /// The real presenting, on the displays of this check.
-    func makeWindows(fades: Bool = true) -> StandaloneWindows {
+    func makeWindows() -> StandaloneWindows {
         var screen = StandaloneWindows.Screen()
-        if !fades { screen.present = { $0.orderFrontRegardless(); $0.makeKey() } }
+        // Otherwise it looks under the real pointer.
+        screen.isClickInApp = { true }
         screen.areas = { [unowned self] in displays.map { $0.frame.insetBy(dx: 0, dy: 40) } }
         screen.main = { [unowned self] in displays.first.map { $0.frame.insetBy(dx: 0, dy: 40) } ?? .zero }
         screen.pointer = { [unowned self] in pointer }
@@ -40,7 +41,7 @@ extension Check {
         }
         await closed()
 
-        guard isLocked else { return print("  skip  the rest of the windows, the screen is not locked") }
+        guard nobodyTypes else { return print("  skip  the rest of the windows, the screen is not locked") }
         // The shortcut calls this. Registering a real one would take it from the person at the Mac.
         windows.toggle(.clocks)
         await wait(0.3)
@@ -103,6 +104,19 @@ extension Check {
         await escape(in: history)
         expect("and then closes", windows.open.isEmpty)
 
+        await scriptWindow(windows)
+        await scriptPrivacy(windows)
+
+        windows.show(.weather)
+        await wait(0.3)
+        let weather = windows.open[.weather]!.panel!
+        if let city = find("Choose weather place, \(services.weather.place.name)", in: weather) { await click(city, in: weather) }
+        expect("a click on the city lists the places", services.weather.list == .places)
+        await escape(in: weather)
+        expect("Escape leaves the list first", services.weather.list == nil && windows.open[.weather] != nil)
+        await escape(in: weather)
+        expect("then the window", windows.open.isEmpty)
+
         for (link, activity) in [("jpy://open/clocks", ActivityID.clocks), ("jpy://open/script", nil), ("jpy://open/clocks?x=1", nil), ("jpy://OPEN/clocks", nil)] {
             URL(string: link).flatMap(ActivityID.init(link:)).map { windows.show($0) }
             await wait(0.2)
@@ -119,6 +133,64 @@ extension Check {
         windows.close(.timer)
         await wait(0.3)
         expect("no window left behind", !visible.contains { $0.contains("Standalone") }, "\(visible)")
+    }
+
+    /// With a real drag of its header and real clicks. `StandaloneTests` does the same without a visible window, also after a restart.
+    private func scriptWindow(_ windows: StandaloneWindows) async {
+        services.preferences.values.prompterOptions.hidesFromScreenSharing = true
+        windows.show(.prompter)
+        await wait(0.3)
+        let panel = windows.open[.prompter]!.panel!, start = panel.frame
+        let grab = CGPoint(x: start.midX, y: start.maxY - 12)
+        for (type, step) in [(NSEvent.EventType.leftMouseDown, 0.0), (.leftMouseDragged, 5), (.leftMouseDragged, 40), (.leftMouseDragged, 80), (.leftMouseUp, 80)] {
+            pointer = CGPoint(x: grab.x - step, y: grab.y - step)
+            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: pointer), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!)
+            await wait(0.05)
+        }
+        let moved = panel.frame
+        expect("the script window follows a drag of its header", moved.size == start.size && moved.minX < start.minX - 50 && moved.minY < start.minY - 50, "\(start), \(moved)")
+        if let pin = find("Keep open", in: panel) { await click(pin, in: panel) }
+        expect("its pin lets go", windows.open[.prompter]?.isPinned == false)
+        if let close = find("Close", in: panel) { await click(close, in: panel) }
+        expect("it closes", windows.open.isEmpty && !panel.isVisible)
+        windows.show(.prompter)
+        await wait(0.3)
+        let again = windows.open[.prompter]!
+        expect("and comes back where it was, unpinned, out of recordings", again.panel.frame == moved && !again.isPinned && !isRecorded(again.panel), "\(again.panel.frame)")
+        windows.togglePin(.prompter)
+        windows.close(.prompter)
+    }
+
+    /// Hiding, showing and hiding again, while somebody types in the script.
+    private func scriptPrivacy(_ windows: StandaloneWindows) async {
+        func hide(_ hides: Bool) async { services.preferences.values.prompterOptions.hidesFromScreenSharing = hides; await wait(0.3) }
+        var panel: StandalonePanel { windows.open[.prompter]!.panel }
+        let prompter = services.prompter
+        await hide(true)
+        windows.show(.prompter)
+        // Also after a failure, or the steps that follow find a window too many.
+        defer { prompter.isEditing = false; windows.close(.prompter) }
+        await wait(0.5)
+        prompter.move(by: 3)
+        prompter.isEditing = true
+        await wait(0.5)
+        // A click would wait here for a real mouse button. What counts below is that the focus stays.
+        func editor(in view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap { editor(in: $0) }.first }
+        if let text = editor(in: panel.contentView!) { panel.makeFirstResponder(text) }
+        let frame = panel.frame, position = prompter.position(at: .now), before = prompter.text.count
+        guard let text = panel.firstResponder as? NSTextView else { return expect("the script has the typing focus", false, "\(String(describing: panel.firstResponder))") }
+        for round in 1...3 {
+            expect("the script window is kept out of recordings, time \(round)", !isRecorded(panel))
+            await hide(false)
+            expect("and let back in", isRecorded(panel) && panel.isVisible)
+            await hide(true)
+            expect("in the same place, pinned, with the keyboard, at the same line", panel.frame == frame && windows.open[.prompter]?.isPinned == true
+                && panel.isKeyWindow && panel.firstResponder === text && prompter.position(at: .now) == position, "\(panel.frame), \(String(describing: panel.firstResponder))")
+            await press("a", code: 0, in: panel)
+            expect("and typing goes on", prompter.text.count == before + round, "\(prompter.text.count - before) letters")
+        }
+        expect("hidden at the end", !isRecorded(panel))
     }
 
     func search() async {
@@ -163,15 +235,15 @@ extension Check {
         panel.setFrame(CGRect(x: -19500, y: 300, width: 612, height: 372), display: false)
         panel.orderFrontRegardless()
         await wait(0.5)
-        own.query = "mail"
+        own.typed = "mail"
         await press("\r", code: 36, in: panel)
         expect("Return opens the app, after closing", done == ["closed", "app /System/Applications/Mail.app"], "\(done)")
         done = []
-        own.query = "mail"
+        own.typed = "mail"
         await press("\r", code: 36, with: .command, in: panel)
         expect("Command Return shows it in Finder", done.contains { $0.hasPrefix("finder") }, "\(done)")
         done = []
-        own.query = "clocks"
+        own.typed = "clocks"
         await wait(0.1)
         await press("1", code: 18, with: .command, in: panel)
         await wait(0.3)

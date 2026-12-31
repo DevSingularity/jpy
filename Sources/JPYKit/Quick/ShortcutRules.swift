@@ -26,6 +26,7 @@ extension HotKeyCenter.Action {
         case .window(let action): action.title
         case .capture(let action): action.title
         case .component(let activity): "\(activity.title) window"
+        case .result: "A result of Search"
         }
     }
 }
@@ -42,6 +43,7 @@ extension PreferenceValues {
             case .window(let action): windowsOptions.shortcuts[action]
             case .capture(let action): captureOptions.shortcuts[action]
             case .component(let activity): standaloneOptions.shortcuts[activity]
+            case .result(let id): searchHandles[id]?.shortcut
             }
         }
         set {
@@ -53,6 +55,7 @@ extension PreferenceValues {
             case .window(let action): windowsOptions.shortcuts[action] = newValue
             case .capture(let action): captureOptions.shortcuts[action] = newValue
             case .component(let activity): standaloneOptions.shortcuts[activity] = newValue
+            case .result(let id): searchHandles.change(id, name: action.title) { $0.shortcut = newValue }
             }
         }
     }
@@ -67,24 +70,36 @@ extension PreferenceValues {
 
     /// Recorded shortcuts other than this one, to catch two that are the same.
     func namedShortcuts(except owner: HotKeyCenter.Action) -> [(name: String, key: HotKey)] {
-        HotKeyCenter.Action.allCases.filter { $0 != owner }.compactMap { action in self[shortcut: action].map { (action.title, $0) } }
+        shortcutActions.filter { $0 != owner }.compactMap { action in self[shortcut: action].map { (title(of: action), $0) } }
+    }
+
+    /// Everything a shortcut can be recorded for, with the results of Search that have one.
+    var shortcutActions: [HotKeyCenter.Action] { HotKeyCenter.Action.allCases + searchHandles.filter { $0.shortcut != nil }.map { .result($0.id) } }
+
+    /// With the name of a result, which only the preferences know.
+    func title(of action: HotKeyCenter.Action) -> String {
+        if case .result(let id) = action, let handle = searchHandles[id] { handle.name } else { action.title }
     }
 }
 
 enum ShortcutRules {
-    /// Edit, window and app commands on Command alone.
-    private static let common: Set<Int> = [
-        kVK_ANSI_A, kVK_ANSI_C, kVK_ANSI_F, kVK_ANSI_H, kVK_ANSI_M, kVK_ANSI_N, kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q,
-        kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Z, kVK_ANSI_Comma, kVK_Return, kVK_Delete,
-    ]
+    /// On Command alone, what types, Return, Tab, Delete and the arrows belong to the app in front, Search too.
+    private static func isCommon(_ code: Int) -> Bool { (0...kVK_Delete).contains(code) && code != kVK_Space || (kVK_LeftArrow...kVK_UpArrow).contains(code) }
 
     static func problem(_ key: HotKey, others: [(name: String, key: HotKey)], system: [HotKey], isTaken: (HotKey) -> Bool) -> ShortcutProblem? {
         // Shift alone still types a character.
         guard !key.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .bareKey }
-        if key.modifiers == .command, common.contains(Int(key.keyCode)) { return .commonCommand }
+        if key.modifiers == .command, isCommon(Int(key.keyCode)) { return .commonCommand }
         if let other = others.first(where: { $0.key == key }) { return .usedByJPY(other.name) }
         if system.contains(key) { return .usedByMacOS }
         return isTaken(key) ? .usedByAnotherApp : nil
+    }
+
+    /// Up to three with the same key that work right now. Option and Shift type a character on many keyboards, so that pair comes late.
+    static func free(insteadOf key: HotKey, others: [(name: String, key: HotKey)], system: [HotKey], isTaken: (HotKey) -> Bool) -> [HotKey] {
+        let choices: [NSEvent.ModifierFlags] = [[.control, .option], [.control, .shift], [.control, .option, .command], [.option, .shift], [.control, .option, .shift]]
+        return Array(choices.map { HotKey(keyCode: key.keyCode, modifiers: $0) }
+            .filter { $0 != key && problem($0, others: others, system: system, isTaken: isTaken) == nil }.prefix(3))
     }
 
     /// Shortcuts macOS has switched on, such as Spotlight.

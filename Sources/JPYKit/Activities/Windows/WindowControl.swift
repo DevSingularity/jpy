@@ -8,16 +8,18 @@ struct FrontWindow: Equatable, Sendable {
 }
 
 enum WindowFailure: Error, Equatable {
-    case noAccess, noWindow, fullScreen, fixed, oneDisplay, nothingToRestore
+    case noAccess, noWindow, fullScreen, fixed, oneDisplay, nothingToRestore, noOther, otherRefused
 
     var message: String {
         switch self {
-        case .noAccess: "Needs Accessibility"
+        case .noAccess: "Needs \(AppAccess.system.name)"
         case .noWindow: "No window to move"
         case .fullScreen: "Leave full screen first"
         case .fixed: "This window cannot move"
         case .oneDisplay: "Only one display"
         case .nothingToRestore: "Nothing to restore"
+        case .noOther: "No other window here"
+        case .otherRefused: "The other app is not allowed"
         }
     }
 }
@@ -30,8 +32,10 @@ struct SnapArea: Equatable, Sendable {
 
 /// Reads and moves other apps' windows. Replaced in tests.
 protocol WindowControl: Sendable {
-    func hasAccess() -> Bool
-    func requestAccess()
+    /// To this app, or without one to any app at all.
+    func hasAccess(to app: WindowsModel.Target?) -> Bool
+    /// For this app, or without one for all of them.
+    func requestAccess(to app: WindowsModel.Target?)
     func front(of pid: pid_t, area: SnapArea) async throws -> FrontWindow
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) async throws -> FrontWindow
 }
@@ -40,11 +44,11 @@ protocol WindowControl: Sendable {
 actor AccessibilityWindows: WindowControl {
     private var memory = RestoreMemory<AXUIElement>()
 
-    nonisolated func hasAccess() -> Bool { AXIsProcessTrusted() }
-
-    nonisolated func requestAccess() {
-        AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    nonisolated func hasAccess(to app: WindowsModel.Target?) -> Bool {
+        app.map { AppAccess.system.mayAct(on: $0.id) } ?? (AppAccess.system.reach != .nothing)
     }
+
+    nonisolated func requestAccess(to app: WindowsModel.Target?) { AppAccess.system.request(for: app?.id) }
 
     func front(of pid: pid_t, area: SnapArea) throws -> FrontWindow {
         let window = try window(of: pid)
@@ -53,7 +57,28 @@ actor AccessibilityWindows: WindowControl {
     }
 
     func perform(_ action: WindowAction, pid: pid_t, area: SnapArea, cycles: Bool) throws -> FrontWindow {
-        try perform(action, on: window(of: pid), area: area, cycles: cycles)
+        let window = try window(of: pid)
+        return try action == .sideBySide ? pair(window, of: pid, area: area) : perform(action, on: window, area: area, cycles: cycles)
+    }
+
+    private func pair(_ front: AXUIElement, of pid: pid_t, area: SnapArea) throws -> FrontWindow {
+        guard let frame = front.frame, let display = WindowGeometry.display(for: frame, in: area.displays) else { throw WindowFailure.noWindow }
+        if front.isFullScreen { throw WindowFailure.fullScreen }
+        guard front.canSet(kAXPositionAttribute) else { throw WindowFailure.fixed }
+        let behind = ListedWindow.behind(ListedWindow(pid: pid, frame: frame), in: ListedWindow.onScreen(), display: display, of: area.displays)
+        // Some windows cannot move, and asking an app that hangs takes a second.
+        let other = behind.prefix(5).lazy.compactMap { listed in
+            AXUIElement.windows(of: listed.pid).first { window in
+                window != front && window.frame.map { WindowGeometry.isClose($0, listed.frame, tolerance: 2) } == true && window.canSet(kAXPositionAttribute)
+            }
+        }.first
+        guard let other, let otherFrame = other.frame else {
+            let isRefused = behind.prefix(5).contains { AppAccess.system.isRefusal(AXUIElement.focusError(of: $0.pid)) }
+            throw isRefused ? WindowFailure.otherRefused : .noOther
+        }
+        let sides = WindowGeometry.sides(front: frame, other: otherFrame, on: area.displays[display], gap: area.gap)
+        _ = try perform(sides.other, on: other, area: area, cycles: false)
+        return try perform(sides.front, on: front, area: area, cycles: false)
     }
 
     private func perform(_ action: WindowAction, on window: AXUIElement, area: SnapArea, cycles: Bool) throws -> FrontWindow {
@@ -94,8 +119,10 @@ actor AccessibilityWindows: WindowControl {
     }
 
     private func window(of pid: pid_t) throws -> AXUIElement {
-        guard AXIsProcessTrusted() else { throw WindowFailure.noAccess }
-        guard let window = AXUIElement.frontWindow(of: pid) else { throw WindowFailure.noWindow }
+        guard AppAccess.system.reach != .nothing else { throw WindowFailure.noAccess }
+        guard let window = AXUIElement.frontWindow(of: pid) else {
+            throw AppAccess.system.isRefusal(AXUIElement.focusError(of: pid)) ? WindowFailure.noAccess : .noWindow
+        }
         return window
     }
 

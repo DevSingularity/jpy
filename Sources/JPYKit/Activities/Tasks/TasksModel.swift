@@ -10,8 +10,8 @@ final class TasksModel: ActivityModel {
     struct Note: Equatable {
         var text: String
         var isFailure: Bool
-        /// Set while a move can be taken back.
-        var move: Move?
+        /// Set while these can be taken back.
+        var moves: [Move] = []
     }
 
     struct Move: Equatable {
@@ -39,11 +39,12 @@ final class TasksModel: ActivityModel {
         var showsWhileClosed: Bool
     }
 
-    /// How long a ticked row stays, how long it can then be undone, and how long a message shows.
+    /// How long a ticked row stays, how long it can then be undone, how long a message shows, and how long Reminders gets to finish telling.
     enum Pause {
         static let leave = Duration.seconds(1.1)
         static let undo = Duration.seconds(5)
         static let note = Duration.seconds(5)
+        static let sync = Duration.seconds(0.3)
     }
 
     static let freshness: TimeInterval = 5 * 60
@@ -56,12 +57,17 @@ final class TasksModel: ActivityModel {
     private(set) var note: Note?
     /// The task whose note is shown.
     private(set) var expanded: TaskItem.ID?
+    /// The next seven days and tasks without a date, in place of today. Today is the start each time.
+    private(set) var looksAhead = false
     /// Kept here so closing the panel does not lose what was typed.
     var entryText = ""
     /// Half a page shows the field in place of the list.
     var isAdding = false
     /// Opens the Connections page in Settings. The app sets it.
     var openConnections: (() -> Void)?
+
+    /// Starts a focus round with this name. Services sets it.
+    var startFocus: ((String) -> Void)?
 
     private var lists: [ConnectorID: TaskList] = [:]
     private var failures: [ConnectorID: TaskFailure] = [:]
@@ -83,10 +89,13 @@ final class TasksModel: ActivityModel {
     @ObservationIgnored private var loads: [ConnectorID: Task<Void, Never>] = [:]
     /// Writes to one task run in order, so an undo never overtakes the tick it reverses.
     @ObservationIgnored private var writes: [TaskItem.ID: Task<Bool, Never>] = [:]
+    /// Moves on their way. Reading a list before the last one arrives would bring old dates back.
+    @ObservationIgnored private var moving: [ConnectorID: Int] = [:]
     @ObservationIgnored private var timers: [TaskItem.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var noteTimer: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var storeObserver: NSObjectProtocol?
+    @ObservationIgnored private var storeChange: Task<Void, Never>?
     @ObservationIgnored private var completionCount = 0
     @ObservationIgnored private let file: JSONFile<UnsentTasks>?
     @ObservationIgnored private var saved = UnsentTasks()
@@ -136,7 +145,7 @@ final class TasksModel: ActivityModel {
     // MARK: What the view shows
 
     var connected: [ConnectorID] {
-        demoSources ?? (access == .granted ? [.reminders] : []) + [.todoist, .linear].filter(connections.connected.contains)
+        demoSources ?? (access == .granted ? [.reminders] : []) + ConnectorID.allCases.filter { $0.tasks != nil && connections.connected.contains($0) }
     }
 
     var phase: Phase {
@@ -147,11 +156,13 @@ final class TasksModel: ActivityModel {
         return connected.allSatisfy { lists[$0] == nil } ? .failed : .ready
     }
 
-    /// Open tasks, plus the ones just ticked that have not left yet.
-    var items: [TaskItem] {
+    /// Today's open tasks, plus the ones just ticked that have not left yet.
+    var items: [TaskItem] { items(ahead: false) }
+
+    private func items(ahead: Bool) -> [TaskItem] {
         let open = connected.flatMap { lists[$0]?.items ?? [] }.filter { completions[$0.id] == nil }
         let ticked = completions.values.filter { !$0.hasLeft && connected.contains($0.item.source) }.map(\.item)
-        return (open + ticked).filter(isShown)
+        return (open + ticked).filter { $0.isAhead == ahead && isShown($0) }
             .inReadingOrder(at: now, calendar: calendar, order: options.order, overdueFirst: options.overdueFirst)
     }
 
@@ -165,13 +176,23 @@ final class TasksModel: ActivityModel {
     }
 
     var groups: [TaskGroup] {
-        let (items, done) = (items, doneItems)
         let byList = options.grouping == .list
+        if looksAhead {
+            let items = items(ahead: true)
+            if byList { return items.grouped(by: places) }
+            return [TaskGroup(id: "dated", items: items.filter { $0.due != nil }), TaskGroup(id: "undated", title: "No date", items: items.filter { $0.due == nil })]
+                .filter { !$0.items.isEmpty }
+        }
+        let (items, done) = (items, doneItems)
         let open = byList ? items.grouped(by: places) : [TaskGroup(id: "open", items: items)].filter { !$0.items.isEmpty }
         return open + (done.isEmpty ? [] : [TaskGroup(id: "done", title: byList ? "Done today" : nil, isDone: true, items: done)])
     }
 
+    /// Today's, whatever the view shows.
     var openItems: [TaskItem] { items.filter { completions[$0.id] == nil } }
+
+    var aheadCount: Int { items(ahead: true).filter { completions[$0.id] == nil }.count }
+    var isReadingAhead: Bool { looksAhead && connected.contains { loading.contains($0) && lists[$0]?.includesAhead != true } }
 
     var places: [TaskPlace] { connected.flatMap { lists[$0]?.places ?? [] } }
 
@@ -179,8 +200,12 @@ final class TasksModel: ActivityModel {
 
     var problems: [Problem] {
         connected.compactMap { id in
-            failures[id].map { Problem(id: id, text: loading.contains(id) ? "Trying \(id.title) again" : $0.text(for: id, calendar: calendar),
-                                         canRetry: !isPaused(id) && !loading.contains(id), needsToken: $0 == .refused || $0 == .missingToken) }
+            if let failure = failures[id] {
+                return Problem(id: id, text: loading.contains(id) ? "Trying \(id.title) again" : failure.text(for: id, calendar: calendar),
+                               canRetry: !isPaused(id) && !loading.contains(id), needsToken: failure == .refused || failure == .missingToken)
+            }
+            guard let list = lists[id], looksAhead ? list.hasMoreAhead : list.hasMore else { return nil }
+            return Problem(id: id, text: "\(id.title) has more than these \(list.items.filter { $0.isAhead == looksAhead }.count) tasks. The rest is only there.", canRetry: false, needsToken: false)
         }
     }
 
@@ -212,11 +237,18 @@ final class TasksModel: ActivityModel {
         if visible {
             if let note { show(note) }
         } else {
-            (note, expanded) = (nil, nil)
+            (note, expanded, looksAhead) = (nil, nil, false)
             completions.keys.forEach(finish)
             keepUnsent()
         }
         updateWork()
+    }
+
+    func lookAhead(_ ahead: Bool) {
+        (looksAhead, expanded) = (ahead, nil)
+        guard demoSources == nil, ahead else { return }
+        loadedAt = [:]
+        loadStale()
     }
 
     /// Starts or ends everything that runs on its own.
@@ -228,6 +260,7 @@ final class TasksModel: ActivityModel {
             (ticker, loads, loading) = (nil, [:], [])
             if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
             storeObserver = nil
+            storeChange?.cancel()
             return
         }
         now = clock()
@@ -267,7 +300,7 @@ final class TasksModel: ActivityModel {
     }
 
     private func connectionsChanged() {
-        for id in [ConnectorID.todoist, .linear] {
+        for id in ConnectorID.allCases where id.tasks != nil {
             loads.removeValue(forKey: id)?.cancel()
             loading.remove(id)
             (failures[id], loadedAt[id]) = (nil, nil)
@@ -277,7 +310,16 @@ final class TasksModel: ActivityModel {
 
     private func watchReminders() {
         storeObserver = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.load(.reminders) }
+            MainActor.assumeIsolated { self?.remindersChanged() }
+        }
+    }
+
+    /// One sync is told in many notices, so the read waits for the last of them.
+    func remindersChanged() {
+        storeChange?.cancel()
+        storeChange = Task { [weak self, pause] in
+            guard (try? await pause(Pause.sync)) != nil, !Task.isCancelled else { return }
+            self?.load(.reminders)
         }
     }
 
@@ -293,11 +335,9 @@ final class TasksModel: ActivityModel {
         }
     }
 
-    /// Open, lists are only read again when the day has changed.
     func tick() {
-        let before = now
         now = clock()
-        if !isVisible || !calendar.isDate(before, inSameDayAs: now) { loadStale() }
+        loadStale()
     }
 
     private func nextWait() -> TimeInterval {
@@ -328,10 +368,10 @@ final class TasksModel: ActivityModel {
     }
 
     private func load(_ id: ConnectorID) {
-        guard isActive, connected.contains(id), !isPaused(id) else { return }
+        guard isActive, connected.contains(id), !isPaused(id), moving[id, default: 0] == 0 else { return }
         loads[id]?.cancel()
         loading.insert(id)
-        let query = TaskQuery(now: clock(), calendar: calendar, includesDone: options.showsDone)
+        let query = TaskQuery(now: clock(), calendar: calendar, includesDone: options.showsDone, includesAhead: looksAhead)
         loads[id] = Task { [weak self, clock] in
             var failure: TaskFailure?
             var list: TaskList?
@@ -355,9 +395,9 @@ final class TasksModel: ActivityModel {
     }
 
     private func source(_ id: ConnectorID) throws -> any TaskSource {
-        if id == .reminders { return reminders }
+        guard let connect = id.tasks else { return reminders }
         guard let token = connections.token(for: id) else { throw TaskFailure.missingToken }
-        return id == .linear ? LinearSource(token: token, transport: transport) : TodoistSource(token: token, transport: transport)
+        return connect(token, transport)
     }
 
     /// Open tasks for Search. Reminders is read on this Mac when its list is old. The others are only shown when they are already loaded.
@@ -375,7 +415,9 @@ final class TasksModel: ActivityModel {
 
     func toggle(_ item: TaskItem) {
         if isTicked(item) { return undo(item.id) }
-        lists[item.source]?.done.contains { $0.id == item.id } == true && !items.contains { $0.id == item.id } ? reopen(item) : complete(item)
+        // A repeating task can be done for today and open again ahead.
+        let isOpen = lists[item.source]?.items.contains { $0.id == item.id } == true
+        lists[item.source]?.done.contains { $0.id == item.id } == true && !isOpen ? reopen(item) : complete(item)
     }
 
     func undoLast() {
@@ -484,6 +526,13 @@ final class TasksModel: ActivityModel {
         }
     }
 
+    var canFocus: Bool { startFocus != nil }
+
+    func focus(on item: TaskItem) {
+        startFocus?(item.title)
+        show(Note(text: "Focus round started", isFailure: false))
+    }
+
     // MARK: Another day
 
     /// Today, tomorrow and the rest of the week ahead, without the day it is on.
@@ -497,55 +546,99 @@ final class TasksModel: ActivityModel {
     /// Not in a list somebody else shared to look at only.
     func canMove(_ item: TaskItem) -> Bool { item.canMove && places.first { $0.id == item.place }?.acceptsTasks != false }
 
-    func move(_ item: TaskItem, to day: Date) {
+    func move(_ item: TaskItem, to day: Date) { move([item], to: day) }
+
+    /// What can be moved together: tasks from earlier days to today, and everything left to tomorrow.
+    var sweeps: [(name: String, items: [TaskItem], day: Date)] {
+        let open = openItems, movable = open.filter(canMove), today = calendar.startOfDay(for: now)
+        let earlier = movable.filter { $0.due.map { $0.date < today } ?? false }
+        guard !movable.isEmpty, let tomorrow = DayStrip.shift(now, by: 1, calendar: calendar) else { return [] }
+        let all = (name: "Move \(movable.count == open.count && open.count > 1 ? "all " : "")\(movable.count) to tomorrow", items: movable, day: tomorrow)
+        return (earlier.isEmpty ? [] : [(name: "Move \(earlier.count) from earlier days to today", items: earlier, day: today)]) + [all]
+    }
+
+    func move(_ items: [TaskItem], to day: Date) {
         if demoSources == nil { now = clock() }
-        guard canMove(item), !isTicked(item), let due = item.due?.moved(to: day, now: now, calendar: calendar) else { return }
-        var after = item
-        after.due = due
-        let name = Self.inSentence(TaskDue.day(due.date).label(at: now, calendar: calendar))
+        let moves = items.filter { canMove($0) && !isTicked($0) }.compactMap { item in
+            item.due.map { due in
+                var after = item
+                after.due = due.moved(to: day, now: now, calendar: calendar)
+                return Move(before: item, after: after)
+            }
+        }
+        guard let day = moves.first?.after.due?.date else { return }
+        let name = Self.inSentence(TaskDue.day(day).label(at: now, calendar: calendar))
         // Only said when the time it had is gone, which people would not expect.
-        let losesTime = if case .time = item.due, case .day = due { true } else { false }
-        send(Move(before: item, after: after), says: "Moved to \(name)" + (losesTime ? ", at any time" : ""), canUndo: true)
+        let timeless = moves.filter { if case .time = $0.before.due, case .day = $0.after.due { true } else { false } }.count
+        let text = moves.count == 1 ? "Moved to \(name)" + (timeless > 0 ? ", at any time" : "")
+            : "Moved \(moves.count) to \(name)" + (timeless > 0 ? ", \(timeless) at any time" : "")
+        send(moves, says: text, canUndo: true)
     }
 
     func undoMove() {
-        guard let move = note?.move else { return }
-        send(Move(before: move.after, after: move.before), says: "Moved back", canUndo: false)
+        guard let moves = note?.moves, !moves.isEmpty else { return }
+        send(moves.map { Move(before: $0.after, after: $0.before) }, says: "Moved back", canUndo: false)
     }
 
-    private func send(_ move: Move, says text: String, canUndo: Bool) {
-        let item = move.after, source = item.source
-        guard let due = item.due else { return }
+    private func send(_ moves: [Move], says text: String, canUndo: Bool) {
         note = nil
-        showMoved(item)
+        moves.forEach { showMoved($0.after) }
         guard demoSources == nil else { return }
-        // A read on its way still has the old date.
-        loads.removeValue(forKey: source)?.cancel()
-        loading.remove(source)
-        let previous = writes[item.id]
-        let write = Task {
-            _ = await previous?.value
-            let failure = await perform(source) { try await $0.move(move.before, to: due, calendar: calendar) }
-            if let failure {
-                showMoved(move.before)
-                show(Note(text: "Could not move it. \(failure.text(for: source, calendar: calendar))", isFailure: true))
-            } else {
-                show(Note(text: text, isFailure: false, move: canUndo ? move : nil))
+        // One after another for each service, which may refuse many requests at once.
+        let batches = Dictionary(grouping: moves, by: \.after.source).map { source, moves in
+            // A read on its way still has the old dates.
+            loads.removeValue(forKey: source)?.cancel()
+            loading.remove(source)
+            moving[source, default: 0] += 1
+            let previous = moves.map { writes[$0.after.id] }
+            let batch = Task {
+                var failures: [TaskItem.ID: TaskFailure] = [:], gone: TaskFailure?
+                for (move, previous) in zip(moves, previous) {
+                    _ = await previous?.value
+                    guard let due = move.after.due else { continue }
+                    // Every request to a service that is gone takes long to give up, so the first answer counts for the rest.
+                    if let gone { failures[move.after.id] = gone; continue }
+                    let failure = await perform(source) { try await $0.move(move.before, to: due, calendar: calendar) }
+                    failures[move.after.id] = failure
+                    if failure == .offline || failure == .refused { gone = failure }
+                }
+                return failures
             }
-            return failure == nil
+            let own = moves.map { move in (id: move.after.id, write: Task { await batch.value[move.after.id] == nil }) }
+            own.forEach { writes[$0.id] = $0.write }
+            return (source: source, moves: moves, batch: batch, own: own)
         }
-        writes[item.id] = write
         Task {
-            _ = await write.value
-            if writes[item.id] == write { writes[item.id] = nil }
-            reload(source)
+            var moved: [Move] = [], problem: String?
+            for (source, moves, batch, own) in batches {
+                let failures = await batch.value
+                for move in moves {
+                    guard let failure = failures[move.after.id] else { moved.append(move); continue }
+                    showMoved(move.before)
+                    problem = problem ?? failure.text(for: source, calendar: calendar)
+                }
+                for (id, write) in own where writes[id] == write { writes[id] = nil }
+                moving[source, default: 1] -= 1
+                if moving[source] == 0 { reload(source) }
+            }
+            if let problem {
+                let failed = moves.filter { move in !moved.contains(move) }
+                let what = (moves.count == 1 ? "it" : "\(failed.count) of \(moves.count)") + (canUndo ? "" : " back")
+                // What did not go back can be tried again with the same button.
+                show(Note(text: "Could not move \(what). \(problem)", isFailure: true,
+                          moves: canUndo ? moved : failed.map { Move(before: $0.after, after: $0.before) }))
+            } else {
+                show(Note(text: text, isFailure: false, moves: canUndo ? moves : []))
+            }
         }
     }
 
-    /// Only what is due by the end of today is on the list.
+    /// To the list its new day belongs to.
     private func showMoved(_ item: TaskItem) {
         lists[item.source]?.items.removeAll { $0.id == item.id }
-        if let due = item.due, due.date < TaskQuery(now: now, calendar: calendar).day.end { lists[item.source]?.items.append(item) }
+        var item = item
+        item.isAhead = TaskQuery(now: now, calendar: calendar).isAhead(item.due)
+        lists[item.source]?.items.append(item)
     }
 
     private static func inSentence(_ label: String) -> String {
@@ -685,10 +778,21 @@ final class TasksModel: ActivityModel {
 
 extension TasksModel {
     func loadDemo() {
-        demoSources = [.reminders, .todoist, .linear]
         access = .granted
         let day = calendar.date(from: DateComponents(year: 2026, month: 3, day: 11)) ?? now
         now = calendar.date(bySettingHour: 10, minute: 12, second: 0, of: day) ?? day
         lists = TasksDemo.lists(on: day, calendar: calendar)
+        demoSources = ConnectorID.allCases.filter { lists[$0] != nil }
+    }
+
+    /// One service with more tasks than it hands out at once, and long names.
+    func showDemoTickTick() {
+        let place = TaskPlace(source: .ticktick, key: "inbox", title: "Eingang", isDefault: true)
+        let titles = ["Steuererklärung für das vergangene Jahr abgeben", "Geburtstagsgeschenk für Großmutter besorgen", "Zahnarzttermin bestätigen", "Paket abholen"]
+        let items = titles.enumerated().map { index, title in
+            TaskItem(source: .ticktick, key: title, title: title, due: index == 0 ? .day(now.addingTimeInterval(-86_400)) : .time(now.addingTimeInterval(Double(index) * 5400)),
+                     priority: index == 0 ? .high : .none, place: place.id)
+        }
+        (lists, demoSources) = ([.ticktick: TaskList(items: items, places: [place], hasMore: true)], [.ticktick])
     }
 }

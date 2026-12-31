@@ -14,9 +14,13 @@ protocol InputDevice {
 
 @MainActor
 protocol AudioInputs: AnyObject {
+    /// What macOS lets people choose, by name.
+    var all: [any InputDevice] { get }
+    /// False when macOS refuses.
+    func select(_ id: String) -> Bool
     /// The input macOS uses now.
     var current: (any InputDevice)? { get }
-    /// Calls back when the device, its mute or its volume changes.
+    /// Calls back when a device comes or goes, another one is chosen, or its mute or volume changes.
     func listen(_ onChange: @escaping @MainActor () -> Void)
     func stopListening()
 }
@@ -29,7 +33,17 @@ final class Microphone {
         case ready(name: String, isMuted: Bool)
     }
 
+    struct Choice: Identifiable, Hashable {
+        let id: String
+        let name: String
+    }
+
     private(set) var status = Status.none
+    private(set) var choices: [Choice] = []
+    /// The one macOS uses, whatever was asked for.
+    private(set) var current: Choice?
+    /// The one macOS did not switch to.
+    private(set) var refused: Choice?
 
     static let key = "tools.inputLevels"
     /// For an input that was already silent, so there is no level to go back to.
@@ -50,7 +64,10 @@ final class Microphone {
     /// Listens only while something shows the state.
     func setVisible(_ visible: Bool) {
         guard !isDemo else { return }
-        guard visible else { return inputs.stopListening() }
+        guard visible else {
+            refused = nil
+            return inputs.stopListening()
+        }
         inputs.listen { [weak self] in self?.refresh() }
         refresh()
     }
@@ -72,7 +89,22 @@ final class Microphone {
         return Self.status(of: device)
     }
 
-    private func refresh() { status = Self.status(of: inputs.current) }
+    func select(_ choice: Choice) {
+        guard !isDemo, choice != current else { return }
+        let isDone = inputs.select(choice.id)
+        refresh()
+        refused = isDone ? nil : choice
+    }
+
+    private func refresh() {
+        let device = inputs.current, now = device.map(Self.choice)
+        status = Self.status(of: device)
+        choices = inputs.all.map(Self.choice)
+        if now != current { refused = nil }
+        current = now
+    }
+
+    private static func choice(_ device: any InputDevice) -> Choice { Choice(id: device.id, name: device.name) }
 
     private static func status(of device: (any InputDevice)?) -> Status {
         guard let device else { return .none }
@@ -88,6 +120,8 @@ final class Microphone {
 
     func loadDemo() {
         isDemo = true
-        status = .ready(name: "MacBook Pro Microphone", isMuted: false)
+        choices = [Choice(id: "1", name: "MacBook Pro Microphone"), Choice(id: "2", name: "Maya's earbuds")]
+        current = choices[0]
+        status = .ready(name: choices[0].name, isMuted: false)
     }
 }

@@ -1,0 +1,16 @@
+name: Idea
+description: Something jpy could do for you
+labels: [enhancement]
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: Your idea
+      description: What would you like to do, and when would you use it? Everyone can read this.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Pictures and videos
+      description: Click here and press Command V. jpy has put your files on the clipboard. You can also drag files here, up to 10 MB each.

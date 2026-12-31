@@ -1,6 +1,7 @@
 import AppKit
 import CoreImage
 import SwiftUI
+import os
 import Testing
 import UniformTypeIdentifiers
 @testable import JPYKit
@@ -68,7 +69,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
     private var paster: Paster { Paster(preferences: preferences) { [weak self] in self?.closed += 1 } }
 
     private func started() async -> ClipboardModel {
-        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, playSound: {})
+        let model = ClipboardModel(preferences: preferences, folder: folder, pasteboard: pasteboard, readingLimit: pictureLimit, playSound: {})
         model.start()
         await model.loaded()
         return model
@@ -266,6 +267,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
     @Test func copyingAgainWhileDeletingKeepsTheCopy() async throws {
         let model = await started()
         copy("same", on: model)
+        model.browserOpened()
         model.delete(model.items[0])
         copy("same", on: model)
         try await eventually("deleted") { !model.deleted.isEmpty }
@@ -312,7 +314,9 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         pasteboard.clearContents()
         pasteboard.setData(picture(.png) { _ in code.draw(in: CGRect(x: 60, y: 60, width: 280, height: 280)) }, forType: .png)
         await model.caughtUp()
-        try await eventually("read") { model.items.first?.code != nil }
+        await model.picturesRead()
+        // Vision stalls for minutes on some of GitHub's machines, which have no graphics chip. A Mac has no such excuse.
+        if ProcessInfo.processInfo.environment["CI"] != nil, model.items.first?.code == "" { return print("Vision did not read the code on this machine") }
         #expect(model.items[0].code == address && model.items[0].address?.absoluteString == address)
         #expect(model.actions(for: model.items[0]).joined().map(\.command).contains(.copyCode))
         model.run(.copyCode, on: model.items[0], with: paster)
@@ -323,7 +327,78 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         again.stop()
     }
 
+    @Test func aStalledPictureHoldsUpNothing() async {
+        let queue = DispatchQueue(label: "test.pictures"), stalled = DispatchSemaphore(value: 0), ranLate = OSAllocatedUnfairLock(initialState: false)
+        let stopped = OSAllocatedUnfairLock(initialState: false)
+        let first = await ClipboardImageReader.within(.milliseconds(50), on: queue, stop: { stopped.withLock { $0 = true } }) { stalled.wait(); return "late" }
+        #expect(first == nil)
+        let second = await ClipboardImageReader.within(.milliseconds(50), on: queue) { ranLate.withLock { $0 = true } }
+        #expect(second == nil && stopped.withLock { $0 })
+        stalled.signal()
+        #expect(await ClipboardImageReader.within(.seconds(30), on: queue) { "read" } == "read", "Works again once the stall ends")
+        #expect(!ranLate.withLock { $0 }, "Nobody waits for this one any more")
+    }
+
     // MARK: Changing
+
+    @Test func largeCopyCannotComeBackAfterClearing() async {
+        let model = await started()
+        defer { model.stop() }
+        copy(String(repeating: "a", count: 200_001), String(repeating: "b", count: 200_001), on: model)
+        model.clear(keepsPinned: false)
+        await model.caughtUp()
+        #expect(model.items.count == 0)
+
+        let again = await reopened(model)
+        defer { again.stop() }
+        #expect(again.items.count == 0)
+    }
+
+    @Test func aDeleteJustBeforeQuittingIsDone() async throws {
+        let model = await started()
+        defer { model.stop() }
+        copy("secret", "kept", on: model)
+        model.browserOpened()
+        model.delete(try #require(model.items.last))
+        model.finish()
+        // Without a pause, as the app is gone after this.
+        let left = try SQLiteDatabase(path: folder.appending(path: "history.sqlite").path).query("SELECT text FROM items") { $0.text(0) }
+        #expect(left == ["kept"])
+    }
+
+    @Test func aLargeCopyJustBeforeQuittingIsKept() async {
+        let model = await started(), large = String(repeating: "a", count: 200_001)
+        copy(large, on: model)
+        let again = await reopened(model)
+        defer { again.stop() }
+        #expect(again.items.map(\.bytes) == [large.utf8.count])
+    }
+
+    @Test func nothingDeletedStaysInMemoryOnceTheHistoryIsClosed() async throws {
+        let model = await started()
+        defer { model.stop() }
+        copy("three", "two", "one", on: model)
+        model.browserOpened()
+        model.delete(try #require(model.items.first))
+        model.browserClosed()
+        // From the tile, which has no undo.
+        model.delete(try #require(model.items.first))
+        _ = await model.payload(for: try #require(model.items.first))
+        for _ in 1...20 { await Task.yield() }
+        #expect(model.items.map(\.text) == ["three"] && model.deleted.isEmpty)
+    }
+
+    @Test func choosingAKindLeavesTheActionsOfAnotherCopy() async throws {
+        let model = await started()
+        defer { model.stop() }
+        copy("https://example.com", "some words", on: model)
+        model.browserOpened()
+        model.perform(.actions, with: paster)
+        #expect(model.finder.subject?.text == "some words")
+        // A click on Links. The list then stands on another copy than the actions.
+        model.finder.filter = .links
+        #expect(model.finder.pane == .preview && model.finder.selected?.text == "https://example.com")
+    }
 
     @Test func deletesARecentSpanAndBringsItBack() async throws {
         let model = await started()
@@ -331,6 +406,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         model.togglePin(try #require(model.items.first { $0.text == "pin" }))
         #expect(model.recent(.fiveMinutes).map(\.text) == ["a"])
         #expect(model.recent(.quarter).map(\.text) == ["a", "b"])
+        model.browserOpened()
         model.perform(.deleteRecent(.hour), with: paster)
         #expect(model.items.map(\.text) == ["pin", "d"])
         try await eventually("deleted") { !model.deleted.isEmpty }
@@ -407,10 +483,10 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         #expect(quick.addSnippet(name: "Copied", text: text) && quick.addSnippet(name: "Again", text: text))
         #expect(quick.snippets.map(\.name) == ["Typed", "Copied"])
         let saved = try JSONDecoder().decode([Snippet].self, from: Data(contentsOf: folder.appending(path: "snippets.json")))
-        #expect(saved[1].expanded { Issue.record("read"); return "secret" } == text)
-        #expect(saved[0].expanded { "x" }.contains(" is x at "))
+        #expect(saved[1].expanded(from: .init { _ in Issue.record("read"); return "secret" }).text == text)
+        #expect(saved[0].expanded(from: .init { _ in "x" }).text.contains(" is x at "))
         let older = #"[{"id":"6F9619FF-8B86-D011-B42D-00CF4FC964FF","name":"n","keyword":"","text":"{clipboard}"}]"#
-        #expect(try JSONDecoder().decode([Snippet].self, from: Data(older.utf8))[0].expanded { "x" } == "x")
+        #expect(try JSONDecoder().decode([Snippet].self, from: Data(older.utf8))[0].expanded(from: .init { _ in "x" }).text == "x")
     }
 
     @Test func usedCopiesMoveUpOnlyWhenAskedFor() async throws {
@@ -429,6 +505,100 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         preferences.values.clipboardOptions.movesUsed = false
         try await eventually("back in order") { again.items.map(\.text) == ["new", "old"] }
         again.stop()
+    }
+
+    /// Pressed faster than an app can paste. The text view reads the pasteboard a moment after the keys, as other apps do.
+    @Test func copiesPastedOneAfterAnotherArriveInOrder() async throws {
+        let model = await started()
+        model.isTrusted = { true }
+        copy("one ", "two ", "three ", on: model)
+        let text = NSTextView(frame: CGRect(x: 0, y: 0, width: 200, height: 100)), pasteboard = pasteboard
+        let front = Paster.Front(app: { 1 }, canPaste: { true }, pasteboard: { pasteboard }, isAccepted: { true }, pressKeys: {
+            Task {
+                try? await Task.sleep(for: .milliseconds(50))
+                text.readSelection(from: pasteboard, type: .string)
+            }
+        })
+        var notices: [String] = []
+        for _ in 1...4 { model.pasteNext(with: Paster(preferences: preferences, front: front) {}) { notices.append($0.text) } }
+        try await eventually("all pasted") { notices.count == 4 }
+        #expect(text.string == "three two one " && notices == ["Next: two", "Next: one", "Last one", "No older copies"], "\(text.string), \(notices)")
+        #expect(model.items.count == 3, "Its own pastes are no new copies")
+        model.stop()
+    }
+
+    /// macOS 27.3: allowed in general, and refused by this app at the last moment.
+    @Test func aRefusingAppGetsNoKeysAndNoLie() async throws {
+        let before = Paster.onlyCopied, pasteboard = pasteboard
+        defer { Paster.onlyCopied = before }
+        preferences.values.pastesDirectly = true
+        var pressed = 0, told = 0
+        let front = Paster.Front(app: { 1 }, canPaste: { true }, pasteboard: { pasteboard }, isAccepted: {
+            // Set here, because other tests share it.
+            Paster.onlyCopied = { told += 1 }
+            return false
+        }, pressKeys: { pressed += 1 })
+        Paster(preferences: preferences, front: front) {}.paste { $0.setString("mine", forType: .string) }
+        try await eventually("told") { told == 1 }
+        #expect(pressed == 0 && pasteboard.string(forType: .string) == "mine")
+    }
+
+    /// Somebody looks into another app while the copy loads, during the short wait before the keys, or while macOS is asked.
+    @Test(arguments: ["loading", "waiting", "asking"]) func anotherAppInFrontGetsNoKeys(moment: String) async throws {
+        let before = Paster.onlyCopied, pasteboard = pasteboard, model = await started()
+        defer { Paster.onlyCopied = before; model.stop() }
+        copy("mine", on: model)
+        var app: pid_t = 1, pressed = 0, ended = 0
+        let front = Paster.Front(app: { app }, canPaste: {
+            Paster.onlyCopied = { ended += 1 }
+            if moment == "waiting" { app = 2 }
+            return true
+        }, pasteboard: { pasteboard }, isAccepted: {
+            if moment == "asking" { app = 2 }
+            return true
+        }, pressKeys: { pressed += 1; ended += 1 })
+        model.press(try #require(model.items.first), plain: true, with: Paster(preferences: preferences, front: front) {})
+        if moment == "loading" { app = 2 }
+        try await eventually("an end") { ended == 1 }
+        #expect(pressed == 0 && pasteboard.string(forType: .string) == "mine")
+    }
+
+    /// Chosen in a window of jpy, which hands over to the app behind it.
+    @Test func jpyItselfMayGiveWay() async {
+        let pasteboard = pasteboard
+        var app = getpid(), pressed = 0
+        let front = Paster.Front(app: { app }, canPaste: { true }, pasteboard: { pasteboard }, isAccepted: { true }, pressKeys: { pressed += 1 })
+        preferences.values.pastesDirectly = true
+        let isPasted = await Paster(preferences: preferences, front: front) { app = 1 }.paste { $0.setString("mine", forType: .string) }.value
+        #expect(isPasted && pressed == 1)
+    }
+
+    @Test func aRefusedPasteInTheSequenceIsNotCalledPasted() async throws {
+        let before = Paster.onlyCopied, pasteboard = pasteboard, model = await started()
+        defer { Paster.onlyCopied = before; model.stop() }
+        model.isTrusted = { true }
+        copy("one", "two", on: model)
+        let front = Paster.Front(app: { 1 }, canPaste: { true }, pasteboard: { pasteboard }, isAccepted: { false }, pressKeys: {})
+        var notices: [HUDEvent] = []
+        var sequence = ClipboardSequence()
+        let first = sequence.step(through: model.items, now: .now), expected = try #require(first)
+        model.pasteNext(with: Paster(preferences: preferences, front: front) {}) { notices.append($0) }
+        try await eventually("told") { !notices.isEmpty }
+        #expect(notices == [expected.copied] && expected.copied != expected.notice)
+    }
+
+    /// The tile says "Pasted" for a click only when it does something.
+    @Test func aSecondQuickClickIsNotCalledPasted() async throws {
+        let model = await started()
+        copy("one", "two", on: model)
+        preferences.values.pastesDirectly = false
+        #expect(model.paste(model.items[0], with: paster))
+        #expect(!model.paste(model.items[1], with: paster), "The first is still on its way")
+        try await eventually("copied") { self.closed == 1 }
+        #expect(pasteboard.string(forType: .string) == "two")
+        #expect(model.paste(model.items[1], with: paster))
+        try await eventually("copied") { self.closed == 2 }
+        model.stop()
     }
 
     @Test func aNewCopyStartsTheSequenceOver() async {
@@ -468,6 +638,7 @@ private func entry(_ text: String, minutesAgo: Double = 0) -> ClipboardEntry {
         try await eventually("search again") { editor()?.isFieldEditor == true }
 
         editor()?.insertText("ha", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await model.finder.settled()
         #expect(model.finder.query == "ha" && model.finder.selected?.text == "Harbour Street 14")
         editor()?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         try await eventually("used and closed") { self.closed == 1 }

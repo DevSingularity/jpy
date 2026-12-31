@@ -1,87 +1,108 @@
-import AppKit
 import SwiftUI
 
 struct HUDSettings: View {
     let monitor: HardwareMonitor
     @Bindable var preferences: Preferences
-    @State private var windowVisible = false
+    let openDevices: () -> Void
+    /// Replaced in tests, because macOS would really ask.
+    var ask: (() -> Void)?
+    @State private var preview = "volume"
+
+    private var values: PreferenceValues { preferences.values }
 
     var body: some View {
         Section {
-            Toggle("Show hardware alerts", isOn: $preferences.values.showsHUD)
-            Toggle(isOn: $preferences.values.hudOptions.showsLevels) {
-                Text("Show volume and brightness")
-                if !preferences.values.replacesSystemAlerts { Text("macOS shows its own too, until you turn on Replace system alerts.") }
+            Toggle(isOn: Binding { values.showsLevelsInNotch } set: { show($0) }) {
+                Text("Show volume and brightness in the notch")
+                Text(!values.showsLevelsInNotch ? "Instead of the display of macOS. Needs \(AppAccess.system.name)."
+                     : values.replacesSystemAlerts ? "Instead of the display of macOS." : "macOS shows its own too.")
             }
-            .disabled(!preferences.values.showsHUD)
-            Toggle("Show when power is plugged in or out", isOn: $preferences.values.showsChargingHUD)
-                .disabled(!preferences.values.showsHUD)
+            if values.replacesSystemAlerts { access }
+            Group {
+                Toggle("Volume", isOn: $preferences.values.hudOptions.volume)
+                Toggle("Display brightness", isOn: $preferences.values.hudOptions.brightness)
+                Toggle("Replace system alerts", isOn: $preferences.values.replacesSystemAlerts)
+            }
+            .disabled(!values.showsLevelsInNotch)
         }
 
-        Section {
-            Toggle("Replace system alerts", isOn: $preferences.values.replacesSystemAlerts)
+        HUDPreview(options: values, selection: $preview)
 
-            LabeledContent("Accessibility") {
-                if monitor.accessibilityGranted { Text("Allowed") } else { Button("Allow", action: monitor.requestAccessibility) }
+        Section("Other alerts") {
+            Toggle("Show when power is plugged in or out", isOn: alert(\.showsChargingHUD))
+            Toggle("Low battery alert", isOn: alert(\.hudOptions.lowBattery))
+            LabeledContent("Battery alert level") {
+                Stepper(value: threshold, in: 5...50) {
+                    Text("\(threshold.wrappedValue)%")
+                }
+                .accessibilityLabel("Battery alert level")
             }
-            if !monitor.accessibilityGranted, AccessMemory.shared.isForgotten { Caution(AccessMemory.explanation) }
-            if monitor.accessibilityGranted, preferences.values.replacesSystemAlerts, !monitor.mediaKeyTapAvailable {
-                Caution("The media keys are not available, so macOS handles volume and brightness.")
-            }
-        } footer: {
-            SectionNote("jpy needs Accessibility to handle the volume and brightness keys.")
+            .disabled(!values.showsHUD || !values.hudOptions.lowBattery)
+            Toggle("Keyboard light", isOn: alert(\.hudOptions.keyboardLight))
+            LabeledContent("Headphones connecting") { Button("Open Devices", action: openDevices) }
         }
-        .background {
-            if monitor.isRunning {
-                SettingsWindowVisibility { windowVisible = $0 }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+
+        Section("Appearance") {
+            Picker("Alert style", selection: $preferences.values.hudOptions.style) {
+                ForEach(HUDStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker("Alert duration", selection: $preferences.values.hudOptions.duration) {
+                ForEach(HUDDuration.allCases, id: \.self) { Text($0.title).tag($0) }
             }
         }
-        .task(id: windowVisible) {
-            guard windowVisible else { return }
-            while !Task.isCancelled {
-                monitor.checkAccessibility()
-                try? await Task.sleep(for: .seconds(1))
+        .onAppear { monitor.checkAccessibility() }
+    }
+
+    /// Everything it takes, with the question of macOS at the moment it is needed.
+    func show(_ isOn: Bool) {
+        preferences.values.showsLevelsInNotch = isOn
+        if isOn, !monitor.accessibilityGranted { (ask ?? monitor.requestAccessibility)() }
+    }
+
+    @ViewBuilder
+    private var access: some View {
+        if !monitor.accessibilityGranted {
+            HStack {
+                Caution(monitor.access == .chosenApps ? "The keys belong to no app, so jpy needs Override System Protections for them."
+                        : AccessMemory.shared.isForgotten ? AccessMemory.explanation
+                        : monitor.hasAsked ? AppAccess.system.howTo : "macOS shows its own too until you allow \(AppAccess.system.name).")
+                Spacer(minLength: 8)
+                Button("Allow", action: ask ?? monitor.requestAccessibility).accessibilityLabel("Allow \(AppAccess.system.name)")
             }
+        } else if !monitor.mediaKeyTapAvailable {
+            Caution("Could not use the media keys. macOS handles volume and brightness.")
+        }
+    }
+
+    private func alert(_ path: WritableKeyPath<PreferenceValues, Bool>) -> Binding<Bool> {
+        Binding { values.showsHUD && values[keyPath: path] } set: { preferences.values.setAlert(path, $0) }
+    }
+
+    private var threshold: Binding<Int> {
+        Binding { Int((values.hudOptions.threshold * 100).rounded()) } set: {
+            preferences.values.hudOptions.batteryThreshold = $0
         }
     }
 }
 
-private struct SettingsWindowVisibility: NSViewRepresentable {
-    let changed: (Bool) -> Void
-
-    func makeNSView(context: Context) -> VisibilityView { VisibilityView() }
-
-    func updateNSView(_ view: VisibilityView, context: Context) {
-        view.changed = changed
+extension PreferenceValues {
+    /// With all alerts off, as one switch could do before, turning on one brings back only that one.
+    mutating func setAlert(_ path: WritableKeyPath<PreferenceValues, Bool>, _ isOn: Bool) {
+        if isOn, !showsHUD {
+            (hudOptions.showsLevels, hudOptions.keyboardLight, hudOptions.headphones, hudOptions.lowBattery, showsChargingHUD) = (false, false, false, false, false)
+            showsHUD = true
+        }
+        self[keyPath: path] = isOn
     }
 
-    final class VisibilityView: NSView {
-        var changed: ((Bool) -> Void)?
-        private var observer: NSObjectProtocol?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = window.map { window in
-                NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
-                                                       object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.reportVisibility() }
-                }
-            }
-            reportVisibility()
-        }
-
-        deinit {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-        }
-
-        private func reportVisibility() {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                changed?(window?.occlusionState.contains(.visible) == true)
-            }
+    /// The one switch somebody needs for it. Turning it off keeps the finer choices.
+    var showsLevelsInNotch: Bool {
+        get { showsLevels && (hudOptions.volume || hudOptions.brightness) }
+        set {
+            setAlert(\.hudOptions.showsLevels, newValue)
+            guard newValue else { return }
+            if !hudOptions.volume, !hudOptions.brightness { (hudOptions.volume, hudOptions.brightness) = (true, true) }
+            replacesSystemAlerts = true
         }
     }
 }

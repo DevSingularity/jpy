@@ -5,6 +5,12 @@ import Testing
 private let laptop = NotchDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: 1470, height: 956), housing: CGRect(x: 646, y: 924, width: 179, height: 32))
 private let monitor = NotchDisplay(id: 2, frame: CGRect(x: 1470, y: -200, width: 2560, height: 1440))
 
+@Test func everyComponentHasAnOutlineForTheHeader() {
+    for activity in ActivityID.allCases {
+        #expect(NSImage(systemSymbolName: activity.outline, accessibilityDescription: nil) != nil, "\(activity.outline)")
+    }
+}
+
 @Suite struct NotchDisplayTests {
     @Test func choicePicksDisplays() {
         #expect([monitor, laptop].showing(.main) == [monitor])
@@ -34,6 +40,25 @@ private let monitor = NotchDisplay(id: 2, frame: CGRect(x: 1470, y: -200, width:
         values.flatHeight = 24
         #expect(monitor.metrics(values) == NotchMetrics(notchWidth: 180, height: 24, hasNotch: false))
         #expect(NotchLayout.open(monitor.metrics(values)).windowFrame(on: monitor).midX == monitor.frame.midX)
+    }
+
+    /// Every width and height a camera housing can report, in half points, on the displays of the MacBooks that have one and at their other resolutions.
+    @Test(arguments: [(1470, 956), (1512, 982), (1710, 1107), (1728, 1117), (1280, 832), (1352, 878), (1800, 1169), (2056, 1329), (1024, 666)])
+    func theClosedIslandLiesOnTheCameraOfEveryMacBook(width: Int, height: Int) {
+        for half in 200...560 {
+            for shift in [-1, -0.5, 0, 0.5] {
+                for tall in [22, 24, 28, 32, 32.5, 37, 38, 44] {
+                    let camera = CGRect(x: (Double(width) - Double(half) / 2) / 2 + shift, y: Double(height) - tall, width: Double(half) / 2, height: tall)
+                    let display = NotchDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: width, height: height), housing: camera)
+                    let island = NotchLayout.closed(display.metrics(PreferenceValues()), items: [], hud: nil).windowFrame(on: display)
+                    guard island.minX <= camera.minX, island.maxX >= camera.maxX, island.minY == camera.minY, island.maxY == camera.maxY,
+                          island.width - camera.width <= 3, island.minX == island.minX.rounded(), island.width == island.width.rounded() else {
+                        Issue.record("\(island) on \(camera)")
+                        return
+                    }
+                }
+            }
+        }
     }
 
     @Test func oldAndUnknownDisplayChoicesLoad() {

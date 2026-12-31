@@ -17,8 +17,8 @@ struct AwakeTile: View {
                 AwakeSwitch(awake: awake, usual: usual)
             }
         } controls: {
-            if let reason = awake.session?.reason {
-                Text(reason.text).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(2).padding(.bottom, 4)
+            if let ending = awake.ending {
+                Text(ending).font(.islandCaption).foregroundStyle(Theme.secondary).lineLimit(2).padding(.bottom, 4)
             }
             Button { awake.setKeepsDisplayOn(!awake.keepsDisplayOn) } label: {
                 HStack(spacing: 6) {
@@ -35,8 +35,8 @@ struct AwakeTile: View {
             .accessibilityLabel("Keep the display on")
             .accessibilityAddTraits(awake.keepsDisplayOn ? .isSelected : [])
             HStack(spacing: 3) {
-                SpanChips(awake: awake, usual: usual, width: 32)
-                ReasonMenu(awake: awake, offersDisplay: false)
+                SpanChips(awake: awake, usual: usual)
+                EndingMenu(awake: awake, offersDisplay: false)
             }
             .padding(.top, 6)
         }
@@ -58,8 +58,8 @@ struct AwakeRow: View {
                     .accessibilityAddTraits(awake.keepsDisplayOn ? .isSelected : [])
                 }
                 if awake.session == nil {
-                    SpanChips(awake: awake, usual: usual, width: 34)
-                    if awake.trouble == nil { ReasonMenu(awake: awake, offersDisplay: true) }
+                    SpanChips(awake: awake, usual: usual)
+                    if awake.trouble == nil { EndingMenu(awake: awake, offersDisplay: true) }
                 } else { AwakeSwitch(awake: awake, usual: usual) }
             }
         }
@@ -68,19 +68,24 @@ struct AwakeRow: View {
     private var detail: String {
         if let trouble = awake.trouble { return trouble }
         guard let session = awake.session, let left = awake.timeLeft else { return "Off" }
-        if let reason = session.reason { return reason.text }
+        if let ending = awake.ending { return ending }
         return session.end == nil ? "Until turned off" : "\(left) left"
     }
 }
 
-/// Keeps awake for as long as something else goes on.
-private struct ReasonMenu: View {
+/// Keeps awake until a time, or for as long as something else goes on.
+private struct EndingMenu: View {
     let awake: KeepAwake
     let offersDisplay: Bool
 
     var body: some View {
-        let isOn = awake.session?.reason != nil
+        let isOn = awake.ending != nil
         Menu {
+            Menu("Until") {
+                ForEach(KeepAwake.hours(after: Date()), id: \.self) { hour in
+                    Toggle(KeepAwake.time(hour), isOn: Binding { awake.session?.end == hour } set: { $0 ? awake.turnOn(until: hour) : awake.turnOff() })
+                }
+            }
             if awake.isPluggedIn { choice(.plugged) }
             Section("While an app runs") { ForEach(awake.apps) { choice(.app($0)) } }
             if offersDisplay {
@@ -94,8 +99,8 @@ private struct ReasonMenu: View {
         .buttonStyle(ChipStyle(fill: isOn ? Theme.orange : Theme.raised, hover: isOn ? Theme.orange.opacity(0.88) : Theme.raisedHover, radius: 14))
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Until an app quits or the Mac is unplugged")
-        .accessibilityLabel("Keep awake while something runs")
+        .help("Until a time, until an app quits or until the Mac is unplugged")
+        .accessibilityLabel("Keep awake until a time, or while something runs")
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
@@ -124,14 +129,13 @@ private struct AwakeSwitch: View {
 private struct SpanChips: View {
     let awake: KeepAwake
     let usual: KeepAwake.Span
-    let width: CGFloat
 
     var body: some View {
-        HStack(spacing: width > 34 ? 5 : 3) {
+        HStack(spacing: 3) {
             ForEach(KeepAwake.Span.allCases, id: \.self) { span in
                 let isSelected = awake.session?.span == span
                 Button { awake.turnOn(span) } label: {
-                    Text(span.title).font(.islandBody).fixedSize().foregroundStyle(isSelected ? Color.black : Theme.primary).frame(width: width, height: 28)
+                    Text(span.title).font(.islandBody).fixedSize().foregroundStyle(isSelected ? Color.black : Theme.primary).padding(.horizontal, 7).frame(minWidth: 28).fixedSize().frame(height: 28)
                 }
                 .buttonStyle(ChipStyle(fill: isSelected ? Theme.orange : Theme.raised, hover: isSelected ? Theme.orange.opacity(0.88) : Theme.raisedHover, radius: 14))
                 .overlay { if span == usual, awake.session == nil { Capsule(style: .circular).strokeBorder(Theme.secondary, lineWidth: 1).allowsHitTesting(false) } }

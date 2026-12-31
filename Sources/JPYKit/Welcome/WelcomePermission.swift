@@ -15,7 +15,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
             switch $0 {
             case .calendar: used.contains(.calendar)
             case .reminders: used.contains(.tasks)
-            case .accessibility: used.contains(.windows) || pastes(values)
+            case .accessibility: used.contains(.windows) || pastes(values) || values.replacesSystemAlerts
             case .camera: used.contains(.mirror)
             }
         }
@@ -27,7 +27,7 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         switch self {
         case .calendar: "Calendar"
         case .reminders: "Reminders"
-        case .accessibility: "Accessibility"
+        case .accessibility: AppAccess.system.name
         case .camera: "Camera"
         }
     }
@@ -41,12 +41,14 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
         }
     }
 
-    /// What it is for, then what happens without it.
-    func reason(for values: PreferenceValues) -> String {
+    /// What it is for, then what happens without it. After a question that did not help, what to do.
+    func reason(for values: PreferenceValues, status: Status = .notAsked) -> String {
         switch self {
+        case .accessibility where status == .denied: AppAccess.system.howTo
         case .calendar: "Shows your events and adds the ones you type. Without it, Calendar stays empty."
-        case .reminders: "Shows today's reminders and ticks them off. You can use Todoist or Linear instead."
+        case .reminders: "Shows today's reminders and ticks them off. You can use \(ActivityID.tasks.connectors.filter { $0.tasks != nil }.map(\.title).spokenList(.or)) instead."
         case .camera: "Mirror shows your picture. The camera is on only while you look at it."
+        case .accessibility where values.replacesSystemAlerts: "Shows volume and brightness in the notch instead of the display of macOS. Without it, both show."
         case .accessibility:
             switch (values.inUse.contains(.windows), Self.pastes(values)) {
             case (true, true): "Moves windows, and pastes a copy where you are typing. Without it, jpy only copies."
@@ -57,11 +59,12 @@ enum WelcomePermission: String, CaseIterable, Identifiable {
     }
 
     var settingsPage: URL {
-        let page = switch self {
-        case .calendar: "Privacy_Calendars"
-        case .reminders: "Privacy_Reminders"
-        case .accessibility: "Privacy_Accessibility"
-        case .camera: "Privacy_Camera"
+        let page: String
+        switch self {
+        case .calendar: page = "Privacy_Calendars"
+        case .reminders: page = "Privacy_Reminders"
+        case .accessibility: return AppAccess.system.settingsPage
+        case .camera: page = "Privacy_Camera"
         }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)")!
     }
@@ -79,7 +82,7 @@ struct WelcomeAccess {
             switch permission {
             case .calendar: status(EKEventStore.authorizationStatus(for: .event))
             case .reminders: status(EKEventStore.authorizationStatus(for: .reminder))
-            case .accessibility: Paster.canPaste ? .granted : .notAsked
+            case .accessibility: isEnough(AppAccess.system.reach, for: services.preferences.values) ? .granted : .notAsked
             case .camera:
                 switch CameraAccess.system.status() {
                 case .authorized: .granted
@@ -95,6 +98,11 @@ struct WelcomeAccess {
             case .camera: _ = await CameraAccess.system.request()
             }
         }
+    }
+
+    /// The keys for volume and brightness belong to no app, so some apps are not enough.
+    static func isEnough(_ reach: AppAccess.Reach, for values: PreferenceValues) -> Bool {
+        values.replacesSystemAlerts ? reach == .everyApp : reach != .nothing
     }
 
     /// Answers without macOS.

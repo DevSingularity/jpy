@@ -46,7 +46,7 @@ struct TasksSettings: View {
                 Toggle("Overdue first", isOn: options.overdueFirst)
                 Toggle("Show what you finished today", isOn: options.showsDone)
             } footer: {
-                SectionNote("Today's list leaves out tasks due later or without a date.")
+                SectionNote("Click the calendar in Tasks for the next 7 days and tasks without a date.")
             }
         }
     }
@@ -59,7 +59,7 @@ struct TasksSettings: View {
                     if let open = model.openConnections { Button("Connections", action: open) }
                 }
             }
-        } header: { Text("Lists") } footer: { SectionNote("Tasks come from Reminders, Todoist and Linear.") }
+        } header: { Text("Lists") } footer: { SectionNote("Tasks come from \(ActivityID.tasks.connectors.map(\.title).spokenList(.and)).") }
     }
 
     private var lists: some View {

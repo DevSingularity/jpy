@@ -1,0 +1,21 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: What happened
+      description: What did you do, and what happened instead? Everyone can read this.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Pictures and videos
+      description: Click here and press Command V. jpy has put your files on the clipboard. You can also drag files here, up to 10 MB each.
+  - type: textarea
+    id: details
+    attributes:
+      label: Details about this Mac
+      description: jpy fills this in when you let it. Otherwise your versions of jpy and macOS help most.

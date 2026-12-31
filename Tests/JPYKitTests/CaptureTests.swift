@@ -242,8 +242,6 @@ private final class FakeTool: CaptureTaking, @unchecked Sendable {
 
     @Test func reachableFromSearchAndShortcuts() {
         #expect(Set(CaptureAction.allCases.map(QuickCommand.capture)).isSubset(of: QuickCommand.all))
-        let ids = HotKeyCenter.Action.allCases.map(\.id)
-        #expect(Set(ids).count == ids.count && ids.allSatisfy { HotKeyCenter.Action(id: $0)?.id == $0 })
         let key = HotKey(keyCode: 17, modifiers: [.command, .shift])
         preferences.values.captureOptions.shortcuts[.text] = key
         #expect(preferences.values.namedShortcuts(except: .quick).contains { $0.name == "Grab text" && $0.key == key })

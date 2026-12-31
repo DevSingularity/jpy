@@ -20,13 +20,17 @@ struct WeatherSettings: View {
         Section("Places") {
             Picker("Current place", selection: selection) {
                 ForEach(model.places) { place in
-                    Text(place.region.isEmpty ? place.name : "\(place.name), \(place.region)").tag(place.id)
+                    Text(model.displayName(for: place)).tag(place.id)
                 }
             }
             ForEach(model.places) { place in
                 HStack {
-                    cityLabel(place)
+                    WeatherPlaceName(model: model, place: place)
                     Spacer()
+                    placeButton("Move \(place.name) up", symbol: "chevron.up") { model.movePlace(place, by: -1) }
+                        .disabled(place.id == model.places.first?.id)
+                    placeButton("Move \(place.name) down", symbol: "chevron.down") { model.movePlace(place, by: 1) }
+                        .disabled(place.id == model.places.last?.id)
                     Button {
                         model.removePlace(place)
                     } label: {
@@ -74,8 +78,58 @@ struct WeatherSettings: View {
                 Text("Celsius (°C)").tag(TemperatureUnit.celsius)
                 Text("Fahrenheit (°F)").tag(TemperatureUnit.fahrenheit)
             }
+            Picker("Default forecast", selection: $preferences.values.weatherOptions.period) {
+                ForEach(WeatherPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker("Beside the camera", selection: $preferences.values.weatherOptions.closed) {
+                ForEach(WeatherClosedDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker("Jacket when it feels colder than", selection: $preferences.values.weatherOptions.jacketBelow) {
+                ForEach(WeatherAdvice.jacketChoices, id: \.self) { Text(preferences.values.temperatureUnit.format(Double($0))).tag($0) }
+            }
+        } header: {
+            Text("Forecast")
         } footer: {
-            Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
+            VStack(alignment: .leading, spacing: 4) {
+                Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
+                Link("Air quality data by CAMS", destination: URL(string: "https://atmosphere.copernicus.eu/")!)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+
+        MoreSettings {
+            Section("Details") {
+                ForEach(WeatherDetail.allCases, id: \.self) { detail in
+                    Toggle(detail.title, systemImage: detail.symbol, isOn: detailShown(detail))
+                }
+            }
+            Section("Units") {
+                Picker("Wind speed", selection: $preferences.values.weatherOptions.windUnit) {
+                    ForEach(WeatherWindUnit.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Rain amount", selection: $preferences.values.weatherOptions.rainUnit) {
+                    ForEach(WeatherRainUnit.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Air quality index", selection: $preferences.values.weatherOptions.airQualityScale) {
+                    ForEach(WeatherAirQualityScale.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
+        }
+    }
+
+    private func placeButton(_ label: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(label)
+            .help(label)
+    }
+
+    private func detailShown(_ detail: WeatherDetail) -> Binding<Bool> {
+        Binding { preferences.values.weatherOptions.details.contains(detail) } set: { shown in
+            let current = preferences.values.weatherOptions.details
+            preferences.values.weatherOptions.details = WeatherDetail.allCases.filter { item in
+                item == detail ? shown : current.contains(item)
+            }
         }
     }
 
@@ -110,6 +164,33 @@ struct WeatherSettings: View {
         } catch {
             guard !Task.isCancelled, input == city else { return }
             search = .failed
+        }
+    }
+}
+
+private struct WeatherPlaceName: View {
+    let model: WeatherModel
+    let place: Place
+    @State private var name: String
+
+    init(model: WeatherModel, place: Place) {
+        self.model = model
+        self.place = place
+        _name = State(initialValue: model.displayName(for: place))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            TextField("Edit \(place.name)", text: $name, prompt: Text(place.name))
+                // A form puts a field's label on the left and its text on the right.
+                .labelsHidden()
+                .multilineTextAlignment(.leading)
+                .textFieldStyle(.plain)
+                .onChange(of: name) { _, value in model.setName(value, for: place) }
+            let parts = model.displayName(for: place) == place.name ? [place.region] : [place.name, place.region]
+            Text(parts.filter { !$0.isEmpty }.joined(separator: ", "))
+                .font(.callout)
+                .foregroundStyle(.secondary)
         }
     }
 }

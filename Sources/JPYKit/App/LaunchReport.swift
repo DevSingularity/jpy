@@ -58,7 +58,7 @@ final class LaunchReport {
         for (name, turn) in zip(["longest turn", "second longest turn"], turns.sorted { $0.wall > $1.wall }) {
             parts.append(String(format: "%@|%.0f|%.0f", name, turn.wall, turn.work))
         }
-        parts.append(String(format: "memory MB|%.1f|", Self.memory))
+        parts.append(String(format: "memory MB, nothing opened yet|%.1f|", Self.memory))
         print(parts.joined(separator: "\n"))
         exit(0)
     }

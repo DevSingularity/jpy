@@ -29,17 +29,25 @@ struct EventGuest: Equatable, Sendable {
 }
 
 extension CalendarEvent {
-    /// A text to send to whoever is waiting.
-    func lateText(minutes: Int) -> String { "I am running about \(minutes) minutes late for \(title). Sorry!" }
-
-    /// Worth offering from an hour before the start until the end.
-    func canBeLate(at now: Date) -> Bool { !isAllDay && !isDeclined && !isUnanswered && start - 3600 <= now && now < end }
+    /// The first line of its note. With the date, so each day of a series has its own.
+    func noteHeading(calendar: Calendar, locale: Locale = .current, showsTime: Bool = false) -> String {
+        // Notes are told apart by their first 80 characters.
+        let name = title.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(showsTime ? 45 : 60)
+        let day = "\(name), \(start.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide).year()))"
+        guard showsTime else { return day }
+        return "\(day), \(start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)))"
+    }
 
     /// Where it is, on one line. A link to the call is not a place.
     var shownPlace: String? {
         guard let place else { return nil }
         let line = place.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: ", ")
         return line.isEmpty || (!line.contains(" ") && line.contains("://")) ? nil : line
+    }
+
+    /// The part to walk to, without the street and the city.
+    var shortPlace: String? {
+        shownPlace.flatMap { $0.split(separator: ",").first }.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
@@ -93,23 +101,72 @@ enum EventNotes {
 
     static func plain(_ text: String) -> String {
         var text = text
-        if text.contains(#/<(?:br|p|a|b|i|u|ul|ol|li|div|span|html)\b[^>]*>/#.ignoresCase()) {
-            text = text.replacing(#/<a\b[^>]*?href="([^"]*)"[^>]*>(.*?)</a>/#.ignoresCase().dotMatchesNewlines()) { match in
-                let (link, name) = (String(match.output.1), String(match.output.2))
-                return name.isEmpty || name == link ? link : "\(name) (\(link))"
-            }
-            text = text.replacing(#/<li\b[^>]*>/#.ignoresCase(), with: "\n- ")
-                .replacing(#/<br\b[^>]*>|</(?:p|div|ul|ol)>/#.ignoresCase(), with: "\n")
-                .replacing(#/</?[a-z][^>]*>/#.ignoresCase(), with: "")
-                // A tag that a cut left open.
-                .replacing(#/</?[a-z][^>]*…$/#.ignoresCase(), with: "…")
+        if let words = withoutTags(text) {
+            text = words
             for (code, character) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
                 text = text.replacing(code, with: character)
             }
         }
         // Google adds a block about the call, between two lines of signs. Join is a button here.
         text = text.replacing(#/-::~[:~]+::-.*?(?:-::~[:~]+::-|…$)/#.dotMatchesNewlines(), with: "")
-        return text.replacing(#/\s*\n\s*\n\s*/#, with: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return withoutGaps(text).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static let pageTags: Set<String> = ["br", "p", "a", "b", "i", "u", "ul", "ol", "li", "div", "span", "html"]
+
+    /// nil when the text is not a web page. One pass: whoever sends the invitation writes this, and a pattern
+    /// would look through the rest again for each tag that never ends.
+    private static func withoutTags(_ text: String) -> String? {
+        var result = "", rest = text[...], isPage = false
+        var link: (address: String, name: String)?
+        func add(_ words: some StringProtocol) {
+            if link == nil { result += words } else { link?.name += words }
+        }
+        while let start = rest.firstIndex(of: "<") {
+            add(rest[..<start])
+            let inside = rest[start...].dropFirst(), closes = inside.first == "/"
+            let name = (closes ? inside.dropFirst() : inside).prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }.lowercased()
+            guard name.first?.isLetter == true else {
+                add("<")
+                rest = inside
+                continue
+            }
+            guard let end = inside.firstIndex(of: ">") else {
+                // A tag that a cut left open.
+                rest = text.hasSuffix("…") ? "…" : rest[start...]
+                break
+            }
+            isPage = isPage || !closes && pageTags.contains(name)
+            rest = inside[end...].dropFirst()
+            switch (name, closes) {
+            case ("a", false): if link == nil { link = address(in: inside[..<end]).map { ($0, "") } }
+            case ("a", true):
+                guard let done = link else { break }
+                link = nil
+                add(done.name.isEmpty || done.name == done.address ? done.address : "\(done.name) (\(done.address))")
+            case ("li", false): add("\n- ")
+            case ("br", false), ("p", true), ("div", true), ("ul", true), ("ol", true): add("\n")
+            default: break
+            }
+        }
+        return isPage ? result + (link?.name ?? "") + rest : nil
+    }
+
+    private static func address(in tag: Substring) -> String? {
+        guard let start = tag.range(of: "href=\"", options: .caseInsensitive)?.upperBound, let end = tag[start...].firstIndex(of: "\"") else { return nil }
+        return String(tag[start..<end])
+    }
+
+    /// Any number of empty lines becomes one.
+    private static func withoutGaps(_ text: String) -> String {
+        var result = "", rest = text[...]
+        while let start = rest.firstIndex(where: \.isWhitespace) {
+            let next = rest[start...].drop(while: \.isWhitespace), gap = rest[start..<next.startIndex]
+            result += rest[..<start]
+            result += gap.filter(\.isNewline).count > 1 ? "\n\n" : gap
+            rest = next
+        }
+        return result + rest
     }
 
     private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)

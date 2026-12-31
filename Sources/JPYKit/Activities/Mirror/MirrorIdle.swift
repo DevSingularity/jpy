@@ -3,11 +3,12 @@ import SwiftUI
 /// Off, but already in the chosen shape and light, so the options show before the camera is on.
 struct MirrorIdle: View {
     let options: MirrorOptions
+    var asksFirst = false
     let start: () -> Void
 
     var body: some View {
         switch options.shape {
-        case .tile:
+        case .tile, .whole:
             Tile(padding: 0) {
                 notice
                     .background { if options.hasLight { inner.fill(Theme.ink) } }
@@ -26,7 +27,7 @@ struct MirrorIdle: View {
                         .frame(width: 116, height: 116)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("See yourself before a call").font(.islandTitle)
-                        Text("The camera stays off until you start it.").font(.islandCaption).foregroundStyle(Theme.secondary)
+                        Text(message).font(.islandCaption).foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Start", action: start).buttonStyle(IslandButtonStyle(kind: .filled)).padding(.top, 2)
                     }
@@ -37,9 +38,10 @@ struct MirrorIdle: View {
         }
     }
 
+    private var message: String { asksFirst ? "Shows your camera. macOS asks once." : "The camera stays off until you start it." }
     private var inner: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
 
     private var notice: some View {
-        Notice(symbol: "web.camera.fill", title: "See yourself before a call", message: "The camera stays off until you start it.", actionTitle: "Start", action: start)
+        Notice(symbol: "web.camera.fill", title: "See yourself before a call", message: message, actionTitle: "Start", action: start)
     }
 }

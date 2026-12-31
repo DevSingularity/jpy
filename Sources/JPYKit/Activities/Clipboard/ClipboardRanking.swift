@@ -30,6 +30,73 @@ enum ClipboardRanking {
         return tiers.keys.sorted(by: >).flatMap { tiers[$0]!.map { items[$0] } }
     }
 
+    /// What was probably meant, for when nothing matches. Fewest mistakes first, newest first among equals.
+    static func close(to query: String, in items: [ClipboardItem]) -> [ClipboardItem] {
+        let words = fold(query).split { !isWordByte($0) }.map { Slip(Array($0)) }
+        guard words.contains(where: { !$0.pieces.isEmpty }) else { return [] }
+        var tiers: [Int: [Int]] = [:]
+        for place in items.indices {
+            let text = items[place].searchText
+            var mistakes = 0
+            let isMeant = words.allSatisfy { word in
+                if quality(of: word.typed, in: text) > 1 { return true }
+                guard let count = word.mistakes(in: text) else { return false }
+                mistakes += count
+                return true
+            }
+            if isMeant { tiers[mistakes, default: []].append(place) }
+        }
+        return tiers.keys.sorted().flatMap { tiers[$0]!.map { items[$0] } }
+    }
+
+    /// One typed word. Some part of it is always right, so looking for the parts skips nearly every copy at the speed of an ordinary search.
+    private struct Slip {
+        let typed: [UInt8]
+        let pieces: [[UInt8]]
+
+        init(_ typed: [UInt8]) {
+            self.typed = typed
+            pieces = Self.pieces(of: typed)
+        }
+
+        private static func pieces(of typed: [UInt8]) -> [[UInt8]] {
+            guard typed.count > 3 else { return [] }
+            func swapped(_ place: Int) -> [UInt8] {
+                var word = typed
+                word.swapAt(place, place + 1)
+                return word
+            }
+            let count = TypingMistake.allowed(typed.count) + 1
+            guard count > 1 else { return (0..<typed.count - 1).map(swapped) }
+            let edges = (0...count).map { typed.count * $0 / count }
+            // Swapped letters on both sides of the only cut spoil both halves.
+            return zip(edges, edges.dropFirst()).map { Array(typed[$0..<$1]) } + (count == 2 ? [swapped(edges[1] - 1)] : [])
+        }
+
+        func mistakes(in text: [UInt8]) -> Int? {
+            text.withUnsafeBytes { hay -> Int? in
+                guard let base = hay.baseAddress else { return nil }
+                for piece in pieces {
+                    var offset = 0
+                    // A few places are enough. A piece that is everywhere says little.
+                    for _ in 0..<24 where offset < hay.count {
+                        guard let hit = memmem(base + offset, hay.count - offset, piece, piece.count) else { break }
+                        let position = base.distance(to: UnsafeRawPointer(hit))
+                        offset = position + 1
+                        var start = position
+                        while start > 0, position - start <= typed.count + 1, isWordByte(hay[start - 1]) { start -= 1 }
+                        guard position - start <= typed.count + 1, start + 1 < hay.count, hay[start] == typed[0] || hay[start + 1] == typed[0] else { continue }
+                        var end = position
+                        while end < hay.count, end - start < typed.count + 2, isWordByte(hay[end]) { end += 1 }
+                        // The first is enough. Looking on for a closer one takes long where every copy has the word.
+                        if let count = TypingMistake.count(typed, in: Array(hay[start..<end])) { return count }
+                    }
+                }
+                return nil
+            }
+        }
+    }
+
     private static func score(_ phrase: [UInt8], _ words: [[UInt8]], in text: [UInt8]) -> Int? {
         let whole = quality(of: phrase, in: text)
         if whole > 0 { return whole + 3 }
@@ -44,7 +111,7 @@ enum ClipboardRanking {
     }
 
     /// 3 at the very start, 2 at the start of a word, 1 anywhere, 0 when absent.
-    private static func quality(of needle: [UInt8], in text: [UInt8]) -> Int {
+    static func quality(of needle: [UInt8], in text: [UInt8]) -> Int {
         text.withUnsafeBytes { hay in
             guard let base = hay.baseAddress, needle.count <= hay.count else { return 0 }
             var offset = 0, best = 0

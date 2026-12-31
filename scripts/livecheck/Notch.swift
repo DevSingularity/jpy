@@ -11,12 +11,15 @@ extension Check {
         services.preferences.values.display = .every
         services.preferences.values.compactOrder = [.timer, .calendar]
         controller.start()
+        // From the start, so a click that takes the keyboard without need shows.
+        if nobodyTypes { pretendKeyboard() }
         await wait(1)
         let windows = visible.count
         expectInPlace("closed on the notch")
         expectInPlace("closed on the other display", 2)
         picture("closed")
         await hover()
+        await swipeDown()
         await interrupt(windows)
         await panel()
         await keyboard()
@@ -35,7 +38,7 @@ extension Check {
         withObservationTracking { _ = state.phase } onChange: { took = CACurrentMediaTime() - start }
         enter(camera)
         _ = await until { isOpen }
-        expect("hover opens after its delay", took > 0.11 && took < 0.25, "\(took)")
+        expect("hover opens after its delay", took > 0.11 && took < (isRunner ? 2 : 0.25), "\(took)")
         print(String(format: "        after %.0f ms, set to 120", took * 1000))
         await wait(0.6)
         pointer = Self.far
@@ -59,6 +62,33 @@ extension Check {
         for _ in 0..<100 { enter(camera); await wait(0.004); leave(); await wait(0.002) }
         await wait(0.4)
         expect("100 passes open nothing", !isOpen && !controller.isWatching)
+    }
+
+    /// The pointer rests on the camera during a swipe, so each of the two is also tried without the other.
+    private func swipeDown() async {
+        let camera = CGPoint(x: Self.laptop.axis, y: 945), usual = services.preferences.values
+        services.preferences.values.opensOnHover = false
+        enter(camera)
+        await wait(0.5)
+        expect("with hover off, resting opens nothing", !isOpen)
+        await swipe(dx: 0, dy: 60)
+        expect("and a swipe down does", isOpen)
+        await wait(0.6)
+        let page = state.pageIndex
+        await swipe(dx: 0, dy: 60)
+        await wait(0.6)
+        expect("a second swipe down changes nothing", isOpen && state.pageIndex == page)
+        await swipe(dx: 0, dy: -80)
+        expect("a swipe up closes", !isOpen)
+        await closed()
+        (services.preferences.values.opensOnHover, services.preferences.values.hoverDelay) = (true, 1)
+        enter(camera)
+        await swipe(dx: 0, dy: 60)
+        expect("with hover on, a swipe does not wait for it", isOpen)
+        await wait(1.2)
+        expect("and stays open when the wait is over", isOpen)
+        await closed()
+        services.preferences.values = usual
     }
 
     private func interrupt(_ windows: Int) async {
@@ -95,7 +125,8 @@ extension Check {
             let label = [page.left, page.right].compactMap { $0?.title }.joined(separator: " and ")
             guard let tab = find(label) else { expect("tab \(label) is there", false); continue }
             await click(tab, in: laptop.panel)
-            expect("tab \(label), first click, no keyboard", state.pageIndex == index && !laptop.panel.isKeyWindow)
+            expect("tab \(label), first click, no keyboard", state.pageIndex == index && !laptop.panel.isKeyWindow,
+                   "page \(state.pageIndex), key \(laptop.panel.isKeyWindow), \(type(of: laptop.panel.firstResponder!)), \(whoAsked)")
         }
         state.pageIndex = 0
         await swipe(dx: -80, dy: 0)
@@ -108,6 +139,20 @@ extension Check {
         await wait(0.1)
         expectInPlace("volume while open changes nothing")
         await closed()
+        enter(CGPoint(x: Self.laptop.axis, y: 945))
+        _ = await until { isOpen }
+        expect("opened by hover, Escape stays with the app in front", isOpen && !controller.takesEscape && !escapeKey.isTaken)
+        await closed()
+        await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
+        expect("opened by a click, the panel takes Escape", controller.takesEscape && escapeKey.isTaken == nobodyTypes)
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: nil)
+        expect("a menu gets Escape first", !escapeKey.isTaken && !controller.takesEscape)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: nil)
+        expect("and gives it back", controller.takesEscape)
+        // What macOS calls when the key goes down.
+        escapeKey.press()
+        expect("Escape closes it and goes back to the app in front", !isOpen && !escapeKey.isTaken)
+        await closed()
         await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
         expect("a click opens the page with the timer it shows", isOpen && state.pageIndex == 1, "page \(state.pageIndex)")
         await closed()
@@ -117,8 +162,7 @@ extension Check {
     }
 
     private func keyboard() async {
-        guard isLocked else { return print("  skip  keyboard, the screen is not locked") }
-        pretendKeyboard()
+        guard nobodyTypes else { return print("  skip  keyboard, the screen is not locked") }
         await open()
         if let add = find("Add an event") ?? find("New event") { await click(add, in: laptop.panel) }
         await wait(0.3)
@@ -130,8 +174,11 @@ extension Check {
         await wait(1)
         expect("typing keeps it open", isOpen)
         picture("typing")
+        pointer = CGPoint(x: Self.laptop.axis, y: 900)
         await escape()
-        expect("Escape closes and gives the keyboard back", !isOpen && !laptop.panel.isKeyWindow)
+        expect("Escape leaves the field first", isOpen && services.calendar.draft == nil)
+        await escape()
+        expect("then closes and gives the keyboard back", !isOpen && !laptop.panel.isKeyWindow)
         await closed()
 
         await open { $0.solo = .countdown }
@@ -144,6 +191,24 @@ extension Check {
         await escape()
         expect("then the panel", !isOpen)
         services.countdown.setVisible(false)
+        await closed()
+
+        for activity in [ActivityID.shelf, .tasks, .clocks, .prompter] {
+            await open { $0.solo = activity }
+            await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
+            expect("a click beside \(activity.title) leaves the keyboard alone", isOpen && !laptop.panel.isKeyWindow, "open \(isOpen), key \(laptop.panel.isKeyWindow), \(type(of: laptop.panel.firstResponder!))")
+        }
+        await open { $0.solo = .clocks }
+        if let next = find("Next day") { await click(next, in: laptop.panel) } else { expect("Clocks has an arrow to the next day", false) }
+        expect("a click on the day arrow in Clocks leaves the keyboard with the app in front", isOpen && !laptop.panel.isKeyWindow)
+        if let time = find("Time to compare") { await click(time, in: laptop.panel) }
+        await wait(0.3)
+        let focused = laptop.panel.firstResponder as? NSView
+        expect("a click on the hours in Clocks takes it", laptop.panel.isKeyWindow,
+               "\(type(of: laptop.panel.firstResponder!)), under the pointer \(focused.map { $0.bounds.contains($0.convert(laptop.panel.convertPoint(fromScreen: pointer), from: nil)) } ?? false), \(whoAsked)")
+        let compared = services.clocks.localEntry.spokenTime
+        await press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124, with: [.function, .numericPad])
+        expect("and the arrows move the time", services.clocks.localEntry.spokenTime != compared, compared)
         await closed()
 
         await open()
@@ -185,13 +250,17 @@ extension Check {
         await closed()
 
         services.preferences.values.prompterOptions.hidesFromScreenSharing = true
-        await open { $0.solo = .prompter }
-        expect("a script is kept out of recordings", !isRecorded)
-        controller.close()
-        await wait(0.15)
-        expect("also while it fades", !isRecorded)
-        await wait(1)
-        expect("and not afterwards", isRecorded)
+        // More than once, because macOS hides the same window only the first time.
+        for round in 1...3 {
+            await open { $0.solo = .prompter }
+            expect("a script is kept out of recordings, opening \(round)", !isRecorded)
+            controller.close()
+            await wait(0.15)
+            expect("also while it fades", !isRecorded)
+            await wait(1)
+            expect("and not afterwards", isRecorded)
+            expectInPlace("in the same place")
+        }
 
         await open { $0.tall = .quick }
         await swipe(dx: -80, dy: 0)
@@ -243,12 +312,13 @@ extension Check {
     }
 
     private func closedForms() async {
-        services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 1)
-        await wait(0.1)
+        services.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 2)
+        // Until it settles, the window has room for what was there before too.
+        await wait(0.8)
+        expectInPlace("an alert widens the closed island")
         let wide = laptop.panel.frame.width
-        expect("an alert widens the closed island", services.layout(at: laptop.place).windowFrame(on: Self.laptop).width == wide)
         picture("alert")
-        await wait(1.8)
+        await wait(2.2)
         expectInPlace("and it goes back")
         expect("narrower than the alert", laptop.panel.frame.width < wide)
         services.preferences.values.keepsRightSideFree = true
@@ -299,6 +369,17 @@ extension Check {
         changed()
         await wait(1)
         expect("unplugged while open", !isOpen && controller.islands.count == 1)
+        displays = [Self.laptop, Self.monitor]
+        changed()
+        controller.fill([2])
+        controller.show(on: island(2))
+        await wait(0.5)
+        let gone = island(2).panel
+        displays = [Self.laptop]
+        changed()
+        controller.fill([])
+        await wait(1)
+        expect("unplugged while open over a full screen app, it does not come back", !gone.isVisible)
         displays = []
         changed()
         displays = [NotchDisplay(id: 1, frame: CGRect(x: -20000, y: 0, width: 1280, height: 800)), Self.monitor]
@@ -317,25 +398,43 @@ extension Check {
         controller.close()
         await wait(1)
         expect("and hidden again", !laptop.panel.isVisible)
+        await fullscreen()
         controller.fill([])
         await wait(0.1)
         expectInPlace("back at once afterwards")
     }
 
+    /// Only this: `livecheck <folder> fullscreen`.
+    func fullscreen() async {
+        var isBusy = false
+        controller.alerts.isBusy = { _ in isBusy }
+        controller.fill([1])
+        await wait(0.1)
+        expect("hidden without a call or a timer", !laptop.panel.isVisible)
+        services.timer.showDemoEnd(of: .focus(minutes: 25))
+        expect("comes back for a timer that ended", await until { laptop.panel.isVisible } != nil && laptop.panel.collectionBehavior.contains(.fullScreenAuxiliary))
+        await wait(1)
+        expectInPlace("as large as what it shows")
+        expect("without the keyboard", !laptop.panel.isKeyWindow && !isOpen)
+        picture("fullscreen-timer")
+        isBusy = true
+        await wait(1.5)
+        expect("gone when a film starts", !laptop.panel.isVisible)
+        isBusy = false
+        await wait(1.5)
+        expect("back when it is over", laptop.panel.isVisible)
+        if let button = services.layout(at: laptop.place).joinFrame(on: Self.laptop) { await click(CGPoint(x: button.midX, y: button.midY), in: laptop.panel) }
+        await wait(0.5)
+        expect("Dismiss puts it away, opens nothing and leaves the keyboard", !laptop.panel.isVisible && !isOpen && !laptop.panel.isKeyWindow && services.timer.countdown.phase == .idle)
+        controller.fill([])
+        await wait(0.5)
+        expectInPlace("back to normal out of full screen")
+        controller.alerts.isBusy = DisplayUse.isBusy
+    }
+
     private func settings() async {
-        let navigation = SettingsNavigation()
-        let window = NSWindow(contentRect: CGRect(x: -20000, y: 0, width: 760, height: 560), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SettingsView(services: services, navigation: navigation))
-        window.orderFrontRegardless()
-        for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
-            navigation.section = section
-            await wait(0.05)
-        }
-        expect("every settings page shows", window.isVisible)
-        navigation.section = .general
-        await wait(0.3)
-        picture("settings", of: window)
+        // An ordinary window could come to the front of somebody at the Mac.
+        if nobodyTypes { await settingsPages() } else { print("  skip  the Settings window, the screen is not locked") }
 
         let changes: [(String, (inout PreferenceValues) -> Void)] = [
             ("notch height", { $0.notchHeightAdjustment = 6 }), ("flat height", { $0.flatHeight = 40 }), ("calm motion", { $0.calmMotion = true }),
@@ -343,6 +442,7 @@ extension Check {
             ("while closed", { $0.compactOrder = [.clocks] }), ("one side", { $0.keepsRightSideFree = true }), ("header", { $0.pinned = [.notes, .timer, .weather] }),
             ("a page more", { $0.pages.append(Page(left: .notes, right: .clocks)) }), ("the page on screen gone", { $0.pages.removeFirst() }),
             ("one page left", { $0.pages = [$0.pages[0]] }), ("main display", { $0.display = .main }), ("notch display", { $0.display = .notch }), ("every display", { $0.display = .every }),
+            ("other letters", { $0.appearanceOptions.letters = .standard }), ("floating", { $0.appearanceOptions.outline = .floating }),
             ("everything back", { $0 = PreferenceValues(); $0.display = .every }),
         ]
         await open { $0.pageIndex = 3 }
@@ -352,10 +452,28 @@ extension Check {
             await wait(1)
             expect("still open after: \(name)", isOpen)
             expectInPlace("in place after: \(name)")
+            if controller.islands[2] != nil { expectInPlace("and on the other display", 2) }
         }
         picture("after-settings")
-        window.close()
         await closed()
         expectInPlace("closed after all of it")
+    }
+
+    private func settingsPages() async {
+        let navigation = SettingsNavigation()
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: 0, width: 760, height: 560), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SettingsView(services: services, navigation: navigation))
+        window.orderFrontRegardless()
+        for section in SettingsSection.main + ActivityID.allCases.map(SettingsSection.component) {
+            navigation.section = section
+            await wait(0.05)
+        }
+        // What is on each page is for SettingsCompletenessTests.
+        expect("every settings page shows", window.isVisible)
+        navigation.section = .general
+        await wait(0.3)
+        picture("settings", of: window)
+        window.close()
     }
 }

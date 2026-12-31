@@ -6,11 +6,12 @@ struct ToolsView: View {
     let state: NotchState
     let size: ActivitySize
 
-    private var tools: [ToolsOptions.Tool] { model.options.tools }
-    private var glow: Color? { model.awake.session == nil ? nil : Theme.orange }
+    private var tools: [ToolsOptions.Tool] { model.options.shown }
 
     var body: some View {
-        if size == .half {
+        if model.keyboard.isLocked || model.keyboard.trouble != nil {
+            Tile { KeyboardLockNotice(keyboard: model.keyboard) }
+        } else if size == .half {
             column(tools.prefix(ToolsOptions.halfLimit))
         } else if tools.count > ToolsOptions.halfLimit {
             HStack(spacing: Theme.gap) {
@@ -19,14 +20,14 @@ struct ToolsView: View {
             }
         } else {
             HStack(spacing: Theme.gap) {
-                ForEach(tools) { tool in Tile(glow: tool == .awake ? glow : nil) { tile(tool) }.focusSection() }
+                ForEach(tools) { tool in Tile { tile(tool) }.focusSection() }
             }
         }
     }
 
     @ViewBuilder
     private func column(_ tools: ArraySlice<ToolsOptions.Tool>) -> some View {
-        Tile(glow: tools.contains(.awake) ? glow : nil) {
+        Tile {
             if size == .half, tools.count == 1, let only = tools.first {
                 tile(only)
             } else {
@@ -45,6 +46,10 @@ struct ToolsView: View {
         case .output: SoundOutputTile(output: model.output)
         case .disks: DisksTile(ejector: model.ejector)
         case .plainText: PlainTextTile(plain: model.plainText)
+        case .darkMode: SwitchTile(model: model.darkMode, labels: .darkMode)
+        case .desktopIcons: SwitchTile(model: model.desktopIcons, labels: .desktopIcons)
+        case .keyboard: KeyboardLockTile(keyboard: model.keyboard)
+        case .shortcut: if let shortcut = model.options.shortcut(tool) { ShortcutTile(shortcut: shortcut, model: model) }
         }
     }
 
@@ -57,6 +62,10 @@ struct ToolsView: View {
         case .output: SoundOutputRow(output: model.output)
         case .disks: DisksRow(ejector: model.ejector)
         case .plainText: PlainTextRow(plain: model.plainText)
+        case .darkMode: SwitchRow(model: model.darkMode, labels: .darkMode)
+        case .desktopIcons: SwitchRow(model: model.desktopIcons, labels: .desktopIcons)
+        case .keyboard: KeyboardLockRow(keyboard: model.keyboard)
+        case .shortcut: if let shortcut = model.options.shortcut(tool) { ShortcutRow(shortcut: shortcut, model: model) }
         }
     }
 }

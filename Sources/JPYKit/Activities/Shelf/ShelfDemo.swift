@@ -14,6 +14,17 @@ enum ShelfDemo {
                 [gone.id])
     }
 
+    static var downloads: [Download] {
+        [Download(id: UUID(), name: "Harbour film.mov", percent: 42, amount: "42%", canCancel: true),
+         Download(id: UUID(), name: "Steuererklärung 2026 Anlage Vorsorgeaufwand.pdf", percent: 100, amount: "100%", canCancel: true),
+         Download(id: UUID(), name: "Live export.csv", amount: Int64(12_400_000).formatted(.byteCount(style: .file)))]
+    }
+
+    static var smaller: [ShelfSmallerQueue.Job] {
+        [.init(source: URL(filePath: "/Sample/Geburtstagsfeier Großmutter 2026.mov"), purpose: .message, isRunning: true, percent: 37),
+         .init(source: URL(filePath: "/Sample/Interview.wav"), purpose: .message)]
+    }
+
     private static func file(_ name: String) -> ShelfItem {
         ShelfItem(content: .file(ShelfFile(bookmark: Data(), path: "/Sample/\(name)")))
     }

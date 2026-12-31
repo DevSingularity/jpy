@@ -90,7 +90,7 @@ private struct Chip: View {
             configuration.label
                 .labelStyle(ChipLabel())
                 .foregroundStyle(configuration.isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 6)
                 .frame(height: 24)
                 .background(configuration.isOn ? AnyShapeStyle(Color.accentColor) : isHovering ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.quaternary), in: .capsule)
                 .contentShape([.interaction, .focusEffect], .capsule)
@@ -108,6 +108,7 @@ private struct Chip: View {
                 configuration.title
             }
             .font(.callout)
+            .fixedSize()
         }
     }
 
@@ -128,7 +129,7 @@ struct WelcomePermissions: View {
                 Image(systemName: permission.symbol).font(.title2).foregroundStyle(.secondary).frame(width: 30).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(permission.title).fontWeight(.medium)
-                    Text(permission.reason(for: model.services.preferences.values))
+                    Text(permission.reason(for: model.services.preferences.values, status: model.statuses[permission] ?? .notAsked))
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
@@ -172,12 +173,16 @@ struct WelcomeGestures: View {
         VStack(spacing: 12) {
             gestures.fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 10) {
-                if values.running.contains(.clipboard) { copies }
                 VStack(alignment: .leading, spacing: 2) {
-                    LoginToggle(item: model.login).toggleStyle(.checkbox)
-                    note("Without it, jpy stays closed after a restart.")
+                    Toggle("Open at login", isOn: Binding { model.opensAtLogin } set: { model.setOpensAtLogin($0) }).toggleStyle(.checkbox)
+                    if let problem = model.login.problem {
+                        Caution(problem, isError: true).padding(.leading, 20)
+                    } else {
+                        note("jpy is there again after a restart. Set only when you click Done.")
+                    }
                 }
-                Text("Settings and Quit are under the jpy icon in the menu bar. No icon there? Open jpy again and Settings opens.")
+                if values.running.contains(.clipboard) { copies }
+                Text("Right-click a component to change or remove it. Settings and Quit are under the jpy icon in the menu bar. No icon there? Open jpy again and Settings opens.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,14 +208,16 @@ struct WelcomeGestures: View {
 
     private func note(_ text: String) -> some View { Text(text).font(.callout).foregroundStyle(.secondary).padding(.leading, 20) }
 
-    private func isTaken(_ gesture: WelcomeGesture) -> Bool {
-        let taken = model.services.quick.unavailableShortcuts
-        return gesture == .search && taken.contains(.quick) || gesture == .clipboard && taken.contains(.clipboard)
+    /// The shortcut of a gesture, when another app has it.
+    private func taken(_ gesture: WelcomeGesture) -> (action: HotKeyCenter.Action, key: HotKey)? {
+        let action: HotKeyCenter.Action? = gesture == .search ? .quick : gesture == .clipboard ? .clipboard : nil
+        guard let action, model.services.quick.unavailableShortcuts.contains(action), let key = values[shortcut: action] else { return nil }
+        return (action, key)
     }
 
     private var gestures: some View {
         WelcomeRows(items: WelcomeGesture.available(in: values), height: 48) { gesture in
-            let isDone = model.done.contains(gesture)
+            let isDone = model.done.contains(gesture), taken = taken(gesture)
             Image(systemName: isDone ? "checkmark.circle.fill" : symbol(gesture))
                 .font(.title3)
                 .foregroundStyle(isDone ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
@@ -219,11 +226,13 @@ struct WelcomeGestures: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title(gesture)).fontWeight(.medium)
-                Text(detail(gesture)).font(.callout).foregroundStyle(.secondary)
+                Text(detail(gesture)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .spoken("\(title(gesture)). \(detail(gesture))", value: isDone ? "Done" : "Not tried yet")
             Spacer(minLength: 12)
-            if let keys = keys(gesture) {
+            if let taken, let free = model.services.quick.freeShortcuts[taken.action], !free.isEmpty {
+                ShortcutOffers(title: title(gesture), free: free) { model.services.preferences.values[shortcut: taken.action] = $0 }
+            } else if let keys = keys(gesture) {
                 Text(keys).font(.body).padding(.horizontal, 8).frame(height: 24).background(.quaternary, in: .rect(cornerRadius: 6))
             }
         }
@@ -235,7 +244,7 @@ struct WelcomeGestures: View {
         switch gesture {
         case .open: "cursorarrow"
         case .pages: "arrow.left.and.right"
-        case .customize: "contextualmenu.and.cursorarrow"
+        case .files: "tray.and.arrow.down"
         case .search: "magnifyingglass"
         case .clipboard: "doc.on.clipboard"
         }
@@ -245,18 +254,18 @@ struct WelcomeGestures: View {
         switch gesture {
         case .open: values.opensOnHover ? "Point at it" : "Click it"
         case .pages: "Swipe sideways"
-        case .customize: "Right-click a component"
+        case .files: "Drag a file to it"
         case .search: "Search"
         case .clipboard: "Clipboard history"
         }
     }
 
     private func detail(_ gesture: WelcomeGesture) -> String {
-        if isTaken(gesture) { return "Another app uses these keys. Choose others in Settings, Search." }
+        if let key = taken(gesture)?.key { return "\(ShortcutOffers.problem(key)) Pick a free one.\n\(ShortcutOffers.wayBack(key))" }
         return switch gesture {
         case .open: values.opensOnHover ? "Or click it, or swipe down on it with two fingers." : "Or swipe down on it with two fingers."
         case .pages: "Two fingers on the open notch change the page."
-        case .customize: "Change what it shows, or remove it."
+        case .files: "Drop it there for later, and drag it out in any app."
         case .search: "Apps, sums, files and commands, from any app."
         case .clipboard: "Everything you copied lately, from any app."
         }
@@ -283,6 +292,7 @@ private struct WelcomeRows<Item: Identifiable, Row: View>: View {
                 if index > 0 { Divider().padding(.leading, 12) }
                 HStack(spacing: 8) { row(item) }
                     .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
                     .frame(minHeight: height)
             }
         }

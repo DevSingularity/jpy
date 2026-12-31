@@ -32,13 +32,14 @@ struct SystemSnapshot: Sendable {
     let time: SystemSampleTime
     let cpu: [CPUTicks]?
     let memory: SystemMemory?
-    let energy: SystemEnergy
+    let energy: SystemEnergy?
+    let freeDiskSpace: UInt64?
     let disks: [UInt64: SystemBytes]?
     let interfaces: [String: SystemBytes]?
     let processes: [Int32: SystemProcessCounters]
 
-    func reading(for resource: SystemResource, since previous: Self?) -> SystemReading {
-        let seconds = previous.flatMap { time.interval(since: $0.time) }
+    func reading(for resource: SystemResource, since previous: Self?, maximumInterval: Double = 4.5) -> SystemReading {
+        let seconds = previous.flatMap { time.interval(since: $0.time, maximum: maximumInterval) }
         switch resource {
         case .cpu:
             guard let cpu else { return .unavailable }
@@ -48,13 +49,13 @@ struct SystemSnapshot: Sendable {
         case .memory:
             return memory.map(SystemReading.memory) ?? .unavailable
         case .energy:
-            return .energy(energy)
+            return energy.map(SystemReading.energy) ?? .unavailable
         case .disk:
             guard let disks else { return .unavailable }
             guard let seconds, let baseline = previous?.disks,
                   let rate = SystemBytes.combinedRate(current: disks, previous: baseline, seconds: seconds)
             else { return .waitingForBaseline }
-            return .disk(rate)
+            return .disk(rate, freeSpace: freeDiskSpace)
         case .network:
             guard let interfaces else { return .unavailable }
             guard let seconds, let baseline = previous?.interfaces,
@@ -64,8 +65,8 @@ struct SystemSnapshot: Sendable {
         }
     }
 
-    func ranking(for resource: SystemResource, since previous: Self?) -> SystemRanking {
-        let seconds = previous.flatMap { time.interval(since: $0.time) }
+    func ranking(for resource: SystemResource, since previous: Self?, maximumInterval: Double = 4.5) -> SystemRanking {
+        let seconds = previous.flatMap { time.interval(since: $0.time, maximum: maximumInterval) }
         if resource != .memory && seconds == nil { return .loading }
         return SystemRanking.group(processes.compactMap { pid, counters in
             counters.value(for: resource, since: previous?.processes[pid], seconds: seconds,
@@ -86,10 +87,18 @@ enum SystemSampler {
                          awake: Double(mach_absolute_time()) * secondsPerTick)
     }
 
-    static func capture() -> SystemSnapshot {
-        SystemSnapshot(time: now(), cpu: cpu(), memory: memory(),
-                       energy: SystemEnergy(battery: battery(), thermal: ProcessInfo.processInfo.thermalState),
-                       disks: diskCounters(), interfaces: interfaceCounters(), processes: processes())
+    static func capture(resources: Set<SystemResource> = Set(SystemResource.allCases),
+                        expanded: Bool = true, includeApps: Bool = true) -> SystemSnapshot {
+        let time = now()
+        let cpu = resources.contains(.cpu) ? cpu() : nil
+        let memory = resources.contains(.memory) ? memory(includePressure: expanded) : nil
+        let energy = resources.contains(.energy) ? energy(includeHealth: expanded) : nil
+        let disks = resources.contains(.disk) ? diskCounters() : nil
+        let free = expanded && resources.contains(.disk) ? freeDiskSpace() : nil
+        let interfaces = resources.contains(.network) ? interfaceCounters() : nil
+        let apps = includeApps && !Task.isCancelled ? processes() : [:]
+        return SystemSnapshot(time: time, cpu: cpu, memory: memory, energy: energy, freeDiskSpace: free,
+                              disks: disks, interfaces: interfaces, processes: apps)
     }
 
     private static func cpu() -> [CPUTicks]? {
@@ -116,7 +125,7 @@ enum SystemSampler {
         }
     }
 
-    private static func memory() -> SystemMemory? {
+    private static func memory(includePressure: Bool) -> SystemMemory? {
         var stats = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: stats) / MemoryLayout<integer_t>.stride)
         let host = mach_host_self()
@@ -132,22 +141,41 @@ enum SystemSampler {
         let app = systemDelta(UInt64(stats.internal_page_count), UInt64(stats.purgeable_count)) ?? 0
         var pressure: Int32 = 0
         var length = MemoryLayout.size(ofValue: pressure)
-        let hasPressure = sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure, &length, nil, 0) == 0
+        let hasPressure = includePressure && sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure, &length, nil, 0) == 0
         return SystemMemory(app: app * page, wired: UInt64(stats.wire_count) * page,
                             compressed: UInt64(stats.compressor_page_count) * page, total: total,
                             pressure: hasPressure ? pressure : nil)
     }
 
-    private static func battery() -> BatteryPower {
+    private static func energy(includeHealth: Bool) -> SystemEnergy {
+        let thermal = includeHealth ? ProcessInfo.processInfo.thermalState : .nominal
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
-        guard service != IO_OBJECT_NULL else { return .noBattery }
+        guard service != IO_OBJECT_NULL else { return SystemEnergy(battery: .noBattery, thermal: thermal) }
         defer { IOObjectRelease(service) }
-        var properties: Unmanaged<CFMutableDictionary>?
-        guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
-              let values = properties?.takeRetainedValue() as? [String: Any],
-              let voltage = values["Voltage"] as? NSNumber,
-              let amperage = (values["InstantAmperage"] ?? values["Amperage"]) as? NSNumber else { return .unavailable }
-        return .measured(millivolts: voltage.int64Value, milliamps: amperage.int64Value)
+        func number(_ key: String) -> NSNumber? {
+            IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? NSNumber
+        }
+        let battery: BatteryPower
+        if let voltage = number("Voltage"), let amperage = number("InstantAmperage") ?? number("Amperage") {
+            battery = .measured(millivolts: voltage.int64Value, milliamps: amperage.int64Value)
+        } else {
+            battery = .unavailable
+        }
+        guard includeHealth else { return SystemEnergy(battery: battery, thermal: thermal) }
+        let legacyCapacity = number("MaxCapacity")?.intValue
+        let nominal = (number("NominalChargeCapacity") ?? number("AppleRawMaxCapacity"))?.intValue
+            ?? legacyCapacity.flatMap { $0 > 100 ? $0 : nil }
+        let health = BatteryHealth(nominalCapacity: nominal, designCapacity: number("DesignCapacity")?.intValue,
+                                   cycleCount: number("CycleCount")?.intValue)
+        return SystemEnergy(battery: battery, thermal: thermal, health: health)
+    }
+
+    private static func freeDiskSpace() -> UInt64? {
+        let volume = URL(fileURLWithPath: "/System/Volumes/Data", isDirectory: true)
+        guard let bytes = try? volume.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
+              bytes >= 0 else { return nil }
+        return UInt64(bytes)
     }
 
     private static func diskCounters() -> [UInt64: SystemBytes]? {
@@ -211,19 +239,25 @@ enum SystemSampler {
     }
 
     static func appPath(pid: Int32) -> String? {
-        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
-        return outerAppPath(String(cString: path))
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4 * Int(MAXPATHLEN)) { path in
+            // Most processes are in no app, and making text of all their paths takes longer than reading them.
+            guard let start = path.baseAddress, proc_pidpath(pid, start, UInt32(path.count)) > 0, strcasestr(start, ".app/") != nil else { return nil }
+            return outerAppPath(String(cString: start))
+        }
+    }
+
+    /// Only this person's. macOS tells nothing about the others.
+    static func ownProcesses() -> [Int32] {
+        let size = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), nil, 0)
+        guard size > 0 else { return [] }
+        var pids = [Int32](repeating: 0, count: Int(size) / MemoryLayout<Int32>.stride + 64)
+        let read = pids.withUnsafeMutableBytes { proc_listpids(UInt32(PROC_UID_ONLY), getuid(), $0.baseAddress, Int32($0.count)) }
+        return pids.prefix(max(0, Int(read)) / MemoryLayout<Int32>.stride).filter { $0 > 0 }
     }
 
     private static func processes() -> [Int32: SystemProcessCounters] {
-        let count = proc_listallpids(nil, 0)
-        guard count > 0 else { return [:] }
-        var pids = [Int32](repeating: 0, count: Int(count) + 64)
-        let actual = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
-        guard actual > 0 else { return [:] }
         var counters: [Int32: SystemProcessCounters] = [:]
-        for pid in pids.prefix(Int(actual)) where pid > 0 {
+        for pid in ownProcesses() {
             if Task.isCancelled { break }
             guard let app = appPath(pid: pid) else { continue }
             counters[pid] = process(pid: pid, app: app)

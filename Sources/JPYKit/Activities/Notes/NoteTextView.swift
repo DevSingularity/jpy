@@ -56,24 +56,43 @@ final class NoteTextView: NSTextView {
     private func space() {
         // An input method is still composing here.
         guard let textStorage, let font, !hasMarkedText() else { return }
-        let all = NSRange(location: 0, length: textStorage.length)
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = (font.pointSize * 0.3).rounded()
-        func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
-        let widest = width("x")
+        var widths: [String: CGFloat] = [:]
+        func width(_ range: NSRange) -> CGFloat {
+            let text = (string as NSString).substring(with: range)
+            if let known = widths[text] { return known }
+            let width = (text as NSString).size(withAttributes: [.font: font]).width
+            widths[text] = width
+            return width
+        }
+        /// Only where it differs, or every key would lay out the whole note again.
+        func set(_ key: NSAttributedString.Key, _ value: NSObject?, from start: Int, to end: Int) {
+            let range = NSRange(location: start, length: end - start)
+            guard range.length > 0 else { return }
+            var same = NSRange()
+            let old = textStorage.attribute(key, at: start, longestEffectiveRange: &same, in: range) as? NSObject
+            guard old != value || same != range else { return }
+            if let value { textStorage.addAttribute(key, value: value, range: range) } else { textStorage.removeAttribute(key, range: range) }
+        }
+        let widest = ("x" as NSString).size(withAttributes: [.font: font]).width
+        var spaced = 0, kerned = 0
         textStorage.beginEditing()
-        textStorage.removeAttribute(.kern, range: all)
-        textStorage.addAttribute(.paragraphStyle, value: paragraph, range: all)
         for item in items {
-            let state = NSRange(location: item.mark.location + 3, length: 1)
-            textStorage.addAttribute(.kern, value: widest - width((string as NSString).substring(with: state)), range: state)
+            let state = NSRange(location: item.mark.location + 3, length: 1), extra = widest - width(state)
+            set(.kern, nil, from: kerned, to: state.location)
+            set(.kern, extra as NSNumber, from: state.location, to: state.location + 1)
+            kerned = state.location + 1
             // Long items wrap under their own words, not under the box.
             let hanging = paragraph.mutableCopy() as! NSMutableParagraphStyle
             let line = (string as NSString).paragraphRange(for: item.mark)
-            hanging.headIndent = width((string as NSString).substring(with: NSRange(location: line.location, length: item.words.location - line.location)))
-                + widest - width((string as NSString).substring(with: state))
-            textStorage.addAttribute(.paragraphStyle, value: hanging, range: line)
+            hanging.headIndent = width(NSRange(location: line.location, length: item.words.location - line.location)) + extra
+            set(.paragraphStyle, paragraph, from: spaced, to: line.location)
+            set(.paragraphStyle, hanging, from: line.location, to: NSMaxRange(line))
+            spaced = NSMaxRange(line)
         }
+        set(.kern, nil, from: kerned, to: textStorage.length)
+        set(.paragraphStyle, paragraph, from: spaced, to: textStorage.length)
         textStorage.endEditing()
         typingAttributes[.kern] = nil
         typingAttributes[.paragraphStyle] = paragraph
@@ -146,8 +165,14 @@ final class NoteTextView: NSTextView {
         guard let layoutManager, let textContainer, let font, sum.end > 0 else { return }
         let glyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: sum.end - 1, length: 1), actualCharacterRange: nil)
         let last = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
-        NSAttributedString(string: sum.insertion, attributes: [.font: font, .foregroundColor: insertionPointColor ?? .white])
-            .draw(at: NSPoint(x: last.maxX + textContainerOrigin.x, y: last.minY + textContainerOrigin.y))
+        // An answer on a ticked line is as done as its words.
+        let isDone = items.contains { $0.isDone && NSMaxRange($0.words) == sum.end }
+        var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: isDone ? Strength.tertiary.nsColor : insertionPointColor ?? .white]
+        if isDone { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        // The cursor stands between the two and fills a plain space.
+        let gap: CGFloat = isDone ? 0 : 3
+        NSAttributedString(string: sum.insertion, attributes: attributes)
+            .draw(at: NSPoint(x: last.maxX + textContainerOrigin.x + gap, y: last.minY + textContainerOrigin.y))
     }
 
     override func insertNewline(_ sender: Any?) {

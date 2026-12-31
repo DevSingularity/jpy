@@ -21,6 +21,12 @@ final class PrompterModel: ActivityModel {
     /// The next word to read when the voice sets the pace. nil when time does.
     private(set) var cursor: Int?
     private(set) var isPointing = false
+    /// Whether somebody talks, while that moves the text. nil when something else does.
+    private(set) var isTalking: Bool?
+    /// Came to rest and waits for a voice, so nothing has to be drawn.
+    private(set) var isResting = false
+    /// Stopped at the start of the next part, ready to go on.
+    private(set) var isBetweenParts = false { didSet { syncHold() } }
     private(set) var take: Take?
     private(set) var isOnScreen = false
     private(set) var voiceProblem: VoiceProblem?
@@ -40,11 +46,17 @@ final class PrompterModel: ActivityModel {
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let beat: Duration
     @ObservationIgnored private let recognizer: any VoiceRecognizer
+    @ObservationIgnored private let meter: any VoiceMeter
+    @ObservationIgnored private var gate = VoiceGate()
+    /// Somebody has talked since the text was last put somewhere.
+    @ObservationIgnored private var hasTalked = false
     @ObservationIgnored private var follower = VoiceFollower(words: [])
     @ObservationIgnored private var frozen: Date?
     @ObservationIgnored private var isVisible = true
     /// The next play is a new start, so it counts down.
     @ObservationIgnored private var isFresh = true
+    /// The first word of the next part, when the script stops there.
+    @ObservationIgnored private var stopWord: Int?
     @ObservationIgnored private var frame = (width: 480.0, fontSize: 28.0)
     @ObservationIgnored private weak var held: NotchState?
     @ObservationIgnored private weak var state: NotchState?
@@ -55,11 +67,12 @@ final class PrompterModel: ActivityModel {
 
     /// `beat` is one step of the count before starting.
     init(preferences: Preferences, directory: URL = NoteStore.defaultDirectory, defaults: UserDefaults? = .standard, beat: Duration = .seconds(1),
-         recognizer: any VoiceRecognizer = AppleVoice(), writer: any ScriptWriter = AppleScriptWriter()) {
+         recognizer: any VoiceRecognizer = AppleVoice(), meter: any VoiceMeter = MicrophoneMeter(), writer: any ScriptWriter = AppleScriptWriter()) {
         self.preferences = preferences
         self.defaults = defaults
         self.beat = beat
         self.recognizer = recognizer
+        self.meter = meter
         archive = ScriptArchive(directory: directory)
         rewrite = ScriptRewrite(writer: writer)
     }
@@ -88,6 +101,9 @@ final class PrompterModel: ActivityModel {
     var canRewrite: Bool { rewrite.isAvailable && hasText }
     /// The controls make way for the text while it moves.
     var showsControls: Bool { phase == .paused || phase == .peeking || isPointing }
+    var isMoving: Bool { phase == .playing && !isResting }
+    /// Nobody should have to wonder whether the microphone is on.
+    var isListening: Bool { phase == .playing && (cursor != nil || isTalking != nil) }
 
     /// Words per minute, from the target length when there is one.
     var speed: Double { script.length.map { Pace.speed(words: layout.words, seconds: $0) } ?? preferences.values.prompterSpeed }
@@ -98,7 +114,9 @@ final class PrompterModel: ActivityModel {
 
     func timeLeft(at date: Date) -> TimeInterval {
         if let cursor { return speed > 0 ? Double(layout.words - cursor) * 60 / speed : 0 }
-        return playback.timeLeft(at: frozen ?? date)
+        // While it waits for a voice it has no speed of its own.
+        let rate = layout.rate(wordsPerMinute: speed)
+        return rate > 0 ? (playback.length - position(at: date)) / rate : 0
     }
 
     func currentWord(at position: Double) -> Int { cursor ?? Int(layout.word(at: position)) }
@@ -152,14 +170,27 @@ final class PrompterModel: ActivityModel {
             if isAtEnd { rewind() }
             // The pointer is still on the button, and the controls would hide the count.
             isPointing = false
-            options.followsVoice && frozen == nil ? listen() : begin()
+            options.scrolling != .steady && frozen == nil ? listen() : begin()
         }
     }
 
     func pause() {
+        isBetweenParts = false
+        stopReading()
+    }
+
+    /// Stays open and ready at the next part, so nothing has to be found again before the next take.
+    private func stopBetweenParts(at word: Int) {
+        isBetweenParts = true
+        stopReading()
+        go(to: word)
+    }
+
+    private func stopReading() {
         run?.cancel()
         listening?.cancel()
         listening = nil
+        (isTalking, isResting) = (nil, false)
         playback.pause(at: clock())
         noteSkips()
         take?.pause(at: currentWord(at: playback.position), clock())
@@ -169,7 +200,7 @@ final class PrompterModel: ActivityModel {
 
     /// Ready to read a part again from its first word. Asked again there, it goes one part further back.
     func retake() {
-        pause()
+        if !isBetweenParts { pause() }
         back()
     }
 
@@ -225,8 +256,10 @@ final class PrompterModel: ActivityModel {
     private func jump(to position: Double, word: Int? = nil) {
         let reached = currentWord(at: self.position(at: clock()))
         noteSkips()
+        hasTalked = false
         playback.move(to: position, at: clock())
         follow(from: word ?? lineStart)
+        findStop()
         guard phase == .playing else { return }
         take?.pause(at: reached, clock())
         take?.play(from: currentWord(at: playback.position), at: clock())
@@ -234,13 +267,13 @@ final class PrompterModel: ActivityModel {
     }
 
     private func follow(from word: Int) {
-        guard listening != nil else { return cursor = nil }
+        guard pacing == .voice else { return cursor = nil }
         follower.move(to: word)
         cursor = follower.word
     }
 
     private func noteSkips() {
-        guard listening != nil || cursor != nil else { return }
+        guard pacing == .voice || cursor != nil else { return }
         for words in follower.skipped where take?.skipped.contains(words) == false { take?.skipped.append(words) }
         take?.skipped.sort { $0.lowerBound < $1.lowerBound }
     }
@@ -317,36 +350,82 @@ final class PrompterModel: ActivityModel {
 
     private func play() {
         phase = .playing
-        (isPointing, isFresh) = (false, false)
+        // Talk before the start is not part of the script.
+        if isFresh, isTalking != nil {
+            gate.close()
+            isTalking = false
+        }
+        (isPointing, isFresh, isBetweenParts) = (false, false, false)
+        findStop()
         let word = currentWord(at: position(at: clock()))
         if take == nil { take = Take(from: word) }
         take?.play(from: word, at: clock())
         syncRate()
         playback.play(at: clock())
-        if listening != nil { showPlace() }
+        if pacing == .voice { showPlace() }
         scheduleEnd()
     }
 
     private func scheduleEnd() {
         run?.cancel()
-        guard frozen == nil, listening == nil else { return }
+        isResting = false
+        guard frozen == nil, pacing != .voice else { return }
+        if isTalking == false { return rest() }
         run = Task { [weak self] in
-            while let left = self?.playback.timeLeft(at: Date()), left > 0 {
+            while let left = self?.timeToStop(at: Date()), left > 0 {
                 try? await Task.sleep(for: .seconds(left))
                 if Task.isCancelled { return }
             }
-            self?.pause()
+            self?.endStretch()
         }
     }
 
+    /// Nobody talks. The last words are often said before the text gets there, so a silence on the last line means the end.
+    private func rest() {
+        run = Task { [weak self, beat] in
+            try? await Task.sleep(for: .seconds(Playback.easing))
+            guard !Task.isCancelled, let self else { return }
+            isResting = true
+            guard hasTalked, linesLeft <= 1 else { return }
+            if linesLeft > 0 { try? await Task.sleep(for: beat * 5) }
+            if !Task.isCancelled { endStretch() }
+        }
+    }
+
+    private var linesLeft: Double { (stopWord.map(layout.end) ?? layout.length) - playback.position(at: clock()) }
+
+    private func endStretch() {
+        if let stopWord { return stopBetweenParts(at: stopWord) }
+        playback.move(to: layout.length, at: clock())
+        pause()
+    }
+
+    private func findStop() {
+        let word = currentWord(at: position(at: clock()))
+        let next = options.stopsAfterParts ? layout.part(at: word).map { $0 + 1 } : nil
+        stopWord = next.flatMap { layout.parts.indices.contains($0) ? layout.parts[$0].word : nil }
+    }
+
+    private func timeToStop(at now: Date) -> TimeInterval {
+        guard let stopWord, playback.rate > 0 else { return playback.timeLeft(at: now) }
+        return (layout.end(beforeWord: stopWord) - playback.position(at: now)) / playback.rate
+    }
+
+    func toggleStops() { preferences.values.prompterOptions.stopsAfterParts.toggle() }
+
     private func syncRate() {
-        playback.setRate(listening == nil ? layout.rate(wordsPerMinute: speed) : 0, at: clock())
+        let rate = layout.rate(wordsPerMinute: speed)
+        switch pacing {
+        case .steady: playback.setRate(rate, at: clock())
+        case .speaking: playback.ease(to: isTalking == true ? rate : 0, at: clock())
+        case .voice: playback.setRate(0, at: clock())
+        }
         if phase == .playing { scheduleEnd() }
     }
 
     /// The only place that touches the count of holds, so each one is given back once.
     private func syncHold() {
-        let isBusy = phase != .paused || pane == .rewriting
+        let isBusy = phase != .paused || isBetweenParts || pane == .rewriting
         let wanted = isBusy && isVisible && frozen == nil ? state : nil
         guard wanted !== held else { return }
         held?.holds -= 1
@@ -357,18 +436,18 @@ final class PrompterModel: ActivityModel {
     // MARK: Voice
 
     /// Turning it on asks for access, so the first take is not interrupted.
-    func setFollowsVoice(_ follows: Bool) {
+    func setScrolling(_ scrolling: PrompterOptions.Scrolling) {
         pause()
         voiceProblem = nil
         asking?.cancel()
-        preferences.values.prompterOptions.followsVoice = follows
-        if !follows {
+        preferences.values.prompterOptions.scrolling = scrolling
+        if scrolling != .voice {
             if let cursor { playback.move(to: layout.position(ofWord: Double(cursor)), at: clock()) }
             cursor = nil
         }
-        guard follows, frozen == nil else { return }
-        asking = Task { [weak self, recognizer, locale] in
-            do { try await recognizer.prepare(for: locale) } catch {
+        guard scrolling != .steady, frozen == nil else { return }
+        asking = Task { [weak self, recognizer, meter, locale] in
+            do { try await scrolling == .voice ? recognizer.prepare(for: locale) : meter.prepare() } catch {
                 if !Task.isCancelled { self?.voiceProblem = error as? VoiceProblem ?? .stopped }
             }
         }
@@ -376,22 +455,60 @@ final class PrompterModel: ActivityModel {
 
     func dismissVoiceProblem() { voiceProblem = nil }
 
-    /// Carries on without the microphone, from the same place.
-    func scrollSteadily(holding state: NotchState) {
-        setFollowsVoice(false)
+    /// Carries on another way, from the same place.
+    func scroll(_ scrolling: PrompterOptions.Scrolling, holding state: NotchState) {
+        setScrolling(scrolling)
         toggle(holding: state)
     }
+
+    /// What moves the text now. The microphone is only on while something needs it.
+    private var pacing: PrompterOptions.Scrolling { listening == nil ? .steady : options.scrolling }
 
     private var locale: Locale { ScriptText.locale(of: text) }
 
     private func listen() {
         voiceProblem = nil
         phase = .preparing
+        listening?.cancel()
+        options.scrolling == .speaking ? listenForTalk() : listenForWords()
+    }
+
+    private func listenForTalk() {
+        (gate, isTalking, hasTalked, cursor) = (VoiceGate(), false, false, nil)
+        listening = Task { [weak self, meter] in
+            do {
+                try await meter.prepare()
+                for try await levels in meter.listen() {
+                    guard !Task.isCancelled else { return }
+                    self?.receive(levels)
+                }
+                guard !Task.isCancelled else { return }
+                throw VoiceProblem.stopped
+            } catch { self?.stopListening(for: error) }
+        }
+    }
+
+    private func receive(_ levels: [Double]) {
+        levels.forEach { gate.hear($0) }
+        if phase == .preparing { begin() }
+        guard gate.isOpen != isTalking else { return }
+        isTalking = gate.isOpen
+        guard phase == .playing else { return }
+        hasTalked = true
+        syncRate()
+    }
+
+    private func stopListening(for error: any Error) {
+        guard !Task.isCancelled else { return }
+        pause()
+        voiceProblem = error as? VoiceProblem ?? .stopped
+    }
+
+    private func listenForWords() {
         let locale = locale, words = ScriptText.words(in: text)
         follower = VoiceFollower(words: words, locale: locale)
         follower.move(to: cursor ?? lineStart)
         cursor = follower.word
-        listening?.cancel()
         listening = Task { [weak self, recognizer] in
             do {
                 try await recognizer.prepare(for: locale)
@@ -401,11 +518,7 @@ final class PrompterModel: ActivityModel {
                 }
                 guard !Task.isCancelled else { return }
                 throw VoiceProblem.stopped
-            } catch {
-                guard !Task.isCancelled, let self else { return }
-                pause()
-                voiceProblem = error as? VoiceProblem ?? .stopped
-            }
+            } catch { self?.stopListening(for: error) }
         }
     }
 
@@ -429,6 +542,11 @@ final class PrompterModel: ActivityModel {
 
     private func showPlace() {
         cursor = follower.word
+        if let stopWord, follower.word >= stopWord {
+            // The time counts up to the last word of this part.
+            cursor = stopWord
+            return stopBetweenParts(at: stopWord)
+        }
         guard !follower.isAtEnd else {
             playback.move(to: layout.length, at: clock())
             return pause()
@@ -436,11 +554,12 @@ final class PrompterModel: ActivityModel {
         playback.glide(to: layout.readingPosition(ofWord: follower.word), at: clock())
         // The last words are often swallowed. A short silence there means the end.
         run?.cancel()
-        guard follower.wordCount - follower.word <= 2, follower.word > 0 else { return }
+        let end = stopWord ?? follower.wordCount
+        guard end - follower.word <= 2, follower.word > 0 else { return }
         run = Task { [weak self, beat] in
             try? await Task.sleep(for: beat * 5)
             guard !Task.isCancelled, let self else { return }
-            follower.move(to: follower.wordCount)
+            follower.move(to: end)
             showPlace()
         }
     }
@@ -594,6 +713,10 @@ final class PrompterModel: ActivityModel {
 
     /// As it looks while the text moves.
     func showDemoReading() { phase = .playing }
+
+    /// As it looks while it waits for a voice, or for a language it does not have.
+    func showDemoTalk(_ talks: Bool) { (phase, isTalking) = (.playing, talks) }
+    func showDemoProblem(_ problem: VoiceProblem) { voiceProblem = problem }
 
     /// The end of a take that ran long and left a stretch out.
     func showDemoTake() {

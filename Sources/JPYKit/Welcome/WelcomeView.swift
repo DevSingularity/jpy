@@ -2,7 +2,10 @@ import SwiftUI
 
 /// The first run, in four steps. Needs a window whose content reaches the top edge, see `WelcomeWindow`.
 struct WelcomeView: View {
-    static let size = CGSize(width: 640, height: 540)
+    static let size = CGSize(width: 720, height: 540)
+
+    /// The old step goes at once. Faded into each other, two pages of text are unreadable.
+    private static let step = AnyTransition.asymmetric(insertion: .opacity, removal: .identity)
 
     @State private var model: WelcomeModel
     @AccessibilityFocusState private var titleFocused: Bool
@@ -17,8 +20,8 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.step.opensIsland {
-                WelcomeIsland(stage: model.stage)
-                if model.step == .hello { Text("Sample data. Yours comes later.").font(.callout).foregroundStyle(.secondary).padding(.top, 6) }
+                WelcomeIsland(stage: model.stage).transition(Self.step)
+                if model.step == .hello { Text("Sample data. Yours comes later.").font(.callout).foregroundStyle(.secondary).padding(.top, 6).transition(Self.step) }
             } else {
                 Color.clear.frame(height: 24)
             }
@@ -32,7 +35,7 @@ struct WelcomeView: View {
             }
             .padding(.horizontal, 28)
             .id(model.step)
-            .transition(.opacity)
+            .transition(Self.step)
             footer
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -40,7 +43,6 @@ struct WelcomeView: View {
         .ignoresSafeArea()
         .onChange(of: WelcomeLayout(model.services.preferences.values)) { model.followPreferences() }
         .onChange(of: WelcomeGesture.Snapshot(model.services.state)) { model.islandChanged(from: $0, to: $1) }
-        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.menuOpened() }
     }
 
     private var heading: some View {
@@ -96,7 +98,7 @@ struct WelcomeView: View {
                 Spacer()
                 // The last step says what is on and where Quit is, so nobody skips past it.
                 if let next = model.step.next, next != .open { Button("Skip") { move(to: .open) }.help("Keeps what you chose so far") }
-                Button(model.step.next == nil ? "Done" : "Continue") { model.step.next == nil ? finish() : move(to: model.step.next) }
+                Button(model.step.next == nil ? "Done" : "Continue") { model.step.next == nil ? done() : move(to: model.step.next) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -105,6 +107,8 @@ struct WelcomeView: View {
         .padding(.horizontal, 20)
         .frame(height: 56)
     }
+
+    private func done() { if model.finish() { finish() } }
 
     private func move(to step: WelcomeStep?) {
         guard let step else { return }

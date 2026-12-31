@@ -19,8 +19,15 @@ struct FocusPreset: Codable, Equatable, Identifiable {
 /// What people can change about Timer. Every value needs a default.
 struct TimerOptions: Codable, Equatable {
     enum ClosedText: String, Codable, CaseIterable {
-        case timeLeft, endTime
-        var name: String { self == .timeLeft ? "Time left" : "End time" }
+        case timeLeft, endTime, nameAndTime
+
+        var name: String {
+            switch self {
+            case .timeLeft: "Time left"
+            case .endTime: "End time"
+            case .nameAndTime: "Name of the round and time left"
+            }
+        }
     }
 
     static let presetLimit = 4
@@ -32,8 +39,14 @@ struct TimerOptions: Codable, Equatable {
     var longBreakEvery = 4
     var longBreakMinutes = 15
     var startsBreaks = true
+    /// Alerts that can wait come after the focus round.
+    var holdsAlerts = true
     var endSound = "Glass"
     var closedText = ClosedText.timeLeft
+    /// Finished rounds become events.
+    var keepsRounds = false
+    /// By identifier. nil is where macOS puts new events.
+    var roundCalendar: String?
 }
 
 extension TimerOptions {

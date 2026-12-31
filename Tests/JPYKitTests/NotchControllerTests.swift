@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import JPYKit
 
@@ -53,6 +54,15 @@ import Testing
         controller.close()
     }
 
+    @Test func changingDisplaysDuringADropKeepsTheDropTarget() throws {
+        let laptop = try island(1), monitor = try island(2)
+        controller.show(on: laptop)
+        defer { controller.close() }
+        controller.dragEntered(on: monitor)
+        #expect(controller.isOpen(on: monitor))
+        #expect(services.state.solo == .shelf && services.state.isDropTarget)
+    }
+
     @Test func onlyOneDisplayOpensAndTheOthersStayClosed() throws {
         let laptop = try island(1), monitor = try island(2)
         #expect(laptop.place.metrics == NotchMetrics(notchWidth: 180, height: 32, hasNotch: true) && !monitor.place.metrics.hasNotch)
@@ -102,6 +112,30 @@ import Testing
         let laptop = try island(1)
         #expect(laptop.panel.frame == CGRect(x: 550, y: 770, width: 180, height: 30))
         #expect(services.state.metrics.hasNotch == false)
+    }
+
+    @Test func withNothingToShowTheDrawnIslandTucksAway() throws {
+        let laptop = try island(1), monitor = try island(2)
+        services.preferences.values.compactOrder = []
+        let camera = laptop.panel.frame
+        services.preferences.values.tucksAway = true
+        controller.placeIslands()
+        #expect(services.layout(at: laptop.place).size.height == 32 && laptop.panel.frame == camera, "The camera is there anyway")
+        let line = services.layout(at: monitor.place)
+        #expect(line.size == CGSize(width: 180, height: NotchLayout.tuckedHeight))
+        let top = CGPoint(x: Self.monitor.frame.midX, y: Self.monitor.frame.maxY)
+        #expect(controller.isOnClosed(top, of: monitor), "The pointer thrown at the edge finds it")
+        #expect(!controller.isOnClosed(CGPoint(x: top.x, y: top.y - 12), of: monitor), "The menu bar under it is free")
+        // Anything to say brings it back at its full height, and so does an alert.
+        services.timer.startTimer(minutes: 5)
+        services.preferences.values.compactOrder = [.timer]
+        #expect(services.layout(at: monitor.place).size.height == monitor.place.metrics.height)
+        services.preferences.values.compactOrder = []
+        services.hud.show(HUDEvent(kind: .power, symbol: "bolt", tint: .white, level: 0.5, text: "50"), for: 60)
+        #expect(services.layout(at: monitor.place).size.height == monitor.place.metrics.height)
+        controller.show(on: monitor)
+        #expect(services.layout(at: monitor.place) == .open(monitor.place.metrics))
+        controller.close()
     }
 
     @Test func theDisplayChoiceMovesTheIsland() {
@@ -156,7 +190,7 @@ import Testing
         #expect(opened([.timer, .clocks], onBubble: true) == (2, .clocks), "On no page")
         services.preferences.values.pages.removeAll { $0.left == .timer }
         #expect(opened([.timer]) == (2, .timer))
-        services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 60)
+        services.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 60)
         #expect(services.activityToOpen() == nil)
     }
 
@@ -175,6 +209,130 @@ import Testing
         #expect(services.state.pageIndex == 2 && services.state.solo == nil)
         services.present(.notes)
         #expect(services.state.solo == .notes && services.state.pageIndex == 2)
+    }
+
+    @Test func escapeIsTakenOnlyWhileAPanelOpenedOnPurposeIsOpen() throws {
+        let laptop = try island(1), monitor = try island(2)
+        #expect(!controller.takesEscape)
+        controller.openShown(on: laptop, onPurpose: false)
+        #expect(!controller.takesEscape, "Opened by hover, it stays with the app in front")
+        controller.openShown(on: laptop)
+        #expect(controller.takesEscape, "Then clicked")
+        controller.close()
+        #expect(!controller.takesEscape)
+        // Every way in, and every way out.
+        let ways: [(() -> Void)] = [{ self.controller.open() }, { self.controller.toggle(.quick) }, { self.controller.openShown(on: monitor) }]
+        for open in ways {
+            let ends: [() -> Void] = [controller.close, controller.escape, { self.controller.fill([1, 2]); self.controller.fill([]) },
+                                      { self.desk.displays = []; self.controller.placeIslands(); self.desk.displays = [Self.laptop, Self.monitor]; self.controller.placeIslands() }]
+            for end in ends {
+                open()
+                #expect(controller.takesEscape)
+                end()
+                #expect(!controller.takesEscape && services.state.phase == .closed)
+            }
+        }
+        controller.dragEntered()
+        #expect(!controller.takesEscape, "Dropping something is not reading")
+        controller.close()
+    }
+
+    @Test func quittingGivesEscapeBack() {
+        let app = AppDelegate(isDemo: true, services: services)
+        app.notch = controller
+        controller.open()
+        #expect(controller.takesEscape)
+        // Before the wait for a task on its way, which hides the panel and takes up to four seconds.
+        _ = app.applicationShouldTerminate(NSApplication.shared)
+        #expect(!controller.takesEscape && !controller.isWatching)
+        controller.close()
+    }
+
+    /// The look after closing over a full screen app came for an island that was gone, and put it on the screen again.
+    @Test func anUnpluggedIslandIsLeftAlone() async throws {
+        let gone = try island(2)
+        controller.fill([2])
+        controller.show(on: gone)
+        desk.displays.removeLast()
+        controller.placeIslands()
+        #expect(gone.place.showsOnlyAlerts)
+        controller.fill([])
+        try await Task.sleep(for: .seconds(Theme.settle + 1))
+        #expect(gone.place.showsOnlyAlerts, "Nothing arranges it any more")
+    }
+
+    @Test func theVolumeKeysAreLeftToMacOSWhereNoAlertCanShow() throws {
+        let hardware = services.hardware
+        hardware.canBeSeen = { [controller] in !controller.alertDisplays.isEmpty }
+        #expect(hardware.takes(.volumeUp) && hardware.takes(.brightnessDown))
+        controller.fill([1])
+        #expect(hardware.takes(.mute), "The other display still shows it")
+        controller.fill([1, 2])
+        #expect(!hardware.takes(.volumeUp) && !hardware.takes(.mute) && !hardware.takes(.brightnessUp))
+        controller.fill([2])
+        controller.show(on: try island(1))
+        #expect(!hardware.takes(.volumeUp), "An open panel shows no alerts")
+        controller.close()
+        #expect(hardware.takes(.volumeUp))
+        services.preferences.values.hudOptions.volume = false
+        #expect(!hardware.takes(.volumeUp) && hardware.takes(.brightnessUp))
+    }
+
+    @Test func escapeLeavesAnOpenFormBeforeThePanel() throws {
+        controller.openShown(on: try island(1))
+        services.state.solo = .calendar
+        services.calendar.setVisible(true)
+        services.calendar.draft = .init(text: "tea")
+        controller.escape()
+        #expect(services.state.phase == .open && controller.takesEscape)
+        controller.escape()
+        #expect(services.state.phase == .closed)
+        services.calendar.setVisible(false)
+    }
+
+    /// SwiftUI draws what leaves a stack at its bottom. Behind the black, the panel was gone before it had shrunk.
+    @Test func thePanelIsStillThereWhenItStartsToClose() async throws {
+        services.loadDemo()
+        services.state.phase = .open
+        let size = CGSize(width: 700, height: 240), host = NSHostingView(rootView: NotchRootView(services: services))
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        func lit() throws -> Int {
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            var count = 0
+            for x in stride(from: 40, to: bitmap.pixelsWide - 40, by: 6) {
+                for y in stride(from: bitmap.pixelsHigh / 4, to: bitmap.pixelsHigh * 3 / 4, by: 6) {
+                    if let color = bitmap.colorAt(x: x, y: y), color.alphaComponent > 0.5, color.brightnessComponent > 0.3 { count += 1 }
+                }
+            }
+            return count
+        }
+        _ = try lit()
+        try await Task.sleep(for: .milliseconds(50))
+        let open = try lit()
+        services.state.phase = .closed
+        let closing = try lit()
+        #expect(open > 50 && closing > open / 2, "\(closing) of \(open) lit points left")
+    }
+
+    @Test func everyPageIsNamedAndFitsBesideTheCamera() throws {
+        for activity in ActivityID.allCases { services.preferences.values.add(activity) }
+        let pages = services.preferences.values.pages
+        #expect(pages.count == PreferenceValues.pageLimit)
+        services.state.phase = .open
+        for index in pages.indices {
+            services.state.pageIndex = index
+            let items = AccessibilityTree.read(NotchRootView(services: services), size: CGSize(width: 700, height: 240))
+            let tabs = pages.compactMap { page in items.first { $0.label == [page.left, page.right].compactMap { $0?.title }.joined(separator: " and ") } }
+            #expect(tabs.count == pages.count && tabs.filter(\.isSelected).count == 1)
+            let plus = try #require(items.first { $0.label == "Add from the library" }), panel = (700 - Theme.panelWidth) / 2 - 4000
+            #expect(plus.frame.maxX <= panel + (Theme.panelWidth - 180) / 2, "Under the camera at page \(index + 1), \(plus.frame)")
+            #expect(zip(tabs, tabs.dropFirst()).allSatisfy { $0.frame.maxX <= $1.frame.minX + 0.5 } && tabs.allSatisfy { $0.frame.width >= 16 })
+        }
     }
 
     @Test func thePanelLeavesTheKeyboardAlone() throws {

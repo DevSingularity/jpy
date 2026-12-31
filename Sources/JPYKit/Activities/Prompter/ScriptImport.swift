@@ -18,10 +18,13 @@ enum ScriptImport {
     static let types: [UTType] = [.plainText, .rtf] + ["md", "markdown", "docx", "pptx"].compactMap { UTType(filenameExtension: $0) }
 
     static func script(from url: URL) throws -> PrompterScript {
+        // A link is only as large as its own name, so the file it leads to is measured. A pipe or a device has no end to read to.
+        let file = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard file.isRegularFile == true else { throw Failure.notText }
         // Pictures make slides large. Only the text inside is read.
         if url.pathExtension.lowercased() == "pptx" { return PrompterScript(title: url.deletingPathExtension().lastPathComponent, text: try SlideNotes.script(from: url)) }
         // The size comes first, so a wrong pick is never read into memory.
-        if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > sizeLimit { throw Failure.tooLarge }
+        if let size = file.fileSize, size > sizeLimit { throw Failure.tooLarge }
         let text = try text(from: Data(contentsOf: url), type: url.pathExtension.lowercased())
         guard text.contains(where: { !$0.isWhitespace }) else { throw Failure.empty }
         return PrompterScript(title: url.deletingPathExtension().lastPathComponent, text: text)
@@ -76,6 +79,8 @@ enum ScriptImport {
     }
 
     private static func inline(_ line: String) -> String {
+        // Reading the marks of a line takes four times as long when it is twice as long.
+        guard line.utf8.count <= 20_000 else { return line }
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: line, options: options)).map { String($0.characters) } ?? line
     }

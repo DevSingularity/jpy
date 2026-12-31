@@ -15,6 +15,8 @@ func keepLinksInside() {
 /// A locked Mac gives the keyboard to no window. This remembers which panel asked for it, so the rest of the app behaves as if it had got it.
 nonisolated(unsafe) weak var keyPanel: NSWindow?
 func pretendKeyboard() {
+    // The real one works on a runner.
+    guard !isRunner else { return rememberWhoAsks() }
     let ask: @convention(block) (NSWindow) -> Void = { window in
         guard window !== keyPanel else { return }
         keyPanel = window
@@ -31,8 +33,19 @@ func pretendKeyboard() {
     }
 }
 
+/// What made a panel take the keyboard, for the message of a failure.
+nonisolated(unsafe) var whoAsked = "nobody asked"
+private func rememberWhoAsks() {
+    NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) { note in
+        whoAsked = "\(type(of: note.object!)) after " + Thread.callStackSymbols.dropFirst(4).prefix(24).map { $0.split(separator: " ", maxSplits: 3).last.map(String.init) ?? "" }.joined(separator: " < ")
+    }
+}
+
+/// A shared machine without a person, and slow.
+let isRunner = ProcessInfo.processInfo.environment["CI"] != nil
+
 /// Only then can no keystroke meant for another app end up here.
-var isLocked: Bool { (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false }
+var nobodyTypes: Bool { isRunner || (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false }
 
 @MainActor
 final class Check {
@@ -40,7 +53,9 @@ final class Check {
     static let monitor = NotchDisplay(id: 2, frame: CGRect(x: -18530, y: -200, width: 2560, height: 1440))
     static let far = CGPoint(x: -19000, y: 300)
 
-    let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+    let services: Services
+    /// Stands in for the Mac's clipboard where the components really work.
+    let pasteboard: NSPasteboard
     var displays = [laptop, monitor]
     var pointer = far
     var isPressed = false
@@ -48,9 +63,15 @@ final class Check {
     var failures = 0
     var pictures = 0
     let wasAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+    /// Taken for real only where nobody types.
+    let escapeKey = EscapeKey(isAllowed: nobodyTypes)
     lazy var controller = NotchController(services: services, connected: { [unowned self] in displays },
-                                          pointer: Pointer(location: { [unowned self] in pointer }, isPressed: { [unowned self] in isPressed }, hasJustDropped: { false }),
+                                          pointer: Pointer(location: { [unowned self] in pointer }, isPressed: { [unowned self] in isPressed }, hasJustDropped: { false }), escapeKey: escapeKey,
                                           openSettings: { [unowned self] in asked.append($0) })
+
+    init(isReal: Bool = false) {
+        (services, pasteboard) = isReal ? realServices() : (Services(preferences: Preferences(defaults: nil), isDemo: true), .withUniqueName())
+    }
 
     var state: NotchState { services.state }
     var isOpen: Bool { state.phase == .open }
@@ -70,12 +91,14 @@ final class Check {
 
     func expectInPlace(_ name: String, _ id: CGDirectDisplayID = 1) {
         let island = island(id), wanted = services.layout(at: island.place).windowFrame(on: island.display)
-        expect(name, island.panel.frame == wanted && island.panel.isVisible, "is \(island.panel.frame), wanted \(wanted), visible \(island.panel.isVisible)")
+        let isCurrent = island.place.metrics == island.display.metrics(services.preferences.values)
+        expect(name, island.panel.frame == wanted && island.panel.isVisible && isCurrent, "follows the choices \(isCurrent), is \(island.panel.frame), wanted \(wanted), visible \(island.panel.isVisible)")
     }
 
-    func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+    /// The long waits let things settle, so a slow machine gets more. The short ones hit a moment on purpose.
+    func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(isRunner && seconds >= 0.5 ? seconds * 2 : seconds)) }
 
-    func until(_ limit: Double = 2, _ done: () -> Bool) async -> Double? {
+    func until(_ limit: Double = isRunner ? 10 : 2, _ done: () -> Bool) async -> Double? {
         let start = CACurrentMediaTime()
         while CACurrentMediaTime() - start < limit {
             if done() { return CACurrentMediaTime() - start }
@@ -98,9 +121,11 @@ final class Check {
         services.hardware.loadDemo()
     }
 
+    var isRecorded: Bool { isRecorded(laptop.panel) }
+
     /// Asked of the window server, because the window itself keeps saying it is hidden.
-    var isRecorded: Bool {
-        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(laptop.panel.windowNumber)) as? [[CFString: Any]]
+    func isRecorded(_ window: NSWindow) -> Bool {
+        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[CFString: Any]]
         return info?.first?[kCGWindowSharingState] as? Int != 0
     }
 
@@ -125,6 +150,9 @@ final class Check {
 
     func click(_ point: CGPoint, in panel: NSWindow) async {
         pointer = point
+        // AppKit asks this on every click, by a way the stand-in for the keyboard does not see.
+        let hit = panel.contentView!.superview!.hitTest(panel.convertPoint(fromScreen: point))
+        if panel is NotchPanel, hit?.needsPanelToBecomeKey == true { panel.makeKey() }
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             // Posted ones get the place of the real pointer.
             NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: point), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

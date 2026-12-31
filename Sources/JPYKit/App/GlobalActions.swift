@@ -27,25 +27,57 @@ extension Services {
                 notice("Focus stopped", action)
             } else {
                 timer.startFocus()
-                notice("Focus, \(timer.focusMinutes) min", action)
+                notice("Focus, \(timer.focusMinutes) min", action, name: timer.countdown.name)
             }
+        case .darkMode: say(tools.darkMode.toggle(), .darkMode, action)
+        case .today: showNotes { $0.openToday() }
+        case .desktopIcons: say(tools.desktopIcons.toggle(), .desktopIcons, action)
+        case .speedTest:
+            visit(.system)
+            system.speed.isShown = true
+            system.speed.start()
+            reveal(.system)
+        case .lockKeyboard:
+            tools.keyboard.lock()
+            // Tools says why it did not work.
+            guard tools.keyboard.isLocked else { return reveal(.tools) }
+            AccessibilityNotification.Announcement("Keyboard locked for a minute. Click Unlock beside the camera to end it.").post()
         }
     }
 
-    func announceTimerEnd() { notice(timer.countdown.session?.isFocus == true ? "Focus over" : "Time is up", .focus, symbol: "bell.fill") }
+    func keyboardUnlocked() {
+        notice("Keyboard unlocked", .lockKeyboard, symbol: "lock.open.fill")
+        leave(.tools)
+    }
 
-    private func notice(_ text: String, _ action: GlobalAction, symbol: String? = nil, tint: Color? = nil) {
-        hud.show(HUDEvent(kind: .limit, symbol: symbol ?? action.symbol, tint: tint ?? action.activity.tint, level: nil, text: text), for: 2)
-        AccessibilityNotification.Announcement(text).post()
+    private func say(_ isOn: Bool?, _ labels: SwitchLabels, _ action: GlobalAction) {
+        notice(isOn == nil ? "\(labels.title) not available" : "\(labels.title) \(labels.state(isOn).lowercased())", action)
+    }
+
+    func announceTimerEnd() { notice(timer.countdown.session?.isFocus == true ? "Focus over" : "Time is up", .focus, symbol: "bell.fill", name: timer.endedName) }
+
+    /// A round on a task, without leaving the list.
+    func focus(on name: String) {
+        visit(.timer)
+        timer.startFocus(minutes: nil, on: name)
+    }
+
+    private func notice(_ text: String, _ action: GlobalAction, symbol: String? = nil, tint: Color? = nil, name: String? = nil) {
+        hud.show(HUDEvent(kind: .limit, symbol: symbol ?? action.symbol, tint: tint ?? action.activity.tint, level: nil, text: text, leading: name.map { NextEvent.short($0) }), for: 2)
+        AccessibilityNotification.Announcement([name, text].compactMap { $0 }.joined(separator: ", ")).post()
     }
 
     func wireAgenda() {
         guard !isDemo else { return }
+        quick.notes.load = { [notes] in await notes.pages() }
+        quick.notes.open = { [weak self] hit in self?.showNotes { $0.open(hit.url, at: hit.place) } }
+        clocks.busy = { [calendar] in await calendar.busyTimes(in: $0) }
         quick.agendaSource = QuickAgendaSource(
             load: { [calendar, tasks] in
                 async let events = calendar.soonEvents(), items = tasks.knownItems()
                 return await QuickAgenda(events: events ?? [], tasks: items)
             },
             join: { [calendar] in calendar.join($0) }, show: { CalendarLinks.open($0) }, open: { TaskLinks.open($0) })
+        quick.devices = QuickDevices(away: { [devices] in await devices.lookForAway() }, connect: { [devices] in await devices.connect($0) })
     }
 }

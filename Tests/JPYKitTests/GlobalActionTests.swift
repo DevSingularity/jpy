@@ -12,6 +12,7 @@ import Testing
 
     private let log = Log()
     private let mic = Mic()
+    private let dark = Switch(), icons = Switch()
     private let events: Events
     private let services: Services
 
@@ -23,10 +24,11 @@ import Testing
         self.events = events
         let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-actions-\(UUID().uuidString)")
         services = Services(
-            preferences: preferences, calendar: CalendarModel(preferences: preferences, reader: events) { log.joined.append($0.url.lastPathComponent) },
+            preferences: preferences, calendar: CalendarModel(preferences: preferences, reader: events) { link, _ in log.joined.append(link.url.lastPathComponent) },
             timer: TimerModel(preferences: preferences, defaults: nil),
-            tools: ToolsModel(microphone: Microphone(inputs: mic, defaults: nil), preferences: preferences),
-            prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil, beat: .milliseconds(5)))
+            tools: ToolsModel(microphone: Microphone(inputs: mic, defaults: nil), darkMode: dark, desktopIcons: icons, preferences: preferences),
+            prompter: PrompterModel(preferences: preferences, directory: folder, defaults: nil, beat: .milliseconds(5)),
+            system: SystemModel(preferences: preferences, speed: SpeedTest(defaults: nil) { SpeedTestTests.answer }))
     }
 
     private func run(_ action: GlobalAction) async { await services.run(action) { log.revealed.append($0) } }
@@ -49,6 +51,29 @@ import Testing
         mic.isThere = false
         await run(.microphone)
         #expect(notice == "No microphone")
+    }
+
+    @Test func theSwitchesSayWhatTheMacIsNow() async {
+        await run(.darkMode)
+        #expect(dark.isOn == true && notice == "Dark mode on")
+        await run(.darkMode)
+        #expect(dark.isOn == false && notice == "Dark mode off")
+        await run(.desktopIcons)
+        #expect(icons.isOn == true && notice == "Desktop icons hidden" && log.revealed.isEmpty)
+        icons.isOn = nil
+        await run(.desktopIcons)
+        #expect(notice == "Desktop icons not available")
+    }
+
+    @Test func theSpeedTestShowsItselfOrSaysTheResultBesideTheCamera() async throws {
+        services.system.speed.ended = { [unowned services] in services.speedTestEnded($0) }
+        await run(.speedTest)
+        #expect(log.revealed == [.system] && services.system.speed.isShown)
+        // Nobody has it on screen here.
+        try await eventually("said") { services.hud.current?.leading == "Down 243 Mb/s" }
+        #expect(notice == "Up 38 Mb/s" && services.system.speed.last?.pace == .fair)
+        services.speedTestEnded(nil)
+        #expect(notice == "No connection" && services.hud.current?.leading == nil)
     }
 
     // MARK: Join
@@ -74,6 +99,26 @@ import Testing
         #expect(log.revealed == [.calendar] && events.asked == 0 && events.reads == 0 && log.joined.isEmpty)
     }
 
+    @Test func aTypedEventIsAddedOrSaysWhyNot() async throws {
+        #expect(QuickAction.parse("event") == nil && QuickAction.parse("meeting notes") == nil)
+        let action = try #require(QuickAction.parse("event Lunch with Sam 1pm"))
+        #expect(action.title == "Add “Lunch with Sam” to Calendar" && action.activity == .calendar && action.summary.contains("1"))
+        #expect(!services.perform(action), "The tile shows it")
+        #expect(events.added.isEmpty, "Showing the tile picks today, so it waits for that")
+        services.onAppear.removeValue(forKey: .calendar)?()
+        try await eventually("added") { events.added == ["Lunch with Sam"] }
+        #expect(services.calendar.draft == nil)
+        events.refuses = true
+        services.calendar.add("Dinner 7pm")
+        try await eventually("refused") { services.calendar.draft?.failure != nil }
+        #expect(services.calendar.draft?.text == "Dinner 7pm")
+        services.calendar.draft = nil
+        events.answer = .notAsked
+        services.calendar.add("Dinner 8pm")
+        try await eventually("kept") { services.calendar.draft?.text == "Dinner 8pm" }
+        #expect(events.asked == 0 && events.added.count == 1)
+    }
+
     // MARK: Focus
 
     @Test func focusRunsOnNoPageAndLeavesNothingBehind() async {
@@ -93,6 +138,52 @@ import Testing
         services.timer.setVisible(true)
         services.timer.setVisible(false)
         try await eventually("the timer is released") { !services.isVisiting(.timer) }
+    }
+
+    // MARK: A timer on no page, after a restart
+
+    /// The same Mac after jpy was started again, with what the timer had saved.
+    private func restarted(_ phase: Countdown.Phase?, _ session: FocusSession? = nil, at time: TestClock) throws -> (services: Services, heard: Heard) {
+        let defaults = MemoryDefaults(), preferences = Preferences(defaults: nil), heard = Heard()
+        preferences.values.pages = [Page(left: .weather, right: nil)]
+        (preferences.values.pinned, preferences.values.compactOrder, preferences.values.timerOptions.startsBreaks) = ([], [], false)
+        if let phase { defaults.set(try JSONEncoder().encode(Countdown(duration: 600, phase: phase, session: session)), forKey: TimerModel.storageKey) }
+        let services = Services(preferences: preferences, timer: TimerModel(preferences: preferences, defaults: defaults, clock: { time.now }, ring: { _ in heard.rings += 1 }))
+        services.timer.warn = { heard.said.append($0) }
+        services.resumeTimer()
+        return (services, heard)
+    }
+
+    private final class Heard {
+        var rings = 0
+        var said: [HUDEvent] = []
+    }
+
+    @Test(arguments: [nil, .focus(minutes: 25)] as [FocusSession?]) func aTimerOnNoPageGoesOnAfterARestart(session: FocusSession?) async throws {
+        let time = TestClock(), (services, heard) = try restarted(.running(end: time.now + 300), session, at: time)
+        #expect(services.isVisiting(.timer) && services.timer.countdown.isRunning && services.timer.countdown.session == session)
+        #expect(!services.timer.isTicking, "Nothing shows it, so nothing redraws")
+        time.now += 301
+        services.timer.clockChanged()
+        #expect(heard.rings == 1 && services.timer.announcesEnd)
+        try await eventually("the end is said") { services.hud.current?.text == (session == nil ? "Time is up" : "Focus over") }
+        services.timer.setVisible(true)
+        services.timer.setVisible(false)
+        try await eventually("the timer is released") { !services.isVisiting(.timer) }
+    }
+
+    @Test func aTimerThatEndedBeforeTheRestartIsSaidOnceAndReleased() throws {
+        let time = TestClock(), end = time.now - 600, (services, heard) = try restarted(.running(end: end), at: time)
+        #expect(heard.said.map(\.leading) == ["Timer"] && heard.said.map(\.text) == ["Ended \(services.timer.label(end))"])
+        #expect(heard.rings == 0 && !services.isVisiting(.timer))
+        services.resumeTimer()
+        #expect(heard.said.count == 1)
+    }
+
+    @Test(arguments: [nil, .idle, .paused(remaining: 60), .finished(at: Date(timeIntervalSinceReferenceDate: 0))] as [Countdown.Phase?])
+    func withoutARunningTimerNothingStarts(phase: Countdown.Phase?) throws {
+        let (services, heard) = try restarted(phase, at: TestClock())
+        #expect(!services.isVisiting(.timer) && services.timer.countdown == Countdown() && heard.said.isEmpty && heard.rings == 0)
     }
 
     // MARK: Script
@@ -120,7 +211,7 @@ import Testing
         let key = HotKey(keyCode: 46, modifiers: [.control, .option])
         for action in HotKeyCenter.Action.allCases {
             values[shortcut: action] = key
-            #expect(values[shortcut: action] == key && HotKeyCenter.Action(id: action.id) == action)
+            #expect(values[shortcut: action] == key)
         }
         #expect(Preferences.decode(Preferences.encode(values)) == values)
         values.addSetup(named: "Work")
@@ -168,11 +259,11 @@ import Testing
         let titles = model.items.map(\.title)
         #expect(titles.contains("Quarterly review") && titles.contains("Review the contract"))
         for (query, expected) in [("join design", "join Design review"), ("dentist", "show Dentist"), ("contract", "open Review the contract")] {
-            model.query = query
+            model.typed = query
             model.run(try #require(model.selected), paster: paster)
             #expect(done.last == expected)
         }
-        model.query = "design"
+        model.typed = "design"
         model.run(try #require(model.selected), secondary: true, paster: paster)
         #expect(done.last == "show Design review")
         #expect(!model.hasUsage, "What is in the calendar is not written down")
@@ -226,58 +317,22 @@ import Testing
         #expect(!model.items.contains { $0.title == "Use Travel" }, "Already in use")
     }
 
-    @Test(arguments: [("mute", GlobalAction.microphone), ("focus", .focus), ("join", .join), ("play", .script), ("pause", .script), ("stop focus", .focus)])
-    func theFourAreCommandsToo(query: String, action: GlobalAction) {
+    @Test(arguments: [("mute", GlobalAction.microphone), ("focus", .focus), ("join", .join), ("play", .script), ("pause", .script), ("stop focus", .focus), ("clean keyboard", .lockKeyboard), ("dark mode", .darkMode), ("light mode", .darkMode), ("hide desktop", .desktopIcons), ("daily note", .today), ("today's note", .today)])
+    func theyAreCommandsToo(query: String, action: GlobalAction) {
         let model = search()
         model.query = query
         #expect(model.selected?.content == .command(.act(action)))
     }
 
     // MARK: Speed
+}
 
-    private nonisolated static let rounds = ProcessInfo.processInfo.environment["JPY_TIMING"].flatMap(Int.init) ?? 0
-
-    /// JPY_TIMING=5 scripts/test.sh -c release -Xswiftc -enable-testing --filter everyKeystroke
-    /// A Mac that has been busy for long slows its cores to a third, and then this fails without a change in the code.
-    @Test(.enabled(if: rounds > 0)) func everyKeystrokeFitsAFrame() {
-        let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
-        services.loadDemo()
-        (1...12).forEach { services.preferences.values.addSetup(named: "Setup \($0)") }
-        services.quick.setApps((0..<600).map { AppEntry(name: "Some Vendor Application \($0) Pro", path: "/Applications/\($0).app", version: nil) })
-        let source = ClipboardSource(bundleID: "com.apple.mail", name: "Mail")
-        services.clipboard.finder.update((0..<10_000).map {
-            ClipboardItem(id: "\($0)", kind: .text, text: "Copy number \($0), with a sentence that is about as long as most things people copy in a day. Ref \($0 * 7)",
-                          source: source, date: Date() - Double($0) * 60)
-        })
-        services.state.phase = .open
-        services.state.tall = .quick
-        let host = NSHostingView(rootView: NotchRootView(services: services))
-        let window = offscreen(host, CGSize(width: 760, height: 440))
-        func time(_ work: () -> Void) -> Double {
-            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            work()
-            return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6
-        }
-        /// Processor time, so other work on the machine counts less. The middle of all rounds.
-        func measure(_ name: String, _ texts: [String], _ type: (String) -> Void) -> Double {
-            let keys = texts.flatMap { text in text.indices.map { String(text[...$0]) } }
-            let rounds = (0..<Self.rounds).map { _ in keys.map { key in (match: time { type(key) }, layout: time { host.layoutSubtreeIfNeeded() }) } }
-            func middle(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
-            let results = keys.indices.map { index in
-                (key: keys[index], match: middle(rounds.map { $0[index].match }), layout: middle(rounds.map { $0[index].layout }))
-            }.sorted { $0.match + $0.layout > $1.match + $1.layout }
-            for result in results.prefix(6) { print("\(name) “\(result.key)” matching \(result.match) ms, layout \(result.layout) ms") }
-            return results[0].match + results[0].layout
-        }
-        let quick = measure("Search", ["vendor pro", "smvnd", "join design", "use setup", "5 km in mi", "12*3", ":heart", "qzxw print"]) { services.quick.query = $0 }
-        services.state.tall = .clipboard
-        host.layoutSubtreeIfNeeded()
-        let copies = measure("Clipboard", ["ref 69993", "copy number", "zzzz"]) { services.clipboard.finder.query = $0 }
-        #if !DEBUG
-        #expect(quick < 16 && copies < 16)
-        #endif
-        withExtendedLifetime(window) {}
-    }
+private final class Switch: SwitchAccess {
+    var isOn: Bool? = false
+    nonisolated init() {}
+    func set(_ isOn: Bool) { self.isOn = isOn }
+    func listen(_ onChange: @escaping @MainActor () -> Void) {}
+    func stopListening() {}
 }
 
 private final class Mic: AudioInputs, InputDevice {
@@ -286,6 +341,8 @@ private final class Mic: AudioInputs, InputDevice {
     var listens = 0
     nonisolated init() {}
     var current: (any InputDevice)? { isThere ? self : nil }
+    var all: [any InputDevice] { isThere ? [self] : [] }
+    func select(_ id: String) -> Bool { false }
     func listen(_ onChange: @escaping @MainActor () -> Void) { listens += 1 }
     func stopListening() {}
     nonisolated var id: String { "mic" }
@@ -305,7 +362,12 @@ private final class Events: EventReading, @unchecked Sendable {
     func requestAccess() async { asked += 1 }
     func calendars() async -> CalendarList { CalendarList() }
     func events(in interval: DateInterval) async -> [CalendarEvent] { reads += 1; return found }
-    func add(_ event: NewEvent, to calendarID: String?) async throws {}
+    var added: [String] = []
+    var refuses = false
+    func add(_ event: NewEvent, to calendarID: String?) async throws {
+        if refuses { throw CocoaError(.fileWriteUnknown) }
+        added.append(event.title)
+    }
     func syncAccounts() async {}
 }
 

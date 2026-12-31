@@ -1,34 +1,91 @@
 import Foundation
 import ImageIO
+import os
 import Vision
 
 /// Finds the text and the QR code in a picture.
 enum ClipboardImageReader {
-    struct Reading: Equatable, Sendable {
-        var text = ""
-        /// Empty when there is no code.
-        var code = ""
+    /// nil is what could not be read in time, and empty is nothing found.
+    struct Reading: Codable, Equatable, Sendable {
+        var text: String?
+        var code: String?
     }
 
     /// Reading time grows without bound above this. A small file can unpack to far more.
     static let maxPixels = 100_000_000.0
 
-    /// Slow. Call off the main thread.
-    static func read(_ image: URL) -> Reading {
-        let text = VNRecognizeTextRequest(), codes = VNDetectBarcodesRequest()
+    /// Vision can stall for minutes and does not always stop when told to. A thread of its own keeps that away from everything else,
+    /// and one for all pictures keeps stalled ones from piling up.
+    private static let queue = DispatchQueue(label: "jpy.clipboard.pictures", qos: .utility)
+
+    /// This program, once it is the app. Tests have none and read in place.
+    @MainActor static var helper: URL?
+    private static let option = "--read-picture"
+
+    /// macOS keeps 75 MB of models in a process that has read one picture, until it ends. So a second jpy reads it and is gone.
+    static func readApart(_ image: URL, within limit: DispatchTimeInterval, helper: URL?) async -> Reading {
+        guard let helper else { return await read(image, within: limit) }
+        return await withCheckedContinuation { done in
+            queue.async {
+                let process = Process(), pipe = Pipe()
+                process.executableURL = helper
+                process.arguments = [option, image.path]
+                process.qualityOfService = .utility
+                process.standardOutput = pipe
+                process.standardError = FileHandle.nullDevice
+                guard (try? process.run()) != nil else { return done.resume(returning: Reading()) }
+                let answer = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                done.resume(returning: (try? JSONDecoder().decode(Reading.self, from: answer)) ?? Reading())
+            }
+        }
+    }
+
+    /// The second jpy. Ends with its answer, and that also ends a picture Vision is stuck on.
+    static func answer(_ arguments: [String]) {
+        guard arguments.count == 2, arguments[0] == option else { return }
+        Task.detached {
+            let reading = await read(URL(filePath: arguments[1]), within: .seconds(120))
+            FileHandle.standardOutput.write((try? JSONEncoder().encode(reading)) ?? Data())
+            exit(0)
+        }
+        dispatchMain()
+    }
+
+    static func read(_ image: URL, within limit: DispatchTimeInterval) async -> Reading {
+        // The code first: it is quick, and it is what the picture is for.
+        let codes = VNDetectBarcodesRequest(), text = VNRecognizeTextRequest()
+        codes.symbologies = [.qr]
         text.recognitionLevel = .accurate
         text.automaticallyDetectsLanguage = true
-        codes.symbologies = [.qr]
-        // One at a time, so a failure of the first does not lose the second.
-        let smaller = shrunk(image)
-        for request in [text, codes] {
-            let handler = smaller.map { VNImageRequestHandler(cgImage: $0) } ?? VNImageRequestHandler(url: image)
+        let payloads = await perform(codes, on: image, within: limit) { (found: [VNBarcodeObservation]) in found.compactMap(\.payloadStringValue) }
+        let lines = await perform(text, on: image, within: limit) { (found: [VNRecognizedTextObservation]) in found.compactMap { $0.topCandidates(1).first?.string } }
+        return Reading(text: lines.map { String($0.joined(separator: "\n").prefix(ClipboardItem.excerptLength)) },
+                       code: payloads.map { $0.first { ShelfPasteboard.webURL($0) != nil } ?? $0.first ?? "" })
+    }
+
+    private static func perform<Found>(_ request: VNImageBasedRequest, on image: URL, within limit: DispatchTimeInterval, read: @escaping @Sendable ([Found]) -> [String]) async -> [String]? {
+        nonisolated(unsafe) let request = request
+        return await within(limit, on: queue, stop: { request.cancel() }) {
+            let handler = shrunk(image).map { VNImageRequestHandler(cgImage: $0) } ?? VNImageRequestHandler(url: image)
             try? handler.perform([request])
+            return read((request.results ?? []).compactMap { $0 as? Found })
         }
-        let lines = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-        let payloads = (codes.results ?? []).compactMap(\.payloadStringValue)
-        return Reading(text: String(lines.joined(separator: "\n").prefix(ClipboardItem.excerptLength)),
-                       code: payloads.first { ShelfPasteboard.webURL($0) != nil } ?? payloads.first ?? "")
+    }
+
+    /// nil when the time ran out. Work that never got its turn by then is left out.
+    static func within<Result: Sendable>(_ limit: DispatchTimeInterval, on queue: DispatchQueue, stop: @escaping @Sendable () -> Void = {},
+                                         _ work: @escaping @Sendable () -> Result) async -> Result? {
+        await withCheckedContinuation { continuation in
+            let waiting = OSAllocatedUnfairLock<CheckedContinuation<Result?, Never>?>(initialState: continuation)
+            @Sendable func answer(_ result: Result?) -> Bool {
+                let first = waiting.withLock { waiting in defer { waiting = nil }; return waiting }
+                first?.resume(returning: result)
+                return first != nil
+            }
+            queue.async { if waiting.withLock({ $0 != nil }) { _ = answer(work()) } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + limit) { if answer(nil) { stop() } }
+        }
     }
 
     /// nil when the picture can be read as it is.
