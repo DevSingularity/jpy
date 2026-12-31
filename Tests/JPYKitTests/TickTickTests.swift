@@ -51,6 +51,19 @@ private final class TickTickFixture: TaskTransport, @unchecked Sendable {
     }
 }
 
+/// Leaves out what starts outside the range it is asked for, as the documentation says of the real one.
+private struct RangeFixture: TaskTransport {
+    let starts: [(id: String, start: String, fields: String)]
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        let from = body["startDate"] as? String ?? "0", until = body["endDate"] as? String ?? "9"
+        let found = request.url?.path().hasSuffix("/task/filter") == true ? starts.filter { from <= $0.start && $0.start <= until } : []
+        let answer = list(found.map { task($0.id, #""startDate":"\#($0.start)","dueDate":"\#($0.start)",\#($0.fields)"#) }.joined(separator: ","))
+        return (Data(answer.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+}
+
 private func task(_ id: String, _ fields: String = "", project: String = "p1") -> String {
     // A field of the test takes the place of the usual one.
     let usual = [("content", #""""#), ("priority", "0"), ("status", "0"), ("kind", #""TEXT""#)].filter { !fields.contains("\"\($0.0)\":") }.map { "\"\($0.0)\":\($0.1)" }
@@ -86,7 +99,7 @@ private let projects = """
 
         let asked = transport.asked, body = try #require(asked.first { $0.path == "/open/v1/task/filter" }?.body)
         #expect(asked.count == 2 && asked.contains { $0.method == "GET" && $0.path == "/open/v1/project" })
-        #expect(body["endDate"] as? String == "2026-03-11T22:59:59+0000" && body["startDate"] == nil && body["status"] as? [Int] == [0] && body["kind"] as? [String] == ["TEXT", "CHECKLIST"])
+        #expect(body["endDate"] as? String == "2026-03-13T00:59:59+0000" && body["startDate"] == nil && body["status"] as? [Int] == [0] && body["kind"] as? [String] == ["TEXT", "CHECKLIST"])
         #expect(transport.hosts.allSatisfy { $0 == "api.ticktick.com" })
         #expect(transport.logins == ["Bearer secret"])
     }
@@ -115,16 +128,30 @@ private let projects = """
         #expect(found.items.map(\.title) == ["today", "tomorrow"] && found.items.map(\.isAhead) == [false, true])
     }
 
+    /// At ten in the evening on the clock of the wall, wherever that hangs. When it is ten in Berlin, Tokyo already has the next day.
+    @Test func aLateTaskThatTravelsAlongIsThereAfterFlyingEast() async throws {
+        var tokyo = berlin
+        tokyo.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        let travels = #""isFloating":true,"timeZone":"Europe/Berlin""#
+        let transport = RangeFixture(starts: [("today", "2026-03-11T21:00:00+0000", travels), ("tomorrow", "2026-03-12T21:00:00+0000", travels),
+                                              ("in a week", "2026-03-18T21:00:00+0000", travels), ("later", "2026-03-19T21:00:00+0000", travels)])
+        var away = TaskQuery(now: at(11, 1), calendar: tokyo)
+        #expect(try await TickTickSource(token: "secret", transport: transport).today(away).items.map(\.title) == ["today"])
+        away.includesAhead = true
+        let found = try await TickTickSource(token: "secret", transport: transport).today(away).items
+        #expect(found.map(\.title) == ["today", "tomorrow", "in a week"] && found.map(\.isAhead) == [false, true, true])
+    }
+
     @Test func looksAheadOnlyWhenAsked() async throws {
         let far = task("far", #""startDate":"2026-05-01T09:00:00+0000""#), today = task("today", #""startDate":"2026-03-11T09:00:00+0000""#), friday = task("friday", #""startDate":"2026-03-13T09:00:00+0000""#)
-        let transport = TickTickFixture([(#"/task/filter "startDate":"2026-03-11T23:00:00+0000""#, list(friday)), (#"/task/filter "endDate":"2026-03-11T22:59:59+0000""#, list(today)),
+        let transport = TickTickFixture([(#"/task/filter "startDate":"2026-03-13T01:00:00+0000""#, list(friday)), (#"/task/filter "endDate":"2026-03-13T00:59:59+0000""#, list(today)),
                                          ("/task/filter", list(today, friday, far, task("someday")))])
         var ahead = query
         ahead.includesAhead = true
         let found = try await source(transport).today(ahead)
         #expect(found.items.map(\.title) == ["today", "friday", "someday"] && found.items.map(\.isAhead) == [false, true, true])
         #expect(found.includesAhead && !found.hasMoreAhead)
-        #expect(transport.asked.filter { $0.path.hasSuffix("/filter") }.contains { $0.body["endDate"] as? String == "2026-03-18T22:59:59+0000" })
+        #expect(transport.asked.filter { $0.path.hasSuffix("/filter") }.contains { $0.body["endDate"] as? String == "2026-03-20T00:59:59+0000" })
     }
 
     @Test func aFullAnswerSaysThereIsMore() async throws {

@@ -18,15 +18,17 @@ struct TickTickSource: TaskSource {
     }
 
     func today(_ query: TaskQuery) async throws -> TaskList {
-        async let open = tasks(until: query.day.end)
+        let end = query.day.end.addingTimeInterval(Self.farthestClock)
+        async let open = tasks(until: end)
         async let projects = read([Project].self, "/open/v1/project")
         let found = try await open
-        // A whole day from another time zone can have begun there and still be tomorrow here.
+        // What goes by the clock of another time zone can have begun there and still be tomorrow here.
         let begun = found.filter { ($0.begins(query.calendar) ?? .distantPast) < query.day.end }
         var list = try await TaskList(items: begun.map { $0.item(query.calendar) }, places: [Self.inbox] + projects.compactMap(\.place), hasMore: found.count >= Self.answerLimit)
         if query.includesAhead {
             // There is no way to ask for tasks without a date, so they are picked out of all of them.
-            async let dated = tasks(from: query.day.end, until: query.calendar.dateInterval(of: .day, for: query.lastDayAhead)?.end ?? query.lastDayAhead)
+            let last = query.calendar.dateInterval(of: .day, for: query.lastDayAhead)?.end ?? query.lastDayAhead
+            async let dated = tasks(from: end, until: last.addingTimeInterval(Self.farthestClock))
             async let all = tasks()
             let (week, whole) = try await (dated, all)
             list.look(ahead: (found + week + whole.filter { $0.end == nil }).map { $0.item(query.calendar) }, query, hasMore: max(week.count, whole.count) >= Self.answerLimit)
@@ -38,6 +40,9 @@ struct TickTickSource: TaskSource {
         }
         return list
     }
+
+    /// No clock on Earth is further behind another one. A task that travels along is found by the moment its old clock shows the time, which after flying east is later than here.
+    private static let farthestClock: TimeInterval = 26 * 3600
 
     /// TickTick goes by the day a task starts. For all but those over several days, that is the day it is due.
     private func tasks(from start: Date? = nil, until end: Date? = nil) async throws -> [Entry] {
