@@ -71,4 +71,19 @@ extension AXUIElement {
         guard let value = AXValueCreate(.cgPoint, &origin) else { return false }
         return AXUIElementSetAttributeValue(self, kAXPositionAttribute as CFString, value) == .success
     }
+
+    /// `area` is what it may not leave when it refuses the size.
+    func place(_ target: CGRect, inside area: CGRect?) {
+        // Apps animate or ignore changes while this is on, which some assistive tools set.
+        let app = pid.map(AXUIElementCreateApplication), enhanced = "AXEnhancedUserInterface"
+        let wasEnhanced = app?.value(enhanced) as? Bool == true
+        if wasEnhanced, let app { AXUIElementSetAttributeValue(app, enhanced as CFString, kCFBooleanFalse) }
+        defer { if wasEnhanced, let app { AXUIElementSetAttributeValue(app, enhanced as CFString, kCFBooleanTrue) } }
+        // Size is limited by the display the window is on, so it is set before and after the move.
+        set(target.size)
+        set(target.origin)
+        set(target.size)
+        guard let area, let actual = frame, actual.size != target.size else { return }
+        set(WindowGeometry.origin(for: actual.size, wanted: target, in: area))
+    }
 }

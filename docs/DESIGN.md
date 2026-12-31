@@ -13,7 +13,7 @@ The notch is hardware. jpy should look like the hardware got bigger, not like a 
 
 ## Words
 
-Thirteen words, always used the same way, in the app and in the docs.
+Fourteen words, always used the same way, in the app and in the docs.
 
 | Word | Means | Not |
 |---|---|---|
@@ -25,6 +25,7 @@ Thirteen words, always used the same way, in the app and in the docs.
 | **Shortcut** | Keys that work in every app. Those of the Shortcuts app are **Apple Shortcuts** | hotkey |
 | **Settings** | jpy's own, always with a capital. The Mac's are **System Settings**, and a button that opens them says "Open System Settings" | preferences, privacy settings |
 | **Setup** | A saved arrangement with a name | profile, layout |
+| **Scene** | Where your open windows stand, saved with a name. You **bring it back**. A layout is one place to snap one window to | arrangement, workspace, window setup |
 | **Copy** | One thing in the clipboard history | clip, entry |
 | **Focus round** | One stretch of focus with its break. A session is only something Agents shows | focus session, pomodoro |
 | **Remove** | Takes something out of a place, and the thing itself stays. **Delete** means it is gone. **Erase** is only for everything at once | clear, for one thing |

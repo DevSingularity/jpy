@@ -71,6 +71,9 @@ extension PreferenceValues {
 /// Watches the displays and the clock, only while a setup asks for it.
 @MainActor
 final class SetupSwitcher {
+    nonisolated static let settling = Duration.seconds(2)
+    nonisolated static let returning = Duration.seconds(15)
+
     private let preferences: Preferences
     private let hasDisplay: @MainActor () -> Bool?
     private let now: () -> Date
@@ -90,7 +93,7 @@ final class SetupSwitcher {
     }
 
     init(preferences: Preferences, hasDisplay: @escaping @MainActor () -> Bool? = SetupSwitcher.hasExternalDisplay, now: @escaping () -> Date = Date.init,
-         settling: Duration = .seconds(2), returning: Duration = .seconds(15), isBusy: @escaping () -> Bool, onSwitch: @escaping (Setup) -> Void) {
+         settling: Duration = SetupSwitcher.settling, returning: Duration = SetupSwitcher.returning, isBusy: @escaping () -> Bool, onSwitch: @escaping (Setup) -> Void) {
         self.preferences = preferences
         self.hasDisplay = hasDisplay
         self.now = now

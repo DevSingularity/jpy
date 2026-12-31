@@ -70,7 +70,7 @@ final class Services {
         quick = QuickModel(preferences: preferences)
         notes = NotesModel(preferences: preferences)
         self.tools = tools ?? ToolsModel(preferences: preferences)
-        windows = WindowsModel(preferences: preferences)
+        windows = WindowsModel(preferences: preferences, defaults: isDemo ? nil : .standard)
         devices = DevicesModel(preferences: preferences)
         capture = CaptureModel(preferences: preferences)
         countdown = CountdownModel(preferences: preferences)
@@ -80,6 +80,7 @@ final class Services {
         wireAgenda()
         quick.clipboard = self.clipboard
         quick.shortcuts = self.tools.shortcuts
+        quick.scenes = { [windows] in windows.scenes.commands }
         self.clipboard.translator = quick.translator
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
         self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
@@ -273,6 +274,10 @@ final class Services {
             let event = HUDEvent($0, $1)
             hud.show(event, for: 4)
             AccessibilityNotification.Announcement([event.leading, event.text].compactMap { $0 }.joined(separator: ". ")).post()
+        }
+        windows.scenes.say = { [hud] name, notice in
+            hud.show(notice.event(name), for: 4)
+            AccessibilityNotification.Announcement([name, notice.text].compactMap { $0 }.joined(separator: ". ")).post()
         }
         connectComponents()
         meetingAlerts.start()

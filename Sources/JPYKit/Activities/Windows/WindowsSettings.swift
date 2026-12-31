@@ -16,6 +16,7 @@ struct WindowsSettings: View {
             }
         }
         layouts
+        ScenesSettings(model: model)
         shortcuts
     }
 

@@ -137,6 +137,8 @@ final class QuickModel {
     @ObservationIgnored private var away: [Device]?
     /// From the Shortcuts app. Until it is set, Search leaves them out.
     @ObservationIgnored var shortcuts: AppleShortcuts?
+    /// What Windows offers right now.
+    @ObservationIgnored var scenes: () -> [QuickCommand] = { [] }
     /// Read when somebody first types, once per visit.
     @ObservationIgnored private var hasReadShortcuts = false
     /// Notes by the words in them.
@@ -498,7 +500,7 @@ final class QuickModel {
 
     private var matcher: QuickMatcher {
         QuickMatcher(apps: apps, snippets: snippets, links: links, scripts: scripts, shortcuts: shortcuts?.all ?? [], files: files, agenda: agenda,
-                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, late: late.found, copied: copied, running: { [self] in runningApps() }, outputs: outputs, away: { [self] in awayDevices() }, timers: timers(), pictures: pictures, notes: notes.hits(for: query),
+                     setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, scenes: scenes(), late: late.found, copied: copied, running: { [self] in runningApps() }, outputs: outputs, away: { [self] in awayDevices() }, timers: timers(), pictures: pictures, notes: notes.hits(for: query),
                      keywords: Dictionary(preferences.values.searchHandles.filter { !$0.keyword.isEmpty }.map { ($0.id, $0.keyword) }) { first, _ in first }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
                      place: preferences.values.place, now: now)

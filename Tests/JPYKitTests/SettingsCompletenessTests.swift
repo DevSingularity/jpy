@@ -21,7 +21,7 @@ import Testing
         .component(.countdown): ["Lisbon", "Version 2 launch", "Maya's birthday", "Morning runs"],
         .component(.clipboard): ["Passwords", "Keychain Access", "1Password", "Bitwarden"],
         .component(.script): ["Disk space", "Git status", "Visitors", "Battery health", "card", "scripts for xbar and SwiftBar"],
-        .component(.windows): Set(WindowAction.allCases.map(\.title)),
+        .component(.windows): Set(WindowAction.allCases.map(\.title) + ["Name of a new scene"] + ["Work", "Recording", "Travel"].flatMap { ["Bring back \($0)", "More for \($0)"] }),
         .shortcuts: Set((1...40).map { "\($0) without a shortcut" }),
         .alerts: ["Open Devices"],
         .component(.devices): ["Desk mouse", "Maya's earbuds", "Keyboard", "Kitchen speaker"],

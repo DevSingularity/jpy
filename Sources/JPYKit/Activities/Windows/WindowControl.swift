@@ -105,7 +105,7 @@ actor AccessibilityWindows: WindowControl {
         }
 
         let inside = action == .restore ? nil : usable.insetBy(dx: gap, dy: gap)
-        apply(target, to: window, usable: inside)
+        window.place(target, inside: inside)
         let after = window.frame ?? target
         if WindowGeometry.isRefused(target, before: before, after: after, usable: inside) { throw WindowFailure.fixed }
         if action == .restore { memory.forget(window) } else { memory.snapped(window, from: before, to: after) }
@@ -124,19 +124,5 @@ actor AccessibilityWindows: WindowControl {
             throw AppAccess.system.isRefusal(AXUIElement.focusError(of: pid)) ? WindowFailure.noAccess : .noWindow
         }
         return window
-    }
-
-    private func apply(_ target: CGRect, to window: AXUIElement, usable: CGRect?) {
-        // Apps animate or ignore changes while this is on, which some assistive tools set.
-        let app = window.pid.map(AXUIElementCreateApplication), enhanced = "AXEnhancedUserInterface"
-        let wasEnhanced = app?.value(enhanced) as? Bool == true
-        if wasEnhanced, let app { AXUIElementSetAttributeValue(app, enhanced as CFString, kCFBooleanFalse) }
-        defer { if wasEnhanced, let app { AXUIElementSetAttributeValue(app, enhanced as CFString, kCFBooleanTrue) } }
-        // Size is limited by the display the window is on, so it is set before and after the move.
-        window.set(target.size)
-        window.set(target.origin)
-        window.set(target.size)
-        guard let usable, let actual = window.frame, actual.size != target.size else { return }
-        window.set(WindowGeometry.origin(for: actual.size, wanted: target, in: usable))
     }
 }

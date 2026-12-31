@@ -53,7 +53,7 @@ macOS refuses because jpy is not notarized, which means Apple has not checked it
 | **System** | What keeps your Mac busy, and how fast your connection is |
 | **Mirror** | A quick look at yourself before a call |
 | **Tools** | Keep awake, pick a colour, mute the microphone, lock the keyboard to clean it and more |
-| **Windows** | Snap windows into place, one or two at a time |
+| **Windows** | Snap windows into place, one or two at a time, and bring all of them back where they were |
 | **Devices** | The battery of your headphones, mouse and keyboard, and headphones connected with one click |
 | **Capture** | Text out of any picture or video, QR codes, and screenshots |
 
@@ -123,7 +123,7 @@ These are all the places it keeps something:
 | Where | What |
 |---|---|
 | `~/Library/Application Support/jpy` | Notes, unless you choose a folder for them, scripts, countdowns, the shelf and its own copies, the last pictures you captured, clipboard history, snippets, links, drafts of both, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
-| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, the running timers with their names, how fast your devices use their battery, the result of your last speed test, and small things such as the last update check |
+| `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, the scenes of Windows (which apps, where their windows stand, and your displays, never a title), picked colours, 90 days of focus time, the running timers with their names, how fast your devices use their battery, the result of your last speed test, and small things such as the last update check |
 | Keychain, `dev.devsingularity.jpy` | Your Todoist, TickTick, Linear and GitHub tokens. If you use the login of GitHub CLI, jpy keeps it in memory only and saves it nowhere |
 | `~/Pictures/jpy` | Zips, pictures and smaller files you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
@@ -154,7 +154,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 - No music controls and no notifications from other apps.
 - **Only one Mac so far.** I have used it by hand on one MacBook with a notch and macOS 26. The automatic tests do not prove how it feels on yours.
 - **Not tried with a real account yet:** Google Calendar, Todoist, TickTick, Linear and GitHub, and the login of GitHub CLI. They are tested with made-up answers only.
-- **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, connecting headphones, locking the keyboard, and waiting sessions of Codex. With Claude Code those worked.
+- **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, connecting headphones, locking the keyboard, scenes of windows, and waiting sessions of Codex. With Claude Code those worked.
 
 If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos. [docs/TRY_IT.md](docs/TRY_IT.md) is a list to go through.
 
@@ -168,7 +168,7 @@ Because jpy is not notarized, macOS also forgets Accessibility after an update, 
 
 ## Back up, or move to another Mac
 
-In Settings, **General**, click **Save a backup…**. One file holds your settings, notes, scripts, countdowns, saved links, snippets, picked colours and focus times. It is not locked, so keep it somewhere only you can open. Your clipboard history, the shelf, captured pictures and connected accounts are not in it.
+In Settings, **General**, click **Save a backup…**. One file holds your settings, notes, scripts, countdowns, saved links, snippets, picked colours and focus times. It is not locked, so keep it somewhere only you can open. Your clipboard history, the shelf, captured pictures, scenes of Windows and connected accounts are not in it.
 
 On the other Mac, open jpy and click **Open a backup…** in the same place. It replaces what is there, after keeping a backup of that in jpy's folder. jpy quits, and you open it again. Then connect your accounts, and allow what General lists. Open only backups you made yourself, because one can hold commands that jpy runs.
 

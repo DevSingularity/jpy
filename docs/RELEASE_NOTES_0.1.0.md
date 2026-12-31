@@ -31,7 +31,7 @@ jpy has no server, no account and no analytics. Your things stay on your Mac. Th
 
 - This is an early version. I have used it by hand on one MacBook with a notch and macOS 26.
 - Not tried with a real account yet: Google Calendar, Todoist, TickTick, Linear and GitHub.
-- Not tried by hand yet: the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, connecting headphones, locking the keyboard, and waiting sessions of Codex.
+- Not tried by hand yet: the teleprompter with your voice, Apple Shortcuts, the camera in Mirror, connecting headphones, locking the keyboard, scenes of windows, and waiting sessions of Codex.
 - After an update, macOS forgets that jpy may use Accessibility, and it can forget Screen Recording too. Remove jpy from that list and add it again. jpy tells you when this happens.
 - jpy never updates itself. **Check for updates** in Settings opens the page with the new version.
 

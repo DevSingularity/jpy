@@ -3,11 +3,12 @@ import Foundation
 /// What Search asks the rest of jpy to do.
 enum QuickCommand: Hashable {
     case open(ActivityID, ComponentPlace = .notch), clipboard, settings, library, feedback, lockScreen, window(WindowAction), capture(CaptureAction), act(GlobalAction), setup(Setup.ID, name: String)
+    case saveScene, scene(WindowScene.ID, name: String), undoScene
     case sleep, emptyClipboard, quit(AppEntry), restart(AppEntry), end(PortProgram), ejectDisks, volume(VolumeChange), output(OutputDevice), connect(Device)
 
     static let all: [QuickCommand] = [.clipboard, .settings, .library, .feedback, .lockScreen, .sleep, .emptyClipboard, .ejectDisks, .volume(.up), .volume(.down), .volume(.mute)] + GlobalAction.allCases.map(QuickCommand.act)
         + ActivityID.allCases.map { .open($0) }
-        + WindowAction.allCases.map(QuickCommand.window)
+        + WindowAction.allCases.map(QuickCommand.window) + [.saveScene]
         + CaptureAction.allCases.map(QuickCommand.capture)
 
     var id: String {
@@ -22,6 +23,9 @@ enum QuickCommand: Hashable {
         case .capture(let action): "capture.\(action.rawValue)"
         case .act(let action): "act.\(action.rawValue)"
         case .setup(let id, _): "setup.\(id.uuidString)"
+        case .saveScene: "saveScene"
+        case .scene(let id, _): "scene.\(id.uuidString)"
+        case .undoScene: "undoScene"
         case .sleep: "sleep"
         case .emptyClipboard: "emptyClipboard"
         case .quit(let app): "quit.\(app.path)"
@@ -50,6 +54,9 @@ enum QuickCommand: Hashable {
         case .capture(let action): action.title
         case .act(let action): action.title
         case .setup(_, let name): "Use \(name)"
+        case .saveScene: "Save windows as a scene"
+        case .scene(_, let name): "Bring back \(name)"
+        case .undoScene: "Undo the last scene"
         case .sleep: "Put this Mac to sleep"
         case .emptyClipboard: "Empty the clipboard"
         case .quit(let app): "Quit \(app.name)"
@@ -76,6 +83,8 @@ enum QuickCommand: Hashable {
         case .end(let program): ["Port \(program.port)", program.folder].compactMap { $0 }.joined(separator: ", ")
         case .act(let action): action.activity.title
         case .setup: "Setup"
+        case .scene: "Scene"
+        case .saveScene, .undoScene: "Windows"
         default: "jpy"
         }
     }
@@ -92,6 +101,9 @@ enum QuickCommand: Hashable {
         case .capture(let action): action.summary
         case .act(let action): action.summary
         case .setup: "Changes your pages and options to this setup. The one you leave remembers how it was."
+        case .saveScene: "Keeps where your windows are now. Then give it a name."
+        case .scene: "Puts your open windows where they were. Nothing is opened or closed."
+        case .undoScene: "Puts the windows where they were before."
         case .sleep: "Sleeps at once, also while Tools keeps it awake. Nothing is closed."
         case .emptyClipboard: "What you copied last can no longer be pasted. Your history stays."
         case .quit: "It asks you first if something is not saved."
@@ -116,7 +128,7 @@ enum QuickCommand: Hashable {
     /// False for what only opens something.
     var acts: Bool {
         switch self {
-        case .open, .clipboard, .settings, .library, .feedback, .act(.today): false
+        case .open, .clipboard, .settings, .library, .feedback, .act(.today), .saveScene: false
         default: true
         }
     }
@@ -132,6 +144,9 @@ enum QuickCommand: Hashable {
         case .act(.today): "Open"
         case .act: "Switch"
         case .setup: "Use"
+        case .saveScene: "Name"
+        case .scene: "Bring back"
+        case .undoScene: "Undo"
         case .sleep: "Sleep"
         case .emptyClipboard: "Empty"
         case .quit: "Quit"
@@ -167,6 +182,8 @@ enum QuickCommand: Hashable {
         case .capture(let action): action.symbol
         case .act(let action): action.symbol
         case .setup: SettingsSection.setups.symbol
+        case .saveScene, .scene: "rectangle.3.group"
+        case .undoScene: "arrow.uturn.backward"
         case .sleep: "moon.fill"
         case .emptyClipboard: "clipboard"
         case .quit: "xmark"
@@ -196,6 +213,9 @@ enum QuickCommand: Hashable {
         case .window(let action): ["Window \(action.title)", "Snap \(action.title)"] + action.aliases
         case .capture(let action): action.keywords
         case .act(let action): action.aliases
+        case .saveScene: ["Save scene", "New scene", "Save window positions", "Remember windows"]
+        case .scene(_, let name): [name, "Scene \(name)", "Windows \(name)", "Restore \(name)"]
+        case .undoScene: ["Undo scene", "Undo windows"]
         case .setup(_, let name): [name, "Setup \(name)", "Switch to \(name)"]
         }
     }
@@ -391,7 +411,7 @@ struct QuickItem: Identifiable, Equatable {
     /// Only things that will still be there next time.
     var isRemembered: Bool {
         switch content {
-        case .answer, .action, .event, .task, .command(.quit), .command(.restart), .command(.end), .command(.output), .command(.connect), .command(.volume(.set)), .picture, .note: false
+        case .answer, .action, .event, .task, .command(.quit), .command(.restart), .command(.end), .command(.output), .command(.connect), .command(.volume(.set)), .command(.undoScene), .picture, .note: false
         default: !isFallback
         }
     }
