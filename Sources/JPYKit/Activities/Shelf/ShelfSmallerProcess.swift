@@ -39,8 +39,14 @@ final class ShelfSmallerProcess {
         return process.terminationStatus == 0 ? nil : ShelfSmaller.Trouble(rawValue: process.terminationStatus) ?? .failed
     }
 
-    /// SIGKILL, because a process that is stuck may not answer to anything else.
-    func stop() { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+    /// Without its input it tidies up and leaves, also when jpy is gone a moment later. SIGKILL for one that is stuck and does neither.
+    func stop() {
+        try? input.fileHandleForWriting.close()
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        }
+    }
 
     private func stop(after patience: Duration) -> Task<Void, Never> {
         Task {
