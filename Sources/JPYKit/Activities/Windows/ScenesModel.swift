@@ -33,7 +33,8 @@ final class ScenesModel {
     var isShown = false
     var isNaming = false
     var name = ""
-    private(set) var isWorking = false
+    private var pending = 0
+    var isWorking: Bool { pending > 0 }
     private(set) var notice: Notice?
     private(set) var step: Step?
 
@@ -156,15 +157,11 @@ final class ScenesModel {
         isAllowed = mayMove()
         guard isAllowed else { return false }
         let previous = work
-        isWorking = true
-        let next = Task {
+        pending += 1
+        work = Task {
             await previous?.value
             await body()
-        }
-        work = next
-        Task {
-            await next.value
-            if work == next { isWorking = false }
+            pending -= 1
         }
         return true
     }
