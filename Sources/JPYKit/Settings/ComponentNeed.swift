@@ -15,7 +15,7 @@ extension ActivityID {
         case .tasks: ComponentNeed(text: "Needs Reminders, Todoist or Linear.", question: "macOS asks when you press Use Reminders.")
         case .mirror: ComponentNeed(text: "Needs the camera.", question: "macOS asks when you press Start.")
         case .windows: ComponentNeed(text: "Needs \(AppAccess.system.name).", question: "macOS asks when you press Allow access.")
-        case .prompter: ComponentNeed(text: "Needs the microphone only to follow your voice.", question: "macOS asks when you play it that way.")
+        case .prompter: ComponentNeed(text: "Needs the microphone only to move with your voice.", question: "macOS asks when you choose that.")
         case .weather: ComponentNeed(text: "Needs the internet.")
         case .pulls: ComponentNeed(text: "Needs a GitHub token.")
         case .agents: ComponentNeed(text: "Needs Codex or Claude Code on this Mac.")

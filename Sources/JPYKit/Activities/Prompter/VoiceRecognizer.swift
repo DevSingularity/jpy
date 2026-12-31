@@ -24,10 +24,19 @@ enum VoiceProblem: Error, Equatable {
 
     var message: String {
         switch self {
-        case .languageMissing: "Add it under Dictation in Keyboard settings, or scroll at a steady speed."
-        case .microphoneDenied, .speechDenied: "Allow it in System Settings, or scroll at a steady speed."
+        case .languageMissing: "Add it under Dictation in Keyboard settings, or let the text move while you speak."
+        case .microphoneDenied: "Allow it in System Settings, or scroll at a steady speed."
+        case .speechDenied: "Allow it in System Settings, or let the text move while you speak."
         case .noMicrophone: "Connect one, or scroll at a steady speed."
         case .stopped: "Try again, or scroll at a steady speed."
+        }
+    }
+
+    /// What still works. Hearing that somebody talks needs no words.
+    var instead: PrompterOptions.Scrolling {
+        switch self {
+        case .languageMissing, .speechDenied: .speaking
+        case .microphoneDenied, .noMicrophone, .stopped: .steady
         }
     }
 

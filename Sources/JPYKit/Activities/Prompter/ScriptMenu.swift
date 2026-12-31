@@ -6,11 +6,12 @@ struct MenuButton: View {
     let symbol: String
     let label: String
     let state: NotchState
+    var isSelected = false
     let items: () -> [NSMenuItem]
     @State private var anchor = MenuSpot()
 
     var body: some View {
-        IconButton(symbol: symbol, label: label, action: open)
+        IconButton(symbol: symbol, label: label, tint: isSelected ? Theme.primary : Theme.secondary, isSelected: isSelected, action: open)
             .background { MenuSpotView(anchor: anchor) }
     }
 
