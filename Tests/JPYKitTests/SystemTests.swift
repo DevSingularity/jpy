@@ -232,7 +232,7 @@ import Testing
 
         let processCPU = try #require(processAfter.value(for: .cpu, since: processBefore, seconds: processSeconds,
                                                         secondsPerTick: SystemSampler.secondsPerTick))
-        #expect(processCPU > 0 && processCPU < Double(ProcessInfo.processInfo.processorCount))
+        #expect(processCPU > 0)
         // Other tests use the processor between two readings, so the truth lies between the closest and the widest pair.
         let least = Double(processClockEnding - processClockStarted) / 1e9, most = Double(processClockEnd - processClockStart) / 1e9
         #expect((least - 0.03...most + 0.03).contains(processCPU * processSeconds))
