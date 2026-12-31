@@ -26,8 +26,8 @@ struct TickTickSource: TaskSource {
             // There is no way to ask for tasks without a date, so they are picked out of all of them.
             async let dated = tasks(from: query.day.end, until: query.calendar.dateInterval(of: .day, for: query.lastDayAhead)?.end ?? query.lastDayAhead)
             async let all = tasks()
-            let (week, any) = try await (dated, all)
-            list.look(ahead: (week + any.filter { $0.end == nil }).map { $0.item(query.calendar) }, query, hasMore: max(week.count, any.count) >= Self.answerLimit)
+            let (week, whole) = try await (dated, all)
+            list.look(ahead: (week + whole.filter { $0.end == nil }).map { $0.item(query.calendar) }, query, hasMore: max(week.count, whole.count) >= Self.answerLimit)
         }
         if query.includesDone {
             let day = Wanted(startDate: Moment.text(query.day.start), endDate: Self.lastMoment(before: query.day.end))
