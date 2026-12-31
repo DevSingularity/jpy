@@ -470,16 +470,17 @@ enum Renderer {
             scene("refused-empty\(side)", half: half) { $0.shelf.loadEmptyDemo(); $0.shelf.downloads.loadDemo(isRefused: true) }
         }
         let film = ShelfDemo.smaller[0], report = ShelfSmallerQueue.Job(source: URL(filePath: "/Sample/Invoice 204.pdf"), purpose: .keep, isRunning: true)
-        let done = ShelfSmallerQueue.Outcome(made: 1, before: 1_240_000_000, after: 184_300_000)
-        let left = ShelfSmallerQueue.Outcome(left: [.init(name: film.name, trouble: .notSmaller)]), failed = ShelfSmallerQueue.Outcome(left: [.init(name: film.name, trouble: .diskFull)])
+        let done = ShelfSmallerQueue.Outcome(made: ["Geburtstagsfeier Großmutter 2026 small.mp4"], before: 1_240_000_000, after: 184_300_000)
+        let left = ShelfSmallerQueue.Outcome(left: [.init(name: film.name, trouble: .notSmaller)]), several = ShelfSmallerQueue.Outcome(made: ["a", "b"], left: [.init(name: film.name, trouble: .protected)])
+        let failed = ShelfSmallerQueue.Outcome(left: [.init(name: film.name, trouble: .diskFull)])
         for look in Look.allCases {
             scene("smaller-closed-\(look.rawValue)", isClosed: true, look: look) { $0.shelf.smaller.loadDemo([film]) }
             scene("smaller-open-\(look.rawValue)", look: look) { $0.shelf.smaller.loadDemo(ShelfDemo.smaller); $0.shelf.downloads.loadDemo([all[0]]) }
         }
         scene("smaller-closed-pdf", isClosed: true) { $0.shelf.smaller.loadDemo([report]) }
-        for (name, outcome) in [("done", done), ("left", left), ("failed", failed)] {
+        for (name, outcome) in [("done", done), ("left", left), ("several", several), ("failed", failed)] {
             scene("smaller-closed-\(name)", isClosed: true) { $0.shelf.smaller.loadDemo(justDone: outcome) }
-            for half in [true, false] { scene("smaller-\(name)\(half ? "-half" : "")", half: half) { $0.shelf.show(.smaller(outcome)) } }
+            for half in [true, false] { scene("smaller-\(name)\(half ? "-half" : "")", half: half) { $0.shelf.loadDemo(outcome) } }
         }
         scene("smaller-open-half", half: true) { $0.shelf.smaller.loadDemo([report]); $0.shelf.loadEmptyDemo() }
         let services = demoServices()

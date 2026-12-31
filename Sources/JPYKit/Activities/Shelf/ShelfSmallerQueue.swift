@@ -23,15 +23,19 @@ final class ShelfSmallerQueue {
             var trouble: ShelfSmaller.Trouble
         }
 
-        var made = 0
+        /// Names of the new files.
+        var made: [String] = []
         var before: Int64 = 0
         var after: Int64 = 0
         var left: [Left] = []
 
         var text: String {
             if left.isEmpty { return "\(Self.size(before)), now \(Self.size(after))" }
-            return left.count == 1 && made == 0 ? left[0].trouble.text : "\(left.count) of \(left.count + made) left as they are"
+            return total == 1 ? left[0].trouble.text : "\(left.count) of \(total) left as \(left.count == 1 ? "it is" : "they are")"
         }
+        var name: String { total == 1 ? made.first ?? left[0].name : "\(total) files" }
+        var symbol: String { !left.isEmpty ? isProblem ? "exclamationmark.triangle.fill" : "equal.circle.fill" : "checkmark.circle.fill" }
+        private var total: Int { made.count + left.count }
         /// Which file it was and why.
         var details: String { left.isEmpty ? text : left.prefix(5).map { "\($0.name): \($0.trouble.text)" }.joined(separator: "\n") }
         var isProblem: Bool { left.contains(where: \.trouble.isProblem) }
@@ -101,7 +105,7 @@ final class ShelfSmallerQueue {
         }
         switch result {
         case .success(let file):
-            outcome.made += 1
+            outcome.made.append(UntrustedText.name(file.url.lastPathComponent))
             outcome.before += file.before
             outcome.after += file.after
             onMade(file.url)
@@ -164,10 +168,10 @@ final class ShelfSmallerQueue {
         }
         guard let first = jobs.first else {
             guard let justDone else { return nil }
-            if justDone.made > 0 { return item("checkmark.circle.fill", Outcome.size(justDone.after), "Smaller, \(justDone.details)") }
-            return justDone.isProblem ? item("exclamationmark.triangle.fill", "Not done", justDone.details) : item("equal.circle.fill", "Not smaller", justDone.details)
+            if justDone.made.isEmpty { return item(justDone.symbol, justDone.isProblem ? "Not done" : "Not smaller", justDone.details) }
+            return item("checkmark.circle.fill", Outcome.size(justDone.after), "\(justDone.name), \(justDone.details)")
         }
-        let done = outcome.made + outcome.left.count, total = done + jobs.count
+        let done = outcome.made.count + outcome.left.count, total = done + jobs.count
         let what = total == 1 ? "Making \(first.name) smaller" : "Making \(total) files smaller"
         // Of several, each one that is over is progress too.
         guard let share = total == 1 ? first.percent : (done * 100 + (first.percent ?? 0)) / total else { return item(Self.symbol, first.amount, what) }

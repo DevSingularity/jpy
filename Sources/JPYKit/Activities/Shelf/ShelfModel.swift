@@ -8,7 +8,6 @@ final class ShelfModel: ActivityModel {
     enum Notice: Equatable {
         case copiedPath, zipFailed, nothingToPaste, saved, pictureFailed, animated, tooLarge
         case missed(Int)
-        case smaller(ShelfSmallerQueue.Outcome)
 
         var text: String {
             switch self {
@@ -20,7 +19,6 @@ final class ShelfModel: ActivityModel {
             case .animated: "Animations stay as they are"
             case .tooLarge: "Too large to change"
             case .missed(let count): count == 1 ? "1 file did not arrive" : "\(count) files did not arrive"
-            case .smaller(let outcome): outcome.text
             }
         }
 
@@ -28,14 +26,8 @@ final class ShelfModel: ActivityModel {
             switch self {
             case .copiedPath, .nothingToPaste, .saved, .animated: false
             case .zipFailed, .pictureFailed, .tooLarge, .missed: true
-            case .smaller(let outcome): outcome.isProblem
             }
         }
-
-        /// Which files, and why.
-        var details: String { if case .smaller(let outcome) = self { outcome.details } else { text } }
-        /// It comes long after the click, when the shelf may be closed.
-        var waitsToBeSeen: Bool { if case .smaller = self { true } else { false } }
     }
 
     let preferences: Preferences
@@ -52,6 +44,8 @@ final class ShelfModel: ActivityModel {
     /// Files on their way: promised by another app, or being zipped.
     private(set) var arriving = 0
     private(set) var notice: Notice?
+    /// What became of the files made smaller. It comes long after the click, so it waits until the shelf was open and closes again.
+    private(set) var outcome: ShelfSmallerQueue.Outcome?
     /// Where a drag is over the tile. nil without one.
     private(set) var dropZone: ShelfDropZone?
     /// The file Quick Look is showing.
@@ -104,7 +98,7 @@ final class ShelfModel: ActivityModel {
         }
         self.downloads.onArrival = { [weak self] in self?.addDownload($0) }
         self.smaller.onMade = { [weak self] in self?.add(files: [$0]) }
-        self.smaller.onEnd = { [weak self] in self?.show(.smaller($0)) }
+        self.smaller.onEnd = { [weak self] in self?.outcome = $0 }
     }
 
     /// What the person asked for and waits for comes before a download, which has its ring again right after.
@@ -155,13 +149,13 @@ final class ShelfModel: ActivityModel {
             loadIfNeeded()
             removeExpired()
             downloads.lookAgain()
-            if let notice, notice.waitsToBeSeen { show(notice) }
             lookup?.cancel()
             lookup = Task { await locateFiles() }
         } else if visibleViews == 0 {
             lookup?.cancel()
             selection = []
             removals = []
+            outcome = nil
             dropZone = nil
             if saveFailed { save() }
             sweep()
@@ -501,8 +495,13 @@ final class ShelfModel: ActivityModel {
     func makeSmaller(_ files: [URL], for purpose: ShelfSmaller.Purpose) {
         guard !isDemo else { return }
         loadIfNeeded()
+        outcome = nil
         smaller.add(files, for: purpose)
     }
+
+    func dismissOutcome() { outcome = nil }
+
+    func loadDemo(_ outcome: ShelfSmallerQueue.Outcome) { self.outcome = outcome }
 
     private func make(_ make: @escaping @Sendable (URL) -> ([URL], Notice)) {
         guard !isDemo else { return }
@@ -524,9 +523,8 @@ final class ShelfModel: ActivityModel {
     func show(_ notice: Notice) {
         self.notice = notice
         noticeTimer?.cancel()
-        guard visibleViews > 0 || !notice.waitsToBeSeen else { return }
         noticeTimer = Task {
-            try? await Task.sleep(for: .seconds(notice.waitsToBeSeen ? 8 : 4))
+            try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled { self.notice = nil }
         }
     }

@@ -7,8 +7,11 @@ struct ComingCard: View {
     var progress: Double?
     let amount: String
     let symbol: String
+    var tint = Theme.blue
     /// For VoiceOver, with the name.
     let label: String
+    var help: String?
+    let cancelTitle: String
     let cancelHelp: String
     /// nil when nothing can stop it.
     var cancel: (() -> Void)?
@@ -20,12 +23,13 @@ struct ComingCard: View {
                     Ring(progress: progress, tint: Theme.blue, lineWidth: 4).frame(width: 50, height: 50)
                     Text(amount).font(.islandCaption)
                 } else {
-                    VStack(spacing: 6) {
-                        Image(systemName: symbol).font(.islandValue).foregroundStyle(Theme.blue)
-                        Text(amount).font(.islandCaption)
+                    VStack(spacing: 4) {
+                        Image(systemName: symbol).font(.islandValue).foregroundStyle(tint)
+                        Text(amount).font(.islandCaption).multilineTextAlignment(.center).lineLimit(3)
                     }
                 }
             }
+            .padding(.horizontal, 6)
             .foregroundStyle(Theme.primary)
             .shelfPicture()
             .accessibilityElement(children: .ignore)
@@ -34,7 +38,7 @@ struct ComingCard: View {
             .overlay(alignment: .topTrailing) { if let cancel { cancelButton(cancel) } }
             Text(name).shelfName().accessibilityHidden(true)
         }
-        .help(name)
+        .help(help ?? name)
     }
 
     private func cancelButton(_ cancel: @escaping () -> Void) -> some View {
@@ -44,19 +48,24 @@ struct ComingCard: View {
         .buttonStyle(ChipStyle(radius: 10))
         .padding(4)
         .help(cancelHelp)
-        .accessibilityLabel("Cancel \(name)")
+        .accessibilityLabel("\(cancelTitle) \(name)")
     }
 }
 
 extension ComingCard {
     init(_ download: Download, cancel: @escaping () -> Void) {
         self.init(name: download.name, progress: download.fraction, amount: download.amount, symbol: "arrow.down", label: "Downloading \(download.name)",
-                  cancelHelp: "Cancel this download", cancel: download.canCancel ? cancel : nil)
+                  cancelTitle: "Cancel", cancelHelp: "Cancel this download", cancel: download.canCancel ? cancel : nil)
     }
 
     init(_ job: ShelfSmallerQueue.Job, cancel: @escaping () -> Void) {
         self.init(name: job.name, progress: job.percent.map { Double($0) / 100 }, amount: job.amount, symbol: ShelfSmallerQueue.symbol, label: "Making \(job.name) smaller",
-                  cancelHelp: "Stop, and keep only the original", cancel: cancel)
+                  cancelTitle: "Cancel", cancelHelp: "Stop, and keep only the original", cancel: cancel)
+    }
+
+    init(_ outcome: ShelfSmallerQueue.Outcome, dismiss: @escaping () -> Void) {
+        self.init(name: outcome.name, amount: outcome.text, symbol: outcome.symbol, tint: outcome.isProblem ? Theme.red : Theme.blue, label: outcome.name, help: outcome.details,
+                  cancelTitle: "Dismiss", cancelHelp: "Dismiss", cancel: dismiss)
     }
 }
 

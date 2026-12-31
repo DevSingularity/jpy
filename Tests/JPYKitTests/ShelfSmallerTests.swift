@@ -145,7 +145,7 @@ import Testing
         #expect(small.deletingLastPathComponent().path == made.path && names(in: made) == ["Film small.mp4"] && names(in: work).isEmpty)
         #expect(Double(size) < Double(before.count) / 2)
         #expect(try Data(contentsOf: source) == before, "The original is only read")
-        try await eventually("says so") { model.notice?.text == "\(ShelfSmallerQueue.Outcome.size(Int64(before.count))), now \(ShelfSmallerQueue.Outcome.size(size))" }
+        try await eventually("says so") { model.outcome?.text == "\(ShelfSmallerQueue.Outcome.size(Int64(before.count))), now \(ShelfSmallerQueue.Outcome.size(size))" }
         #expect(model.compact?.symbol == "checkmark.circle.fill" && model.compact?.progress == nil)
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first), (natural, turn) = try await track.load(.naturalSize, .preferredTransform)
         let shown = natural.applying(turn)
@@ -153,7 +153,7 @@ import Testing
         #expect(try await abs(asset.load(.duration).seconds - 2) < 0.2)
         #expect(try await AVMetadataItem.metadataItems(from: asset.load(.metadata), filteredByIdentifier: .quickTimeMetadataLocationISO6709).isEmpty, "Not where it was filmed")
         // Again, and to keep, and nothing is written over.
-        #expect(try await outcome(of: queue, [source], for: .keep).made == 1)
+        #expect(try await outcome(of: queue, [source], for: .keep).made == ["Film small 2.mp4"])
         #expect(names(in: made) == ["Film small 2.mp4", "Film small.mp4"])
         try await eventually("the tick leaves") { model.compact == nil }
         model.stop()
@@ -204,7 +204,7 @@ import Testing
             (folder.appending(path: "Empty.mp4"), .unreadable), (folder.appending(path: "Half.mov"), .unreadable), (folder.appending(path: "Never.mov"), .gone),
         ]
         let ended = try await outcome(of: queue(), expected.map(\.0))
-        #expect(ended.made == 0)
+        #expect(ended.made.isEmpty)
         for (left, (file, trouble)) in zip(ended.left, expected) { #expect(left.name == file.lastPathComponent && left.trouble == trouble, "\(left)") }
         #expect(names(in: made).isEmpty && names(in: work).isEmpty)
         #expect(ended.text == "12 of 12 left as they are" && ended.isProblem)
@@ -222,7 +222,7 @@ import Testing
     @Test func oneThatFailsDoesNotHoldUpTheNext() async throws {
         let queue = queue(), model = shelf(queue), voice = try sound("Voice.wav", seconds: 5)
         let ended = try await outcome(of: queue, [folder.appending(path: "Gone.mov"), voice, voice])
-        #expect(ended.made == 1 && ended.text == "1 of 2 left as they are" && ended.details == "Gone.mov: The file is gone", "The same one twice is one")
+        #expect(ended.made.count == 1 && ended.text == "1 of 2 left as it is" && ended.details == "Gone.mov: The file is gone", "The same one twice is one")
         #expect(model.items.map(\.name) == ["Voice small.m4a"])
     }
 
@@ -238,7 +238,7 @@ import Testing
         queue.cancel(try #require(queue.jobs.first).id)
         #expect(queue.jobs.map(\.name) == ["Short.wav"])
         try await eventually("ends") { ended != nil }
-        #expect(ended?.made == 1 && ended?.left == [] && names(in: made) == ["Short small.m4a"] && names(in: work).isEmpty)
+        #expect(ended?.made.count == 1 && ended?.left == [] && names(in: made) == ["Short small.m4a"] && names(in: work).isEmpty)
         // Everything at once, as when the shelf is taken out of jpy.
         ended = nil
         queue.add([long, short], for: .message)
@@ -319,12 +319,15 @@ import Testing
         #expect(model.compact?.text == "7%" && model.compact?.spokenText == "Making Film.mov smaller, 7%")
         queue.loadDemo()
         #expect(model.compact?.text == "42%")
-        #expect(try await outcome(of: queue, [folder.appending(path: "Gone.mov")]).isProblem)
-        model.show(.smaller(.init(made: 1, before: 10_000_000, after: 2_000_000)))
+        model.makeSmaller([folder.appending(path: "Gone.mov")], for: .message)
+        try await eventually("is over") { model.outcome?.text == "The file is gone" }
+        #expect(model.compact?.text == "Not done")
         try await eventually("the closed notch is done with it") { queue.justDone == nil }
-        #expect(model.notice?.text == "10 MB, now 2 MB", "The shelf was closed")
+        #expect(model.compact?.text == "42%" && model.outcome != nil, "The shelf was closed")
         model.setVisible(true)
-        try await eventually("seen by now") { model.notice == nil }
+        #expect(model.outcome != nil)
+        model.setVisible(false)
+        #expect(model.outcome == nil)
     }
 
     @Test func aClosedWindowLetsItFinish() async throws {
