@@ -229,6 +229,59 @@ private let today = day(2026, 10, 14)
         #expect(!model.escape())
     }
 
+    @Test func countsDownToAnEvent() {
+        let model = make()
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        add("Lisbon in 3 weeks", to: model)
+        model.newDraft()
+        model.draft?.text = "Half ty"
+        let dinner = CountdownWish(title: "🎂 Party\nfor Maya", day: today.adding(12))
+        model.add(dinner)
+        #expect(model.items.count == 2 && model.items[1].title == "Party for Maya" && model.items[1].icon == "🎂" && model.items[1].day == today.adding(12) && model.items[1].added == today)
+        #expect(model.answer.map(model.answerTitle) == "Counting down to Party for Maya")
+        #expect(model.answer.map(model.answerText)?.contains("If it moves, this date stays.") == true)
+        #expect(model.escape() && model.answer == nil && model.draft?.text == "Half ty", "What was being typed is still there")
+
+        model.add(dinner)
+        #expect(model.items.count == 2 && model.answer?.isNew == false, "Once is enough")
+        model.undoAnswer()
+        #expect(model.items.count == 2, "What was there before stays")
+        model.add(CountdownWish(title: dinner.title, day: today.adding(19), isRepeating: true))
+        #expect(model.items.count == 3 && model.answer.map(model.answerText)?.contains("not the whole series") == true)
+        model.undoAnswer()
+        #expect(model.items.count == 2 && model.answer == nil)
+        let again = make()
+        again.start()
+        #expect(again.items == model.items)
+    }
+
+    @Test func saysOnlyWhatMattersAboutAnEvent() throws {
+        let preferences = Preferences(defaults: nil)
+        let model = make(preferences)
+        model.setVisible(true)
+        defer { model.setVisible(false) }
+        let holiday = CountdownWish(title: "Christmas Day", day: day(2026, 12, 25), canMove: false)
+        preferences.values.pages = [Page(left: .countdown)]
+        model.add(holiday)
+        #expect(try model.answerText(#require(model.answer)) == "\(holiday.day.text(today: today, locale: .current)).")
+        #expect(model.items[0].icon == "gift.fill")
+        preferences.values.pages = [Page(left: .notes)]
+        #expect(try model.answerText(#require(model.answer)).contains("add Countdowns to a page"))
+        model.setVisible(false)
+        #expect(model.answer == nil && model.items.count == 1)
+    }
+
+    @Test func anEventWritesNothingOverAFileItCannotRead() throws {
+        try FileManager.default.createDirectory(at: world.folder, withIntermediateDirectories: true)
+        let url = CountdownStore(directory: world.folder).url, broken = Data(#"[{"title":"Lisbon"}]"#.utf8)
+        try broken.write(to: url)
+        let model = make()
+        model.add(CountdownWish(title: "Dinner", day: today.adding(3)))
+        #expect(model.answer == nil && model.loadError != nil && model.items.isEmpty)
+        #expect(try Data(contentsOf: url) == broken)
+    }
+
     /// Dates are typed in the Gregorian calendar, so they are never shown in another one.
     @Test(arguments: ["th_TH", "fa_IR", "ar_SA", "ja_JP@calendar=japanese"]) func datesKeepTheirCalendar(locale: String) throws {
         let text = try #require(WallDay(2027, 3, 14)).text(today: #require(WallDay(2026, 10, 14)), locale: Locale(identifier: locale))

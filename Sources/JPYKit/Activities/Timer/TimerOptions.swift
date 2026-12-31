@@ -25,7 +25,7 @@ struct TimerOptions: Codable, Equatable {
             switch self {
             case .timeLeft: "Time left"
             case .endTime: "End time"
-            case .nameAndTime: "Name of the round and time left"
+            case .nameAndTime: "Name and time left"
             }
         }
     }

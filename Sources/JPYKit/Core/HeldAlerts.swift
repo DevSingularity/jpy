@@ -98,6 +98,6 @@ extension Services {
     /// During a round, and until the offer of a break beside the camera is gone.
     var holdsAlerts: Bool {
         guard timer.options.holdsAlerts, timer.countdown.session?.isFocus == true else { return false }
-        return timer.countdown.isRunning || timer.announcesEnd
+        return timer.countdown.isRunning || timer.ended == .main
     }
 }

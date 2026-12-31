@@ -38,6 +38,7 @@ final class Services {
     /// Run once when the component is next on screen.
     var onAppear: [ActivityID: () -> Void] = [:]
     private var timerWatch: ChoiceWatch<[Bool]>?
+    private var timerEndWatch: ChoiceWatch<TimerPlace?>?
     /// Shows a component and leaves the keyboard where it is. Set by whoever owns the windows.
     var reveal: (ActivityID) -> Void = { _ in }
     private(set) lazy var alerts = HeldAlerts(canBeSeen: { [devices] in devices.canBeSeen() }) { [hud] in hud.show($0, for: $1) }
@@ -80,8 +81,10 @@ final class Services {
         self.clipboard.translator = quick.translator
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
         self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
+        self.calendar.countDown = { [weak self] in self?.countDown(to: $0) }
         guard !isDemo else { return }
-        timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd, timer.isWriting] } onChange: { [weak self] _ in self?.timerChanged() }
+        timerEndWatch = ChoiceWatch { [timer = self.timer] in timer.ended } onChange: { [weak self] in if $0 != nil { self?.timerEnded() } }
+        timerWatch = ChoiceWatch { [timer = self.timer] in [timer.isRunning, timer.announcesEnd, timer.isWriting] } onChange: { [weak self] _ in self?.leave(.timer) }
         self.shelf.smaller.onRest = { [weak self] in self?.leave(.shelf) }
     }
 
@@ -144,7 +147,7 @@ final class Services {
         case .prompter: PrompterView(model: prompter, state: state, size: size)
         case .script: ScriptView(model: script, state: state, size: size)
         case .countdown: CountdownView(model: countdown, state: state, size: size)
-        case .devices: DevicesView(model: devices, state: state, size: size)
+        case .devices: DevicesView(model: devices, state: state, size: size, mac: devices.options.showsCharging ? hardware.charging : nil)
         }
     }
 
@@ -186,6 +189,13 @@ final class Services {
         showNotes { $0.open(heading: heading, known: known) }
     }
 
+    /// Countdowns says what came of it.
+    func countDown(to wish: CountdownWish) {
+        visit(.countdown)
+        countdown.add(wish)
+        bring(.countdown)
+    }
+
     /// Brings Notes on screen, ready to type in the note that `choose` opens.
     func showNotes(_ choose: (NotesModel) -> Void) {
         visit(.notes)
@@ -196,9 +206,8 @@ final class Services {
     }
 
     /// Not in the notch, a timer has no place of its own to say that it is over.
-    private func timerChanged() {
-        if timer.announcesEnd, isVisiting(.timer) { announceTimerEnd() }
-        leave(.timer)
+    private func timerEnded() {
+        if isVisiting(.timer) { announceTimerEnd() }
     }
 
     /// Stops a component that was only here for a visit, once nothing shows it and its work is done.
@@ -210,7 +219,7 @@ final class Services {
     /// A timer still has to ring and the Mac has to stay awake after the window they were started in is closed.
     private func hasUnfinishedWork(_ activity: ActivityID) -> Bool {
         switch activity {
-        case .timer: timer.countdown.isRunning || timer.announcesEnd || timer.isWriting
+        case .timer: timer.isRunning || timer.announcesEnd || timer.isWriting
         case .tools: tools.awake.session != nil || tools.keyboard.isLocked
         case .system: system.speed.isRunning
         case .shelf: shelf.smaller.isWorking || shelf.smaller.justDone != nil

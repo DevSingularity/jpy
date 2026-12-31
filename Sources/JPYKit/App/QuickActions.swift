@@ -2,18 +2,17 @@ extension Services {
     /// Does what was typed in Search. Returns false when its component should be shown to finish the job.
     func perform(_ action: QuickAction) -> Bool {
         switch action {
-        case .timer(let seconds):
-            // The length can only change while the timer is idle.
-            timer.cancelTimer()
-            timer.mode = .timer
-            timer.setDuration(seconds)
-            timer.startTimer()
-            return true
+        // With no room left the tile shows, where one can be stopped.
+        case .timer(let seconds, let name, _): return timer.addTimer(seconds, name: name)
         case .focus(let minutes, let name):
             timer.startFocus(minutes: minutes, on: name)
             return true
-        case .stopTimer:
-            timer.cancelTimer()
+        case .timersFull: return false
+        case .stopTimer, .stopAll:
+            timer.stopAll()
+            return true
+        case .stopOne(let one):
+            timer.stop(one.place)
             return true
         case .task(let text):
             // The tile shows whether the service took it.

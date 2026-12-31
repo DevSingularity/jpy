@@ -14,6 +14,8 @@ struct DevicesOptions: Codable, Equatable {
     var closedDevice: String?
     /// Nothing shows while closed until that device runs low.
     var closedOnlyWhenLow = false
+    /// A row for this Mac while its battery charges.
+    var showsCharging = true
 }
 
 extension DevicesOptions {

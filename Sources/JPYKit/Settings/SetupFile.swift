@@ -63,7 +63,7 @@ struct SetupFile {
         "windowsOptions.layouts": .list, "windowsOptions.gap": .within(0...32), "windowsOptions.cyclesSizes": .any,
         "prompterOptions.textSize": .any, "prompterOptions.columnWidth": .any, "prompterOptions.lineSpacing": .any, "prompterOptions.highlight": .any,
         "prompterOptions.isMirrored": .any, "prompterOptions.countdown": .oneOf(PrompterOptions.countdowns), "prompterOptions.pausesOnHover": .any, "prompterOptions.usesClicker": .any, "prompterOptions.stopsAfterParts": .any,
-        "devicesOptions.warnBelow": .oneOf(DevicesOptions.warnings), "devicesOptions.announcesHeadphones": .any, "devicesOptions.closedOnlyWhenLow": .any,
+        "devicesOptions.warnBelow": .oneOf(DevicesOptions.warnings), "devicesOptions.announcesHeadphones": .any, "devicesOptions.closedOnlyWhenLow": .any, "devicesOptions.showsCharging": .any,
         "appearanceOptions.colours": .any, "appearanceOptions.accent": .any, "appearanceOptions.ownColours": .any, "appearanceOptions.letters": .any,
         "appearanceOptions.isWhiteWhileClosed": .any, "appearanceOptions.surface": .any, "appearanceOptions.outline": .any,
         "countdownOptions.style": .any, "countdownOptions.hoursOnLastDay": .any, "countdownOptions.sort": .any, "countdownOptions.keepsPast": .any, "countdownOptions.page": .any, "countdownOptions.remindsDayBefore": .any,

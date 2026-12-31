@@ -82,6 +82,22 @@ import Testing
         #expect(note(early) != note(late), "A long name leaves room for the time")
     }
 
+    @MainActor @Test func onlyALaterDayCanBeCountedDownTo() async throws {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: Date())
+        func on(_ days: Int, _ hour: Int = 9) -> Date { calendar.date(bySettingHour: hour, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: days, to: today)!)! }
+        let later = event("Dinner", on(3, 23), on(4, 1), repeating: true), whole = event("Fair", on(5, 0), on(6, 0), allDay: true)
+        let model = CalendarModel(preferences: Preferences(defaults: nil), reader: CountingReader(events: [later, whole]))
+        var wishes: [CountdownWish] = []
+        model.countDown = { wishes.append($0) }
+        #expect([event("Now", on(0, 23), on(1, 1)), event("Old", on(-1), on(-1, 10)), event("Trip", on(-1, 0), on(2, 0), allDay: true)].allSatisfy { !model.canCountDown(to: $0) })
+        for found in [later, whole] {
+            #expect(model.canCountDown(to: found))
+            model.startCountdown(to: found)
+        }
+        let first = WallDay(today, in: calendar.timeZone)
+        #expect(wishes == [CountdownWish(title: "Dinner", day: first.adding(3), isRepeating: true), CountdownWish(title: "Fair", day: first.adding(5))])
+    }
+
     @Test func stripCrossesDaylightSaving() {
         // Clocks go forward on 8 March 2026 in New York.
         let days = DayStrip.days(around: at(8, 15), count: 5, calendar: calendar)
