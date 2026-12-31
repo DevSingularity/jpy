@@ -8,6 +8,8 @@ struct NotchMetrics: Equatable {
     var hasNotch: Bool
     /// A pill just below the edge. Never next to a camera.
     var isFloating = false
+    /// Only a line at the edge while there is nothing to show. Never next to a camera.
+    var tucksAway = false
     /// Decides how wide a text is.
     var letters = AppearanceOptions.Letters.rounded
 
@@ -25,12 +27,31 @@ final class NotchState {
     /// Set when one activity takes over the panel, such as from a header shortcut.
     var solo: ActivityID?
     var tall: Tall?
+    /// Counts the openings, so Search opened again while it still fades is a new one and not the old one with its text.
+    var visit = 0
+    /// What the panel had on it when it closed. It fades with that, instead of making a page nobody asked for.
+    private var left: (tall: Tall?, solo: ActivityID?) = (nil, nil)
     var isDropTarget = false
+    /// The display whose closed island has grown for a file that is near.
+    var landing: CGDirectDisplayID?
     /// The display that shows the open panel. The others keep the closed island.
     var openDisplay: CGDirectDisplayID?
     var metrics = NotchMetrics.sample
+    /// For the offer of Mirror before a call.
+    var hasFreeCamera = false
     /// Above zero while a menu, picker or share sheet must keep the panel open.
     var holds = 0
+
+    /// What is drawn, also while the panel fades away.
+    var shown: (tall: Tall?, solo: ActivityID?) { phase == .open ? (tall, solo) : left }
+
+    func close() {
+        left = (tall, solo)
+        phase = .closed
+        solo = nil
+        tall = nil
+        isDropTarget = false
+    }
 }
 
 /// Where one island hangs. The size of the notch differs per display.
@@ -38,6 +59,8 @@ final class NotchState {
 final class IslandPlace {
     let display: CGDirectDisplayID
     var metrics: NotchMetrics
+    /// Behind a full screen app, or in front of it for a call or a timer.
+    var showsOnlyAlerts = false
     @ObservationIgnored var onLayout: (NotchLayout) -> Void = { _ in }
 
     init(display: CGDirectDisplayID, metrics: NotchMetrics) {
@@ -50,6 +73,7 @@ struct ClosedOffer {
     var title: String
     var label: String
     var tint: Color
+    var width: CGFloat = 48
     var action: @MainActor () -> Void
 }
 
@@ -63,15 +87,19 @@ struct NotchLayout: Equatable {
     /// Everything sits left of the camera, so menu bar icons on the right stay free.
     var isOneSided = false
     var hasJoin = false
+    /// The button and the room around it.
+    var joinWidth: CGFloat = 60
     /// Room between the edge of the screen and a floating island. It belongs to the island, so throwing the pointer at the edge still hits.
     var lift: CGFloat = 0
 
     var isFloating: Bool { lift > 0 }
 
     static let floatingLift: CGFloat = 6
+    /// Thick enough to find. The pointer stops at the edge anyway, so it is as easy to hit as the whole island.
+    static let tuckedHeight: CGFloat = 3
     static let bubbleGap: CGFloat = 6
-    /// The button and the room around it.
-    static let joinWidth: CGFloat = 60
+    /// Fits a bar that can be read beside its number.
+    private static let levelWing: CGFloat = 96
 
     static func headerHeight(_ metrics: NotchMetrics) -> CGFloat { max(metrics.height, 32) + 6 }
 
@@ -83,28 +111,40 @@ struct NotchLayout: Equatable {
             flare: flare, radius: Theme.panelRadius, wing: 0, hasBubble: false, lift: metrics.isFloating ? floatingLift : 0)
     }
 
-    static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?, isOneSided: Bool = false, hasJoin: Bool = false) -> NotchLayout {
+    static func closed(_ metrics: NotchMetrics, items: [CompactItem], hud: HUDEvent?, isOneSided: Bool = false, hasJoin: Bool = false, joinWidth: CGFloat = 60) -> NotchLayout {
         let radius = metrics.height * (metrics.isFloating ? 0.5 : 0.42)
         func textWidth(_ text: String) -> CGFloat { Self.textWidth(text, metrics.letters) }
-        if let hud, let leading = hud.leading { return withWings(max(textWidth(leading) + 26, textWidth(hud.text) + 8), metrics, radius) }
-        if let hud { return withWings(hud.level == nil ? 40 + CGFloat(hud.text.count) * 8 : 116, metrics, radius) }
+        // A percentage goes over and under ten all day, and the whole notch would move along.
+        func steadyWidth(_ text: String) -> CGFloat { textWidth(text.hasSuffix("%") && text.filter(\.isNumber).count == 1 ? "0" + text : text) }
+        if let hud {
+            let symbol = metrics.height + (hud.leading.map { textWidth($0) - 8 } ?? 4)
+            return withWings(max(symbol, hud.level == nil ? textWidth(hud.text) : levelWing), metrics, radius)
+        }
         guard let first = items.first else {
+            if metrics.tucksAway { return NotchLayout(size: CGSize(width: metrics.notchWidth, height: tuckedHeight), flare: 0, radius: tuckedHeight / 2, wing: 0, hasBubble: false) }
             return NotchLayout(size: CGSize(width: metrics.notchWidth, height: metrics.height),
                                flare: 0, radius: metrics.isFloating ? radius : min(radius, 10), wing: 0, hasBubble: false, lift: metrics.isFloating ? floatingLift : 0)
         }
         let join = hasJoin ? joinWidth : 0
         if isOneSided {
-            return withWings(textWidth(first.text) + (hasJoin ? joinWidth - 8 : metrics.height), metrics, radius, isOneSided: true, hasJoin: hasJoin)
+            return withWings(steadyWidth(first.text) + (hasJoin ? joinWidth - 8 : metrics.height), metrics, radius, isOneSided: true, hasJoin: hasJoin, joinWidth: joinWidth)
         }
-        let wing = max(metrics.height + 4, textWidth(first.text) + join, first.leading.map { textWidth($0) } ?? 0)
-        return withWings(wing, metrics, radius, hasBubble: items.count > 1, hasJoin: hasJoin)
+        let wing = max(metrics.height + 4, steadyWidth(first.text) + join, first.leading.map { steadyWidth($0) } ?? 0)
+        return withWings(wing, metrics, radius, hasBubble: items.count > 1, hasJoin: hasJoin, joinWidth: joinWidth)
+    }
+
+    /// Room to drop a file, below the camera if there is one and a little to its sides. Lower, it would cover the tabs of the window under it.
+    static func landing(_ metrics: NotchMetrics) -> NotchLayout {
+        let flare: CGFloat = metrics.isFloating ? 0 : 8
+        return NotchLayout(size: CGSize(width: metrics.notchWidth + 64 + flare * 2, height: metrics.height + (metrics.hasNotch ? 30 : 20)), flare: flare, radius: 18, wing: 0, hasBubble: false,
+                           lift: metrics.isFloating ? floatingLift : 0)
     }
 
     private static func withWings(_ wing: CGFloat, _ metrics: NotchMetrics, _ radius: CGFloat,
-                                  hasBubble: Bool = false, isOneSided: Bool = false, hasJoin: Bool = false) -> NotchLayout {
+                                  hasBubble: Bool = false, isOneSided: Bool = false, hasJoin: Bool = false, joinWidth: CGFloat = 60) -> NotchLayout {
         let flare: CGFloat = 6
         return NotchLayout(size: CGSize(width: metrics.notchWidth + wing * (isOneSided ? 1 : 2) + flare * 2, height: metrics.height),
-                           flare: flare, radius: radius, wing: wing, hasBubble: hasBubble, isOneSided: isOneSided, hasJoin: hasJoin,
+                           flare: flare, radius: radius, wing: wing, hasBubble: hasBubble, isOneSided: isOneSided, hasJoin: hasJoin, joinWidth: joinWidth,
                            lift: metrics.isFloating ? floatingLift : 0)
     }
 
@@ -137,7 +177,7 @@ struct NotchLayout: Equatable {
     func joinFrame(on display: NotchDisplay) -> CGRect? {
         guard hasJoin else { return nil }
         let island = islandFrame(on: display), end = isOneSided ? island.minX + flare + wing : island.maxX - flare
-        return CGRect(x: end - Self.joinWidth, y: island.minY, width: Self.joinWidth, height: island.height)
+        return CGRect(x: end - joinWidth, y: island.minY, width: joinWidth, height: island.height)
     }
 }
 
@@ -147,11 +187,18 @@ extension Services {
         state.phase == .open && (place == nil || place?.display == state.openDisplay)
     }
 
+    func isLanding(at place: IslandPlace?) -> Bool {
+        guard state.phase == .closed, let landing = state.landing else { return false }
+        return place == nil || place?.display == landing
+    }
+
     func layout(at place: IslandPlace? = nil) -> NotchLayout {
         let metrics = place?.metrics ?? state.metrics
         guard !isOpen(at: place) else { return .open(metrics, isTall: state.tall != nil) }
-        let items = compactItems
-        return .closed(metrics, items: items, hud: visibleHUD, isOneSided: preferences.values.keepsRightSideFree, hasJoin: offer(in: items) != nil)
+        guard !isLanding(at: place) else { return .landing(metrics) }
+        let closed = whileClosed(at: place)
+        return .closed(metrics, items: closed.items, hud: closed.hud, isOneSided: preferences.values.keepsRightSideFree,
+                       hasJoin: closed.offer != nil, joinWidth: (closed.offer?.width ?? 48) + 12)
     }
 
     /// The button beside the camera, for what the closed island shows first.
@@ -161,7 +208,7 @@ extension Services {
         case .calendar:
             return calendar.startingCall.map { [calendar] call in
                 ClosedOffer(title: "Join", label: "Join the call", tint: Theme.red) { calendar.join(call) }
-            }
+            } ?? mirrorOffer
         case .timer:
             return timer.nextRound.map { [timer] next in
                 next.isFocus ? ClosedOffer(title: "Focus", label: "Start the next focus round", tint: Theme.orange, action: timer.startFocus)
@@ -182,11 +229,11 @@ extension Services {
     }
 
     /// What someone who reaches for the closed island wants to see. nil keeps the last page, as beside a reading that is always there.
-    func activityToOpen(onBubble: Bool = false) -> ActivityID? {
-        guard visibleHUD == nil else { return nil }
-        let items = compactItems
+    func activityToOpen(onBubble: Bool = false, at place: IslandPlace? = nil) -> ActivityID? {
+        let closed = whileClosed(at: place), items = closed.items
+        guard closed.hud == nil else { return nil }
         if onBubble { return items.dropFirst().first?.activity }
-        return items.first.flatMap { $0.needsAttention || $0.activity.isLive ? $0.activity : nil }
+        return items.first.flatMap { $0.needsAttention || $0.isLive ? $0.activity : nil }
     }
 
     /// Goes to the page with this component, or shows it alone when it is on none.

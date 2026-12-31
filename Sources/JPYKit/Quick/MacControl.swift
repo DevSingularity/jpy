@@ -36,6 +36,15 @@ enum MacControl {
         }
     }
 
+    /// What happened, and whether it worked. A disk in use stays.
+    static func ejectDisks(with access: any DiskAccess = SystemDisks()) async -> (text: String, isDone: Bool) {
+        let disks = await DiskEjector.list(access)
+        guard !disks.isEmpty else { return ("No disk to eject.", false) }
+        let busy = await DiskEjector.eject(disks, with: access).busy
+        guard busy.isEmpty else { return ("\(DiskEjector.names(busy)) in use. Close what uses it, then try again.", false) }
+        return ("Ejected \(DiskEjector.names(disks)). You can unplug now.", true)
+    }
+
     /// False when macOS does not offer it.
     static func sleep() -> Bool {
         let port = IOPMFindPowerManagement(mach_port_t(MACH_PORT_NULL))

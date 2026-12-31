@@ -2,7 +2,7 @@ import Foundation
 
 /// A kind of result in Search.
 enum QuickKind: String, Codable, CaseIterable, Identifiable {
-    case answers, apps, commands, agenda, files, links, snippets
+    case answers, apps, commands, agenda, notes, files, pictures, links, snippets, scripts, shortcuts
 
     var id: String { rawValue }
 
@@ -12,21 +12,29 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
         case .apps: "Apps"
         case .commands: "Commands"
         case .agenda: "Events and tasks"
+        case .notes: "Notes"
         case .files: "Files"
+        case .pictures: "Copied images"
         case .links: "Links"
         case .snippets: "Snippets"
+        case .scripts: "Scripts"
+        case .shortcuts: "Apple Shortcuts"
         }
     }
 
     var summary: String {
         switch self {
-        case .answers: "Sums, units, times and dates"
+        case .answers: if #available(macOS 15, *) { "Sums, units, currencies, times, dates, and words after define, translate or qr" } else { "Sums, units, currencies, times, dates, and words after define or qr" }
         case .apps: "Everything in your Applications folders"
         case .commands: "Windows, components, timer 10, task call Sam"
         case .agenda: "Calendar for today and tomorrow, and tasks due today"
+        case .notes: "By the words in them"
         case .files: "By name, from your home folder"
+        case .pictures: "By the words in them, from your clipboard history"
         case .links: "Web searches and addresses you saved below"
         case .snippets: "Text you saved below"
+        case .scripts: "From the folders you add below"
+        case .shortcuts: "By name, from the Shortcuts app"
         }
     }
 
@@ -36,9 +44,13 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
         case .apps: "square.grid.2x2"
         case .commands: "command"
         case .agenda: "calendar"
+        case .notes: "note.text"
         case .files: "doc"
+        case .pictures: "photo"
         case .links: "link"
         case .snippets: "text.quote"
+        case .scripts: "terminal"
+        case .shortcuts: AppleShortcut.symbol
         }
     }
 }
@@ -52,6 +64,12 @@ struct QuickOptions: Codable, Equatable {
     var keepsOrder = false
     /// Before typing. Off keeps habits private while sharing a screen.
     var showsRecent = true
+    /// A date or an address copied just now gets a row of its own.
+    var offersCopied = true
+    /// Nothing is looked for until somebody adds one.
+    var scriptFolders: [String] = []
+    /// A language of macOS, such as "de". nil is the other language of this Mac.
+    var translatesInto: String?
 
     var shown: [QuickKind] { order.filter { !hidden.contains($0) } }
 
@@ -72,6 +90,9 @@ extension QuickOptions {
         hidden = Set(kinds(.hidden))
         if hidden.count == QuickKind.allCases.count { hidden = [] }
         keepsOrder = (try? values.decode(Bool.self, forKey: .keepsOrder)) ?? false
+        offersCopied = (try? values.decode(Bool.self, forKey: .offersCopied)) ?? true
+        scriptFolders = (try? values.decode([String].self, forKey: .scriptFolders)) ?? []
+        translatesInto = try? values.decode(String.self, forKey: .translatesInto)
         showsRecent = (try? values.decode(Bool.self, forKey: .showsRecent)) ?? true
     }
 }

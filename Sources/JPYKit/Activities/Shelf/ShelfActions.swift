@@ -18,6 +18,8 @@ final class ShelfActions: NSObject {
     private struct Holder { weak var state: NotchState? }
     private var picker: NSSharingServicePicker?
     private var draggedOut: Set<UUID> = []
+    private var dragBegan = ShelfArrivals.now
+    private var offered = NSDragOperation.copy
 
     init(model: ShelfModel) { self.model = model }
 
@@ -153,6 +155,8 @@ final class ShelfActions: NSObject {
             return dragItem
         }
         draggedOut = Set(items.map(\.id))
+        dragBegan = ShelfArrivals.now
+        offered = model.operations(for: items)
         let session = view.beginDraggingSession(with: dragged, event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
     }
@@ -204,6 +208,16 @@ final class ShelfActions: NSObject {
             parent.submenu = kinds
             menu.addItem(parent)
         }
+        let large = items.compactMap { $0.file?.url }.filter(ShelfSmaller.canChange)
+        if !large.isEmpty {
+            let purposes = NSMenu()
+            for purpose in ShelfSmaller.Purpose.allCases {
+                purposes.addItem(ActionMenuItem(title: purpose.title) { [self] in model.makeSmaller(large, for: purpose) })
+            }
+            let parent = NSMenuItem(title: "Make smaller", action: nil, keyEquivalent: "")
+            parent.submenu = purposes
+            menu.addItem(parent)
+        }
         add("AirDrop", isEnabled: !items.isEmpty) { [self] in airDrop(model.usableSelection) }
         add("Share…", isEnabled: !items.isEmpty) { [self, weak view] in share(from: view) }
         menu.addItem(.separator())
@@ -213,18 +227,18 @@ final class ShelfActions: NSObject {
 }
 
 extension ShelfActions: NSDraggingSource {
-    /// Copy only, so Finder never moves the original.
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .outsideApplication ? .copy : []
+        context == .outsideApplication ? offered : []
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         // Empty when the drop was refused or cancelled.
-        if !operation.isEmpty { model.draggedOut(draggedOut) }
+        if !operation.isEmpty { model.draggedOut(draggedOut, operation: operation, asksFirst: ClickedApp.asksAboutCopies(at: screenPoint), since: dragBegan) }
         draggedOut = []
     }
 
-    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
+    /// Option copies and Command moves, unless there is only one answer. Then a key held by chance must not refuse the drop.
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { offered == .copy }
 }
 
 extension ShelfActions: NSMenuDelegate {

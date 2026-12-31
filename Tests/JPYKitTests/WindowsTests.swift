@@ -1,5 +1,4 @@
-import CoreGraphics
-import Foundation
+import AppKit
 import Testing
 @testable import JPYKit
 
@@ -101,6 +100,31 @@ import Testing
         #expect(WindowGeometry.layout(of: CGRect(x: 40, y: 80, width: 750, height: 700), on: laptop) == nil)
     }
 
+    @Test func besideTheFrontWindowGoesTheOneBehindIt() {
+        let displays = [laptop, left], front = ListedWindow(pid: 1, frame: CGRect(x: 40, y: 80, width: 900, height: 700))
+        let palette = ListedWindow(pid: 1, frame: CGRect(x: 60, y: 90, width: 180, height: 400)), elsewhere = ListedWindow(pid: 2, frame: left.usable)
+        let browser = ListedWindow(pid: 3, frame: CGRect(x: 100, y: 60, width: 1200, height: 800)), second = ListedWindow(pid: 1, frame: CGRect(x: 0, y: 38, width: 700, height: 600))
+        #expect(ListedWindow.behind(front, in: [palette, front, elsewhere, browser, second], display: 0, of: displays) == [browser, second])
+        #expect(ListedWindow.behind(front, in: [front, front], display: 0, of: displays) == [front], "Two windows in the same place are still two.")
+        #expect(ListedWindow.behind(front, in: [front], display: 0, of: displays).isEmpty)
+    }
+
+    @Test func sideBySideAgainSwaps() {
+        let half = WindowGeometry.place(WindowAction.leftHalf.unitRect!, in: laptop.usable, gap: 8), other = WindowGeometry.place(WindowAction.rightHalf.unitRect!, in: laptop.usable, gap: 8)
+        #expect(WindowGeometry.sides(front: laptop.usable, other: half, on: laptop, gap: 8) == (.leftHalf, .rightHalf))
+        #expect(WindowGeometry.sides(front: half, other: other, on: laptop, gap: 8) == (.rightHalf, .leftHalf))
+        #expect(WindowGeometry.sides(front: other, other: half, on: laptop, gap: 8) == (.leftHalf, .rightHalf))
+    }
+
+    @Test func sideBySideSwapsWindowsThatKeepTheirSize() {
+        let settings = CGRect(x: 0, y: 38, width: 715, height: 600), wide = CGRect(x: 612, y: 38, width: 900, height: 874)
+        #expect(WindowGeometry.sides(front: settings, other: wide, on: laptop) == (.rightHalf, .leftHalf))
+        let swapped = CGRect(x: 797, y: 38, width: 715, height: 600), left = CGRect(x: 0, y: 38, width: 900, height: 874)
+        #expect(WindowGeometry.sides(front: left, other: swapped, on: laptop) == (.rightHalf, .leftHalf))
+        #expect(WindowGeometry.sides(front: laptop.usable, other: wide, on: laptop) == (.leftHalf, .rightHalf), "Fills the display")
+        #expect(WindowGeometry.sides(front: CGRect(x: 40, y: 80, width: 600, height: 500), other: wide, on: laptop) == (.leftHalf, .rightHalf), "Never placed")
+    }
+
     @Test func stubbornWindowsKeepTheirEdge() {
         let right = WindowGeometry.place(WindowAction.rightHalf.unitRect!, in: laptop.usable)
         #expect(WindowGeometry.origin(for: CGSize(width: 900, height: 874), wanted: right, in: laptop.usable) == CGPoint(x: 612, y: 38))
@@ -129,8 +153,12 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
     var performed: [WindowAction] = []
     var failure: WindowFailure?
 
-    func hasAccess() -> Bool { access }
-    func requestAccess() { requests += 1 }
+    /// Apps left out while others were chosen.
+    var refused: Set<String> = []
+    var requested: [String?] = []
+
+    func hasAccess(to app: WindowsModel.Target?) -> Bool { access && app.map { !refused.contains($0.name) } != false }
+    func requestAccess(to app: WindowsModel.Target?) { requests += 1; requested.append(app?.name) }
     var gaps: [CGFloat] = []
     var cycled: [Bool] = []
 
@@ -213,9 +241,12 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
     private let control = FakeWindows()
 
     private let preferences = Preferences(defaults: nil)
+    private let news = NotificationCenter()
 
     private func makeModel(front: WindowsModel.Target? = .init(pid: 42, name: "Editor", path: nil)) -> WindowsModel {
-        WindowsModel(control: control, frontApp: { front }, preferences: preferences)
+        WindowsModel(control: control, frontApp: { front }, preferences: preferences,
+                     // Its own, because apps come to the front on this Mac while the tests run.
+                     news: (news, news))
     }
 
     @Test func onlyShortcutsCycleAndTheGapIsUsed() async {
@@ -230,6 +261,19 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
         await model.settle()
         model.setVisible(false)
         #expect(control.cycled == [false, true, false] && control.gaps == [12])
+    }
+
+    @Test func looksAgainWhenAnotherAppComesToTheFront() async throws {
+        let model = makeModel()
+        model.setVisible(true)
+        await model.settle()
+        #expect(control.gaps.count == 1)
+        news.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        try await eventually("looks again") { control.gaps.count == 2 }
+        model.setVisible(false)
+        news.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        await model.settle()
+        #expect(control.gaps.count == 2)
     }
 
     @Test func movesAndReportsTheLayout() async {
@@ -250,6 +294,28 @@ private final class FakeWindows: WindowControl, @unchecked Sendable {
         #expect(!model.hasAsked)
         model.requestAccess()
         #expect(control.requests == 1 && model.hasAsked)
+    }
+
+    @Test func saysWhichAppWasLeftOut() async {
+        control.refused = ["Notes"]
+        let model = makeModel(front: .init(pid: 7, name: "Notes"))
+        #expect(!model.performShortcut(.fill))
+        #expect(control.performed.isEmpty && model.refusedApp?.name == "Notes" && !model.hasAccess && !model.hasAsked)
+        model.requestAccess()
+        #expect(control.requested == ["Notes"] && model.hasAsked)
+        control.refused = []
+        #expect(model.performShortcut(.fill))
+        await model.settle()
+        #expect(control.performed == [.fill] && model.refusedApp == nil)
+    }
+
+    /// macOS said yes before, and the app said no.
+    @Test func anAppThatRefusesIsNotAMissingWindow() async {
+        control.failure = .noAccess
+        let model = makeModel(front: .init(pid: 7, name: "Notes"))
+        #expect(model.perform(.fill))
+        await model.settle()
+        #expect(!model.hasAccess && model.refusedApp?.name == "Notes")
     }
 
     @Test func saysWhyAWindowStayed() async {

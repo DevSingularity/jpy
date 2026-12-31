@@ -8,6 +8,30 @@ import Testing
     @Test(arguments: ActivityID.allCases, AppearanceOptions.Letters.allCases) func everyComponentFitsItsTile(activity: ActivityID, letters: AppearanceOptions.Letters) {
         let services = Screen.demoServices()
         services.preferences.values.appearanceOptions.letters = letters
+        expectFit(services, activity)
+    }
+
+    @Test(arguments: AppearanceOptions.Letters.allCases) func projectsAndAUsedUpLimitFitToo(letters: AppearanceOptions.Letters) {
+        let services = Screen.demoServices()
+        services.preferences.values.appearanceOptions.letters = letters
+        services.agents.showDemoReached()
+        for tool in AgentTool.allCases {
+            services.preferences.values.agentsOptions.moveFirst(tool)
+            for chart in AgentsOptions.Chart.allCases {
+                services.preferences.values.agentsOptions.chart = chart
+                expectFit(services, .agents)
+            }
+        }
+    }
+
+    @Test func severalAccountsWithLongNamesFit() {
+        let services = Screen.demoServices()
+        services.agents.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"])
+        #expect(services.agents.options.sources.count == 4)
+        expectFit(services, .agents)
+    }
+
+    private func expectFit(_ services: Services, _ activity: ActivityID) {
         for (size, width) in [(ActivitySize.half, Theme.halfWidth), (.full, Theme.fullWidth)] {
             // The script lays its lines out for the tile once it is on screen.
             services.prompter.breakLines(isFull: size == .full)
@@ -16,6 +40,24 @@ import Testing
             let height = NSHostingController(rootView: view.fixedSize(horizontal: false, vertical: true)).sizeThatFits(in: tile).height
             #expect(taken.width < width + 0.5, "\(activity) in \(size)")
             #expect(max(taken.height, height) < tile.height + 0.5, "\(activity) in \(size)")
+        }
+    }
+
+    @Test(arguments: AppearanceOptions.Letters.allCases) func anOpenedEventFitsHalfAPage(letters: AppearanceOptions.Letters) {
+        let services = Screen.demoServices()
+        services.preferences.values.appearanceOptions.letters = letters
+        services.calendar.showDemoEvent()
+        let tile = CGSize(width: Theme.halfWidth, height: Theme.contentHeight)
+        #expect(NSHostingController(rootView: services.view(for: .calendar, size: .half)).sizeThatFits(in: tile).width < tile.width + 0.5)
+    }
+
+    @Test func anEventOpensItsNote() throws {
+        let services = Screen.demoServices(), event = try #require(services.calendar.agenda()?.first?.events.first { $0.title == "Design review" })
+        services.preferences.values.pages = [Page(left: .calendar, right: nil), Page(left: .notes, right: nil)]
+        for _ in 0..<2 {
+            services.state.pageIndex = 0
+            services.calendar.startNote(for: event, locale: Locale(identifier: "en_GB"))
+            #expect(services.currentPage.left == .notes && services.notes.text == "Design review, 11 March 2026\n" && services.notes.notes.count == 4)
         }
     }
 

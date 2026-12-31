@@ -10,15 +10,22 @@ struct PanelView: View {
     var isRehearsal = false
 
     private var state: NotchState { services.state }
+    private var shown: (tall: NotchState.Tall?, solo: ActivityID?) { state.shown }
 
-    /// The old content leaves before the new one is readable, so the two never show through each other.
-    private static let swap = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.06)))
+    @State private var lastPage: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The old content leaves before the new one is readable, so the two never lie on top of each other, and soon enough that the panel never goes black.
+    private static let swap = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.04)), removal: .opacity.animation(.easeOut(duration: 0.07)))
+
+    /// Pages lie side by side, so the next one comes a little from its own side. It is there at once: the tiles stand in the same places, and fading them looks like a blink.
+    private var side: CGFloat { reduceMotion ? 0 : CGFloat((state.pageIndex - (lastPage ?? state.pageIndex)).signum()) * 12 }
 
     var body: some View {
         VStack(spacing: 0) {
             header.frame(height: NotchLayout.headerHeight(metrics))
             content
-                .frame(width: Theme.fullWidth, height: state.tall == nil ? Theme.contentHeight : Theme.tallContentHeight, alignment: .top)
+                .frame(width: Theme.fullWidth, height: shown.tall == nil ? Theme.contentHeight : Theme.tallContentHeight, alignment: .top)
         }
         .frame(width: Theme.panelWidth)
         .foregroundStyle(Theme.primary)
@@ -28,7 +35,7 @@ struct PanelView: View {
         HStack(spacing: 0) {
             HStack(spacing: 2) {
                 ForEach(Array(services.preferences.values.pages.enumerated()), id: \.element.id) { index, page in
-                    PageTab(page: page, isCompact: services.preferences.values.pages.count > 4, isSelected: state.solo == nil && state.tall == nil && page == services.currentPage) {
+                    PageTab(page: page, isCompact: services.preferences.values.pages.count > 4, isSelected: shown.solo == nil && shown.tall == nil && page == services.currentPage) {
                         services.select(page: index)
                     }
                 }
@@ -38,11 +45,14 @@ struct PanelView: View {
             Color.clear.frame(width: metrics.hasNotch ? metrics.notchWidth : 0)
             HStack(spacing: 2) {
                 ForEach(services.preferences.values.pinned) { activity in
-                    IconButton(symbol: activity.outline, label: activity.title, tint: activity == state.solo ? activity.tint : Theme.secondary,
-                               isSelected: activity == state.solo && state.tall == nil) {
-                        state.solo = activity == state.solo && state.tall == nil ? nil : activity
+                    let isShown = activity == shown.solo && shown.tall == nil
+                    IconButton(symbol: activity.outline, label: activity.title, tint: isShown ? activity.tint : Theme.secondary) {
+                        state.solo = isShown ? nil : activity
                         state.tall = nil
                     }
+                    // Marked like the page tabs, which answer the same question.
+                    .background(isShown ? Theme.raisedHover : .clear, in: .circle)
+                    .accessibilityAddTraits(isShown ? .isSelected : [])
                 }
                 if let activity = fullActivity {
                     IconButton(symbol: "macwindow", label: "Open \(activity.title) in a window") { openWindow(activity) }
@@ -60,8 +70,8 @@ struct PanelView: View {
 
     /// The component that has the panel to itself.
     private var fullActivity: ActivityID? {
-        guard state.tall == nil else { return nil }
-        return state.solo ?? (services.currentPage.right == nil ? services.currentPage.left : nil)
+        guard shown.tall == nil else { return nil }
+        return shown.solo ?? (services.currentPage.right == nil ? services.currentPage.left : nil)
     }
 
     private func openWindow(_ activity: ActivityID) {
@@ -72,20 +82,26 @@ struct PanelView: View {
     @ViewBuilder
     private var content: some View {
         let paster = Paster(preferences: services.preferences, dismiss: close)
-        if state.tall == .quick {
-            QuickView(model: services.quick, paster: paster).transition(Self.swap)
-        } else if state.tall == .clipboard {
-            ClipboardBrowser(model: services.clipboard, paster: paster).transition(Self.swap)
-        } else if let solo = state.solo {
+        if shown.tall == .quick {
+            QuickView(model: services.quick, paster: paster).id(state.visit).transition(Self.swap)
+        } else if shown.tall == .clipboard {
+            ClipboardBrowser(model: services.clipboard, paster: paster).id(state.visit).transition(Self.swap)
+        } else if let solo = shown.solo {
             host(solo, .full).id(solo).transition(Self.swap)
         } else {
             let page = services.currentPage
-            HStack(spacing: Theme.gap) {
-                host(page.left, page.right == nil ? .full : .half)
-                if let right = page.right { host(right, .half) }
+            // The stack stays while pages turn, and only comes and goes with Search or a single component.
+            ZStack {
+                HStack(spacing: Theme.gap) {
+                    host(page.left, page.right == nil ? .full : .half)
+                    if let right = page.right { host(right, .half) }
+                }
+                .modifier(SlideIn(from: side))
+                .id(page.id)
+                .transition(.identity)
             }
-            .id(page.id)
             .transition(Self.swap)
+            .onChange(of: state.pageIndex, initial: true) { lastPage = state.pageIndex }
         }
     }
 
@@ -110,6 +126,17 @@ struct PanelView: View {
     }
 }
 
+/// A transition would not do: the side is known only until the new page is there, and a transition follows what it becomes.
+private struct SlideIn: ViewModifier {
+    @State private var x: CGFloat
+
+    init(from x: CGFloat) { _x = State(initialValue: x) }
+
+    func body(content: Content) -> some View {
+        content.offset(x: x).onAppear { withAnimation(.smooth(duration: 0.3)) { x = 0 } }
+    }
+}
+
 extension ActivityID {
     /// As light as the other buttons of the header.
     var outline: String { symbol.replacingOccurrences(of: ".fill", with: "") }
@@ -117,7 +144,7 @@ extension ActivityID {
 
 private struct PageTab: View {
     let page: Page
-    /// Unselected tabs shrink to one dot per page when there are many.
+    /// With many pages the others stack their two symbols, so each one can still be recognised.
     let isCompact: Bool
     let isSelected: Bool
     let action: () -> Void
@@ -126,29 +153,34 @@ private struct PageTab: View {
     private var activities: [ActivityID] { [page.left, page.right].compactMap { $0 } }
     private var label: String { activities.map(\.title).joined(separator: " and ") }
 
+    @ViewBuilder private var symbols: some View {
+        if isCompact, !isSelected {
+            let isPair = activities.count > 1
+            VStack(spacing: 2) { ForEach(activities) { symbol($0, width: isPair ? 12 : 14, height: isPair ? 10 : 12) } }
+                .frame(minWidth: 16, maxWidth: 26)
+        } else {
+            HStack(spacing: 3) { ForEach(activities) { symbol($0, width: 14, height: 12) } }.padding(.horizontal, 6)
+        }
+    }
+
+    /// One box for all, because symbols of one font size differ by half in width.
+    private func symbol(_ activity: ActivityID, width: CGFloat, height: CGFloat) -> some View {
+        Image(systemName: activity.symbol)
+            .resizable()
+            .scaledToFit()
+            .symbolRenderingMode(.monochrome)
+            .fontWeight(.semibold)
+            .foregroundStyle(isSelected ? activity.tint : hovering ? Theme.primary : Theme.secondary)
+            .frame(width: width, height: height)
+    }
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 3) {
-                if isCompact, !isSelected {
-                    // Up to seven of them share the room left of the camera.
-                    Circle().fill(hovering ? Theme.primary : Theme.tertiary).frame(width: 6, height: 6).frame(minWidth: 16, maxWidth: 24)
-                } else {
-                    ForEach(activities) { activity in
-                        // One box for all, because symbols of one font size differ by half in width.
-                        Image(systemName: activity.symbol)
-                            .resizable()
-                            .scaledToFit()
-                            .symbolRenderingMode(.monochrome)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(isSelected ? activity.tint : Theme.secondary)
-                            .frame(width: 14, height: 12)
-                    }
-                }
-            }
-            .padding(.horizontal, isCompact && !isSelected ? 0 : 6)
-            .frame(height: 26)
-            .background(isSelected || (hovering && !isCompact) ? Theme.raisedHover : .clear, in: .capsule)
-            .contentShape([.interaction, .focusEffect], .capsule)
+            symbols
+                .frame(minWidth: isSelected && activities.count == 1 ? 28 : nil)
+                .frame(height: 28)
+                .background(isSelected || hovering ? Theme.raisedHover : .clear, in: .capsule)
+                .contentShape([.interaction, .focusEffect], .capsule)
         }
         .buttonStyle(BareButtonStyle())
         .onHover { hovering = $0 }

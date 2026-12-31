@@ -11,7 +11,7 @@ struct WallDay: Hashable, Comparable {
 
     /// nil for a day that does not exist, such as 30 February.
     init?(_ year: Int, _ month: Int, _ day: Int) {
-        guard (1...9999).contains(year), (1...31).contains(day), DateComponents(calendar: Self.utc, year: year, month: month, day: day).isValidDate else { return nil }
+        guard (1...9999).contains(year), (1...12).contains(month), (1...31).contains(day), DateComponents(calendar: Self.utc, year: year, month: month, day: day).isValidDate else { return nil }
         (self.year, self.month, self.day) = (year, month, day)
     }
 

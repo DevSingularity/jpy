@@ -15,6 +15,23 @@ protocol EventReading: Sendable {
 /// Keeps EventKit off the main thread and hands out plain values.
 actor EventReader: EventReading {
     private lazy var store = EKEventStore()
+    private let status: @Sendable () -> EKAuthorizationStatus
+    private var known: EKAuthorizationStatus?
+
+    init(status: @escaping @Sendable () -> EKAuthorizationStatus = { EKEventStore.authorizationStatus(for: .event) }) { self.status = status }
+
+    /// True once after the answer about access became another one, such as in System Settings after a refusal.
+    func accessChanged() -> Bool {
+        let now = status()
+        defer { known = now }
+        return known != nil && known != now
+    }
+
+    /// A store made before access was given can stay empty until jpy starts again, so it starts over.
+    var current: EKEventStore {
+        if accessChanged() { store.reset() }
+        return store
+    }
 
     enum Failure: LocalizedError {
         case noCalendar
@@ -22,13 +39,16 @@ actor EventReader: EventReading {
     }
 
     func access() -> CalendarAccess {
-        switch EKEventStore.authorizationStatus(for: .event) {
-        case .notDetermined: .notAsked
-        case .restricted: .restricted
-        case .denied: .denied
-        case .writeOnly: .writeOnly
-        case .fullAccess: .granted
-        @unknown default: .denied
+        let now = status()
+        // The first answer is remembered here, because nothing else is asked without access.
+        if known == nil { known = now }
+        switch now {
+        case .notDetermined: return .notAsked
+        case .restricted: return .restricted
+        case .denied: return .denied
+        case .writeOnly: return .writeOnly
+        case .fullAccess: return .granted
+        @unknown default: return .denied
         }
     }
 
@@ -36,10 +56,11 @@ actor EventReader: EventReading {
         // Declining is not an error, and the caller reads the resulting status either way.
         _ = try? await store.requestFullAccessToEvents()
         store.reset()
+        known = status()
     }
 
     func calendars() -> CalendarList {
-        let sources = store.calendars(for: .event)
+        let store = current, sources = store.calendars(for: .event)
             .map {
                 CalendarSource(id: $0.calendarIdentifier, title: $0.title, account: Self.account(of: $0), color: Self.color(of: $0),
                                isWritable: $0.allowsContentModifications)
@@ -49,6 +70,7 @@ actor EventReader: EventReading {
     }
 
     func events(in interval: DateInterval) -> [CalendarEvent] {
+        let store = current
         let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: nil)
         return store.events(matching: predicate).compactMap(Self.event)
     }
@@ -89,6 +111,7 @@ actor EventReader: EventReading {
     }
 
     func add(_ new: NewEvent, to calendarID: String?) throws {
+        let store = current
         let chosen = calendarID.flatMap(store.calendar(withIdentifier:)).flatMap { $0.allowsContentModifications ? $0 : nil }
         guard let calendar = chosen ?? store.defaultCalendarForNewEvents else { throw Failure.noCalendar }
         let event = EKEvent(eventStore: store)
@@ -97,7 +120,11 @@ actor EventReader: EventReading {
         event.isAllDay = new.isAllDay
         event.startDate = new.start
         event.endDate = new.end
-        try store.save(event, span: .thisEvent, commit: true)
+        do { try store.save(event, span: .thisEvent, commit: true) } catch {
+            // An event that failed stays in the store and would go along with the next one.
+            store.reset()
+            throw error
+        }
     }
 
     func syncAccounts() { store.refreshSourcesIfNecessary() }

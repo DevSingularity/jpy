@@ -93,20 +93,42 @@ struct AgentSessionsTests {
     }
 
     @Test func logsAndHooksShareOneList() {
-        func run(_ id: String, _ tool: AgentTool, quiet: Bool = false) -> AgentRun {
-            AgentRun(id: id, tool: tool, project: "logged", turn: AgentTurn(quiet ? .answered(nil) : .began, at: start), lastWrite: start)
+        func run(_ session: String, _ source: AgentSource, quiet: Bool = false) -> AgentRun {
+            AgentRun(id: "log of \(session)", source: source, project: "logged", turn: AgentTurn(quiet ? .answered(nil) : .began, at: start), lastWrite: start, session: session)
         }
         var sessions = AgentSessions()
         _ = sessions.apply(event(.prompt, "both"), now: start)
         _ = sessions.apply(event(.permission, "both"), now: start + 9)
         _ = sessions.apply(event(.permission, "early"), now: start + 8)
         _ = sessions.apply(event(.stop, "old"), now: start - 7_200)
-        let runs = [run("/p/work/both", .claude), run("both", .codex), run("/p/work/logged", .claude, quiet: true)]
+        let runs = [run("both", .claude), run("both", .codex), run("logged", .claude, quiet: true)]
         let rows = AgentRow.list(runs, live: Array(sessions.all.values), at: start + 30)
-        #expect(rows.map(\.id.session) == ["early", "both", "both", "logged"])
-        #expect(rows.map(\.id.tool) == [.claude, .claude, .codex, .claude])
-        #expect(rows.map(\.state) == [.waiting, .waiting, .working, .quiet] && rows.map(\.isLive) == [true, true, false, false])
+        #expect(rows.map(\.id.session) == ["early", "both", "both", "logged", "old"])
+        #expect(rows.map(\.id.tool) == [.claude, .claude, .codex, .claude, .claude])
+        #expect(rows.map(\.state) == [.waiting, .waiting, .working, .quiet, .done] && rows.map(\.isLive) == [true, true, false, false, true])
         #expect(AgentRow.list(runs, live: [], at: start + 30).map(\.state) == [.working, .working, .quiet])
+    }
+
+    /// Logs know the login, where a session began and how to go on. Hooks know what it does now.
+    @Test func aLiveSessionKeepsWhatItsLogKnows() {
+        let work = AgentSource(tool: .codex, folder: "/Users/a/.codex-work"), session = "0199a1b2-aaaa-7bbb-8ccc-123456789abc"
+        let run = AgentRun(id: "9f3c", source: work, turn: AgentTurn(.answered(nil), at: start), lastWrite: start, folder: "/work/start", session: session)
+        var copied = run
+        (copied.lastWrite, copied.turn) = (start - 50, AgentTurn(.answered(nil), at: start - 50))
+        let logged = AgentRow.list([copied, run], live: [], at: start + 90)
+        #expect(logged.map(\.since) == [start] && logged[0].resumeCommand?.hasSuffix("codex resume \(session)") == true)
+        var sessions = AgentSessions()
+        _ = sessions.apply(event(.stop, session, tool: .codex, folder: "/work/start/deeper"), now: start + 80)
+        let live = AgentRow.list([run], live: Array(sessions.all.values), at: start + 90)
+        #expect(live.map(\.state) == [.done] && live[0].source == work && live[0].folder == "/work/start")
+        #expect(live[0].resumeCommand == nil, "it is still open in a terminal")
+        for folder in ["", "relative", "/work/a\nb"] {
+            var odd = AgentSessions()
+            var event = event(.prompt)
+            event.folder = folder
+            _ = odd.apply(event, now: start)
+            #expect(AgentRow.list([], live: Array(odd.all.values), at: start)[0].folder == nil)
+        }
     }
 
     @Test func endedAndForgottenSessionsLeave() {

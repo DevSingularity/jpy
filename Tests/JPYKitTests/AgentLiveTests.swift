@@ -21,7 +21,7 @@ struct AgentLiveTests {
             var around = AgentLive.Surroundings()
             around.frontApp = { [unowned self] in front }
             around.appOf = { _ in 42 }
-            around.show = { [unowned self] _ in shown += 1 }
+            around.show = { [unowned self] _ in shown += 1; return shown == 1 }
             around.playSound = { [unowned self] in sounds += 1 }
             live = AgentLive(helper: helper, surroundings: around)
             live.options = { [unowned self] in options }
@@ -114,6 +114,56 @@ struct AgentLiveTests {
         #expect(stage.lasted < .seconds(25), "it gives up after three, plus whatever a busy Mac adds")
     }
 
+    /// The tools wait for these two, so a jpy that hangs must not cost them anything.
+    @Test func aHungAppDoesNotHoldTheEndOfASession() async throws {
+        let stage = Stage()
+        defer { stage.end() }
+        try stage.helper.install()
+        let listening = Self.listen(at: stage.helper.socket.path)
+        defer { close(listening) }
+        for kind in ["SessionEnd", "Interrupt"] {
+            // A busy Mac can be slow once. Waiting for the hung app would take three seconds every time.
+            var best = Duration.seconds(60)
+            for _ in 0..<5 where best > .seconds(1) {
+                #expect(try await stage.run(#"{"session_id":"s","hook_event_name":"\#(kind)"}"#) == "")
+                best = min(best, stage.lasted)
+            }
+            #expect(best < .seconds(1), "\(kind)")
+        }
+    }
+
+    /// The script has already left by then.
+    @Test func theEndOfASessionStillArrives() async throws {
+        let stage = Stage()
+        defer { stage.end() }
+        stage.live.start()
+        for round in 0..<8 {
+            #expect(try await stage.run(ask(session: "s\(round)")) == "")
+            try await eventually("the question arrives") { stage.live.waiting.count == 1 }
+            #expect(try await stage.run(#"{"session_id":"s\#(round)","hook_event_name":"\#(round % 2 == 0 ? "SessionEnd" : "Interrupt")"}"#) == "")
+            try await eventually("the end arrives") { stage.live.waiting.isEmpty }
+        }
+    }
+
+    /// A tool reads what a hook prints, so the line itself throws it away, whatever is in the script's place.
+    @Test func nothingTheScriptPrintsReachesTheTool() async throws {
+        let stage = Stage()
+        defer { stage.end() }
+        try stage.helper.install()
+        try Data("print 'allow'; print STDERR 'deny'; exit 2;".utf8).write(to: stage.helper.script)
+        #expect(try await stage.run(ask()) == "")
+    }
+
+    @Test func aCrashedAppLeavesNothingInTheWay() async throws {
+        let stage = Stage()
+        defer { stage.end() }
+        try stage.helper.install()
+        close(Self.listen(at: stage.helper.socket.path))
+        #expect(try await stage.run(ask()) == "", "a socket nobody answers")
+        stage.live.start()
+        #expect(stage.live.isListening)
+    }
+
     @Test func goingToTheTerminalSettlesTheClosedNotch() async throws {
         let stage = Stage()
         defer { stage.end() }
@@ -125,7 +175,8 @@ struct AgentLiveTests {
         }
         stage.live.receive(event("one"))
         #expect(stage.sounds == 1 && folder(stage.live) == ["one"])
-        stage.live.show(event("one").id)
+        #expect(stage.live.show(event("one").id))
+        #expect(!stage.live.show(event("gone").id))
         #expect(stage.shown == 1 && stage.live.compact == nil && stage.live.shown.count == 1)
         stage.live.receive(event("two"))
         stage.live.appCameToFront(41)

@@ -46,7 +46,7 @@ struct MirrorView: View {
                    actionTitle: "Open System Settings", action: openPrivacySettings)
         case .problem(let problem):
             Notice(symbol: "video.slash.fill", title: problem.title, message: problem.message,
-                   actionTitle: "Try again", action: model.turnOn)
+                   actionTitle: "Try again", action: model.turnOn, isFault: problem == .failed)
         }
     }
 

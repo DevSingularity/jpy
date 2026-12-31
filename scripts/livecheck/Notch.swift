@@ -78,6 +78,8 @@ extension Check {
         await swipe(dx: 0, dy: 60)
         await wait(0.6)
         expect("a second swipe down changes nothing", isOpen && state.pageIndex == page)
+        await swipe(dx: 0, dy: -80)
+        expect("a swipe up closes", !isOpen)
         await closed()
         (services.preferences.values.opensOnHover, services.preferences.values.hoverDelay) = (true, 1)
         enter(camera)
@@ -137,6 +139,20 @@ extension Check {
         await wait(0.1)
         expectInPlace("volume while open changes nothing")
         await closed()
+        enter(CGPoint(x: Self.laptop.axis, y: 945))
+        _ = await until { isOpen }
+        expect("opened by hover, Escape stays with the app in front", isOpen && !controller.takesEscape && !escapeKey.isTaken)
+        await closed()
+        await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
+        expect("opened by a click, the panel takes Escape", controller.takesEscape && escapeKey.isTaken == nobodyTypes)
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: nil)
+        expect("a menu gets Escape first", !escapeKey.isTaken && !controller.takesEscape)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: nil)
+        expect("and gives it back", controller.takesEscape)
+        // What macOS calls when the key goes down.
+        escapeKey.press()
+        expect("Escape closes it and goes back to the app in front", !isOpen && !escapeKey.isTaken)
+        await closed()
         await click(CGPoint(x: Self.laptop.axis, y: 940), in: laptop.panel)
         expect("a click opens the page with the timer it shows", isOpen && state.pageIndex == 1, "page \(state.pageIndex)")
         await closed()
@@ -183,10 +199,12 @@ extension Check {
             expect("a click beside \(activity.title) leaves the keyboard alone", isOpen && !laptop.panel.isKeyWindow, "open \(isOpen), key \(laptop.panel.isKeyWindow), \(type(of: laptop.panel.firstResponder!))")
         }
         await open { $0.solo = .clocks }
+        if let next = find("Next day") { await click(next, in: laptop.panel) } else { expect("Clocks has an arrow to the next day", false) }
+        expect("a click on the day arrow in Clocks leaves the keyboard with the app in front", isOpen && !laptop.panel.isKeyWindow)
         if let time = find("Time to compare") { await click(time, in: laptop.panel) }
         await wait(0.3)
         let focused = laptop.panel.firstResponder as? NSView
-        expect("a click on the day in Clocks takes it", laptop.panel.isKeyWindow,
+        expect("a click on the hours in Clocks takes it", laptop.panel.isKeyWindow,
                "\(type(of: laptop.panel.firstResponder!)), under the pointer \(focused.map { $0.bounds.contains($0.convert(laptop.panel.convertPoint(fromScreen: pointer), from: nil)) } ?? false), \(whoAsked)")
         let compared = services.clocks.localEntry.spokenTime
         await press(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124, with: [.function, .numericPad])
@@ -294,12 +312,13 @@ extension Check {
     }
 
     private func closedForms() async {
-        services.hud.show(LimitAlert(tool: .claude, reason: .runsOut, remaining: 0.12).event, for: 1)
-        await wait(0.1)
+        services.hud.show(LimitAlert(source: .claude, reason: .runsOut, remaining: 0.12).event, for: 2)
+        // Until it settles, the window has room for what was there before too.
+        await wait(0.8)
+        expectInPlace("an alert widens the closed island")
         let wide = laptop.panel.frame.width
-        expect("an alert widens the closed island", services.layout(at: laptop.place).windowFrame(on: Self.laptop).width == wide)
         picture("alert")
-        await wait(1.8)
+        await wait(2.2)
         expectInPlace("and it goes back")
         expect("narrower than the alert", laptop.panel.frame.width < wide)
         services.preferences.values.keepsRightSideFree = true
@@ -350,6 +369,17 @@ extension Check {
         changed()
         await wait(1)
         expect("unplugged while open", !isOpen && controller.islands.count == 1)
+        displays = [Self.laptop, Self.monitor]
+        changed()
+        controller.fill([2])
+        controller.show(on: island(2))
+        await wait(0.5)
+        let gone = island(2).panel
+        displays = [Self.laptop]
+        changed()
+        controller.fill([])
+        await wait(1)
+        expect("unplugged while open over a full screen app, it does not come back", !gone.isVisible)
         displays = []
         changed()
         displays = [NotchDisplay(id: 1, frame: CGRect(x: -20000, y: 0, width: 1280, height: 800)), Self.monitor]
@@ -368,9 +398,38 @@ extension Check {
         controller.close()
         await wait(1)
         expect("and hidden again", !laptop.panel.isVisible)
+        await fullscreen()
         controller.fill([])
         await wait(0.1)
         expectInPlace("back at once afterwards")
+    }
+
+    /// Only this: `livecheck <folder> fullscreen`.
+    func fullscreen() async {
+        var isBusy = false
+        controller.alerts.isBusy = { _ in isBusy }
+        controller.fill([1])
+        await wait(0.1)
+        expect("hidden without a call or a timer", !laptop.panel.isVisible)
+        services.timer.showDemoEnd(of: .focus(minutes: 25))
+        expect("comes back for a timer that ended", await until { laptop.panel.isVisible } != nil && laptop.panel.collectionBehavior.contains(.fullScreenAuxiliary))
+        await wait(1)
+        expectInPlace("as large as what it shows")
+        expect("without the keyboard", !laptop.panel.isKeyWindow && !isOpen)
+        picture("fullscreen-timer")
+        isBusy = true
+        await wait(1.5)
+        expect("gone when a film starts", !laptop.panel.isVisible)
+        isBusy = false
+        await wait(1.5)
+        expect("back when it is over", laptop.panel.isVisible)
+        if let button = services.layout(at: laptop.place).joinFrame(on: Self.laptop) { await click(CGPoint(x: button.midX, y: button.midY), in: laptop.panel) }
+        await wait(0.5)
+        expect("Dismiss puts it away, opens nothing and leaves the keyboard", !laptop.panel.isVisible && !isOpen && !laptop.panel.isKeyWindow && services.timer.countdown.phase == .idle)
+        controller.fill([])
+        await wait(0.5)
+        expectInPlace("back to normal out of full screen")
+        controller.alerts.isBusy = DisplayUse.isBusy
     }
 
     private func settings() async {

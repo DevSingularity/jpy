@@ -181,6 +181,66 @@ import Testing
         model.stop()
     }
 
+    @Test func copiesApartFromEachOtherAreChosenWithTheKeyboard() async throws {
+        let model = await started(copies: "one", "two", "three", "four")
+        model.browserOpened()
+        model.perform(.mark, with: paster)
+        #expect(model.finder.chosen.map(\.text) == ["four"])
+        model.perform(.move(2), with: paster)
+        #expect(model.finder.chosen.map(\.text) == ["four"] && model.finder.selected?.text == "two")
+        model.perform(.mark, with: paster)
+        // The first one stays while the next is looked for.
+        model.finder.query = "one"
+        await model.finder.settled()
+        model.perform(.mark, with: paster)
+        #expect(model.finder.chosen.map(\.text) == ["one", "two", "four"])
+        model.perform(.mark, with: paster)
+        #expect(model.finder.chosen.map(\.text) == ["two", "four"])
+        try await press(.use, on: model)
+        #expect(onPasteboard == "two\nfour" && model.finder.chosen.isEmpty)
+        model.stop()
+    }
+
+    @Test func oneMarkedCopyIsUsedWhereverTheArrowsAre() async throws {
+        let model = await started(copies: "one", "two")
+        model.browserOpened()
+        model.perform(.mark, with: paster)
+        model.perform(.move(1), with: paster)
+        try await press(.use, on: model)
+        #expect(onPasteboard == "two")
+        model.browserOpened()
+        model.perform(.mark, with: paster)
+        model.delete(model.items[0])
+        #expect(model.finder.chosen.isEmpty && !model.finder.isMarking, "Nothing is left of it")
+        model.perform(.mark, with: paster)
+        model.perform(.escape, with: paster)
+        #expect(!model.finder.isMarking && closed == 1)
+        model.stop()
+    }
+
+    @Test func severalBecomeOneTextInAnotherForm() async throws {
+        let model = await started(copies: "one", "two")
+        model.browserOpened()
+        model.perform(.extend(1), with: paster)
+        model.perform(.forms, with: paster)
+        #expect(model.finder.pane == .forms && model.forms.map(\.text).first == "one, two")
+        model.perform(.move(3), with: paster)
+        try await press(.use, on: model)
+        #expect(onPasteboard == "- one\n- two" && model.finder.pane == .preview)
+        model.stop()
+    }
+
+    @Test func aLongCopyIsPastedWholeInAnotherForm() async throws {
+        let long = String(repeating: "word ", count: 6000) + "END"
+        let model = await started(copies: long)
+        model.browserOpened()
+        model.perform(.forms, with: paster)
+        #expect(model.forms.first?.title == "All capitals")
+        try await press(.use, on: model)
+        #expect(onPasteboard == long.uppercased())
+        model.stop()
+    }
+
     @Test func picturesStayFilesUntilTextIsAmongThem() {
         func entry(_ kind: ClipboardItem.Kind, _ text: String, files: [String] = [], found: String? = nil) -> ClipboardEntry {
             ClipboardEntry(item: ClipboardItem(id: text, kind: kind, text: text, files: files, found: found, source: .unknown, date: .now), payload: ClipboardPayload(text: text))

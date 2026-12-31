@@ -11,6 +11,7 @@ struct CalendarSettings: View {
     var body: some View {
         if !hasAccess { access }
         closed.task { await model.watchAccounts() }
+        alert
         tile
         Section {
             calls
@@ -30,6 +31,12 @@ struct CalendarSettings: View {
         }
         MoreSettings {
             quiet
+            Section {
+                Toggle(isOn: options.showsDeclined) {
+                    Text("Declined events")
+                    Text("Crossed out, and never announced.")
+                }
+            }
             if hasAccess {
                 access
                 Section {
@@ -68,12 +75,48 @@ struct CalendarSettings: View {
         .disabled(!preferences.values.showsWhileClosed(.calendar))
     }
 
+    private var alert: some View {
+        Section {
+            Picker(selection: options.alert) {
+                ForEach(CalendarOptions.Alert.allCases, id: \.self) { Text($0.name).tag($0) }
+            } label: {
+                Text("Alert on every display")
+                Text("A large card with the title and Join. It stays away while the screen is shared, recorded or mirrored.")
+            }
+            if options.wrappedValue.alert != .off {
+                Picker("Alert for", selection: options.alertsFor) {
+                    ForEach(CalendarOptions.AlertsFor.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+            }
+        } footer: {
+            if options.wrappedValue.alert != .off, !preferences.values.running.contains(.calendar) {
+                SectionNote("It works once Calendar is on a page, in the header or shown while closed.")
+            } else if options.wrappedValue.alert != .off {
+                SectionNote("While another app keeps the display on, as calls, slides and films do, the card leaves out the title.")
+            }
+        }
+    }
+
+    private var showsWhileClosed: Bool { preferences.values.showsWhileClosed(.calendar) }
+
+    @ViewBuilder
     private var quiet: some View {
         Section {
+            Toggle(isOn: options.showsTimeLeft) {
+                Text("Time left while an event runs")
+                Text("Beside the camera, with a short note five minutes before the end.")
+            }
             Toggle(isOn: options.announcesCalls) {
                 Text("Widen for calls")
                 Text("Shows the title and Join from a minute before until you join, for ten minutes at most.")
             }
+            Toggle(isOn: options.offersMirror) {
+                Text("Offer Mirror before calls")
+                Text("Three minutes before, while Mirror is in jpy and no other app uses the camera.")
+            }
+        }
+        .disabled(!showsWhileClosed)
+        Section {
             Toggle(isOn: options.keepsWorkingHours) {
                 Text("Only in working hours")
                 Text("Not at weekends either. The tile still shows everything.")
@@ -83,7 +126,7 @@ struct CalendarSettings: View {
                 Picker("Until", selection: options.workEnd) { hours(options.wrappedValue.workStart + 1..<25) }
             }
         }
-        .disabled(!preferences.values.showsWhileClosed(.calendar))
+        .disabled(!showsWhileClosed && options.wrappedValue.alert == .off)
     }
 
     private var tile: some View {
@@ -95,10 +138,6 @@ struct CalendarSettings: View {
                 ForEach(CalendarOptions.reaches, id: \.self) { Text(reach($0)).tag($0) }
             }
             Toggle("All-day events", isOn: options.showsAllDay)
-            Toggle(isOn: options.showsDeclined) {
-                Text("Declined events")
-                Text("Crossed out, and never announced.")
-            }
         }
     }
 
@@ -138,7 +177,7 @@ struct CalendarSettings: View {
 
     private var status: String {
         switch model.access {
-        case nil: "Checking"
+        case nil: "Loading"
         case .notAsked: "Not set up"
         case .denied: "Off"
         case .restricted: "Restricted"

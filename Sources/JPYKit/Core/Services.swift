@@ -29,7 +29,7 @@ final class Services {
     let connections: Connections
     let hardware: HardwareMonitor
     /// Components in windows of their own.
-    private(set) lazy var standalone = StandaloneWindows(services: self, defaults: isDemo ? nil : .standard)
+    lazy var standalone = StandaloneWindows(services: self, defaults: isDemo ? nil : .standard)
     let updates: UpdateModel
     private var running: Set<ActivityID> = []
     /// Shown without being on a page, from search or in a window. They run only for the visit.
@@ -38,22 +38,31 @@ final class Services {
     /// Run once when the component is next on screen.
     var onAppear: [ActivityID: () -> Void] = [:]
     private var timerWatch: ChoiceWatch<[Bool]>?
+    /// Shows a component and leaves the keyboard where it is. Set by whoever owns the windows.
+    var reveal: (ActivityID) -> Void = { _ in }
+    private(set) lazy var alerts = HeldAlerts(canBeSeen: { [devices] in devices.canBeSeen() }) { [hud] in hud.show($0, for: $1) }
+    private var alertWatch: ChoiceWatch<[Bool]>?
+    private(set) lazy var meetingAlerts = MeetingAlertWindows(calendar: calendar, preferences: preferences)
+    private var callWatch: ChoiceWatch<Bool>?
+    private var setupSwitcher: SetupSwitcher?
+    /// Opens the feedback panel, about a failure or empty. Set by the app.
+    var openFeedback: ((_ failure: String?) -> Void)?
 
-    init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil,
-         tools: ToolsModel? = nil, prompter: PrompterModel? = nil) {
+    init(preferences: Preferences, isDemo: Bool = false, mirror: MirrorModel? = nil, calendar: CalendarModel? = nil, timer: TimerModel? = nil, shelf: ShelfModel? = nil,
+         tools: ToolsModel? = nil, prompter: PrompterModel? = nil, clipboard: ClipboardModel? = nil, system: SystemModel? = nil) {
         self.preferences = preferences
         self.isDemo = isDemo
         self.calendar = calendar ?? CalendarModel(preferences: preferences)
         weather = WeatherModel(preferences: preferences)
-        self.timer = timer ?? TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard)
-        shelf = ShelfModel(preferences: preferences)
+        self.timer = timer ?? TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard, calendar: isDemo ? SampleRoundCalendar() : EventReader())
+        self.shelf = shelf ?? ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
-        system = SystemModel(preferences: preferences)
+        self.system = system ?? SystemModel(preferences: preferences, speed: SpeedTest(defaults: isDemo ? nil : .standard))
         self.mirror = mirror ?? MirrorModel(preferences: preferences)
-        connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
+        connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard, cli: GitHubCLI())
         tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
         pulls = PullsModel(connections: connections, preferences: preferences)
-        clipboard = ClipboardModel(preferences: preferences)
+        self.clipboard = clipboard ?? ClipboardModel(preferences: preferences)
         clocks = ClocksModel(preferences: preferences)
         self.prompter = prompter ?? PrompterModel(preferences: preferences)
         quick = QuickModel(preferences: preferences)
@@ -66,8 +75,14 @@ final class Services {
         hardware = HardwareMonitor(hud: hud, preferences: preferences)
         updates = UpdateModel(defaults: isDemo ? nil : .standard)
         wireAgenda()
+        quick.clipboard = self.clipboard
+        quick.shortcuts = self.tools.shortcuts
+        self.clipboard.translator = quick.translator
+        quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
+        self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
         guard !isDemo else { return }
-        timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd] } onChange: { [weak self] _ in self?.timerChanged() }
+        timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd, timer.isWriting] } onChange: { [weak self] _ in self?.timerChanged() }
+        self.shelf.smaller.onRest = { [weak self] in self?.leave(.shelf) }
     }
 
     func model(for activity: ActivityID) -> any ActivityModel {
@@ -104,6 +119,7 @@ final class Services {
         tile(for: activity, size: size, state: window ?? state)
             .environment(\.component, activity)
             .appearance(preferences.values.appearanceOptions)
+            .environment(\.reportFailure, openFeedback)
             .modifier(TileFocus(isFirst: window != nil || (state.solo ?? currentPage.left) == activity))
             .environment(\.component, activity).appearance(preferences.values.appearanceOptions)
     }
@@ -140,8 +156,8 @@ final class Services {
             if !running.contains(activity), visiting.insert(activity).inserted { model(for: activity).start() }
             model(for: activity).setVisible(true)
         }
-        // Asked for by name. A page with its tile waits for Start.
-        if activity == .mirror, state.solo == .mirror { mirror.opened() }
+        // Asked for by name, alone in the notch or in its window. A page with its tile waits for Start.
+        if activity == .mirror, state.solo == .mirror || standalone.open[.mirror] != nil { mirror.opened() }
         onAppear.removeValue(forKey: activity)?()
     }
 
@@ -163,6 +179,22 @@ final class Services {
         model(for: activity).start()
     }
 
+    /// Brings a component on screen from another one. The app sets it, for those that open in a window.
+    @ObservationIgnored lazy var bring: (ActivityID) -> Void = { [weak self] in self?.present($0) }
+
+    func writeNote(_ heading: String, known: [String]) {
+        showNotes { $0.open(heading: heading, known: known) }
+    }
+
+    /// Brings Notes on screen, ready to type in the note that `choose` opens.
+    func showNotes(_ choose: (NotesModel) -> Void) {
+        visit(.notes)
+        choose(notes)
+        let type: () -> Void = { [notes] in Task { await notes.takeKeyboard() } }
+        if isShown(.notes) { type() } else { onAppear[.notes] = type }
+        bring(.notes)
+    }
+
     /// Not in the notch, a timer has no place of its own to say that it is over.
     private func timerChanged() {
         if timer.announcesEnd, isVisiting(.timer) { announceTimerEnd() }
@@ -178,8 +210,10 @@ final class Services {
     /// A timer still has to ring and the Mac has to stay awake after the window they were started in is closed.
     private func hasUnfinishedWork(_ activity: ActivityID) -> Bool {
         switch activity {
-        case .timer: timer.countdown.isRunning || timer.announcesEnd
-        case .tools: tools.awake.session != nil
+        case .timer: timer.countdown.isRunning || timer.announcesEnd || timer.isWriting
+        case .tools: tools.awake.session != nil || tools.keyboard.isLocked
+        case .system: system.speed.isRunning
+        case .shelf: shelf.smaller.isWorking || shelf.smaller.justDone != nil
         default: false
         }
     }
@@ -194,22 +228,61 @@ final class Services {
     }
 
     var compactItems: [CompactItem] {
-        let items = preferences.values.compactOrder.compactMap { model(for: $0).compact }
-        let live = items.filter { !$0.needsAttention && $0.activity.isLive }
-        return items.filter(\.needsAttention) + live + items.filter { !$0.needsAttention && !$0.activity.isLive }
+        // A download is there only while somebody waits for it, so it needs no place of its own.
+        let items = ([.shelf] + preferences.values.compactOrder).compactMap { model(for: $0).compact }
+        let live = items.filter { !$0.needsAttention && $0.isLive }
+        return items.filter(\.needsAttention) + live + items.filter { !$0.needsAttention && !$0.isLive }
     }
 
     func start() {
-        agents.warn = { [hud] in hud.show($0.event, for: 6) }
-        devices.warn = { [hud] in hud.show($0.event, for: 4) }
+        agents.warn = { [alerts] in alerts.say($0.event, for: 6) }
+        // Headphones that connect answer what the person just did.
+        devices.warn = { [hud, alerts] in $0.reason == .low ? alerts.say($0.event, for: 4) : hud.show($0.event, for: 4) }
+        devices.missed = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: $0.device.symbol, tint: Theme.orange, level: nil, text: "Could not connect"), for: 4) }
         clipboard.warnBlocked = { [hud] in hud.show(HUDEvent(kind: .limit, symbol: "lock.fill", tint: Theme.orange, level: nil, text: "Copies blocked"), for: 6) }
         clipboard.say = { [hud] in hud.show($0, for: 3) }
         Paster.onlyCopied = { [hud] in hud.show(.onlyCopied, for: 3) }
-        countdown.warn = { [hud] in hud.show($0, for: 6) }
+        pulls.warn = { [alerts] in alerts.say($0, for: 6) }
+        // An end is news for a moment, so it is not kept for later.
+        calendar.warn = { [weak self, hud] in if self?.holdsAlerts == false { hud.show($0, for: 6) } }
+        countdown.warn = { [alerts] in alerts.say($0, for: 6) }
+        timer.warn = { [alerts] in alerts.say($0, for: 6) }
+        tasks.startFocus = { [weak self] in self?.focus(on: $0) }
+        system.speed.ended = { [weak self] in self?.speedTestEnded($0) }
+        tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
+        tools.shortcuts.say = { [hud] in
+            let event = HUDEvent($0, $1)
+            hud.show(event, for: 4)
+            AccessibilityNotification.Announcement([event.leading, event.text].compactMap { $0 }.joined(separator: ". ")).post()
+        }
+        connectComponents()
+        meetingAlerts.start()
         syncRunning()
+        resumeTimer()
         quick.start()
         // Slow to set up, so the island is drawn first.
         Task { hardware.start() }
+    }
+
+    /// A timer without a place in the notch goes on after a restart, or says when it ended.
+    func resumeTimer() {
+        guard timer.wasRunning else { return }
+        visit(.timer)
+        leave(.timer)
+    }
+
+    /// What one component does because of another.
+    private func connectComponents() {
+        alertWatch = ChoiceWatch { [weak self] in [self?.holdsAlerts == true, self?.state.phase == .open] } onChange: { [alerts] in
+            (alerts.isHolding, alerts.isCovered) = ($0[0], $0[1])
+        }
+        callWatch = ChoiceWatch { [calendar] in calendar.comingCall != nil } onChange: { [weak self] in if $0 { self?.lookForCamera() } }
+        let switcher = SetupSwitcher(preferences: preferences, isBusy: { [state] in state.phase == .open }) { [hud] setup in
+            hud.show(HUDEvent(kind: .limit, symbol: SettingsSection.setups.symbol, tint: Theme.primary, level: nil, text: NextEvent.short(setup.name)), for: 2)
+            AccessibilityNotification.Announcement("\(setup.name) is in use.").post()
+        }
+        switcher.start()
+        setupSwitcher = switcher
     }
 
     /// Starts components the user added and stops the ones they removed.
@@ -221,7 +294,7 @@ final class Services {
         visiting.subtract(wanted)
         // Taken out of the notch while still on screen, it runs until it leaves. Another setup must not silence a timer or let the Mac sleep.
         for activity in running.subtracting(wanted) {
-            let isBusy = activity == .timer && timer.countdown.isRunning || activity == .tools && tools.awake.session != nil
+            let isBusy = activity == .timer && (timer.countdown.isRunning || timer.isWriting) || activity == .tools && tools.awake.session != nil
             if isShown(activity) || isBusy { visiting.insert(activity) } else { model(for: activity).stop() }
         }
         running = wanted
@@ -230,6 +303,7 @@ final class Services {
     func loadDemo() {
         ActivityID.allCases.forEach { model(for: $0).loadDemo() }
         quick.loadDemo()
+        state.hasFreeCamera = true
         hardware.loadDemo()
     }
 }

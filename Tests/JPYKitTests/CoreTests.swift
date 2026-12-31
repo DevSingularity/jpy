@@ -120,6 +120,14 @@ import Testing
         #expect(NotchLayout.closed(.sample, items: [item], hud: nil).wing > narrow)
     }
 
+    @Test(arguments: [nil, "CPU 7%"]) func theClosedNotchStaysWhereItIsWhileAPercentageChanges(leading: String?) {
+        let sizes = ["7%", "12%", "85%"].map { text in
+            let item = CompactItem(activity: .system, symbol: "cpu", tint: Theme.green, text: text, leading: leading.map { _ in "CPU " + text })
+            return NotchLayout.closed(.sample, items: [item], hud: nil).size
+        }
+        #expect(Set(sizes.map(\.width)).count == 1)
+    }
+
     @MainActor @Test func onlyAnOpenScriptIsHiddenFromCapture() {
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.state.solo = .prompter
@@ -135,8 +143,9 @@ import Testing
 
     @Test func everyShortcutHasItsOwnNumber() {
         let actions = HotKeyCenter.Action.allCases
-        #expect(Set(actions.map(\.id)).count == actions.count)
-        #expect(actions.allSatisfy { HotKeyCenter.Action(id: $0.id) == $0 })
+        var numbers = HotKeyCenter.Numbers()
+        #expect(Set(actions.map { numbers.number(of: $0) }).count == actions.count)
+        #expect(actions.allSatisfy { numbers.action(numbers.number(of: $0)) == $0 })
     }
 
     @Test func idleIslandMatchesTheNotch() {

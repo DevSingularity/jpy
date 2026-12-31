@@ -124,10 +124,18 @@ struct AgentHookFile: Sendable {
         }
         guard (try? Data(contentsOf: target)) == old else { throw Problem.changed }
         let mode = (try? FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int) ?? 0o600
-        guard write(new ?? Data(), to: draft, mode: mode) else { throw Problem.notWritten }
+        guard let new else { return try takeAway(target, to: draft, expecting: old) }
+        guard write(new, to: draft, mode: mode) else { throw Problem.notWritten }
         copyfile(target.path, draft.path, nil, copyfile_flags_t(COPYFILE_ACL | COPYFILE_XATTR))
         try exchange(draft, target, expecting: old)
-        if new == nil { unlink(target.path) }
+    }
+
+    /// Moves it aside first, so a change made at the same moment can go back.
+    func takeAway(_ target: URL, to draft: URL, expecting old: Data) throws {
+        guard renamex_np(target.path, draft.path, UInt32(RENAME_EXCL)) == 0 else { throw Problem.notWritten }
+        guard (try? Data(contentsOf: draft)) != old else { return }
+        _ = renamex_np(draft.path, target.path, UInt32(RENAME_EXCL))
+        throw Problem.changed
     }
 
     func exchange(_ draft: URL, _ target: URL, expecting old: Data) throws {

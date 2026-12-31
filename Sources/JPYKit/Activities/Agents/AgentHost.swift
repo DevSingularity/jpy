@@ -56,8 +56,8 @@ struct AgentHost: Equatable, Sendable {
     }
 
     /// iTerm2 documents a link to one session. Other terminals need a permission for that, so they come to the front as they are.
-    @MainActor func show() {
-        guard let app, let location = app.bundleURL else { return }
+    @MainActor func show() -> Bool {
+        guard let app, let location = app.bundleURL else { return false }
         let configuration = NSWorkspace.OpenConfiguration()
         if app.bundleIdentifier == "com.googlecode.iterm2", let iTermSession,
            let link = URL(string: "iterm2:reveal?sessionid=\(iTermSession)") {
@@ -65,5 +65,6 @@ struct AgentHost: Equatable, Sendable {
         } else {
             NSWorkspace.shared.openApplication(at: location, configuration: configuration)
         }
+        return true
     }
 }

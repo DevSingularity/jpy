@@ -9,13 +9,22 @@ struct ScriptRunner: Sendable {
     /// Without a shell profile nothing else adds Homebrew, and an app opened from Finder does not have it either.
     private static let homebrew = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin"
 
+    /// One after another.
     private static let queue = DispatchQueue(label: "dev.devsingularity.jpy.script", qos: .utility)
+    var queue = Self.queue
+
+    var life = LifeLine.ofApp
+
+    private let active = ActiveRuns()
+
+    /// For when jpy quits. On its own a script would fail at the next line it prints, wherever that is.
+    func endAll() { active.each(Self.endProcessTree) }
 
     func run(_ command: String) async -> ScriptOutput? {
         let cancellation = RunCancellation()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                Self.queue.async {
+                queue.async {
                     continuation.resume(returning: execute(command, cancellation: cancellation))
                 }
             }
@@ -33,7 +42,7 @@ struct ScriptRunner: Sendable {
         let input = descriptors[0]
         let output = descriptors[1]
         defer { close(input) }
-        guard fcntl(input, F_SETFL, O_NONBLOCK) != -1, let pid = spawn(command, output: output) else {
+        guard fcntl(input, F_SETFL, O_NONBLOCK) != -1, let pid = active.start({ spawn(command, output: output) }) else {
             close(output)
             return failed
         }
@@ -70,6 +79,7 @@ struct ScriptRunner: Sendable {
                 break
             }
             if result == -1, errno != EINTR {
+                active.remove(pid)
                 return cancellation.isCancelled ? nil : failed
             }
             if poll(&readHandle, 1, 50) > 0 {
@@ -79,6 +89,8 @@ struct ScriptRunner: Sendable {
         }
 
         Self.endProcessTree(pid)
+        // Before macOS can give the number to somebody else.
+        active.remove(pid)
         var ignored: Int32 = 0
         while waitpid(pid, &ignored, 0) < 0, errno == EINTR {}
         if completed {
@@ -137,10 +149,12 @@ struct ScriptRunner: Sendable {
               posix_spawnattr_setpgroup(&attributes, 0) == 0,
               posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0,
               posix_spawn_file_actions_adddup2(&actions, output, STDOUT_FILENO) == 0,
-              posix_spawn_file_actions_adddup2(&actions, output, STDERR_FILENO) == 0 else { return nil }
+              posix_spawn_file_actions_adddup2(&actions, output, STDERR_FILENO) == 0,
+              posix_spawn_file_actions_adddup2(&actions, life.listener, 3) == 0 else { return nil }
 
         // A login shell can load more commands from dotfiles. Run only the saved source.
-        var arguments = [strdup("/bin/zsh"), strdup("-f"), strdup("-lc"), strdup(command), nil]
+        // On the same line, so an error still names the right one.
+        var arguments = [strdup("/bin/zsh"), strdup("-f"), strdup("-lc"), strdup(LifeLine.watch + command), nil]
         defer { arguments.forEach { free($0) } }
         guard arguments.dropLast().allSatisfy({ $0 != nil }) else { return nil }
         var environment = environment ?? ProcessInfo.processInfo.environment
@@ -157,6 +171,43 @@ struct ScriptRunner: Sendable {
         }
         return result == 0 ? pid : nil
     }
+}
+
+/// A pipe nobody writes to. macOS closes it when jpy ends, also after a crash or a force quit, and then every command ends itself.
+final class LifeLine: Sendable {
+    static let ofApp = LifeLine()
+    /// Waits beside the command, in its group but not in its list of jobs, so `wait` does not wait for it.
+    fileprivate static let watch = "{ read -ru 3; kill -KILL 0 } &! exec 3<&-; "
+
+    fileprivate let listener: Int32
+    private let holder: Int32
+
+    init() {
+        var ends: [Int32] = [-1, -1]
+        _ = pipe(&ends)
+        // Another program jpy starts must not hold it open. Out of the way of 3 as well, because 3 copied to 3 would be closed.
+        let kept = ends.map { fcntl($0, F_DUPFD_CLOEXEC, 10) }
+        ends.forEach { close($0) }
+        (listener, holder) = (kept[0], kept[1])
+    }
+
+    /// What macOS does when jpy is gone.
+    func cut() { close(holder) }
+}
+
+private final class ActiveRuns: @unchecked Sendable {
+    private let lock = NSLock()
+    private var running: Set<pid_t> = []
+    /// In one step, so ending all never misses one that has just begun.
+    func start(_ spawn: () -> pid_t?) -> pid_t? {
+        lock.withLock {
+            let pid = spawn()
+            pid.map { _ = running.insert($0) }
+            return pid
+        }
+    }
+    func remove(_ pid: pid_t) { lock.withLock { _ = running.remove(pid) } }
+    func each(_ work: (pid_t) -> Void) { lock.withLock { running.forEach(work) } }
 }
 
 private final class RunCancellation: @unchecked Sendable {

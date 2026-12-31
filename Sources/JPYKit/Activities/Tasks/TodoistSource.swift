@@ -1,5 +1,12 @@
 import Foundation
 
+extension ConnectorID {
+    static let todoist = ConnectorID(
+        rawValue: "todoist", title: "Todoist", symbol: "checkmark.circle", summary: "Tasks due today and overdue.",
+        method: .token(page: URL(string: "https://app.todoist.com/app/settings/integrations/developer")!, hint: "Copy the API token from Todoist settings."),
+        component: .tasks, tasks: { TodoistSource(token: $0, transport: $1) })
+}
+
 struct TodoistSource: TaskSource {
     let id = ConnectorID.todoist
     private let client: TaskClient
@@ -11,20 +18,30 @@ struct TodoistSource: TaskSource {
 
     func today(_ query: TaskQuery) async throws -> TaskList {
         let mine = "!assigned to: others"
-        async let open: [Entry] = pages("/api/v1/tasks/filter", [.init(name: "query", value: "(today | overdue) & \(mine)"), .init(name: "lang", value: "en")])
-        async let projects: [Project] = pages("/api/v1/projects")
-        var list = try await TaskList(items: open.map { $0.item(query.calendar) }, places: projects.map(\.place))
+        async let open = tasks("(today | overdue) & \(mine)")
+        async let projects: (found: [Project], hasMore: Bool) = pages("/api/v1/projects")
+        var list = try await TaskList(items: open.found.map { $0.item(query.calendar) }, places: projects.found.map(\.place), hasMore: open.hasMore)
+        if query.includesAhead {
+            // Today is one of the eight. What is not ahead is left out again.
+            let ahead = try await tasks("(8 days | no date) & \(mine)")
+            list.look(ahead: ahead.found.map { $0.item(query.calendar) }, query, hasMore: ahead.hasMore)
+        }
         if query.includesDone {
-            let done: [Entry] = try await pages("/api/v1/tasks/completed/by_completion_date", [
+            let done: (found: [Entry], hasMore: Bool) = try await pages("/api/v1/tasks/completed/by_completion_date", [
                 .init(name: "since", value: query.day.start.formatted(.iso8601)), .init(name: "until", value: query.day.end.formatted(.iso8601)),
                 .init(name: "filter_query", value: mine), .init(name: "filter_lang", value: "en"),
             ])
-            list.done = done.map { $0.item(query.calendar) }
+            list.done = done.found.map { $0.item(query.calendar) }
         }
         return list
     }
 
-    private func pages<Element: Decodable & Identifiable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> [Element] where Element.ID == String {
+    private func tasks(_ filter: String) async throws -> (found: [Entry], hasMore: Bool) {
+        try await pages("/api/v1/tasks/filter", [.init(name: "query", value: filter), .init(name: "lang", value: "en")])
+    }
+
+    /// Stops after a few pages, and says when that was not the end.
+    private func pages<Element: Decodable & Identifiable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> (found: [Element], hasMore: Bool) where Element.ID == String {
         var found: [Element] = []
         var seen: Set<String> = []
         var cursor: String?
@@ -36,7 +53,7 @@ struct TodoistSource: TaskSource {
             cursor = page.next_cursor
             if cursor == nil { break }
         }
-        return found
+        return (found, cursor != nil)
     }
 
     func complete(_ item: TaskItem) async throws { try await post("/api/v1/tasks/\(item.key)/close") }
@@ -49,6 +66,9 @@ struct TodoistSource: TaskSource {
     }
 
     func move(_ item: TaskItem, to due: TaskDue, calendar: Calendar) async throws {
+        // The list can be minutes old, and a plain date would end a rule somebody set in the meantime.
+        let now = try JSONDecoder().decode(Current.self, from: await client.send("/api/v1/tasks/\(item.key)"))
+        guard now.due?.is_recurring != true else { throw TaskFailure.repeats }
         do {
             try await run(Command(type: "item_update", uuid: UUID().uuidString.lowercased(), args: .init(id: item.key, due: .init(due, calendar, zone: item.zone))))
         } catch TaskFailure.noList { throw TaskFailure.notFound }
@@ -60,6 +80,11 @@ struct TodoistSource: TaskSource {
         let answer = try await client.send("/api/v1/sync", body: Data(form.utf8), method: "POST", type: "application/x-www-form-urlencoded")
         guard let result = try JSONDecoder().decode(SyncAnswer.self, from: answer).sync_status[command.uuid] else { throw TaskFailure.unreadable }
         if let failure = result.failure { throw failure }
+    }
+
+    private struct Current: Decodable {
+        struct Due: Decodable { var is_recurring: Bool? }
+        var due: Due?
     }
 
     private struct Command: Encodable {

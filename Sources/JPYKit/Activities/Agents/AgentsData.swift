@@ -5,6 +5,29 @@ enum AgentTool: String, CaseIterable, Codable, Sendable {
 
     var title: String { self == .codex ? "Codex" : "Claude" }
     var executable: String { rawValue }
+    /// Where it keeps its folder, unless somebody moved it.
+    var usualFolder: String { self == .codex ? ".codex" : ".claude" }
+    var sessionsFolder: String { self == .codex ? "sessions" : "projects" }
+}
+
+/// The folder one login of a tool keeps everything in. nil is the usual one.
+struct AgentSource: Hashable, Sendable {
+    var tool: AgentTool
+    var folder: String?
+
+    static let codex = Self(tool: .codex), claude = Self(tool: .claude)
+}
+
+/// A folder people chose, with the name they gave it.
+struct AgentAccount: Codable, Equatable, Identifiable, Sendable {
+    static let nameLimit = 14
+
+    var tool: AgentTool
+    var folder: String?
+    var name = ""
+
+    var source: AgentSource { AgentSource(tool: tool, folder: folder) }
+    var id: AgentSource { source }
 }
 
 enum AgentVerb: String, Sendable {
@@ -52,7 +75,8 @@ struct AgentLimit: Sendable, Equatable {
 
     init?(usedPercent: Double?, resetEpoch: Double?) {
         guard let usedPercent, usedPercent.isFinite, (0...100).contains(usedPercent),
-              let resetEpoch, resetEpoch.isFinite, resetEpoch > 0 else { return nil }
+              // Up to the year 9999. The minutes to a later one do not fit in a number.
+              let resetEpoch, resetEpoch > 0, resetEpoch < 253_402_300_800 else { return nil }
         remaining = 1 - usedPercent / 100
         resetsAt = Date(timeIntervalSince1970: resetEpoch)
     }
@@ -190,6 +214,7 @@ struct AgentSnapshot: Sendable {
     var limits = AgentLimits()
     var days: [AgentDay] = []
     var runs: [AgentRun] = []
+    var spending: AgentSpending?
     var now = Date.distantPast
     var incomplete = false
     var limitsUnreadable = false

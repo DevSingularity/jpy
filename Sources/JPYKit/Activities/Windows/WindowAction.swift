@@ -4,10 +4,14 @@ enum WindowAction: String, Codable, CodingKeyRepresentable, CaseIterable, Identi
     case leftHalf, rightHalf, topHalf, bottomHalf, fill
     case topLeft, topRight, bottomLeft, bottomRight, centre
     case leftThird, centreThird, rightThird, nextDisplay, restore
-    case leftTwoThirds, rightTwoThirds
+    case leftTwoThirds, rightTwoThirds, sideBySide
 
-    /// The tile before anyone changes it: five to a row.
-    static let standard = allCases.filter { $0 != .leftTwoThirds && $0 != .rightTwoThirds }
+    /// The tile before anyone changes it: five to a row, the ones used most first.
+    static let standard: [WindowAction] = [
+        .leftHalf, .rightHalf, .sideBySide, .fill, .centre,
+        .topLeft, .topRight, .bottomLeft, .bottomRight, .restore,
+        .topHalf, .bottomHalf, .leftThird, .rightThird, .nextDisplay,
+    ]
 
     var id: String { rawValue }
 
@@ -30,6 +34,7 @@ enum WindowAction: String, Codable, CodingKeyRepresentable, CaseIterable, Identi
         case .restore: "Restore"
         case .leftTwoThirds: "Left two thirds"
         case .rightTwoThirds: "Right two thirds"
+        case .sideBySide: "Side by side"
         }
     }
 
@@ -51,6 +56,7 @@ enum WindowAction: String, Codable, CodingKeyRepresentable, CaseIterable, Identi
         case .topLeft, .topRight, .bottomLeft, .bottomRight: "Snaps the front window to a quarter."
         case .leftThird, .centreThird, .rightThird: "Snaps the front window to a third."
         case .leftTwoThirds, .rightTwoThirds: "Snaps the front window to two thirds."
+        case .sideBySide: "The front window goes left and the one behind it right. Again swaps them."
         default: "Snaps the front window to a half."
         }
     }
@@ -62,6 +68,7 @@ enum WindowAction: String, Codable, CodingKeyRepresentable, CaseIterable, Identi
         case .centreThird: ["Center third"]
         case .nextDisplay: ["Next monitor", "Move to next screen"]
         case .restore: ["Undo window", "Unsnap"]
+        case .sideBySide: ["Split screen", "Split view", "Two windows"]
         case .topLeft, .topRight, .bottomLeft, .bottomRight: ["\(title) quarter"]
         default: []
         }
@@ -85,7 +92,7 @@ enum WindowAction: String, Codable, CodingKeyRepresentable, CaseIterable, Identi
         case .rightThird: CGRect(x: third * 2, y: 0, width: third, height: 1)
         case .leftTwoThirds: CGRect(x: 0, y: 0, width: third * 2, height: 1)
         case .rightTwoThirds: CGRect(x: third, y: 0, width: third * 2, height: 1)
-        case .centre, .nextDisplay, .restore: nil
+        case .centre, .nextDisplay, .restore, .sideBySide: nil
         }
     }
 

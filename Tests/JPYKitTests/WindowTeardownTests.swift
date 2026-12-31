@@ -16,6 +16,7 @@ import Testing
     private func run(_ seconds: Double) { RunLoop.main.run(until: Date() + seconds) }
 
     private func notch(_ desk: Desk) -> NotchController {
+        TestWindows.refusesOtherProcesses
         let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
         services.loadDemo()
         services.preferences.values.display = .every

@@ -17,5 +17,6 @@ final class SettingsWindow: NSWindow {
     override func close() {
         super.close()
         contentView = nil
+        Showroom.close()
     }
 }

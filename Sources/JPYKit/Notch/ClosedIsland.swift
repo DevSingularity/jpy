@@ -2,30 +2,55 @@ import SwiftUI
 
 /// What the island shows while closed: a notice, the first item, or nothing.
 struct ClosedIsland: View {
-    let services: Services
     let layout: NotchLayout
-    let items: [CompactItem]
+    let content: ClosedContent
+    /// Set while a file is near: where its place starts, below the camera.
+    var landingTop: CGFloat?
     let open: () -> Void
 
+    /// One thing leaves before the next can be read. A value that only changes keeps its place and rolls.
+    private static let swap = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.08)),
+                                                       removal: .opacity.animation(.easeOut(duration: 0.08)))
+
     var body: some View {
-        if let event = services.visibleHUD {
-            HUDView(event: event, wing: layout.wing)
-        } else if let item = items.first {
-            let offer = services.offer(in: items), isCall = offer != nil && item.activity == .calendar
-            ClosedItemView(item: item, layout: layout)
-                .environment(\.component, item.activity)
-                .modifier(ClosedButton(label: items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
-                .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
-                    if let offer {
-                        OfferButton(offer: offer)
-                            .environment(\.component, item.activity)
-                            .frame(width: NotchLayout.joinWidth, height: layout.size.height)
-                            .offset(x: layout.isOneSided ? layout.wing - NotchLayout.joinWidth : 0)
-                    }
-                }
-        } else {
-            Color.clear.modifier(ClosedButton(label: "jpy", open: open))
+        ZStack {
+            if let landingTop {
+                Landing().frame(maxHeight: .infinity).padding(.top, landingTop).padding(.bottom, landingTop > 0 ? 4 : 0).transition(Self.swap)
+            } else if let event = content.hud {
+                HUDView(event: event, height: layout.size.height).transition(Self.swap)
+            } else if let item = content.items.first {
+                shown(item).id(item.activity).transition(Self.swap)
+            } else {
+                Color.clear.modifier(ClosedButton(label: "jpy", open: open))
+            }
         }
+    }
+
+    private func shown(_ item: CompactItem) -> some View {
+        let offer = content.offer, isCall = offer != nil && item.activity == .calendar
+        return ClosedItemView(item: item, layout: layout)
+            .environment(\.component, item.activity)
+            .modifier(ClosedButton(label: content.items.map { $0.spoken(isCall: isCall && $0 == item) }.joined(separator: ". "), open: open))
+            .overlay(alignment: layout.isOneSided ? .leading : .trailing) {
+                if let offer {
+                    OfferButton(offer: offer)
+                        .environment(\.component, item.activity)
+                        .frame(width: layout.joinWidth, height: layout.size.height)
+                        .offset(x: layout.isOneSided ? layout.wing - layout.joinWidth : 0)
+                }
+            }
+    }
+}
+
+private struct Landing: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: ActivityID.shelf.symbol).font(.system(size: 12, weight: .bold))
+            Text("Drop it here").font(.islandTitle)
+        }
+        .foregroundStyle(Theme.primary)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -71,16 +96,17 @@ private struct ClosedItemView: View {
                             .foregroundStyle(Theme.primary)
                             .lineLimit(1)
                             .contentTransition(.numericText())
+                            .fixedSize()
                             .padding(.leading, 8)
                     } else {
                         glyph
                     }
                 }
-                .frame(width: layout.wing, alignment: .leading)
-                Spacer(minLength: 0)
+                .side(.leading)
                 value
-                    .padding(.trailing, layout.hasJoin ? NotchLayout.joinWidth : 8)
-                    .frame(width: layout.wing, alignment: .trailing)
+                    .fixedSize()
+                    .padding(.trailing, layout.hasJoin ? layout.joinWidth : 8)
+                    .side(.trailing)
             }
         }
         .frame(height: layout.size.height)
@@ -97,6 +123,11 @@ private struct ClosedItemView: View {
     }
 }
 
+extension View {
+    /// One side of the closed notch. It keeps to its edge, so it travels with the shape and is never cut off by it.
+    func side(_ edge: Alignment) -> some View { frame(minWidth: 0, maxWidth: .infinity, alignment: edge) }
+}
+
 /// Answers over its whole frame, up to the edge of the screen.
 private struct OfferButton: View {
     let offer: ClosedOffer
@@ -107,7 +138,7 @@ private struct OfferButton: View {
             Text(offer.title)
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundStyle(.black)
-                .frame(width: 48, height: 20)
+                .frame(width: offer.width, height: 20)
                 .background(offer.tint.opacity(hovering ? 0.85 : 1), in: .capsule)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(.rect)

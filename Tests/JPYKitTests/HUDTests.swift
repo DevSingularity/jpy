@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import JPYKit
 
@@ -94,5 +95,78 @@ struct HUDTests {
         #expect(AudioOutput.isHeadphoneOutput(source: nil, model: "AirPodsPro1,1"))
         #expect(!AudioOutput.isHeadphoneOutput(source: 0x6973_706b, model: nil))
         #expect(!AudioOutput.isHeadphoneOutput(source: nil, model: "Bluetooth Portable Speaker"))
+    }
+
+    // MARK: Settings
+
+    @MainActor private func page(_ values: PreferenceValues, asked: @escaping () -> Void = {}) -> HUDSettings {
+        let preferences = Preferences(defaults: nil)
+        preferences.values = values
+        return HUDSettings(monitor: HardwareMonitor(hud: HUDCenter(), preferences: preferences), preferences: preferences, openDevices: {}, ask: asked)
+    }
+
+    @Test @MainActor func oneSwitchDoesAllOfIt() {
+        var asked = 0
+        let page = page(PreferenceValues()) { asked += 1 }
+        page.show(true)
+        let values = page.preferences.values
+        #expect(values.showsLevelsInNotch && values.replacesSystemAlerts && values.hudOptions.volume && values.hudOptions.brightness && asked == 1)
+        page.show(false)
+        #expect(!page.preferences.values.showsLevels && !page.preferences.values.replacesSystemAlerts && asked == 1)
+    }
+
+    @Test @MainActor func theSwitchIsFirstAndTheRestWaitsForIt() throws {
+        for isOn in [false, true] {
+            var values = PreferenceValues()
+            if isOn { values.showsLevelsInNotch = true }
+            let items = AccessibilityTree.read(Form { page(values) }.formStyle(.grouped), size: CGSize(width: 540, height: 1100))
+            let switches = items.filter { $0.role == "AXCheckBox" || $0.role == "AXSwitch" }
+            #expect(switches.first?.label.hasPrefix("Show volume and brightness in the notch") == true, "\(switches.map(\.label))")
+            for name in ["Volume", "Display brightness", "Replace system alerts"] { #expect(try #require(switches.first { $0.label == name }).isEnabled == isOn, "\(name)") }
+            #expect(items.contains { $0.label.hasPrefix("Allow ") } == isOn)
+            #expect(items.contains { $0.role == "AXButton" && $0.label == "Open Devices" })
+        }
+    }
+
+    /// Both shown at once, as before the switch for replacing them existed.
+    @Test @MainActor func whatSomebodyChoseStays() {
+        var values = PreferenceValues()
+        (values.hudOptions.showsLevels, values.hudOptions.brightness) = (true, false)
+        let page = page(values)
+        _ = AccessibilityTree.read(Form { page }.formStyle(.grouped), size: CGSize(width: 540, height: 1100))
+        #expect(page.preferences.values == values && values.showsLevelsInNotch && !values.replacesSystemAlerts)
+        page.show(false)
+        page.show(true)
+        #expect(!page.preferences.values.hudOptions.brightness && page.preferences.values.hudOptions.volume)
+    }
+
+    @Test func oneAlertDoesNotBringBackTheOthers() {
+        var values = PreferenceValues()
+        (values.showsHUD, values.hudOptions.lowBattery, values.hudOptions.headphones) = (false, true, true)
+        values.showsLevelsInNotch = true
+        #expect(values.showsHUD && values.showsLevelsInNotch && !values.showsChargingHUD && !values.hudOptions.lowBattery && !values.hudOptions.headphones)
+        // With the others on, they stay.
+        values = PreferenceValues()
+        values.showsLevelsInNotch = true
+        #expect(values.showsChargingHUD)
+    }
+
+    @Test func headphonesHaveOneSwitch() {
+        var values = PreferenceValues()
+        #expect(!values.inUse.contains(.devices) && !values.announcesHeadphones, "Nothing would say it")
+        values.announcesHeadphones = true
+        #expect(values.announcesHeadphones && values.hudOptions.headphones)
+        values.announcesHeadphones = false
+        #expect(!values.announcesHeadphones && !values.hudOptions.headphones)
+
+        values = PreferenceValues()
+        values.pinned = [.devices]
+        #expect(values.announcesHeadphones)
+        // Chosen in Alerts before.
+        values.hudOptions.headphones = true
+        values.announcesHeadphones = false
+        #expect(!values.hudOptions.headphones && !values.devicesOptions.announcesHeadphones)
+        values.announcesHeadphones = true
+        #expect(values.devicesOptions.announcesHeadphones && !values.hudOptions.headphones, "Once, with name and battery")
     }
 }

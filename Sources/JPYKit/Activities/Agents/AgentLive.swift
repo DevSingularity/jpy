@@ -8,7 +8,8 @@ final class AgentLive {
     struct Surroundings {
         var frontApp: @MainActor () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
         var appOf: @MainActor (AgentHost) -> pid_t? = { $0.app?.processIdentifier }
-        var show: @MainActor (AgentHost) -> Void = { $0.show() }
+        /// False when there is no terminal to show.
+        var show: @MainActor (AgentHost) -> Bool = { $0.show() }
         var playSound: @MainActor () -> Void = { NSSound(named: "Tink")?.play() }
     }
 
@@ -42,9 +43,9 @@ final class AgentLive {
 
     var compact: CompactItem? {
         guard options().showsWaiting, let first = waiting.first else { return nil }
-        let name = options().showsProject ? first.project : nil
+        let name = (options().showsProject ? first.project : nil) ?? first.id.tool.title
         return CompactItem(activity: .agents, symbol: "hand.raised.fill", tint: Theme.orange, text: "waiting",
-                           leading: UntrustedText.name(name ?? first.id.tool.title, limit: 12), needsAttention: true)
+                           leading: UntrustedText.name(name, limit: 12), needsAttention: true, spoken: "\(name) waits for you")
     }
 
     // MARK: Listening
@@ -64,7 +65,7 @@ final class AgentLive {
         } catch POSIXError.EADDRINUSE {
             problem = "Another copy of jpy is already following your sessions."
         } catch {
-            problem = "jpy could not prepare its private folder. Your tools go on as usual."
+            problem = "Could not prepare jpy’s private folder. Your tools go on as usual."
         }
     }
 
@@ -96,11 +97,12 @@ final class AgentLive {
     }
 
     /// Goes to the terminal, which is where questions are answered.
-    func show(_ id: AgentSessionID) {
-        guard let session = sessions[id] else { return }
+    @discardableResult
+    func show(_ id: AgentSessionID) -> Bool {
+        guard let session = sessions[id] else { return false }
         sessions.markSeen(id)
         syncActivation()
-        surroundings.show(session.host)
+        return surroundings.show(session.host)
     }
 
     // MARK: Around the sessions

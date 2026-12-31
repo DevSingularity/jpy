@@ -20,16 +20,29 @@ struct AgentLiveSettings: View {
         } footer: {
             SectionNote("Recent then also shows which session waits for you, and a click goes to its terminal. Your tools report this through their own hooks, over a private connection on this Mac. jpy only watches: you answer in the terminal. Needs Agents open or shown while closed.")
         }
-        ForEach(AgentTool.allCases, id: \.self) { tool in
-            AgentHookSetup(tool: tool, helper: model.live.helper, isWanted: follows, isDemo: model.demo)
+        // Named apart from the rows of the folders above, which a form would mix up with these.
+        ForEach(AgentTool.allCases.flatMap(model.options.sources(of:)), id: \.settingsID) { source in
+            let isOnly = model.options.sources(of: source.tool).count == 1
+            AgentHookSetup(source: source, title: isOnly ? source.tool.fullTitle : model.options.title(of: source), helper: model.live.helper,
+                           accounts: model.options.accounts, isWanted: follows, isDemo: model.demo)
         }
     }
 }
 
+private extension AgentSource {
+    var settingsID: String { "\(tool.rawValue) \(folder ?? "")" }
+}
+
+private extension AgentTool {
+    var fullTitle: String { self == .claude ? "Claude Code" : title }
+}
+
 /// Shows precisely what goes into which file before anything is written.
 private struct AgentHookSetup: View {
-    let tool: AgentTool
+    let source: AgentSource
+    let title: String
     let helper: AgentHelper
+    let accounts: [AgentAccount]
     let isWanted: Bool
     /// Sample paths, and no file is read or written.
     let isDemo: Bool
@@ -39,7 +52,7 @@ private struct AgentHookSetup: View {
     @State private var isCopied = false
     @State private var isBusy = false
 
-    private var title: String { tool == .claude ? "Claude Code" : tool.title }
+    private var tool: AgentTool { source.tool }
     private var isPresent: Bool { state != .success(.absent) && (try? state.get()) != nil }
 
     var body: some View {
@@ -50,8 +63,8 @@ private struct AgentHookSetup: View {
         .task(id: isWanted) { await load() }
         .onChange(of: isWanted) { _, wanted in
             guard !wanted, !isDemo else { return }
-            let helper = helper
-            Task.detached { Self.cleanUp(helper) }
+            let helper = helper, accounts = accounts
+            Task.detached { Self.cleanUp(helper, accounts) }
         }
     }
 
@@ -90,21 +103,20 @@ private struct AgentHookSetup: View {
     }
 
     /// Only once following is off, because the running app needs its folder.
-    private nonisolated static func cleanUp(_ helper: AgentHelper) {
-        helper.removeIfUnused(by: helper.files())
+    private nonisolated static func cleanUp(_ helper: AgentHelper, _ accounts: [AgentAccount]) {
+        helper.removeIfUnused(by: helper.files(with: accounts))
     }
 
     private func load() async {
         if isDemo {
             let home = URL(fileURLWithPath: "/Users/sample")
             let sample = AgentHelper(folder: home.appending(path: "Library/Application Support/jpy/agents"))
-            file = AgentHookFile(url: AgentPaths.local(home: home, environment: [:]).hookFile(tool),
-                                 hooks: AgentHooks(tool: tool, command: sample.command(for: tool), hearsInterrupts: true))
+            file = sample.file(of: source, in: .local(home: home, environment: [:]), hearsInterrupts: true)
             return
         }
-        let folders = AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment).executableDirectories
-        let hearsInterrupts = tool == .claude && isWanted ? await ClaudeVersion.hearsInterrupts(in: folders) : false
-        file = helper.files(hearsInterrupts: hearsInterrupts).first { $0.hooks.tool == tool }
+        let paths = AgentPaths.standard
+        let hearsInterrupts = tool == .claude && isWanted ? await ClaudeVersion.hearsInterrupts(in: paths.executableDirectories) : false
+        file = helper.file(of: source, in: paths, hearsInterrupts: hearsInterrupts)
         await work { _ in nil }
     }
 
@@ -125,7 +137,7 @@ private struct AgentHookSetup: View {
 
     private func change(adds: Bool) {
         guard !isDemo, !isBusy else { return }
-        let helper = helper, isWanted = isWanted
+        let helper = helper, accounts = accounts, isWanted = isWanted
         Task {
             await work { file in
                 if adds { try helper.install() }
@@ -136,7 +148,7 @@ private struct AgentHookSetup: View {
                     return start + kept
                 }
                 let rest = try file.mentionsScript() ? " Another line still runs jpy’s hook.pl. Somebody changed it, so jpy leaves it to you." : ""
-                if !isWanted { Self.cleanUp(helper) }
+                if !isWanted { Self.cleanUp(helper, accounts) }
                 return "jpy’s lines are gone.\(kept)\(rest)"
             }
         }
@@ -169,7 +181,8 @@ enum ClaudeVersion {
             process.standardOutput = pipe
             process.standardError = FileHandle.nullDevice
             guard (try? process.run()) != nil else { return false }
-            let limit = DispatchWorkItem { process.terminate() }
+            // Not a request to end, because a tool that hangs may ignore one.
+            let limit = DispatchWorkItem { kill(process.processIdentifier, SIGKILL) }
             DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: limit)
             let output = pipe.fileHandleForReading.readData(ofLength: 200)
             limit.cancel()

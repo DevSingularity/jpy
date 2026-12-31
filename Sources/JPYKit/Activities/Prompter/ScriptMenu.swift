@@ -6,11 +6,12 @@ struct MenuButton: View {
     let symbol: String
     let label: String
     let state: NotchState
+    var isSelected = false
     let items: () -> [NSMenuItem]
     @State private var anchor = MenuSpot()
 
     var body: some View {
-        IconButton(symbol: symbol, label: label, action: open)
+        IconButton(symbol: symbol, label: label, tint: isSelected ? Theme.primary : Theme.secondary, isSelected: isSelected, action: open)
             .background { MenuSpotView(anchor: anchor) }
     }
 
@@ -47,7 +48,9 @@ struct ScriptMenu: View {
                 return item
             }
         }
-        var items: [NSMenuItem] = (parts.count > 1 ? [.sectionHeader(title: "Go to")] + parts + [.sectionHeader(title: "Scripts")] : []) + scripts + [
+        let stops = ActionMenuItem(title: "Stop after each part") { model.toggleStops() }
+        stops.state = model.options.stopsAfterParts ? .on : .off
+        var items: [NSMenuItem] = (parts.count > 1 ? [.sectionHeader(title: "Go to")] + parts + [.separator(), stops] + [.sectionHeader(title: "Scripts")] : []) + scripts + [
             .separator(),
             ActionMenuItem(title: "New script") { model.add(PrompterScript()) },
             ActionMenuItem(title: "Paste as new script") { model.paste(Clipboard.general.string(forType: .string)) },

@@ -49,9 +49,11 @@ final class WeatherModel: ActivityModel {
         guard showsWhileClosed, let forecast = freshest(for: place.id)?.forecast else { return nil }
         let temperature = unit.format(forecast.current.temperature)
         let chance = options.closed == .temperatureAndRain ? forecast.rainChance(at: forecastTime) : nil
-        return CompactItem(activity: .weather, symbol: forecast.current.condition.symbol, tint: ActivityID.weather.tint,
+        let umbrella = forecast.umbrella(at: forecastTime)
+        return CompactItem(activity: .weather, symbol: umbrella == nil ? forecast.current.condition.symbol : "umbrella.fill", tint: ActivityID.weather.tint,
                            text: chance.map { "\($0)%" } ?? temperature, progress: nil,
-                           leading: chance == nil ? nil : temperature)
+                           leading: chance == nil ? nil : temperature,
+                           spoken: umbrella.map { _ in [temperature, chance.map { "\($0)% chance of rain" }, "take an umbrella"].compactMap { $0 }.joined(separator: ", ") })
     }
     var places: [Place] {
         if isDemo { return Self.demoPlaces }
@@ -70,9 +72,10 @@ final class WeatherModel: ActivityModel {
     var forecast: Forecast? { cache[place.id]?.forecast }
     var airQuality: AirQuality? { airCache[place.id]?.report }
     var forecastTime: Date { isDemo ? Self.demoTime : .now }
+    var advice: WeatherAdvice? { forecast?.advice(at: forecastTime, jacketBelow: options.jacketBelow, unit: unit) }
     var refreshFailed: Bool { failedPlaces.contains(place.id) }
     private var showsWhileClosed: Bool { preferences.values.showsWhileClosed(.weather) }
-    private var samplesForecast: Bool { observation != nil && (isVisible || showsWhileClosed) }
+    private var samplesForecast: Bool { observation != nil && (isVisible || preferences.followsWhileClosed(.weather)) }
     private var samplesAir: Bool { observation != nil && isVisible && options.details.contains(.airQuality) }
 
     func start() {
@@ -172,7 +175,7 @@ final class WeatherModel: ActivityModel {
     }
 
     private func observePreferences(_ token: UUID) {
-        withObservationTracking { _ = preferences.values } onChange: { [weak self] in
+        withObservationTracking { _ = (preferences.values, preferences.isNotchSeen) } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.observation == token else { return }
                 self.syncSampling()
@@ -207,7 +210,7 @@ final class WeatherModel: ActivityModel {
         let delay = retryAfter ?? (force || (full && refreshFailed) ? 0 : max(0, timeLeft))
         isRefreshing = delay == 0
         refreshTask = Task { [weak self] in
-            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay), tolerance: .seconds(delay / 10)) }
             guard !Task.isCancelled, self?.samplesForecast == true, self?.place.id == location.id else { return }
             self?.isRefreshing = true
             do {
@@ -277,7 +280,8 @@ final class WeatherModel: ActivityModel {
                                     hourly: .init(time: (1...8).map { time - 600 + Double($0) * 3600 },
                                                   temperature: temperatures, weatherCode: codes,
                                                   isDay: second ? [0, 0, 0, 0, 0, 0, 0, 0] : [1, 1, 1, 1, 1, 1, 1, 1],
-                                                  precipitationProbability: second ? [48, 62, 75, 80, 30, 25, 15, 8] : [20, 10, 5, 5, 10, 15, 15, 20]),
+                                                  precipitationProbability: second ? [25, 62, 75, 80, 30, 25, 15, 8] : [20, 10, 5, 5, 10, 15, 15, 20],
+                                                  apparentTemperature: second ? [10, 9, 8, 8, 7, 7, 6, 6] : [17, 18, 18, 18, 17, 16, 14, 13]),
                                     daily: .init(low: [second ? 8 : 13, 14, 16, 14, 17, 15, 15],
                                                  high: [second ? 14 : 19, 23, 24, 20, 18, 21, 22],
                                                  time: (0..<7).map { time - 36000 + Double($0) * 86400 },

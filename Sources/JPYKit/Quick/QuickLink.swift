@@ -1,6 +1,6 @@
 import Foundation
 
-/// An address opened from Search, with what was typed after its keyword.
+/// An address or a folder opened from Search, with what was typed after its keyword.
 struct QuickLink: Codable, Identifiable, Equatable {
     static let placeholder = "{query}"
 
@@ -8,6 +8,8 @@ struct QuickLink: Codable, Identifiable, Equatable {
     var name = ""
     var keyword = ""
     var address = ""
+    /// The name of the app to open it with, because its place differs between Macs. nil is the usual one.
+    var app: String?
 
     /// Fixed identifiers, so habits survive until someone changes the list.
     static let standard = [
@@ -17,25 +19,37 @@ struct QuickLink: Codable, Identifiable, Equatable {
         QuickLink(id: UUID(uuidString: "6A707900-0000-4000-8000-000000000004")!, name: "GitHub", keyword: "gh", address: "https://github.com/search?q={query}"),
     ]
 
-    var takesQuery: Bool { address.contains(Self.placeholder) }
+    private var template: Template { Template(address.trimmingCharacters(in: .whitespaces), for: isFile ? .path : .link) }
+
+    var blanks: [Blank] { address.contains("{") ? template.blanks : [] }
+    var takesQuery: Bool { !blanks.isEmpty }
+    /// Can end every search: a website that needs nothing but the words.
+    var isSearch: Bool { !isFile && !opensApp && !blanks.isEmpty && blanks.dropFirst().allSatisfy { $0.usual != nil } && !sendsCopy }
+    /// Puts what was copied into an address that leaves this Mac or goes to another app.
+    var sendsCopy: Bool { !isFile && address.contains("{clipboard") && template.usesClipboard }
+    /// Without words these open the site itself, so nothing has to be asked first.
+    var isOnlyQuery: Bool { blanks.map(\.id) == ["query"] && address.contains(Self.placeholder) }
+
+    var isFile: Bool { ["/", "~/"].contains { address.trimmingCharacters(in: .whitespaces).hasPrefix($0) } }
     var isComplete: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && url(for: "a") != nil }
 
     /// True for a valid address that is not a website, such as shortcuts://.
-    var opensApp: Bool { url(for: "a").map { !["http", "https"].contains($0.scheme?.lowercased()) } ?? false }
+    var opensApp: Bool { !isFile && url(for: "a").map { !["http", "https"].contains($0.scheme?.lowercased()) } ?? false }
 
-    /// Without a query, a search address opens the site itself.
+    /// The same words in every blank. Without any, a search address opens the site itself.
     func url(for query: String) -> URL? {
-        let text = address.trimmingCharacters(in: .whitespaces)
-        // Only plain characters stay, so a query can never change the rest of the address.
-        let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        guard let encoded = query.addingPercentEncoding(withAllowedCharacters: safe),
-              let url = URL(string: text.replacingOccurrences(of: Self.placeholder, with: encoded)),
-              let scheme = url.scheme?.lowercased(), !["file", "javascript", "data"].contains(scheme) else { return nil }
-        let isWeb = ["http", "https"].contains(scheme)
-        if isWeb, url.host()?.isEmpty ?? true { return nil }
-        guard takesQuery, query.isEmpty, isWeb, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        let url = url(Dictionary(blanks.map { ($0.id, query) }) { first, _ in first }, from: .init())
+        guard query.isEmpty, isOnlyQuery, !isFile, !opensApp, let url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         (parts.path, parts.query, parts.fragment) = ("/", nil, nil)
         return parts.url
+    }
+
+    /// Whatever fills the blanks can never change the rest of the address.
+    func url(_ values: [String: String], from source: Template.Source) -> URL? {
+        let text = template.filled(values, from: source).text
+        if isFile { return URL(fileURLWithPath: (text as NSString).expandingTildeInPath) }
+        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), !["file", "javascript", "data"].contains(scheme) else { return nil }
+        return ["http", "https"].contains(scheme) && url.host()?.isEmpty ?? true ? nil : url
     }
 
     /// The words after the keyword or name: "g swift actors" gives "swift actors". nil when it starts with neither.

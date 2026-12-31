@@ -66,6 +66,10 @@ final class StandaloneWindows {
     private let screen: Screen
     private var places: WindowPlaces
     private var clickMonitor: Any?
+    /// How many drops the shelf had when it opened for a drag. nil when somebody opened it on purpose.
+    private var dropsBefore: Int?
+    var isWaitingForDrop: Bool { dropsBefore != nil }
+    private var dropWait: Task<Void, Never>?
     private var absences: Set<Absence> = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
@@ -77,10 +81,13 @@ final class StandaloneWindows {
 
     // MARK: Opening and closing
 
-    /// Brings the window forward when it is already open.
-    func show(_ activity: ActivityID, takingKeyboard: Bool = true) {
+    /// Brings the window forward when it is already open. Beside a drag it comes to the pointer, and its usual place stays saved.
+    func show(_ activity: ActivityID, takingKeyboard: Bool = true, besideDragAt pointer: CGPoint? = nil) {
         defer { if takingKeyboard, let window = open[activity] { screen.focus(window.panel) } }
-        if let window = open[activity] { return screen.present(window.panel) }
+        if let window = open[activity] {
+            pointer.map { place(window, beside: $0) }
+            return screen.present(window.panel)
+        }
         let window = StandaloneWindow(activity: activity, isPinned: places[activity].isPinned)
         window.panel = StandalonePanel(title: activity.title, content: StandaloneView(window: window, services: services, actions: .init(
             pin: { [weak self] in self?.togglePin(activity) }, close: { [weak self] in self?.close(activity) },
@@ -88,7 +95,7 @@ final class StandaloneWindows {
             drag: { [weak self] in self?.drag(activity) }, drop: { [weak self] in self?.drop(activity) })))
         window.panel.escape = { [weak self] in self?.escape(activity) ?? false }
         window.panel.dismiss = { [weak self] in self?.close(activity) }
-        place(window)
+        if let pointer { place(window, beside: pointer) } else { place(window) }
         open[activity] = window
         services.viewAppeared(activity)
         window.watch = ChoiceWatch { [unowned window] in window.isTall } onChange: { [weak self, weak window] _ in window.map { self?.resize($0) } }
@@ -100,6 +107,26 @@ final class StandaloneWindows {
         }
         syncWatching()
         screen.present(window.panel)
+    }
+
+    /// For a shaken file. The app it comes from keeps the keyboard.
+    func showShelf(besideDragAt pointer: CGPoint) {
+        dropWait?.cancel()
+        // Shaken again before the last one closed, it still opened for a drag.
+        dropsBefore = open[.shelf] == nil || dropsBefore != nil ? services.shelf.drops : nil
+        show(.shelf, takingKeyboard: false, besideDragAt: pointer)
+    }
+
+    /// Takes the shelf away again when nothing was dropped.
+    func dragEnded() {
+        guard let dropsBefore else { return }
+        // macOS can hand over the drop a moment after the button is up.
+        dropWait = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self else { return }
+            self.dropsBefore = nil
+            if services.shelf.drops == dropsBefore { close(.shelf) }
+        }
     }
 
     /// For a shortcut, where pressing it again closes the window.
@@ -171,6 +198,11 @@ final class StandaloneWindows {
     }
 
     // MARK: Placing
+
+    private func place(_ window: StandaloneWindow, beside pointer: CGPoint) {
+        window.panel.setFrame(WindowPlacement.frame(size: StandaloneView.size(isTall: window.isTall), beside: pointer,
+                                                    areas: screen.areas(), main: screen.main()), display: false)
+    }
 
     private func place(_ window: StandaloneWindow) {
         let others = open.values.filter { $0 !== window }.map { CGPoint(x: $0.panel.frame.minX, y: $0.panel.frame.maxY) }
@@ -253,7 +285,8 @@ final class StandaloneWindows {
         absences.insert(absence)
         for window in open.values {
             guard window.isPinned else { close(window.activity); continue }
-            guard !window.isResting, !services.isDemo else { continue }
+            // The shelf samples nothing, and resting would end its undo, for some files the only way back.
+            guard window.activity != .shelf, !window.isResting, !services.isDemo else { continue }
             window.isResting = true
             services.model(for: window.activity).setVisible(false)
         }

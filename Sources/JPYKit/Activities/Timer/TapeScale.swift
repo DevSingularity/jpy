@@ -38,6 +38,9 @@ struct TapeScale: Equatable {
 
     func position(of seconds: Double) -> Double { seconds / Double(unit.rawValue) }
 
+    /// Half a point is the least that shows, so the tape is not drawn again for less.
+    func stop(near position: Double) -> Double { (position * spacing * 2).rounded() / (spacing * 2) }
+
     /// Where the needle points after the tape moved. Dragging left reads higher numbers.
     func position(from duration: Int, draggedBy translation: Double) -> Double {
         min(max(position(of: Double(duration)) - translation / spacing, position(of: Double(limits.lowerBound))),

@@ -24,10 +24,14 @@ enum ClipboardSpan: CaseIterable, Equatable {
 }
 
 enum ClipboardCommand: Equatable {
+    /// Command D: this one too, wherever the others are.
+    case mark
     case move(Int), extend(Int), pick(Int), filter(Int), escape, actions, undo
     /// Return, Command Return and Shift Return.
     case use, useOther, usePlain
     case copy, copyPlain, copyCode, open
+    /// Shows the other ways to paste it.
+    case forms
     case edit, name, snippet, savePicture, pin, group, delete, deleteRecent(ClipboardSpan)
 
     /// The top-row digits, which sit in the same place on every layout.
@@ -46,8 +50,10 @@ enum ClipboardCommand: Equatable {
         } else {
             switch characters?.lowercased() {
             case "c": self = .copy
+            case "d": self = .mark
             case "e": self = .edit
             case "g": self = .group
+            case "j": self = .forms
             case "k": self = .actions
             case "n": self = .name
             case "o": self = .open

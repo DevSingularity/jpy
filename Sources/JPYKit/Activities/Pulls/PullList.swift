@@ -16,8 +16,8 @@ struct PullList: View {
                 Text(empty).font(.islandBody).foregroundStyle(Theme.secondary).padding(.top, 4)
             } else {
                 ScrollViewReader { proxy in
-                    FadingScroll {
-                        LazyVStack(spacing: 4) {
+                    FadingScroll(bleeds: true) {
+                        LazyVStack(spacing: 2) {
                             ForEach(items) { item in
                                 row(item)
                             }
@@ -87,8 +87,8 @@ private struct PullRow: View {
                 .foregroundStyle(Theme.secondary)
             }
         }
-        .padding(.horizontal, 6)
-        .frame(height: 30)
+        .padding(.horizontal, 8)
+        .frame(height: 34)
         .background(hovering ? Theme.raisedHover : Theme.raised, in: .rect(cornerRadius: 6))
         .contentShape([.interaction, .focusEffect], .rect(cornerRadius: 6))
     }

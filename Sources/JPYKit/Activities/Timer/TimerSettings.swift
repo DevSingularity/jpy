@@ -13,6 +13,7 @@ struct TimerSettings: View {
             minutes("Focus", $preferences.values.focusMinutes)
             minutes("Break", $preferences.values.breakMinutes)
         }
+        RoundCalendarSettings(keeper: model.keeper, options: $preferences.values.timerOptions)
         Section {
             Picker("Sound", selection: sound) {
                 Text("None").tag(String?.none)
@@ -31,6 +32,10 @@ struct TimerSettings: View {
                 }
                 if options.longBreakEvery > 0 { minutes("Long break length", $preferences.values.timerOptions.longBreakMinutes) }
                 Toggle("Start breaks by themselves", isOn: $preferences.values.timerOptions.startsBreaks)
+                Toggle(isOn: $preferences.values.timerOptions.holdsAlerts) {
+                    Text("Hold alerts during focus")
+                    Text("Agents, Pull requests, Countdowns and low device batteries wait until the round is over. Calls still come through.")
+                }
             }
             Section {
                 ForEach($preferences.values.timerOptions.presets) { $preset in
@@ -41,7 +46,7 @@ struct TimerSettings: View {
                 Button("Add preset") { preferences.values.timerOptions.addPreset() }
                     .disabled(options.presets.count >= TimerOptions.presetLimit)
             } header: { Text("Your presets") } footer: {
-                SectionNote("Up to \(TimerOptions.presetLimit). They are on the tile after you press Focus.")
+                SectionNote("Up to \(TimerOptions.presetLimit). Press Focus on the tile, then one of them to start it.")
             }
         }
     }

@@ -52,6 +52,10 @@ struct PreferenceValues: Codable, Equatable {
     var compactOrder: [ActivityID] = [.timer, .agents, .calendar]
     var opensOnHover = true
     var hoverDelay = 0.12
+    /// Felt only with a finger on the trackpad.
+    var tapsTrackpad = true
+    /// The closed notch grows when a file is dragged close to it.
+    var growsForFiles = true
     /// Added to the hardware notch height.
     var notchHeightAdjustment = 0.0
     /// Height of the drawn island on displays without a notch.
@@ -67,7 +71,11 @@ struct PreferenceValues: Codable, Equatable {
     var timerSound = true
     var calmMotion = false
     var hidesInFullscreen = true
+    /// A meeting that starts and a timer that ended still show there.
+    var showsAlertsInFullscreen = true
     var display = DisplayChoice.notch
+    /// Without a camera to hide, a closed notch with nothing to show leaves only a line at the edge.
+    var tucksAway = false
     /// The closed notch grows to the left only, away from menu bar icons.
     var keepsRightSideFree = false
     var focusMinutes = 25
@@ -85,6 +93,8 @@ struct PreferenceValues: Codable, Equatable {
     var clipboardShortcut: HotKey? = HotKey(keyCode: 9, modifiers: [.command, .shift])
     /// Empty until someone records one.
     var actionShortcuts: [GlobalAction: HotKey] = [:]
+    /// Keywords and shortcuts people gave to results of Search.
+    var searchHandles: [QuickHandle] = []
     /// Words per minute.
     var prompterSpeed = 130.0
     var scriptCommand = ""
@@ -116,6 +126,8 @@ struct PreferenceValues: Codable, Equatable {
 
     var setups: [Setup] = []
     var activeSetup: UUID?
+    /// Set while a setup is due by itself.
+    var setupVisit: SetupVisit?
 }
 
 extension PreferenceValues {
@@ -181,10 +193,17 @@ extension PreferenceValues {
 @MainActor @Observable
 final class Preferences {
     var values: PreferenceValues { didSet { if values != oldValue { save() } } }
+    /// False while the display is off, the Mac is locked or an app fills every screen. The notch keeps it right.
+    var isNotchSeen = true
+    /// Low Power Mode. What the closed notch shows may then be a little older.
+    var savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    /// Whether the closed notch has to be kept current. Nobody can see it at times, and then nothing is read for it.
+    func followsWhileClosed(_ activity: ActivityID) -> Bool { isNotchSeen && values.showsWhileClosed(activity) }
 
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var saving: Task<Void, Never>?
-    static let key = "preferences"
+    nonisolated static let key = "preferences"
 
     /// Pass nil to keep everything in memory.
     init(defaults: UserDefaults?) {
@@ -275,7 +294,7 @@ final class Preferences {
     }
 
     /// Minutes become seconds in many places, and a number near the largest one would stop the app at every start.
-    private nonisolated static func isReasonable(_ value: Any) -> Bool {
+    nonisolated static func isReasonable(_ value: Any) -> Bool {
         switch value {
         case let number as NSNumber: abs(number.doubleValue) <= 1e12
         case let object as [String: Any]: object.values.allSatisfy(isReasonable)

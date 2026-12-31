@@ -100,7 +100,7 @@ struct RaycastImportSheet: View {
         if !found.unusable.isEmpty {
             let names = found.unusable.prefix(3).map { $0.count > 30 ? $0.prefix(29) + "…" : $0 }
             let more = found.unusable.count - names.count
-            notes.append("Left out, because jpy cannot open files or fill in these blanks: \(names.joined(separator: ", "))\(more > 0 ? " and \(more) more" : "").")
+            notes.append("Left out, because jpy cannot open these or fill in their blanks: \(names.joined(separator: ", "))\(more > 0 ? " and \(more) more" : "").")
         }
         note(found.takenKeywords, "snippet comes without its keyword, which another one uses.", "snippets come without their keyword, which another one uses.")
         note(found.unfilled, "snippet has a placeholder jpy does not fill in. It stays as text.", "snippets have a placeholder jpy does not fill in. It stays as text.")

@@ -4,8 +4,6 @@ struct SystemView: View {
     let model: SystemModel
     let size: ActivitySize
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     private var full: Bool { size == .full }
     private var resource: SystemResource { model.resource }
     private var tint: Color {
@@ -15,7 +13,12 @@ struct SystemView: View {
     var body: some View {
         let current = model.current
         Tile {
-            if current.isWaitingForFirstReading {
+            if model.speed.isShown {
+                VStack(alignment: .leading, spacing: 8) {
+                    selector
+                    SpeedView(speed: model.speed, size: size)
+                }
+            } else if current.isWaitingForFirstReading {
                 readingNotice
             } else {
                 VStack(alignment: .leading, spacing: 8) {
@@ -27,12 +30,12 @@ struct SystemView: View {
     }
 
     private var readingNotice: some View {
-        Notice(symbol: "waveform", title: "Reading", message: "Updates every \(model.options.refresh.seconds) seconds.")
+        Notice(symbol: "waveform", title: "Loading readings", message: "Updates every \(model.options.refresh.seconds) seconds.")
     }
 
     private func readingsAndApps(_ current: SystemSeries) -> some View {
         HStack(alignment: .top, spacing: full ? 18 : 12) {
-            if full && current.history.contains(where: { $0 != nil }) {
+            if full && (current.reading.graphValue != nil || current.history.contains { $0 != nil }) {
                 reading(current.reading)
                     .frame(width: 143, alignment: .leading)
                 fullTrend(current)
@@ -45,8 +48,7 @@ struct SystemView: View {
                 }
             }
             if model.options.topApps > 0 {
-                SystemAppList(resource: resource, options: model.options, ranking: current.ranking,
-                              incomplete: current.incompleteApps)
+                SystemAppList(resource: resource, options: model.options, ranking: current.ranking)
                     .frame(width: full ? 196 : 140, alignment: .leading)
             }
         }
@@ -56,25 +58,40 @@ struct SystemView: View {
         HStack(spacing: 4) {
             ForEach(model.options.readings) { option in
                 if full {
-                    SystemResourceButton(resource: option, selected: resource == option, tint: tint) {
-                        model.resource = option
-                    }
+                    SystemResourceButton(title: option.title, symbol: option.symbol, selected: isSelected(option), tint: tint) { show(option) }
                 } else {
                     IconButton(symbol: option.symbol, label: option.title,
-                               tint: resource == option ? tint : Theme.secondary, isSelected: resource == option) {
-                        model.resource = option
-                    }
+                               tint: isSelected(option) ? tint : Theme.secondary, isSelected: isSelected(option)) { show(option) }
                 }
             }
+            Spacer(minLength: 4)
             if !full {
-                Spacer(minLength: 4)
-                Text(resource.title)
+                Text(model.speed.isShown ? "Speed test" : resource.title)
                     .font(.islandTitle)
                     .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
                     .accessibilityHidden(true)
             }
+            if model.speed.isShown || resource == .network { speedButton }
         }
         .frame(height: 28)
+    }
+
+    @ViewBuilder
+    private var speedButton: some View {
+        let isShown = model.speed.isShown
+        if full {
+            SystemResourceButton(title: "Speed test", symbol: SpeedView.symbol, selected: isShown, tint: ActivityID.system.tint) { model.speed.isShown = true }
+        } else {
+            IconButton(symbol: SpeedView.symbol, label: "Speed test", tint: isShown ? ActivityID.system.tint : Theme.secondary, isSelected: isShown) { model.speed.isShown = true }
+        }
+    }
+
+    private func isSelected(_ option: SystemResource) -> Bool { !model.speed.isShown && resource == option }
+
+    private func show(_ option: SystemResource) {
+        model.speed.isShown = false
+        model.resource = option
     }
 
     @ViewBuilder
@@ -138,9 +155,8 @@ struct SystemView: View {
                                     @ViewBuilder details: () -> Details) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value.number).font(.islandHero).minimumScaleFactor(0.7)
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion || model.preferences.values.calmMotion ? nil : Theme.content, value: value.number)
+                // Rolling it on every update costs more than all the rest of System together.
+                Text(value.number).font(.islandHero).opticalMargin(value.number).minimumScaleFactor(0.7)
                 Text(value.unit).font(.islandValue).foregroundStyle(Theme.secondary).fixedSize()
             }
             .foregroundStyle(Theme.primary)
@@ -218,7 +234,8 @@ struct SystemView: View {
 }
 
 private struct SystemResourceButton: View {
-    let resource: SystemResource
+    let title: String
+    let symbol: String
     let selected: Bool
     let tint: Color
     let action: () -> Void
@@ -226,7 +243,7 @@ private struct SystemResourceButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(resource.title, systemImage: resource.symbol)
+            Label(title, systemImage: symbol)
                 .labelStyle(.titleAndIcon)
                 .font(.islandBody)
                 .padding(.horizontal, 10)

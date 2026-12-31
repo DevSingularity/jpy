@@ -235,15 +235,15 @@ extension Check {
         panel.setFrame(CGRect(x: -19500, y: 300, width: 612, height: 372), display: false)
         panel.orderFrontRegardless()
         await wait(0.5)
-        own.query = "mail"
+        own.typed = "mail"
         await press("\r", code: 36, in: panel)
         expect("Return opens the app, after closing", done == ["closed", "app /System/Applications/Mail.app"], "\(done)")
         done = []
-        own.query = "mail"
+        own.typed = "mail"
         await press("\r", code: 36, with: .command, in: panel)
         expect("Command Return shows it in Finder", done.contains { $0.hasPrefix("finder") }, "\(done)")
         done = []
-        own.query = "clocks"
+        own.typed = "clocks"
         await wait(0.1)
         await press("1", code: 18, with: .command, in: panel)
         await wait(0.3)

@@ -10,10 +10,10 @@ struct AgentHelper: Sendable {
     var socket: URL { folder.appending(path: "jpy.sock") }
     var script: URL { folder.appending(path: "hook.pl") }
 
-    /// A tool must never stumble over jpy: a missing or failing script still ends well and says nothing.
+    /// A tool must never stumble over jpy: a missing or failing script still ends well, and whatever it prints goes nowhere.
     func command(for tool: AgentTool) -> String {
         let path = script.path.replacingOccurrences(of: "'", with: #"'\''"#)
-        return "/usr/bin/perl '\(path)' \(tool.rawValue) 2>/dev/null || :"
+        return "/usr/bin/perl '\(path)' \(tool.rawValue) >/dev/null 2>&1 || :"
     }
 
     func prepareFolder() throws {
@@ -31,12 +31,14 @@ struct AgentHelper: Sendable {
         guard chmod(script.path, 0o600) == 0 else { throw POSIXError(.EPERM) }
     }
 
-    /// The settings file of each tool, wherever its own variable puts it.
-    func files(hearsInterrupts: Bool = false) -> [AgentHookFile] {
-        let paths = AgentPaths.local(home: FileManager.default.homeDirectoryForCurrentUser, environment: ProcessInfo.processInfo.environment)
-        return AgentTool.allCases.map { tool in
-            AgentHookFile(url: paths.hookFile(tool), hooks: AgentHooks(tool: tool, command: command(for: tool), hearsInterrupts: hearsInterrupts))
-        }
+    func file(of source: AgentSource, in paths: AgentPaths = .standard, hearsInterrupts: Bool = false) -> AgentHookFile {
+        AgentHookFile(url: paths.hookFile(source), hooks: AgentHooks(tool: source.tool, command: command(for: source.tool), hearsInterrupts: hearsInterrupts))
+    }
+
+    /// Every settings file that can have jpy's lines: where each tool usually is, and in the folders people added.
+    func files(with accounts: [AgentAccount], in paths: AgentPaths = .standard) -> [AgentHookFile] {
+        let sources = Set(AgentTool.allCases.map { AgentSource(tool: $0) } + accounts.map(\.source))
+        return sources.map { file(of: $0, in: paths) }.sorted { $0.url.path < $1.url.path }
     }
 
     /// Takes jpy's lines out and returns the files that still have some.
@@ -97,6 +99,9 @@ struct AgentHelper: Sendable {
     for (my $sent = 0; $sent < length $message;) {
         $sent += syswrite($app, $message, 65536, $sent) || exit 0;
     }
+
+    # The tools wait for these two, so nothing here may take time.
+    exit 0 if $input =~ /"hook_event_name"\s*:\s*"(?:SessionEnd|Interrupt)"/;
 
     # Stays until jpy hangs up, so jpy can see which terminal this runs in.
     sysread($app, my $nothing, 1);

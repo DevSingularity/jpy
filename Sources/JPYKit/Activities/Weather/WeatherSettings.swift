@@ -73,43 +73,47 @@ struct WeatherSettings: View {
         }
         .task(id: SearchRequest(city: city, attempt: searchAttempt)) { await searchCities(city) }
 
-        Section("Forecast") {
+        Section {
+            Picker("Temperature", selection: $preferences.values.temperatureUnit) {
+                Text("Celsius (°C)").tag(TemperatureUnit.celsius)
+                Text("Fahrenheit (°F)").tag(TemperatureUnit.fahrenheit)
+            }
             Picker("Default forecast", selection: $preferences.values.weatherOptions.period) {
                 ForEach(WeatherPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Picker("Beside the camera", selection: $preferences.values.weatherOptions.closed) {
                 ForEach(WeatherClosedDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-        }
-
-        Section("Details") {
-            ForEach(WeatherDetail.allCases, id: \.self) { detail in
-                Toggle(detail.title, systemImage: detail.symbol, isOn: detailShown(detail))
-            }
-        }
-
-        Section {
-            Picker("Temperature", selection: $preferences.values.temperatureUnit) {
-                Text("Celsius (°C)").tag(TemperatureUnit.celsius)
-                Text("Fahrenheit (°F)").tag(TemperatureUnit.fahrenheit)
-            }
-            Picker("Wind speed", selection: $preferences.values.weatherOptions.windUnit) {
-                ForEach(WeatherWindUnit.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            Picker("Rain amount", selection: $preferences.values.weatherOptions.rainUnit) {
-                ForEach(WeatherRainUnit.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            Picker("Air quality index", selection: $preferences.values.weatherOptions.airQualityScale) {
-                ForEach(WeatherAirQualityScale.allCases, id: \.self) { Text($0.title).tag($0) }
+            Picker("Jacket when it feels colder than", selection: $preferences.values.weatherOptions.jacketBelow) {
+                ForEach(WeatherAdvice.jacketChoices, id: \.self) { Text(preferences.values.temperatureUnit.format(Double($0))).tag($0) }
             }
         } header: {
-            Text("Units")
+            Text("Forecast")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
                 Link("Air quality data by CAMS", destination: URL(string: "https://atmosphere.copernicus.eu/")!)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+
+        MoreSettings {
+            Section("Details") {
+                ForEach(WeatherDetail.allCases, id: \.self) { detail in
+                    Toggle(detail.title, systemImage: detail.symbol, isOn: detailShown(detail))
+                }
+            }
+            Section("Units") {
+                Picker("Wind speed", selection: $preferences.values.weatherOptions.windUnit) {
+                    ForEach(WeatherWindUnit.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Rain amount", selection: $preferences.values.weatherOptions.rainUnit) {
+                    ForEach(WeatherRainUnit.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Air quality index", selection: $preferences.values.weatherOptions.airQualityScale) {
+                    ForEach(WeatherAirQualityScale.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
         }
     }
 

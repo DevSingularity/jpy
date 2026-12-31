@@ -8,8 +8,17 @@ final class DevicesModel: ActivityModel {
     private(set) var report: DeviceReport?
     private(set) var hasFailed = false
 
+    /// Set while one is being connected, by address.
+    private(set) var connecting: String?
+    /// What did not connect, until somebody read it.
+    private(set) var failure: ConnectFailure?
+
+    /// The same, when nobody looks at Devices any more.
+    @ObservationIgnored var missed: (ConnectFailure) -> Void = { _ in }
     /// Headphones that connected, or a battery running low.
     @ObservationIgnored var warn: (DeviceAlert) -> Void = { _ in }
+    /// False while the Mac is locked or another app covers the notch.
+    @ObservationIgnored var canBeSeen: () -> Bool = { true }
 
     /// By address.
     private(set) var use: [String: BatteryUse] = [:]
@@ -18,6 +27,7 @@ final class DevicesModel: ActivityModel {
 
     @ObservationIgnored private let reader: any DeviceReading
     @ObservationIgnored private let watcher: any DeviceWatching
+    @ObservationIgnored private let connector: any DeviceConnecting
     /// How long a new device gets to settle, then to tell its battery.
     @ObservationIgnored private let settling: [Duration]
     @ObservationIgnored private var alerts = DeviceAlerts()
@@ -30,8 +40,14 @@ final class DevicesModel: ActivityModel {
     @ObservationIgnored private var arrival: Task<Void, Never>?
     @ObservationIgnored private var choices: ChoiceWatch<Choices>?
 
+    struct ConnectFailure: Equatable {
+        var device: Device
+        var outcome: ConnectOutcome
+    }
+
     private struct Choices: Equatable {
         var showsClosed: Bool
+        var isSeen: Bool
         var options: DevicesOptions
     }
 
@@ -54,10 +70,11 @@ final class DevicesModel: ActivityModel {
     }
 
     init(preferences: Preferences, reader: any DeviceReading, watcher: any DeviceWatching, settling: [Duration] = [.seconds(1.5), .seconds(3), .seconds(5)],
-         defaults: UserDefaults? = nil) {
+         connector: any DeviceConnecting = BluetoothConnector(), defaults: UserDefaults? = nil) {
         self.preferences = preferences
         self.reader = reader
         self.watcher = watcher
+        self.connector = connector
         self.settling = settling
         self.defaults = defaults
         use = defaults?.data(forKey: Self.useKey).flatMap { try? JSONDecoder().decode([String: BatteryUse].self, from: $0) } ?? [:]
@@ -66,6 +83,7 @@ final class DevicesModel: ActivityModel {
     var options: DevicesOptions { preferences.values.devicesOptions }
     var devices: [Device] { report?.devices ?? [] }
     var shown: [Device] { options.shown(devices) }
+    var away: [Device] { options.away(devices) }
     /// Everything paired, for settings.
     var paired: [Device] { options.sorted(devices) }
 
@@ -78,7 +96,7 @@ final class DevicesModel: ActivityModel {
         guard !isRunning, !isDemo else { return }
         isRunning = true
         choices = ChoiceWatch { [preferences] in
-            Choices(showsClosed: preferences.values.showsWhileClosed(.devices), options: preferences.values.devicesOptions)
+            Choices(showsClosed: preferences.values.showsWhileClosed(.devices), isSeen: preferences.isNotchSeen, options: preferences.values.devicesOptions)
         } onChange: { [weak self] _ in self?.follow() }
     }
 
@@ -91,6 +109,7 @@ final class DevicesModel: ActivityModel {
     func setVisible(_ visible: Bool) {
         guard !isDemo else { return }
         isVisible = visible
+        if !visible { failure = nil }
         // Turning Bluetooth on sends no notice, so opening the panel looks again.
         if visible, report?.state != .on { lastRead = nil }
         follow()
@@ -101,6 +120,44 @@ final class DevicesModel: ActivityModel {
         Task { await look() }
     }
 
+    func escape() -> Bool {
+        guard failure != nil else { return false }
+        failure = nil
+        return true
+    }
+
+    // MARK: Connecting
+
+    /// For the tile, which says why it did not work.
+    func press(_ device: Device) {
+        Task {
+            guard let outcome = await connect(device), outcome != .connected else { return }
+            let failure = ConnectFailure(device: device, outcome: outcome)
+            if isVisible { self.failure = failure } else { missed(failure) }
+        }
+    }
+
+    /// nil while another one is being connected.
+    func connect(_ device: Device) async -> ConnectOutcome? {
+        guard !isDemo, connecting == nil else { return nil }
+        (connecting, failure) = (device.id, nil)
+        defer { connecting = nil }
+        let outcome = await connector.connect(device.id)
+        // Its row then changes at once instead of offering Connect again.
+        if outcome == .connected, plan != nil { await look() }
+        return outcome
+    }
+
+    /// A look of its own for Search, because Devices may not be in the notch. With your own names.
+    func lookForAway() async -> [Device] {
+        let options = options
+        return options.away(await reader.read()?.devices ?? []).map { device in
+            var named = device
+            named.name = options.name(of: device)
+            return named
+        }
+    }
+
     // MARK: Looking
 
     var isWorking: Bool { plan != nil }
@@ -108,8 +165,10 @@ final class DevicesModel: ActivityModel {
     private var wantedPlan: Plan? {
         if isVisible { return .visible }
         guard isRunning else { return nil }
-        if preferences.values.showsWhileClosed(.devices) { return .closed }
-        if options.warnBelow > 0 { return .warnings }
+        let shows = preferences.values.showsWhileClosed(.devices), warns = options.warnBelow > 0
+        guard preferences.isNotchSeen else { return shows || warns || options.announcesHeadphones ? .arrivals : nil }
+        if shows { return .closed }
+        if warns { return .warnings }
         return options.announcesHeadphones ? .arrivals : nil
     }
 
@@ -166,7 +225,8 @@ final class DevicesModel: ActivityModel {
         guard let report else { return }
         self.report = report
         if report.state == .on { follow(report.devices, at: Date()) }
-        if let alert = alerts.next(report.devices, options: options, isPatient: isPatient) { warn(alert) }
+        if let alert = alerts.next(report.devices, options: options, isPatient: isPatient, isSeen: canBeSeen(), timeLeft: { use[$0.id]?.brief }) { warn(alert) }
+
     }
 
     /// Split out so tests can choose the time.
@@ -190,6 +250,15 @@ final class DevicesModel: ActivityModel {
 
     // MARK: Demo
 
+    enum DemoState { case away, connecting, failed }
+
+    func showDemo(_ state: DemoState) {
+        guard let speaker = devices.first(where: \.canConnect) else { return }
+        if state == .away { report = DeviceReport(devices: devices.map { Device(id: $0.id, name: $0.name, kind: $0.kind, isConnected: false) }) }
+        connecting = state == .connecting ? speaker.id : nil
+        failure = state == .failed ? ConnectFailure(device: speaker, outcome: .notReached) : nil
+    }
+
     func loadDemo() {
         isDemo = true
         report = DeviceReport(devices: [
@@ -198,5 +267,10 @@ final class DevicesModel: ActivityModel {
             Device(id: "a00000000003", name: "Keyboard", kind: .keyboard, battery: .init(main: 91)),
             Device(id: "a00000000004", name: "Kitchen speaker", kind: .speaker, isConnected: false),
         ])
+        // Lost a percent every 18 minutes, so its 34 last about 10 hours.
+        let start = Date(timeIntervalSince1970: 0)
+        var mouse = BatteryUse(level: 41, at: start)
+        for drop in 0...6 { mouse.see(40 - drop, at: start + Double(drop) * 18 * 60) }
+        use = ["a00000000002": mouse]
     }
 }

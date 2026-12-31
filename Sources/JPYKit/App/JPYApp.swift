@@ -6,12 +6,20 @@ import SwiftUI
 public enum JPYApp {
     private static var delegate: AppDelegate?
 
-    /// `--render <dir>` writes every screen as PNG with sample data. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
+    /// `--render <dir>` writes every screen as PNG with sample data, `--film <dir>` every frame of its movements. `--icon <dir>` writes the app iconset, `--disk-image <dir>` the picture behind the disk image.
     public nonisolated static func run(arguments: [String]) {
+        ClipboardImageReader.answer(arguments)
+        ShelfSmallerProcess.answer(arguments)
+        // Info.plist sets it for the memory of jpy, which has read it by now. The commands of a Script component run without it.
+        unsetenv("MallocSpaceEfficient")
         Task.detached(priority: .userInitiated, operation: wakeSystemServices)
         MainActor.assumeIsolated {
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
+            if let index = arguments.firstIndex(of: "--film"), arguments.indices.contains(index + 1) {
+                Film.record(to: URL(fileURLWithPath: arguments[index + 1]))
+                return
+            }
             if let index = arguments.firstIndex(of: "--render"), arguments.indices.contains(index + 1) {
                 Renderer.renderScenes(to: URL(fileURLWithPath: arguments[index + 1]))
                 return
@@ -30,6 +38,7 @@ public enum JPYApp {
                 guard report != nil else { return print("Run scripts/measure.sh. It uses an empty home folder.") }
             }
             Clipboard.isLive = true
+            ClipboardImageReader.helper = Bundle.main.executableURL
             let isDemo = arguments.contains("--demo")
             // Before anything is read, so what an older copy saves last is what this one starts with.
             if !isDemo, report == nil { SingleInstance.replaceOlder(with: .current) }
@@ -52,14 +61,15 @@ public enum JPYApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let services: Services
-    private var notch: NotchController?
+    var notch: NotchController?
     private var hotKeys: HotKeyCenter?
     private var clicker: ClickerKeys?
     private var statusItem: NSStatusItem?
     private let updateItem = NSMenuItem(title: "", action: #selector(openRelease), keyEquivalent: "")
-    private let accessItem = NSMenuItem(title: "Accessibility Is Off…", action: #selector(openAccess), keyEquivalent: "")
+    private let accessItem = NSMenuItem(title: "\(AppAccess.system.name) Is Off…", action: #selector(openAccess), keyEquivalent: "")
     private var settingsWindow: NSWindow?
     private var welcomeWindow: NSWindow?
+    private var feedback: (model: FeedbackModel, window: FeedbackWindow)?
     private let settings = SettingsNavigation()
     private let report: LaunchReport?
     /// A link can start jpy, and arrives before anything is ready.
@@ -73,6 +83,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.report = report
         self.services = services ?? Services(preferences: Preferences(defaults: isDemo ? nil : .standard), isDemo: isDemo)
         report?.mark("models made")
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(quitAsked), forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEQuitApplication))
+    }
+
+    @objc private func quitAsked(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        QuitReason.clearTheWay(for: event, windows: NSApp.windows)
+        NSApp.terminate(nil)
+        // Only a quit that was called off gets here. Whoever asked has to know.
+        reply.setParam(NSAppleEventDescriptor(int32: Int32(userCanceledErr)), forKeyword: AEKeyword(keyErrorNumber))
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -118,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let state = services.standalone.open[.prompter]?.state ?? services.state
             key == .next ? services.prompter.next(holding: state) : services.prompter.back()
         }
+        services.openFeedback = { [weak self] in self?.showFeedback($0) }
         services.quick.perform = { [weak self] in self?.perform($0) }
         services.quick.act = { [weak self] action in
             guard let self else { return }
@@ -127,12 +149,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let pause: (Bool) -> Void = { [weak self] paused in
             guard let self else { return }
-            paused ? HotKeyCenter.Action.allCases.forEach { self.hotKeys?.set(nil, for: $0) } : applyShortcuts()
+            paused ? hotKeys.set([:]) : applyShortcuts()
         }
+        services.reveal = { [weak self] in self?.reveal($0) }
         services.quick.pauseShortcuts = pause
+        services.quick.say = { [hud = services.hud] in hud.show(HUDEvent(kind: .paste, symbol: $1 ? "checkmark.circle.fill" : "exclamationmark.circle.fill", tint: $1 ? Theme.green : Theme.orange, text: $0), for: 3) }
+        services.quick.editInSettings = { [weak self] in
+            self?.notch?.close()
+            self?.showSettings(.search)
+        }
         services.windows.pauseShortcuts = pause
         services.standalone.customize = { [weak self] in self?.showSettings(.component($0)) }
         services.clipboard.saveSnippet = { [quick = services.quick] in quick.addSnippet(name: $0, text: $1) }
+        services.bring = { [weak self] activity in
+            guard let self else { return }
+            let isWindow = services.standalone.open[activity] != nil || services.preferences.values.place(of: activity) == .window
+            if !isWindow, services.state.phase == .open { return services.present(activity) }
+            if isWindow { notch.close() }
+            reveal(activity)
+        }
         services.tasks.openConnections = { [weak self] in self?.showSettings(.connections) }
         services.pulls.openConnections = { [weak self] in self?.showSettings(.connections) }
         services.script.openSettings = { [weak self] in self?.showSettings(.component(.script)) }
@@ -197,6 +232,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         services.preferences.flush()
+        feedback?.model.save()
+        ScriptRunner.commands.endAll()
         // Notices an answer given since the start, for after the next update.
         if notch != nil, !services.isDemo { AccessMemory.shared.refresh() }
     }
@@ -211,7 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openRelease() { services.updates.available.map { _ = NSWorkspace.shared.open($0.page) } }
     @objc private func openAccess() {
         let alert = NSAlert()
-        alert.messageText = "jpy lost Accessibility"
+        alert.messageText = "jpy lost \(AppAccess.system.name)"
         alert.informativeText = AccessMemory.explanation
         alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Not now")
@@ -221,11 +258,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// A task on its way gets a moment to arrive. Out of sight, because for the person jpy has quit.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Left open out of sight, it would keep Escape from every other app until the end.
+        notch?.close()
+        services.meetingAlerts.dismiss()
         guard services.tasks.prepareToQuit() else { return .terminateNow }
         let panels: [NSWindow] = (notch?.islands.values.map(\.panel) ?? []) + services.standalone.open.values.map(\.panel)
-        let shown = (panels + [settingsWindow, welcomeWindow].compactMap { $0 }).filter(\.isVisible)
+        let shown = (panels + [settingsWindow, welcomeWindow, feedback?.window].compactMap { $0 }).filter(\.isVisible)
         shown.forEach { $0.orderOut(nil) }
-        quitWait.begin { [services] in await services.tasks.settle(within: .seconds(4)) } answer: { quits in
+        quitWait.begin(isFinal: QuitReason.endsSession(NSAppleEventManager.shared().currentAppleEvent)) { [services] in await services.tasks.settle(within: .seconds(4)) } answer: { quits in
             if !quits { shown.forEach { $0.orderFrontRegardless() } }
             sender.reply(toApplicationShouldTerminate: quits)
         }
@@ -251,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applyShortcuts() {
         guard let hotKeys else { return }
         let values = services.preferences.values
-        for action in HotKeyCenter.Action.allCases { hotKeys.set(values.activeShortcut(action), for: action) }
+        hotKeys.set(Dictionary(values.shortcutActions.compactMap { action in values.activeShortcut(action).map { (action, $0) } }) { first, _ in first })
         services.quick.unavailableShortcuts = hotKeys.unavailable
         let system = hotKeys.unavailable.isEmpty ? [] : ShortcutRules.systemShortcuts()
         services.quick.freeShortcuts = Dictionary(uniqueKeysWithValues: hotKeys.unavailable.compactMap { action in
@@ -264,15 +304,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch action {
         case .quick: notch?.toggle(.quick)
         case .clipboard: notch?.toggle(.clipboard)
-        case .pasteNext:
-            let paster = Paster(preferences: services.preferences) { [weak self] in
-                self?.notch?.close()
-                self?.services.standalone.releaseKeyboard()
+        case .pasteNext: services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
+        case .result(let id):
+            switch services.quick.runShortcut(id, paster: paster) {
+            case .done: break
+            case .asks: if services.state.phase == .open, services.state.tall == .quick { services.quick.askWaiting() } else { notch?.toggle(.quick) }
+            case .says(let text): services.quick.say(text, true)
             }
-            services.clipboard.pasteNext(with: paster) { [hud = services.hud] in hud.show($0, for: 3) }
         case .window(let action): if !services.windows.performShortcut(action) { showWindowsAccess() }
         case .component(let activity): services.standalone.toggle(activity)
         case .act(let action): run(action)
+        }
+    }
+
+    /// For shortcuts, which can be pressed while the notch is open or closed.
+    private var paster: Paster {
+        Paster(preferences: services.preferences) { [weak self] in
+            self?.notch?.close()
+            self?.services.standalone.releaseKeyboard()
         }
     }
 
@@ -313,17 +362,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showSettings(.general)
         case .library:
             showSettings(.library)
+        case .feedback:
+            showFeedback(nil)
         case .window(let action):
             if services.windows.perform(action) { return notch?.close() ?? () }
             showWindowsAccess()
         case .act(let action):
             // The notch shows what happened once it is closed.
-            if action != .script { notch?.close() }
+            if ![.script, .today, .speedTest].contains(action) { notch?.close() }
             run(action)
         case .setup(let id, _):
             services.preferences.values.switchTo(id)
             notch?.close()
-        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart:
+        case .lockScreen, .sleep, .emptyClipboard, .quit, .restart, .end, .ejectDisks, .volume, .output, .connect:
             // Search does these itself.
             break
         }
@@ -331,9 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = ImageRenderer(content: Mark().fill(.black).frame(width: 18, height: 18))
-        image.scale = 2
-        let icon = image.nsImage
+        let icon = ImageRenderer(content: Mark().fill(.black).frame(width: 18, height: 18)).drawn().map { NSImage(cgImage: $0, size: NSSize(width: 18, height: 18)) }
         icon?.isTemplate = true
         item.button?.image = icon
         item.button?.setAccessibilityLabel("jpy")
@@ -350,6 +399,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let setups = menu.addItem(withTitle: "Setups", action: nil, keyEquivalent: "")
         setups.submenu = SetupMenu(preferences: services.preferences) { [weak self] in self?.showSettings(.setups) }
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        let help = NSMenu()
+        help.addItem(withTitle: "Report a Bug…", action: #selector(reportBug), keyEquivalent: "").target = self
+        help.addItem(withTitle: "Suggest an Idea…", action: #selector(suggestIdea), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Help", action: nil, keyEquivalent: "").submenu = help
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit jpy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -379,6 +432,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openPanel() { notch?.open() }
 
     @objc private func openSettings() { showSettings(settings.section) }
+    @objc private func reportBug() { showFeedback(nil, as: .bug) }
+    @objc private func suggestIdea() { showFeedback(nil, as: .idea) }
+
+    private func showFeedback(_ failure: String?, as kind: FeedbackKind? = nil) {
+        notch?.close()
+        if feedback == nil {
+            var world = FeedbackModel.World()
+            if !services.isDemo { world.details = { [services] in .current(services.preferences.values) } }
+            world.drawPanel = { [services] in await FeedbackPicture.draw(like: services) }
+            let folder = services.isDemo ? URL.temporaryDirectory.appending(path: "jpy-demo-feedback") : FeedbackStore().folder
+            let model = FeedbackModel(store: FeedbackStore(folder: folder), world: world)
+            feedback = (model, FeedbackWindow(model: model))
+        }
+        guard let feedback else { return }
+        feedback.model.opened()
+        if let failure { feedback.model.begin(failure) }
+        if let kind, feedback.model.draft.isEmpty { feedback.model.kind = kind }
+        bringForward(feedback.window)
+    }
 
     private func showSettings(_ section: SettingsSection) {
         notch?.close()

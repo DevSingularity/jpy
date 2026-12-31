@@ -146,7 +146,7 @@ struct AgentHooks: Sendable {
     private func runsOurLine(_ handler: JSONText.Value, in text: JSONText) -> Bool {
         guard let found = command(of: handler, in: text) else { return false }
         return found == command
-            || found.wholeMatch(of: #/\/usr\/bin\/perl '(?:[^']|'\\'')*\/jpy\/agents\/hook\.pl' (?:claude|codex) 2>\/dev\/null \|\| :/#) != nil
+            || found.wholeMatch(of: #/\/usr\/bin\/perl '(?:[^']|'\\'')*\/jpy\/agents\/hook\.pl' (?:claude|codex) (?:>\/dev\/null 2>&1|2>\/dev\/null) \|\| :/#) != nil
     }
 
     private static func quoted(_ text: String) -> String {

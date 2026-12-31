@@ -17,6 +17,35 @@ import Testing
         pasteboard.releaseGlobally()
     }
 
+    // MARK: After an update
+
+    /// The files as jpy 0.1 left them. Nobody asked for another folder, so not one byte moves.
+    @Test func whatWasThereBeforeTheUpdateIsThereAfterIt() throws {
+        let old = ["note.txt": "Groceries\r\n- [ ] milk\r\n", "notes/note-2.txt": "Standup, 10 March 2026\nAsk Ana", "notes/note-7.txt": "---\ntags: work\n---\nIdeas",
+                   "notes/last.json": #"{"note":2,"cursor":7}"#]
+        try FileManager.default.createDirectory(at: folder.appending(path: "notes"), withIntermediateDirectories: true)
+        for (name, text) in old { try Data(text.utf8).write(to: folder.appending(path: name)) }
+        func dates() throws -> [String: Date] {
+            try old.keys.filter { $0.hasSuffix("txt") }.reduce(into: [:]) { $0[$1] = try FileManager.default.attributesOfItem(atPath: folder.appending(path: $1).path)[.modificationDate] as? Date }
+        }
+        let before = try dates()
+
+        let preferences = Preferences(defaults: nil)
+        preferences.values = Preferences.decode(Data(#"{"notesOptions":{"textSize":"large","counter":"characters","checksSpelling":true}}"#.utf8))
+        let model = NotesModel(directory: folder, notificationCenter: center, preferences: preferences)
+        model.start()
+        model.setVisible(true)
+        #expect(model.notes.map(\.text) == ["note.txt", "notes/note-2.txt", "notes/note-7.txt"].map { old[$0]! })
+        #expect(model.selectedID == 2 && model.cursor == 7 && model.options.textSize == .large)
+        model.notes.map(\.id).forEach(model.select)
+        model.setVisible(false)
+        model.stop()
+
+        #expect(try dates() == before)
+        for (name, text) in old where name.hasSuffix("txt") { #expect(try Data(contentsOf: folder.appending(path: name)) == Data(text.utf8), "\(name)") }
+        #expect(Set(try FileManager.default.subpathsOfDirectory(atPath: folder.path)) == Set(old.keys).union(["notes"]))
+    }
+
     @Test func countsWordsQuietly() {
         #expect(NoteStats.wordCount("") == 0)
         #expect(NoteStats.wordCount("   \n\t  ") == 0)
@@ -43,6 +72,29 @@ import Testing
         let relaunched = NotesModel(directory: nested, notificationCenter: center)
         relaunched.start()
         #expect(relaunched.text == "First line\nSecond line")
+    }
+
+    @Test func aSavedPlaceBeforeTheStartOpensAtTheStart() throws {
+        try FileManager.default.createDirectory(at: folder.appending(path: "notes"), withIntermediateDirectories: true)
+        try Data("Milk".utf8).write(to: folder.appending(path: "note.txt"))
+        try Data(#"{"note":1,"cursor":-5}"#.utf8).write(to: folder.appending(path: "notes/last.json"))
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        #expect(model.cursor == 0)
+    }
+
+    @Test func aHeadingOpensItsNoteAgain() {
+        let model = NotesModel(directory: folder, notificationCenter: center)
+        model.start()
+        model.text = "Groceries"
+        model.open(heading: "Design review, 11 March")
+        #expect(model.notes.count == 2 && model.text == "Design review, 11 March\n" && model.cursor == 24)
+        model.text += "- [ ] Ask about tiles"
+        model.select(1)
+        model.open(heading: "Design review, 11 March")
+        #expect(model.notes.count == 2 && model.text.hasSuffix("tiles"))
+        model.open(heading: "Design review, 18 March")
+        #expect(model.notes.count == 3 && model.notes[0].text == "Groceries")
     }
 
     @Test func debouncesAutosave() async throws {
@@ -97,6 +149,34 @@ import Testing
         model.retryLoad()
         #expect(model.loadState == .loaded)
         #expect(model.text == "recovered text")
+    }
+
+    /// jpy shows the file in Finder, and somebody adds to it in another app while jpy is open.
+    @Test func whatAnotherAppWroteIsNotWrittenOver() throws {
+        let model = NotesModel(directory: folder, debounce: .seconds(60), notificationCenter: center)
+        model.start()
+        model.text = "mine"
+        model.flush()
+        try Data("mine, and more".utf8).write(to: model.fileURL)
+        model.text = "mine, changed"
+        model.flush()
+        #expect(model.text == "mine, changed" && model.notes.map(\.text) == ["mine, changed", "mine, and more"])
+        #expect(model.notes.count == 2, "Once")
+        model.flush()
+
+        // Removing a note keeps what jpy never showed as well.
+        try Data("mine, and more words".utf8).write(to: folder.appending(path: "note.txt"))
+        model.clear()
+        let next = NotesModel(directory: folder, notificationCenter: center)
+        next.start()
+        #expect(next.notes.map(\.text) == ["mine, and more", "mine, and more words"])
+
+        // No text at all, so it stays and jpy says why nothing is saved.
+        let rich = Data([0xFF, 0xFE, 0x00, 0xD8])
+        try rich.write(to: next.fileURL)
+        next.text = "new"
+        next.flush()
+        #expect(try Data(contentsOf: next.fileURL) == rich && next.saveError != nil)
     }
 
     @Test func treatsDirectoryAtNotePathAsUnreadable() throws {
@@ -222,6 +302,8 @@ import Testing
         #expect(items.map(\.isDone) == [false, true])
         #expect((text as NSString).substring(with: items[1].mark) == "- [x]")
         #expect((text as NSString).substring(with: items[1].words) == "eggs")
+        #expect(NoteChecklist.items(in: "a - [ ] no\n- [ ]\n- [ ]no\n\t- [X] 👍 yes\r\n- [ ] ").map(\.words.length) == [6, 0])
+        #expect(NoteChecklist.items(in: "- [").isEmpty && NoteChecklist.items(in: "- [ ] a - [x] b").count == 1)
     }
 
     @Test func returnContinuesLists() {

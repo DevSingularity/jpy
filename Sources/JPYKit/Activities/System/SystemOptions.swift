@@ -93,15 +93,23 @@ struct SystemSamplingPlan: Equatable, Sendable {
     let expanded: Bool
     let includeApps: Bool
 
-    static func make(options: SystemOptions, visible: Bool, whileClosed: Bool) -> Self? {
+    static func make(options: SystemOptions, visible: Bool, whileClosed: Bool, savesPower: Bool = false) -> Self? {
         if visible {
             return Self(resources: Set(options.readings), seconds: options.refresh.seconds,
                         expanded: true, includeApps: options.topApps > 0)
         }
         guard whileClosed else { return nil }
         let resources = Set([options.right, options.left].compactMap { $0 })
-        return Self(resources: resources, seconds: max(5, options.refresh.seconds),
+        return Self(resources: resources, seconds: max(savesPower ? 15 : 5, options.refresh.seconds),
                     expanded: false, includeApps: false)
+    }
+
+    /// Between the first two looks after opening. Much less and the processor's own counters are too coarse.
+    static let firstPause = Duration.milliseconds(400)
+
+    /// A reading that took longer than the time between two would start the next one at once, again and again.
+    static func nextLook(planned: ContinuousClock.Instant, now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        max(planned, now + firstPause)
     }
 
     var maximumInterval: Double { Double(seconds * 2) + 0.5 }

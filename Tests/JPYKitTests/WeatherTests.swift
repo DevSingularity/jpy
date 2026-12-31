@@ -45,6 +45,20 @@ struct WeatherTests {
         #expect(forecast.daily.high == [16, 14])
     }
 
+    /// What the closed notch asks for, as Open-Meteo answered it, with rain in 20 minutes.
+    @Test func theClosedNotchKnowsAboutRainInTwentyMinutes() throws {
+        let answer = """
+        {"timezone":"Europe/London","utc_offset_seconds":0,
+         "current":{"time":1798663500,"interval":900,"temperature_2m":7.1,"weather_code":2,"is_day":0,"rain":0.00},
+         "minutely_15":{"time":[1798663500,1798664400,1798665300,1798666200],"rain":[0.00,0.00,0.40,0.90]},
+         "hourly":{"time":[1798660800,1798664400,1798668000,1798671600],"precipitation_probability":[4,10,20,0],"weather_code":[0,3,3,3]}}
+        """
+        let forecast = try JSONDecoder().decode(OpenMeteo.ClosedForecastResponse.self, from: Data(answer.utf8)).forecast
+        let now = Date(timeIntervalSince1970: 1798665300 - 20 * 60)
+        #expect(forecast.rainChange(at: now) == RainChange(starts: true, minutes: 20) && forecast.umbrella(at: now) == .init())
+        #expect(OpenMeteo.closedFields["minutely_15"] == "rain", "An answer has only what was asked for")
+    }
+
     @Test func selectsUpcomingHoursAndUsesPlaceTimeZone() throws {
         let forecast = try JSONDecoder().decode(Forecast.self, from: Data(response.utf8))
         let cutoff = Date(timeIntervalSince1970: forecast.current.time)

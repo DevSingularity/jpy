@@ -17,6 +17,19 @@ struct Countdown: Codable, Equatable {
     var session: FocusSession?
     /// Focus from here on is not in the log yet. nil while the Mac sleeps, since nobody is there.
     var uncounted: Date?
+    /// Set while the Mac sleeps in the middle of this run.
+    var asleepSince: Date?
+    /// Such a round is not one of the day's rounds. nil in what an older jpy saved.
+    var wasSleptThrough: Bool?
+    /// What this focus round is on. Only while it runs.
+    var name: String?
+    /// With the time that was added, without pauses. nil in what an older jpy saved.
+    var length: TimeInterval?
+    /// Finished rounds the calendar has not answered for. Saved with the end itself, so a crash neither loses nor doubles one.
+    var unwritten: [FinishedRound]?
+
+    /// Shorter is a lid closed on the way to another desk.
+    static let shortSleep: TimeInterval = 120
 
     /// Seconds this run lasts.
     var total: Int { session?.seconds ?? duration }
@@ -52,7 +65,24 @@ struct Countdown: Codable, Equatable {
     mutating func start(at now: Date) {
         guard total > 0 else { return }
         phase = .running(end: now.addingTimeInterval(TimeInterval(total)))
-        uncounted = now
+        (uncounted, asleepSince, wasSleptThrough, length) = (now, nil, nil, TimeInterval(total))
+    }
+
+    mutating func sleep(at now: Date) {
+        guard isRunning else { return }
+        (uncounted, asleepSince) = (nil, now)
+    }
+
+    /// A short sleep changes nothing. A long one is no focus, and only what the run lost to it counts, not the night after its end.
+    mutating func wake(at now: Date) {
+        guard case .running(let end) = phase else { return asleepSince = nil }
+        if let slept = asleepSince, min(now, end).timeIntervalSince(slept) <= Self.shortSleep {
+            uncounted = slept
+        } else {
+            if asleepSince != nil { wasSleptThrough = true }
+            uncounted = uncounted ?? now
+        }
+        asleepSince = nil
     }
 
     mutating func pause(at now: Date) {
@@ -65,6 +95,19 @@ struct Countdown: Codable, Equatable {
         guard case .paused(let remaining) = phase else { return }
         phase = .running(end: now.addingTimeInterval(remaining))
         uncounted = now
+    }
+
+    /// Longer than planned, also right after the end. Its own length stays, for the next time.
+    mutating func extend(by seconds: TimeInterval, at now: Date) {
+        guard phase != .idle else { return }
+        let left = min(remaining(at: now) + seconds, TimeInterval(Self.longest))
+        length = (length ?? TimeInterval(total)) + left - remaining(at: now)
+        switch phase {
+        case .idle: break
+        case .paused: phase = .paused(remaining: left)
+        case .running: phase = .running(end: now.addingTimeInterval(left))
+        case .finished: (phase, uncounted) = (.running(end: now.addingTimeInterval(left)), now)
+        }
     }
 
     /// The stretch of focus since the last count, which then starts again from `now`.
@@ -81,6 +124,19 @@ struct Countdown: Codable, Equatable {
         phase = .finished(at: end)
         uncounted = nil
         return true
+    }
+
+    /// Whether what just ended is one of the day's rounds.
+    var isRound: Bool {
+        guard case .finished = phase else { return false }
+        return session?.isFocus == true && wasSleptThrough != true
+    }
+
+    /// As long as the focus was, so a pause over lunch does not fill the calendar. In whole seconds, as calendars keep them.
+    var finishedRound: FinishedRound? {
+        guard isRound, case .finished(let date) = phase else { return nil }
+        let end = Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down))
+        return FinishedRound(name: name, start: end - (length ?? TimeInterval(total)).rounded(), end: end)
     }
 }
 

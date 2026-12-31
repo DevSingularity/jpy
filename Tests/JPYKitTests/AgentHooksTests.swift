@@ -123,6 +123,13 @@ struct AgentHooksTests {
         #expect(try hooks.removing(from: new) == Data("{\n  \"a\": 1\n}\n".utf8))
     }
 
+    @Test func everyLoginHasItsOwnFile() {
+        let home = URL(fileURLWithPath: "/Users/sample"), helper = AgentHelper(folder: home.appending(path: "jpy/agents"))
+        let accounts = [AgentAccount(tool: .claude), AgentAccount(tool: .claude, folder: "/Users/sample/.claude-work", name: "Work")]
+        let files = helper.files(with: accounts, in: .local(home: home, environment: ["CODEX_HOME": "/Volumes/x/codex"]))
+        #expect(files.map(\.url.path) == ["/Users/sample/.claude-work/settings.json", "/Users/sample/.claude/settings.json", "/Volumes/x/codex/hooks.json"])
+    }
+
     @Test func aLineSomebodyChangedIsLeftButNoticed() throws {
         let changed = #"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say hi; /usr/bin/perl '/Users/a/Library/Application Support/jpy/agents/hook.pl' claude"}]}]}}"#
         #expect(try hooks.state(of: Data(changed.utf8)) == .absent && hooks.isMentioned(in: Data(changed.utf8)))
@@ -216,6 +223,8 @@ struct AgentHooksTests {
             try other.write(to: file.url)
             #expect(throws: AgentHookFile.Problem.changed) { try file.replace(Data("{}".utf8), with: Data("jpy".utf8)) }
             #expect(throws: AgentHookFile.Problem.changed) { try file.replace(nil, with: Data("jpy".utf8)) }
+            #expect(throws: AgentHookFile.Problem.changed) { try file.takeAway(file.url, to: draft, expecting: Data("{}".utf8)) }
+            #expect(try Data(contentsOf: file.url) == other)
             // The other program saves after the last look.
             try Data("jpy".utf8).write(to: draft)
             #expect(throws: AgentHookFile.Problem.changed) { try file.exchange(draft, file.url, expecting: Data("{}".utf8)) }

@@ -1,6 +1,7 @@
 import AppKit
 import EventKit
 import Foundation
+import os
 import Testing
 @testable import JPYKit
 
@@ -21,6 +22,64 @@ import Testing
 
     func schedule(_ day: Int, _ events: [CalendarEvent]) -> DaySchedule {
         DaySchedule(day: at(day, 12), events: events, calendar: calendar)
+    }
+
+    /// A stand-in for macOS. Whether the store really stays empty without this needs a real permission, which no test may ask for.
+    @Test func theStoreStartsOverWhenAccessIsGivenLater() async {
+        let answer = OSAllocatedUnfairLock(initialState: EKAuthorizationStatus.denied)
+        let reader = EventReader { answer.withLock { $0 } }
+        #expect(await reader.access() == .denied)
+        answer.withLock { $0 = .fullAccess }
+        #expect(await reader.access() == .granted)
+        #expect(await reader.accessChanged(), "Refused first, so the store was made before")
+        #expect(await !reader.accessChanged(), "Once is enough")
+    }
+
+    @Test func aStoreMadeWithAccessStaysAsItIs() async {
+        let reader = EventReader { .fullAccess }
+        #expect(await reader.access() == .granted)
+        #expect(await !reader.accessChanged())
+    }
+
+    @Test func aYearlyEventHasANoteForEachYear() {
+        let old = event("Taxes", at(8, 9), at(8, 10)), next = calendar.date(byAdding: .year, value: 1, to: old.start)!
+        let headings = [old, event("Taxes", next, next + 3600)].map { $0.noteHeading(calendar: calendar, locale: Locale(identifier: "en_GB")) }
+        #expect(headings == ["Taxes, 8 March 2026", "Taxes, 8 March 2027"])
+    }
+
+    @MainActor @Test func eventsWithOneNameOnOneDayHaveANoteEach() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "jpy-event-notes-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let calendar = Calendar.current
+        func at(_ day: Int, _ hour: Int = 0) -> Date { calendar.date(from: DateComponents(year: 2026, month: 3, day: day, hour: hour))! }
+        let long = String(repeating: "Planning ", count: 9), september = calendar.date(byAdding: .day, value: 204, to: at(10, 9))!
+        let nine = event("Standup", at(10, 9), at(10, 10)), three = event("Standup", at(10, 15), at(10, 16)), other = event("Lunch", at(10, 12), at(10, 13))
+        let tomorrow = event("Standup", at(11, 9), at(11, 10)), whole = event("Fair", at(10), at(11), allDay: true), fair = event("Fair", at(10, 11), at(10, 12))
+        let early = event(long, september, september + 3600), late = event(long, september + 7200, september + 9000)
+        let model = CalendarModel(preferences: Preferences(defaults: nil), reader: CountingReader(events: [nine, three, other, tomorrow, whole, fair, early, late]))
+        let notes = NotesModel(directory: folder, notificationCenter: NotificationCenter())
+        notes.start()
+        model.writeNote = { notes.open(heading: $0, known: $1) }
+        func note(_ event: CalendarEvent) -> String {
+            model.startNote(for: event, locale: Locale(identifier: "en_GB"))
+            return String(notes.text.prefix { !$0.isNewline })
+        }
+        // Started while it was the only one of its name that day, or before the time was in there.
+        notes.open(heading: "Standup, 10 March 2026")
+        notes.text += "Ask Ana"
+        model.setVisible(true)
+        defer { model.stop() }
+        model.select(at(10))
+        try await eventually("loads") { model.schedule(for: at(10)) != nil }
+
+        #expect(note(three) == "Standup, 10 March 2026, 15:00")
+        notes.text += "Later"
+        #expect(note(nine) == "Standup, 10 March 2026" && notes.text.hasSuffix("Ask Ana"), "The first one keeps the note that was there")
+        #expect(note(three) == "Standup, 10 March 2026, 15:00" && notes.text.hasSuffix("Later") && notes.notes.count == 2)
+        #expect([other, tomorrow, whole, fair].map(note) == ["Lunch, 10 March 2026", "Standup, 11 March 2026", "Fair, 10 March 2026", "Fair, 10 March 2026, 11:00"])
+        model.select(september)
+        try await eventually("loads September") { model.schedule(for: september) != nil }
+        #expect(note(early) != note(late), "A long name leaves room for the time")
     }
 
     @Test func stripCrossesDaylightSaving() {
@@ -177,9 +236,11 @@ import Testing
     @MainActor @Test func callWidensTheClosedNotchAndNothingIsReadWhenOff() async throws {
         let preferences = Preferences(defaults: nil)
         preferences.values.compactOrder = []
-        var soon = event("Weekly sync", Date() + 40, Date() + 1800)
+        // It stands still, or a busy machine gets past the start before the end of the test.
+        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 10))!
+        var soon = event("Weekly sync", now + 40, now + 1800)
         soon.meeting = call("https://meet.google.com/abc-defg-hij")
-        let reader = CountingReader(events: [soon]), model = CalendarModel(preferences: preferences, reader: reader)
+        let reader = CountingReader(events: [soon]), model = CalendarModel(preferences: preferences, reader: reader, clock: { now })
         model.start()
         model.refresh()
         #expect(model.compact == nil && !model.isWorking)
@@ -213,6 +274,60 @@ import Testing
         #expect(offered(at(10, 10, 4), [call("Short", at(10, 10), at(10, 10, 3))]) == nil)
         // The closed notch keeps looking until the offer is over.
         #expect(NextEvent.nextChange(in: [first], after: at(10, 10, 8), notice: 15) == at(10, 10, 9))
+    }
+
+    @MainActor @Test func aSkippedEventMakesRoomForTheNext() throws {
+        let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
+        model.loadDemo()
+        let review = try #require(model.agenda()?.first?.events.first { $0.title == "Design review" })
+        #expect(model.canSkip(review))
+        model.skip(review)
+        #expect(model.isSkipped(review) && model.compact == nil)
+        model.showDemoCall(minutesLate: 0)
+        #expect(model.startingCall == nil, "Nor is its call offered")
+        #expect(model.agenda()?.first?.events.contains(review) == true, "It stays on the tile")
+        model.skip(review, false)
+        #expect(model.startingCall == review)
+        // There is nothing to skip where nothing is announced.
+        preferences.values.compactOrder = []
+        #expect(!model.canSkip(review))
+        preferences.values.compactOrder = [.calendar]
+        #expect(!model.canSkip(event("Trip", at(10), at(10, 23, 59), allDay: true)))
+        #expect(!model.canSkip(event("Over", at(10, 8), at(10, 9))))
+    }
+
+    @MainActor @Test func theClosedNotchCanSayWhere() {
+        let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
+        preferences.values.calendarOptions.closedText = .place
+        model.loadDemo()
+        #expect(model.compact?.leading == "Studio 2" && model.compact?.text == "in 5m")
+        #expect(model.compact?.spokenText.contains("Design review") == true && model.compact?.spokenText.contains("Studio 2") == true)
+        model.showDemoCall(minutesLate: 0)
+        #expect(model.compact?.leading == "Studio 2")
+        model.showDemoMeeting(place: nil)
+        #expect(model.compact?.leading == "Lunch with Sam", "Without a place, its title")
+    }
+
+    @Test func theShortPlaceIsThePartToWalkTo() {
+        func short(_ place: String?) -> String? {
+            var event = event("A", at(10, 10), at(10, 11))
+            event.place = place
+            return event.shortPlace
+        }
+        #expect(short("Studio 2, Harbour Street 14") == "Studio 2" && short("Apple Park\nCupertino CA") == "Apple Park")
+        #expect(short("https://zoom.us/j/1") == nil && short(" , ") == nil && short(nil) == nil)
+    }
+
+    @Test func onlyAMeetingWithSomebodyOrSomewhereCounts() {
+        var room = event("Room", at(10, 10), at(10, 11)), people = room, own = room, call = room, free = room
+        (people.item, own.item, call.item, free.item) = ("people", "own", "call", "free")
+        (room.place, people.guests, call.place) = ("Room 4", [EventGuest(name: "Ana", answer: .yes)], "Room 4")
+        call.meeting = MeetingLink.find(in: ["https://meet.google.com/abc-defg-hij"])
+        (free.place, free.isFree) = ("Office", true)
+        func found(_ event: CalendarEvent, _ now: Date) -> Bool { NextEvent.startingMeeting(in: [event], at: now) != nil }
+        #expect(found(room, at(10, 9, 59)) && found(room, at(10, 10, 1)) && found(people, at(10, 10)))
+        #expect(!found(room, at(10, 9, 58)) && !found(room, at(10, 10, 2)))
+        #expect(!found(own, at(10, 10)) && !found(call, at(10, 10)) && !found(free, at(10, 10)))
     }
 
     @MainActor @Test func joiningEndsTheOffer() throws {
@@ -251,6 +366,31 @@ import Testing
     @MainActor @Test func onlyBrowsersAreOffered() {
         let ids = CallBrowser.installed().map(\.id)
         #expect(ids.contains("com.apple.Safari") && !ids.contains("com.apple.TextEdit"))
+    }
+
+    @MainActor @Test func tomorrowComesAlongOnceTodayIsOver() {
+        let preferences = Preferences(defaults: nil), model = CalendarModel(preferences: preferences)
+        model.loadDemo()
+        #expect(model.agenda()?.count == 1)
+        // From 10:17 to after climbing ends at 20:00.
+        model.showDemoCall(minutesLate: 9 * 60 + 40)
+        #expect(model.agenda()?.count == 1)
+        model.showDemoCall(minutesLate: 10)
+        #expect(model.agenda()?.map { $0.events.map(\.title) }.last == ["Dentist"] && model.agenda()?.count == 2)
+        model.select(model.today.addingTimeInterval(-86400))
+        #expect(model.agenda()?.count == 1, "only for today")
+    }
+
+    @Test func aDayWithNothingTimedIsNotOver() {
+        let day = DaySchedule(day: at(10), events: [event("Trip", at(10), at(11), allDay: true)], calendar: calendar)
+        #expect(!day.isOver(at: at(10, 23)))
+    }
+
+    @MainActor @Test func theCallLinkCanBeCopied() throws {
+        let pasteboard = NSPasteboard.withUniqueName(), model = CalendarModel(preferences: Preferences(defaults: nil))
+        defer { pasteboard.releaseGlobally() }
+        model.copyLink(try #require(call("https://meet.google.com/abc-defg-hij")), to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == "https://meet.google.com/abc-defg-hij")
     }
 
     @Test func eventLinksNameTheOccurrence() {
@@ -429,14 +569,6 @@ import Testing
         review.place = "https://meet.google.com/abc-defg-hij"
         #expect(review.shownPlace == nil)
         model.stop()
-    }
-
-    @MainActor @Test func lateTextGoesToThePasteboard() {
-        let board = NSPasteboard.withUniqueName(), review = event("Review", at(10, 9), at(10, 10))
-        CalendarModel(preferences: Preferences(defaults: nil), reader: SlowReader()).copyLate(review, minutes: 10, to: board)
-        #expect(board.string(forType: .string) == "I am running about 10 minutes late for Review. Sorry!")
-        #expect([at(10, 7), at(10, 8), at(10, 9, 30), at(10, 10)].map(review.canBeLate) == [false, true, true, false])
-        board.releaseGlobally()
     }
 
     @Test func guestsAndNotesReadWell() {
@@ -621,7 +753,7 @@ import Testing
         #expect(EventReader.answer(.pending, isOrganizer: false) == EventGuest.Answer.none && EventReader.answer(.unknown, isOrganizer: true) == nil)
         #expect(EventReader.answer(nil, isOrganizer: false) == nil && EventReader.answer(.tentative, isOrganizer: false) == .maybe)
         let open = invitation("Open", EventGuest.Answer.none, at(10, 10))
-        #expect(open.openAnswer == "Not answered" && !open.canBeLate(at: at(10, 10)) && invitation("Yes", .yes, at(10, 10)).openAnswer == nil)
+        #expect(open.openAnswer == "Not answered" && invitation("Yes", .yes, at(10, 10)).openAnswer == nil)
     }
 
     @Test func googlesOwnBlockStaysOutOfTheNotes() {

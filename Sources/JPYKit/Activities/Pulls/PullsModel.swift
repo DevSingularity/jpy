@@ -12,6 +12,7 @@ final class PullsModel: ActivityModel {
         let scope: PullScope
         let revision: Int
         let closed: PullsOptions.Closed?
+        let says: Bool
     }
 
     private let connections: Connections
@@ -23,6 +24,8 @@ final class PullsModel: ActivityModel {
     private var current = PullLists()
     private var isDemo = false
     @ObservationIgnored var openConnections: () -> Void = {}
+    @ObservationIgnored var warn: (HUDEvent) -> Void = { _ in }
+    @ObservationIgnored private var notices = CheckNotices()
     @ObservationIgnored private var active = false
     @ObservationIgnored private var visible = false
     @ObservationIgnored private var observer = UUID()
@@ -99,9 +102,12 @@ final class PullsModel: ActivityModel {
         current = .demo
     }
 
+    /// For pictures.
+    func showDemo(_ failure: PullFailure) { status = .failed(failure) }
+
     private func observe(_ id: UUID) {
         withObservationTracking {
-            _ = preferences.values
+            _ = (preferences.values, preferences.isNotchSeen)
             _ = connections.revision
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -119,11 +125,11 @@ final class PullsModel: ActivityModel {
     }
 
     private func reconcile() {
-        guard !isDemo, active, visible || preferences.values.showsWhileClosed(.pulls) else {
+        guard !isDemo, active, visible || preferences.followsWhileClosed(.pulls) else {
             cancel()
             return
         }
-        let next = Plan(scope: scope, revision: connections.revision, closed: visible ? nil : options.closed)
+        let next = Plan(scope: scope, revision: connections.revision, closed: visible ? nil : options.closed, says: options.saysWhenChecksFinish)
         guard plan != next else { return }
         cancel()
         plan = next
@@ -135,6 +141,7 @@ final class PullsModel: ActivityModel {
         }
         if lastIdentity?.scope != next.scope || tokenChanged {
             full = PullLists()
+            notices = CheckNotices()
             fullLoaded = false
             current = PullLists()
             lastFullAttempt = nil
@@ -142,28 +149,52 @@ final class PullsModel: ActivityModel {
         }
         lastIdentity = next
         guard next.scope.isValid else { status = .invalidScope; return }
-        guard let token = connections.token(for: .github)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !token.isEmpty else { status = .noToken; return }
-        run(next, token: token, earliest: scopeChanged ? Date().addingTimeInterval(0.45) : .distantPast)
+        guard usesCLI || Self.trimmed(connections.token(for: .github)) != nil else { status = .noToken; return }
+        run(next, earliest: scopeChanged ? Date().addingTimeInterval(0.45) : .distantPast)
     }
 
-    private func run(_ plan: Plan, token: String, earliest: Date) {
+    private static func trimmed(_ token: String?) -> String? {
+        let token = token?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return token?.isEmpty == false ? token : nil
+    }
+
+    /// The login is the one of GitHub's command line tool.
+    var usesCLI: Bool { connections.usesGitHubCLI }
+
+    /// After a failure that stays until somebody does something about it.
+    func retry() {
+        cancel()
+        (lastAttempt, lastFullAttempt) = (nil, nil)
+        status = .loading
+        reconcile()
+    }
+
+    private func fetch(_ plan: Plan) async throws -> (PullLists, Date?) {
+        guard let token = Self.trimmed(try await connections.githubToken()) else { throw PullFailure.badToken }
+        do { return try await client.fetch(token: token, scope: plan.scope, closed: plan.closed, checks: plan.says) } catch PullFailure.badToken where usesCLI {
+            // Some logins last only hours, and the tool renews its own whenever somebody uses it.
+            guard let newer = try await connections.githubToken(insteadOf: token), newer != token else { throw PullFailure.badToken }
+            return try await client.fetch(token: newer, scope: plan.scope, closed: plan.closed, checks: plan.says)
+        }
+    }
+
+    private func run(_ plan: Plan, earliest: Date) {
         work = Task { [weak self] in
             while !Task.isCancelled, let self {
                 guard self.isCurrent(plan) else { return }
-                let cadence: TimeInterval = plan.closed == nil ? (self.fullLoaded ? 60 : 5) : 300
+                let cadence: TimeInterval = plan.closed == nil ? (self.fullLoaded ? 60 : 5) : plan.says && self.notices.isWaiting ? 60 : self.preferences.savesPower ? 900 : 300
                 let last = plan.closed == nil ? self.lastFullAttempt : self.lastAttempt
                 let due = last?.addingTimeInterval(cadence) ?? .distantPast
                 let delay = max(earliest, due, self.retryAt ?? .distantPast).timeIntervalSinceNow
                 if delay > 0 {
-                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                    do { try await Task.sleep(for: .seconds(delay), tolerance: .seconds(plan.closed == nil ? 0 : delay / 10)) } catch { return }
                     continue
                 }
                 self.lastAttempt = Date()
                 if plan.closed == nil { self.lastFullAttempt = self.lastAttempt }
                 if self.status == .noToken { self.status = .loading }
                 do {
-                    let (lists, reset) = try await self.client.fetch(token: token, scope: plan.scope, closed: plan.closed)
+                    let (lists, reset) = try await self.fetch(plan)
                     guard !Task.isCancelled, self.isCurrent(plan) else { return }
                     switch plan.closed {
                     case nil:
@@ -180,13 +211,14 @@ final class PullsModel: ActivityModel {
                     self.retryAt = reset
                     self.failureCount = 0
                     self.status = .ready
+                    if plan.says { self.sayWhenDone(lists.mine) }
                 } catch {
                     guard !Task.isCancelled, self.isCurrent(plan) else { return }
-                    let failure = error as? PullFailure ?? .unavailable
+                    let failure = (error as? GitHubCLI.Failure).map(PullFailure.cli) ?? error as? PullFailure ?? .unavailable
                     self.failureCount = min(self.failureCount + 1, 7)
-                    let backoff = Date().addingTimeInterval(60 * pow(2, Double(self.failureCount - 1)))
+                    let backoff = Date().addingTimeInterval(Self.pause(after: failure, count: self.failureCount))
                     switch failure {
-                    case .badToken, .missingRights:
+                    case .badToken, .missingRights, .cli:
                         self.status = .failed(failure)
                         self.work = nil
                         return
@@ -203,8 +235,16 @@ final class PullsModel: ActivityModel {
         }
     }
 
+    /// Nothing reaches GitHub while offline, so there is nobody to spare.
+    nonisolated static func pause(after failure: PullFailure, count: Int) -> TimeInterval { failure == .offline ? 60 : 60 * pow(2, Double(count - 1)) }
+
+    private func sayWhenDone(_ mine: [PullRequest]) {
+        let scope = scope, options = options
+        if let event = notices.next(mine.filter { options.includes($0, in: scope) }) { warn(event) }
+    }
+
     private func isCurrent(_ plan: Plan) -> Bool {
         self.plan == plan && active && plan.revision == connections.revision && plan.scope == scope
-            && (plan.closed == nil ? visible : !visible && preferences.values.showsWhileClosed(.pulls) && options.closed == plan.closed)
+            && (plan.closed == nil ? visible : !visible && preferences.followsWhileClosed(.pulls) && options.closed == plan.closed)
     }
 }

@@ -13,13 +13,19 @@ app=dist/jpy.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist/jpy.iconset
 cp "$bin/jpy" "$app/Contents/MacOS/jpy"
-# Names of local symbols are more than half of the file, and only a debugger reads them.
-strip -x "$app/Contents/MacOS/jpy"
+# Names are more than half of the file, and only a debugger reads them. Kept beside the app, they make a crash report readable:
+# unzip them and run  atos -o jpy.dSYM/Contents/Resources/DWARF/jpy -arch arm64 -l <load address> <address>
+ditto -c -k --keepParent "$bin/jpy.dSYM" "dist/jpy-$version-symbols.zip"
+strip -rSTx "$app/Contents/MacOS/jpy"
 sed "s/__VERSION__/$version/g" Support/Info.plist > "$app/Contents/Info.plist"
 "$bin/jpy" --icon dist/jpy.iconset
 iconutil -c icns dist/jpy.iconset -o "$app/Contents/Resources/jpy.icns"
 rm -rf dist/jpy.iconset
-codesign --force --options runtime --entitlements Support/jpy.entitlements --sign "${SIGN_IDENTITY:--}" "$app"
+# With a certificate, also one made at home, macOS keeps Accessibility from build to build. Without one, each build is a new app to it.
+# The first time macOS asks whether codesign may use the key: Always Allow.
+certificate="jpy Code Signing"
+security find-certificate -c "$certificate" >/dev/null 2>&1 || certificate=-
+codesign --force --options runtime --entitlements Support/jpy.entitlements --sign "${SIGN_IDENTITY:-$certificate}" "$app"
 codesign --verify --strict "$app"
 
 if [[ "${DMG:-}" == 1 ]]; then
@@ -40,6 +46,6 @@ if [[ "${DMG:-}" == 1 ]]; then
   rm -rf "$volume/.fseventsd"
   hdiutil detach -quiet "$volume"
   volume=
-  hdiutil convert -quiet "$work/jpy.dmg" -format UDZO -ov -o "dist/jpy-$version.dmg"
+  hdiutil convert -quiet "$work/jpy.dmg" -format ULMO -ov -o "dist/jpy-$version.dmg"
 fi
 ls -d dist/*

@@ -31,6 +31,8 @@ final class ShelfModel: ActivityModel {
     }
 
     let preferences: Preferences
+    let downloads: Downloads
+    let smaller: ShelfSmallerQueue
     private(set) var items: [ShelfItem] = []
     private(set) var missing: Set<UUID> = []
     private(set) var selection: Set<UUID> = []
@@ -42,12 +44,16 @@ final class ShelfModel: ActivityModel {
     /// Files on their way: promised by another app, or being zipped.
     private(set) var arriving = 0
     private(set) var notice: Notice?
+    /// What became of the files made smaller. It comes long after the click, so it waits until the shelf was open and closes again.
+    private(set) var outcome: ShelfSmallerQueue.Outcome?
     /// Where a drag is over the tile. nil without one.
     private(set) var dropZone: ShelfDropZone?
     /// The file Quick Look is showing.
     var preview: URL?
-    /// Set by the notch. true when a drag starts in any app, false when it ends.
-    var onDrag: ((Bool) -> Void)? { didSet { syncDragWatcher() } }
+    /// Counts what was dropped, so a window that opened for a drag knows whether to stay.
+    private(set) var drops = 0
+    /// Set by the notch. Drags in other apps that ask for the shelf.
+    var onDrag: ((ShelfDrag) -> Void)? { didSet { syncDragWatcher() } }
 
     @ObservationIgnored private(set) lazy var actions = ShelfActions(model: self)
     /// nil keeps everything in memory.
@@ -61,27 +67,42 @@ final class ShelfModel: ActivityModel {
     @ObservationIgnored private var lookup: Task<Void, Never>?
     @ObservationIgnored private var noticeTimer: Task<Void, Never>?
     @ObservationIgnored private var dragWatcher: ShelfDragWatcher?
+    @ObservationIgnored private var arrivals: ShelfArrivals?
+    @ObservationIgnored private lazy var departures = ShelfDepartures { [weak self] in self?.left($0) }
     @ObservationIgnored private var watch: ChoiceWatch<ShelfOptions>?
     /// Folders still being written, or read by the app something was dragged to.
     @ObservationIgnored private var busySlots: Set<String> = []
+    /// Of our own files, those the person took off and those that never became whole. Nothing else is ever deleted.
+    @ObservationIgnored private var discarded: Set<ShelfFolder.Place> = []
     /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
 
-    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, made: URL = ShelfMade.folder) {
+    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, made: URL = ShelfMade.folder, downloads: Downloads? = nil, smaller: ShelfSmallerQueue? = nil) {
         madeFolder = made
+        self.smaller = smaller ?? ShelfSmallerQueue(made: made)
+        self.downloads = downloads ?? Downloads()
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = store
         inbox.addObserver(forName: ShelfInbox.name, object: nil, queue: .main) { [weak self] note in
             guard let file = ShelfInbox.read(note) else { return }
             MainActor.assumeIsolated { self?.receive(file.data, named: file.name) }
         }
+        // A disk that was full may have room by now.
+        inbox.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.saveFailed == true { self?.save() } }
+        }
         watch = ChoiceWatch { [preferences = self.preferences] in preferences.values.shelfOptions } onChange: { [weak self] _ in
             self?.removeExpired()
             self?.syncDragWatcher()
+            self?.syncDownloads()
         }
+        self.downloads.onArrival = { [weak self] in self?.addDownload($0) }
+        self.smaller.onMade = { [weak self] in self?.add(files: [$0]) }
+        self.smaller.onEnd = { [weak self] in self?.outcome = $0 }
     }
 
-    var compact: CompactItem? { nil }
+    /// What the person asked for and waits for comes before a download, which has its ring again right after.
+    var compact: CompactItem? { smaller.compact ?? downloads.compact }
     var options: ShelfOptions { preferences.values.shelfOptions }
 
     // MARK: Lifecycle
@@ -92,12 +113,16 @@ final class ShelfModel: ActivityModel {
         removeExpired()
         sweep()
         syncDragWatcher()
+        syncDownloads()
     }
 
     func stop() {
         setVisible(false)
         isStarted = false
+        departures.stop()
+        smaller.stop()
         syncDragWatcher()
+        syncDownloads()
     }
 
     /// A drop can come before the shelf was ever shown. Saving without loading first would lose what was there.
@@ -106,7 +131,16 @@ final class ShelfModel: ActivityModel {
         isLoaded = true
         let now = Date.now
         // Older shelves have no dates. Their time starts now, so nothing vanishes the day the option is turned on.
-        items = (store?.load() ?? []).map { ShelfItem(id: $0.id, content: $0.content, added: $0.added ?? now) }
+        items = (store?.load() ?? []).map { item in
+            var item = item
+            item.added = item.added ?? now
+            return item
+        }
+        guard let received = store?.received else { return }
+        let found = received.unlisted(besides: places(items))
+        discarded = found.leftover
+        // The list was lost, or could not be saved. Such a file may be the only copy.
+        add(files: found.lost.map(received.url(of:)).sorted { $0.path < $1.path })
     }
 
     func setVisible(_ visible: Bool) {
@@ -114,12 +148,14 @@ final class ShelfModel: ActivityModel {
         if visible {
             loadIfNeeded()
             removeExpired()
+            downloads.lookAgain()
             lookup?.cancel()
             lookup = Task { await locateFiles() }
         } else if visibleViews == 0 {
             lookup?.cancel()
             selection = []
             removals = []
+            outcome = nil
             dropZone = nil
             if saveFailed { save() }
             sweep()
@@ -133,15 +169,28 @@ final class ShelfModel: ActivityModel {
         (items, thumbnails, missing) = ShelfDemo.content()
     }
 
+    /// Before anything was put here.
+    func loadEmptyDemo() {
+        loadDemo()
+        (items, thumbnails, missing) = ([], [:], [])
+    }
+
     private func syncDragWatcher() {
-        guard isStarted, !isDemo, options.opensOnDrag, let onDrag else {
+        guard isStarted, !isDemo, options.opensOnDrag != .never, let onDrag else {
             dragWatcher?.stop()
             dragWatcher = nil
             return
         }
-        guard dragWatcher == nil else { return }
-        dragWatcher = ShelfDragWatcher(onDrag: onDrag)
+        guard dragWatcher?.opening != options.opensOnDrag else { return }
+        dragWatcher?.stop()
+        dragWatcher = ShelfDragWatcher(opening: options.opensOnDrag, onDrag: onDrag)
         dragWatcher?.start()
+    }
+
+    private func syncDownloads() {
+        guard !isDemo else { return }
+        isStarted && options.showsDownloads ? downloads.start() : downloads.stop()
+        if isStarted, !options.showsDownloads { drop(Set(items.filter { $0.isDownload == true }.map(\.id))) }
     }
 
     // MARK: Contents
@@ -155,11 +204,13 @@ final class ShelfModel: ActivityModel {
             let promises = PasteboardPromise.all(on: pasteboard)
             if !promises.isEmpty {
                 receive(promises, then: zone)
+                drops += 1
                 return true
             }
         }
         guard !found.isEmpty else { return false }
         perform(zone, on: found)
+        drops += 1
         return true
     }
 
@@ -183,9 +234,31 @@ final class ShelfModel: ActivityModel {
     private func add(_ new: [ShelfItem]) {
         guard !new.isEmpty else { return }
         let now = Date.now
-        items = items.adding(new.map { ShelfItem(id: $0.id, content: $0.content, added: now) })
+        items = items.adding(new.map { item in
+            var item = item
+            item.added = now
+            return item
+        })
         let added = Set(new.map(\.key))
         missing.subtract(items.filter { added.contains($0.key) }.map(\.id))
+        save()
+    }
+
+    /// What somebody put here on purpose stays theirs.
+    private func addDownload(_ url: URL) {
+        loadIfNeeded()
+        guard let file = ShelfFile(url: url) else { return }
+        let item = ShelfItem(content: .file(file), isDownload: true)
+        guard !items.contains(where: { $0.key == item.key && $0.isDownload != true }) else { return }
+        add([item])
+        drop(items.olderDownloads)
+    }
+
+    /// Lets go of references that came by themselves. Nobody removed them, so there is nothing to undo.
+    private func drop(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        items.removeAll { ids.contains($0.id) }
+        forgetRemoved()
         save()
     }
 
@@ -193,15 +266,17 @@ final class ShelfModel: ActivityModel {
     func remove(_ ids: Set<UUID>) {
         guard items.contains(where: { ids.contains($0.id) }) else { return }
         removals.append(items)
+        let removed = items.filter { ids.contains($0.id) }
         items.removeAll { ids.contains($0.id) }
         forgetRemoved()
+        discard(places(removed).subtracting(places(items)))
         save()
     }
 
     /// Whether what just left includes files that exist nowhere else.
     var undoSavesFiles: Bool {
         let kept = Set(items.map(\.id))
-        return (undoable ?? []).contains { !kept.contains($0.id) && slot(of: $0) != nil }
+        return (undoable ?? []).contains { !kept.contains($0.id) && place(of: $0) != nil }
     }
 
     func clear() { remove(Set(items.map(\.id))) }
@@ -221,10 +296,41 @@ final class ShelfModel: ActivityModel {
         if !expired.isEmpty, !isDemo { remove(expired) }
     }
 
-    /// Another app may still be reading what was dropped on it, so jpy's own copies wait before they go.
-    func draggedOut(_ ids: Set<UUID>) {
+    /// What another app may do with a drag. The answer is one for all of it, so a single file that exists only here makes it a copy.
+    func operations(for items: [ShelfItem]) -> NSDragOperation {
+        guard !options.alwaysCopies, items.contains(where: { $0.file != nil }), items.allSatisfy({ place(of: $0) == nil }) else { return .copy }
+        // Generic is what macOS makes of Command.
+        return [.copy, .move, .generic]
+    }
+
+    /// Finder can still ask about a file with the same name, and Stop keeps the item here. A received file may be the only one,
+    /// and Terminal takes just its path, so it always waits for its copy. The rest was taken.
+    /// jpy itself never deletes or moves the original, whatever the other app says it did.
+    func draggedOut(_ ids: Set<UUID>, operation: NSDragOperation = .copy, asksFirst: Bool, since start: FSEventStreamEventId = ShelfArrivals.now, in folder: String = "/") {
+        if operation != .copy { departures.watch(items.filter { ids.contains($0.id) }) }
         guard !options.keepsAfterDragOut else { return }
-        let lent = Set(items.filter { ids.contains($0.id) }.compactMap(slot))
+        let received = Set(items.filter { place(of: $0) != nil }.map(\.id))
+        let files = items.filter { ids.contains($0.id) && $0.file != nil && (asksFirst || received.contains($0.id)) }
+        taken(ids.subtracting(files.map(\.id)))
+        guard !files.isEmpty, operation != .move else { return }
+        arrivals?.stop()
+        arrivals = ShelfArrivals(of: files, received: received, in: folder, since: start) { [weak self] in self?.taken([$0]) }
+    }
+
+    /// The file is no longer where it was. An app that saved over it leaves another one in its place, and nothing has moved.
+    private func left(_ id: UUID) {
+        guard let file = items.first(where: { $0.id == id })?.file else { return }
+        Task {
+            let (isThere, found) = await Task.detached { (FileManager.default.fileExists(atPath: file.path), file.located()) }.value
+            guard !isThere else { return }
+            // On another disk or in the Trash there is nothing to follow.
+            if let found, options.keepsAfterDragOut { follow([id: found]) } else { taken([id]) }
+        }
+    }
+
+    /// Another app may still be reading what was dropped on it, so jpy's own copies wait before they go.
+    private func taken(_ ids: Set<UUID>) {
+        let lent = Set(items.filter { ids.contains($0.id) }.compactMap { place(of: $0)?.slot })
         busySlots.formUnion(lent)
         remove(ids)
         guard !lent.isEmpty else { return }
@@ -244,6 +350,11 @@ final class ShelfModel: ActivityModel {
 
     private func save() {
         guard let store else { return }
+        let back = discarded.intersection(places(items))
+        if !back.isEmpty {
+            discarded.subtract(back)
+            noteDiscarded(in: back)
+        }
         do {
             try store.save(items)
             saveFailed = false
@@ -254,23 +365,43 @@ final class ShelfModel: ActivityModel {
 
     // MARK: Files of our own
 
-    private func slot(of item: ShelfItem) -> String? {
-        item.file.flatMap { store?.received.slot(of: $0.path) }
+    private func place(of item: ShelfItem) -> ShelfFolder.Place? { item.file.flatMap { store?.received.place(of: $0.path) } }
+    private func places(_ items: [ShelfItem]) -> Set<ShelfFolder.Place> { Set(items.compactMap(place)) }
+
+    private func discard(_ places: Set<ShelfFolder.Place>) {
+        discarded.formUnion(places)
+        noteDiscarded(in: places)
+    }
+
+    /// On disk too, because jpy can quit before Undo is over.
+    private func noteDiscarded(in places: Set<ShelfFolder.Place>) {
+        for slot in Set(places.map(\.slot)) { store?.received.noteRemoved(discarded.filter { $0.slot == slot }.compactMap(\.name), in: slot) }
     }
 
     /// Deletes received files that left the shelf for good.
     private func sweep() {
         // A failed save leaves the old list on disk, and it still names these files.
-        guard let store, isLoaded, !saveFailed, !store.mayReferToMore else { return }
-        store.received.sweep(keeping: Set((items + removals.joined()).compactMap(slot)).union(busySlots))
+        guard let received = store?.received, isLoaded, !saveFailed else { return }
+        let kept = places(items + removals.joined()), slots = Set(kept.map(\.slot))
+        let gone = discarded.filter { place in
+            guard !busySlots.contains(place.slot) else { return false }
+            return place.name == nil ? !slots.contains(place.slot) : !kept.contains(place) && !kept.contains(.init(slot: place.slot))
+        }
+        guard !gone.isEmpty else { return }
+        gone.forEach(received.delete)
+        discarded.subtract(gone)
+        noteDiscarded(in: gone)
     }
 
-    /// Runs `work` with a fresh folder that stays safe from clearing up until `finish` is called.
-    private func withSlot(_ work: (_ slot: URL, _ finish: @escaping @MainActor () -> Void) -> Void) -> Bool {
+    /// Runs `work` with a fresh folder that stays safe from clearing up until `finish` is called, which says whether any file arrived.
+    private func withSlot(_ work: (_ slot: URL, _ finish: @escaping @MainActor (Bool) -> Void) -> Void) -> Bool {
         guard let store, let slot = try? store.received.makeSlot() else { return false }
         let name = slot.lastPathComponent
         busySlots.insert(name)
-        work(slot) { [weak self] in self?.busySlots.remove(name) }
+        work(slot) { [weak self] hasFile in
+            self?.busySlots.remove(name)
+            if !hasFile { self?.discarded.insert(.init(slot: name)) }
+        }
         return true
     }
 
@@ -285,13 +416,17 @@ final class ShelfModel: ActivityModel {
         }
         for promise in promises {
             arriving += 1
-            let isReady = withSlot { slot, finish in
-                var remaining = 0
+            let isReady = withSlot { [received = store?.received] slot, finish in
+                var remaining = 0, hasFile = false
                 remaining = promise.deliver(to: slot) { result in
+                    let isWhole = (try? result.get()) != nil
+                    // At once, because jpy can quit before the main thread hears of it.
+                    if isWhole { received?.arrived(in: slot.lastPathComponent) }
                     Task { @MainActor in
+                        hasFile = hasFile || isWhole
                         delivered(result)
                         remaining -= 1
-                        if remaining == 0 { finish() }
+                        if remaining == 0 { finish(hasFile) }
                     }
                 }
                 arriving += remaining - 1
@@ -319,8 +454,12 @@ final class ShelfModel: ActivityModel {
         loadIfNeeded()
         let isReady = withSlot { slot, finish in
             let file = slot.appending(path: name)
-            if (try? data.write(to: file)) != nil { add(files: [file]) } else { show(.missed(1)) }
-            finish()
+            let isWhole = (try? data.write(to: file)) != nil
+            if isWhole {
+                store?.received.arrived(in: slot.lastPathComponent)
+                add(files: [file])
+            } else { show(.missed(1)) }
+            finish(isWhole)
         }
         if !isReady { show(.missed(1)) }
     }
@@ -352,6 +491,17 @@ final class ShelfModel: ActivityModel {
             }
         }
     }
+
+    func makeSmaller(_ files: [URL], for purpose: ShelfSmaller.Purpose) {
+        guard !isDemo else { return }
+        loadIfNeeded()
+        outcome = nil
+        smaller.add(files, for: purpose)
+    }
+
+    func dismissOutcome() { outcome = nil }
+
+    func loadDemo(_ outcome: ShelfSmallerQueue.Outcome) { self.outcome = outcome }
 
     private func make(_ make: @escaping @Sendable (URL) -> ([URL], Notice)) {
         guard !isDemo else { return }
@@ -390,11 +540,19 @@ final class ShelfModel: ActivityModel {
         guard !Task.isCancelled else { return }
 
         let located = Dictionary(uniqueKeysWithValues: results)
-        let updated = items.map { item in
-            guard let file = located[item.id] ?? nil else { return item }
-            return ShelfItem(id: item.id, content: .file(file), added: item.added)
-        }.withoutDuplicates()
         missing = Set(located.filter { $0.value == nil }.keys)
+        follow(located.compactMapValues { $0 })
+        // A download somebody threw away leaves no hole.
+        drop(missing.intersection(items.filter { $0.isDownload == true }.map(\.id)))
+    }
+
+    private func follow(_ found: [UUID: ShelfFile]) {
+        let updated = items.map { item in
+            guard let file = found[item.id] else { return item }
+            var item = item
+            item.content = .file(file)
+            return item
+        }.withoutDuplicates()
         guard updated != items else { return }
         items = updated
         forgetRemoved()

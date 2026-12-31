@@ -38,12 +38,12 @@ struct AppEraser {
         }
     }
 
-    @MainActor static func live() -> AppEraser {
+    @MainActor static func live(accounts: [AgentAccount]) -> AppEraser {
         let id = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
         let library = URL.libraryDirectory
         let helper = AgentHelper.standard
         return AppEraser(
-            removeHooks: { helper.removeLines(from: helper.files()) },
+            removeHooks: { helper.removeLines(from: helper.files(with: accounts)) },
             folders: [NoteStore.defaultDirectory, library.appending(path: "Caches/\(id)"), library.appending(path: "HTTPStorages/\(id)"),
                       library.appending(path: "Saved Application State/\(id).savedState")],
             secrets: KeychainStore(),
@@ -57,10 +57,11 @@ struct AppEraser {
     /// Leaves without the usual goodbye, because that is when models save what they still hold.
     @MainActor static func eraseAndQuit(_ services: Services) -> Never {
         services.preferences.flush()
+        let accounts = services.preferences.values.agentsOptions.accounts
         ActivityID.allCases.forEach { services.model(for: $0).stop() }
         // Copies are written beside everything else.
         services.clipboard.finish()
-        live().erase { left in
+        live(accounts: accounts).erase { left in
             let alert = NSAlert()
             alert.messageText = "Some things are still there"
             alert.informativeText = "jpy could not remove \(left.formatted(.list(type: .and))). Remove it by hand."

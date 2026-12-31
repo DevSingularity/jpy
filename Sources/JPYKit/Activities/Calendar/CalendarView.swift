@@ -5,9 +5,9 @@ struct CalendarView: View {
     let size: ActivitySize
 
     var body: some View {
-        Tile(glow: model.isDueSoon && model.selectedDay == model.today ? Theme.red : nil) {
+        Tile {
             switch model.access {
-            case nil: Color.clear
+            case nil: Notice(symbol: ActivityID.calendar.symbol, title: "Loading events")
             case .granted where model.list?.sources.isEmpty == true:
                 Notice(symbol: "calendar", title: "No calendars", message: "Add an account or a calendar in Calendar.",
                        actionTitle: "Open Calendar", action: CalendarLinks.openCalendar)
@@ -49,17 +49,21 @@ private struct CalendarDay: View {
         if size == .full {
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 2) {
                         month
                         Spacer(minLength: 0)
-                        actions
+                        today.padding(.trailing, 4)
+                        if model.month == nil { WeekArrows(model: model) }
+                        add
                     }
-                    Spacer(minLength: 0)
+                    .tileHeader()
                     // The strip says the day. While a month takes its place in the pane, the number does.
                     if model.month == nil {
-                        countdown.padding(.bottom, 8)
+                        countdown
+                        Spacer(minLength: 0)
                         DayStripView(model: model, count: 7)
                     } else {
+                        Spacer(minLength: 0)
                         weekday
                         number
                         countdown
@@ -103,7 +107,7 @@ private struct CalendarDay: View {
         }
     }
 
-    private var number: some View { Text(day, format: .dateTime.day()).font(.islandHero).frame(height: 40) }
+    private var number: some View { Text(day, format: .dateTime.day()).font(.islandHero).frame(height: 40).opticalMargin("\(model.calendar.component(.day, from: day))") }
     private var weekday: some View {
         Text(day, format: .dateTime.weekday(.wide)).font(.islandTitle).lineLimit(1).minimumScaleFactor(0.85)
     }
@@ -126,7 +130,7 @@ private struct CalendarDay: View {
     /// How long until the next event today.
     @ViewBuilder
     private var countdown: some View {
-        if day == model.today, let events = model.schedule(for: day)?.events {
+        if day == model.today, let events = model.schedule(for: day)?.events.filter({ !model.isSkipped($0) }) {
             let soon = NextEvent.due(in: events, at: model.now, notice: model.options.notice)
             if let next = soon ?? NextEvent.upcoming(in: events, after: model.now) {
                 let text = NextEvent.wait(next.start.timeIntervalSince(model.now))
@@ -140,17 +144,23 @@ private struct CalendarDay: View {
         }
     }
 
-    @ViewBuilder
     private var actions: some View {
         HStack(spacing: 4) {
-            if model.draft == nil {
-                IconButton(symbol: "plus", label: "New event", tint: Theme.primary) { model.draft = .init() }
-                    .background(Theme.raised, in: .circle)
-            }
-            if day != model.today {
-                Button { model.select(model.today) } label: { Text("Today").font(.islandBody).fixedSize().padding(.horizontal, 8).frame(height: 28) }
-                    .buttonStyle(ChipStyle(radius: 14))
-            }
+            add.background(Theme.raised, in: .circle)
+            today
+        }
+    }
+
+    @ViewBuilder
+    private var add: some View {
+        if model.draft == nil { IconButton(symbol: "plus", label: "New event") { model.draft = .init() } }
+    }
+
+    @ViewBuilder
+    private var today: some View {
+        if day != model.today {
+            Button { model.select(model.today) } label: { Text("Today").font(.islandBody).fixedSize().padding(.horizontal, 8).frame(height: 28) }
+                .buttonStyle(ChipStyle(radius: 14))
         }
     }
 }

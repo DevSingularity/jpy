@@ -1,7 +1,25 @@
 import Foundation
 
+extension ConnectorID {
+    static let github = ConnectorID(
+        rawValue: "github", title: "GitHub", symbol: "arrow.triangle.pull", summary: "Pull requests, reviews and checks.",
+        method: .token(page: URL(string: "https://github.com/settings/personal-access-tokens/new")!,
+                       hint: "Give it read access to Pull requests. A fine-grained token covers one owner and cannot read checks, so those show a question mark. A classic token with the repo scope reads them too, but may also change your repositories."),
+        component: .pulls)
+}
+
 enum PullFailure: Error, Equatable {
     case badToken, missingRights, offline, rateLimited(Date), unavailable
+    /// The tool whose login is used did not hand one out.
+    case cli(GitHubCLI.Failure)
+
+    /// It stays like this until somebody does something about it.
+    var needsLogin: Bool {
+        switch self {
+        case .badToken, .missingRights, .cli: true
+        case .offline, .rateLimited, .unavailable: false
+        }
+    }
 }
 
 struct GitHubPulls: Sendable {
@@ -12,11 +30,11 @@ struct GitHubPulls: Sendable {
 
     let transport: any TaskTransport
 
-    func fetch(token: String, scope: PullScope, closed: PullsOptions.Closed?,
+    func fetch(token: String, scope: PullScope, closed: PullsOptions.Closed?, checks: Bool = false,
                now: Date? = nil) async throws -> (PullLists, Date?) {
         guard scope.isValid else { throw PullFailure.unavailable }
         let queues: [Queue] = switch closed {
-        case .reviews: [.reviews]
+        case .reviews: checks ? Queue.allCases : [.reviews]
         case .failures: [.mine]
         case nil: Queue.allCases
         }
@@ -32,7 +50,7 @@ struct GitHubPulls: Sendable {
                 (queue, "is:pr is:open \(queue.qualifier)" + scope.search,
                  cursors[queue] ?? "")
             }, repositories: page == 0 && detail ? scope.names.filter { $0.contains("/") } : [], detail: detail,
-                                          includeChecks: closed != .reviews, now: now)
+                                          includeChecks: checks || closed != .reviews, now: now)
             for queue in requested {
                 guard let result = response.data[queue.rawValue] else { throw PullFailure.unavailable }
                 let items = result.nodes.compactMap { $0?.item(readsChecks: response.readsChecks) }
@@ -92,17 +110,14 @@ struct GitHubPulls: Sendable {
             fields.append("repo\(index): repository(owner: $\(owner), name: $\(name)) { pullRequests(first: 1) { totalCount } }")
         }
 
-        var request = URLRequest(url: URL(string: "https://api.github.com/graphql")!)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(RequestBody(
+        let client = TaskClient(host: "api.github.com", authorization: "Bearer \(token)", transport: transport)
+        let question = try JSONEncoder().encode(RequestBody(
             query: "query(\(declarations.joined(separator: ", "))) { \(fields.joined(separator: "\n")) }",
             variables: variables))
 
         let (body, response): (Data, HTTPURLResponse)
         do {
-            (body, response) = try await transport.send(request)
+            (body, response) = try await client.answer("/graphql", body: question, method: "POST")
         } catch let error as URLError where error.code != .cancelled {
             switch error.code {
             case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .dnsLookupFailed:
@@ -136,22 +151,14 @@ struct GitHubPulls: Sendable {
 
     static func rateReset(_ response: HTTPURLResponse, now: Date) -> Date? {
         var dates: [Date] = []
-        if let header = response.value(forHTTPHeaderField: "Retry-After") {
-            if let seconds = Double(header), seconds.isFinite {
-                dates.append(now.addingTimeInterval(max(1, seconds)))
-            } else {
-                let formatter = DateFormatter()
-                formatter.locale = Locale(identifier: "en_US_POSIX")
-                formatter.timeZone = .gmt
-                formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-                dates.append(formatter.date(from: header) ?? now.addingTimeInterval(60))
-            }
-        }
+        // GitHub means an hour at most. A wait without end is too long to sleep.
+        let longest: TimeInterval = 86_400
+        if let header = response.value(forHTTPHeaderField: "Retry-After") { dates.append(RetryAfter.date(header, now: now, longest: longest)) }
         if response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0",
            let epoch = response.value(forHTTPHeaderField: "X-RateLimit-Reset").flatMap(Double.init), epoch.isFinite {
             dates.append(Date(timeIntervalSince1970: epoch))
         }
-        return dates.max().map { max($0, now.addingTimeInterval(1)) }
+        return dates.max().map { min(max($0, now.addingTimeInterval(1)), now.addingTimeInterval(longest)) }
     }
 }
 

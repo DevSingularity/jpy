@@ -1,38 +1,40 @@
 import SwiftUI
 
-/// Vertical scrolling whose last points fade out while there is more below, so no row is cut by a hard edge.
+/// Vertical scrolling that fades out where there is more, so no row is cut by a hard edge.
 struct FadingScroll<Content: View>: View {
+    /// For a list that ends a tile: the fade lies in the margin below it, so it covers no row that fits.
+    var bleeds = false
     @ViewBuilder let content: Content
-    @State private var hasMore = false
+    @State private var more = More()
 
-    private let fade: CGFloat = 24
+    /// Where the list goes on.
+    private struct More: Equatable { var isAbove = false, isBelow = false }
+
+    private var bleed: CGFloat { bleeds ? Theme.margin : 0 }
     private let space = "fading-scroll"
 
     var body: some View {
         GeometryReader { viewport in
             ScrollView(.vertical) {
-                content.background {
-                    GeometryReader { Color.clear.preference(key: ScrollEnd.self, value: $0.frame(in: .named(space)).maxY) }
-                }
+                // Not a preference: that is collected from every row of the list, each time.
+                content.onGeometryChange(for: More.self) { [space, end = viewport.size.height - bleed] content in
+                    let span = content.frame(in: .named(space))
+                    return More(isAbove: span.minY < -1, isBelow: span.maxY > end + 1)
+                } action: { more = $0 }
             }
+            .contentMargins(.bottom, bleed, for: .scrollContent)
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
             .coordinateSpace(.named(space))
-            .onPreferenceChange(ScrollEnd.self) { end in
-                let isMore = end > viewport.size.height + 1
-                if isMore != hasMore { hasMore = isMore }
-            }
             .mask {
                 VStack(spacing: 0) {
+                    // Shorter, because a list opens on the row that matters, right at the top.
+                    LinearGradient(colors: [more.isAbove ? .clear : .black, .black], startPoint: .top, endPoint: .bottom).frame(height: 4)
                     Color.black
-                    LinearGradient(colors: [.black, hasMore ? .clear : .black], startPoint: .top, endPoint: .bottom).frame(height: fade)
+                    LinearGradient(colors: [.black, more.isBelow ? .clear : .black], startPoint: .top, endPoint: .bottom).frame(height: Theme.margin)
                 }
             }
         }
+        .padding(.bottom, -bleed)
     }
-}
-
-private struct ScrollEnd: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

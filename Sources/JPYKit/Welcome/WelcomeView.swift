@@ -43,7 +43,6 @@ struct WelcomeView: View {
         .ignoresSafeArea()
         .onChange(of: WelcomeLayout(model.services.preferences.values)) { model.followPreferences() }
         .onChange(of: WelcomeGesture.Snapshot(model.services.state)) { model.islandChanged(from: $0, to: $1) }
-        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.menuOpened() }
     }
 
     private var heading: some View {
@@ -99,7 +98,7 @@ struct WelcomeView: View {
                 Spacer()
                 // The last step says what is on and where Quit is, so nobody skips past it.
                 if let next = model.step.next, next != .open { Button("Skip") { move(to: .open) }.help("Keeps what you chose so far") }
-                Button(model.step.next == nil ? "Done" : "Continue") { model.step.next == nil ? finish() : move(to: model.step.next) }
+                Button(model.step.next == nil ? "Done" : "Continue") { model.step.next == nil ? done() : move(to: model.step.next) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -108,6 +107,8 @@ struct WelcomeView: View {
         .padding(.horizontal, 20)
         .frame(height: 56)
     }
+
+    private func done() { if model.finish() { finish() } }
 
     private func move(to step: WelcomeStep?) {
         guard let step else { return }

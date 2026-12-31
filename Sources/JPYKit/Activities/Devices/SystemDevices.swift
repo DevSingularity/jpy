@@ -6,7 +6,7 @@ protocol DeviceReading: Sendable {
     func read() async -> DeviceReport?
 }
 
-/// Needs no Bluetooth permission: jpy asks two system tools and never talks to Bluetooth itself.
+/// Needs no Bluetooth permission, because it asks two system tools. Only `BluetoothConnector` talks to Bluetooth itself.
 struct SystemDevices: DeviceReading {
     private static let queue = DispatchQueue(label: "jpy.devices", qos: .utility)
 

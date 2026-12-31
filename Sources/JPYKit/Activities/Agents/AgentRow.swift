@@ -15,6 +15,12 @@ struct AgentRow: Identifiable, Equatable {
 
     let id: AgentSessionID
     var project: String?
+    /// The login it belongs to. Hooks do not say it.
+    var source: AgentSource?
+    /// Where it was started.
+    var folder: String?
+    /// Goes on with it in a terminal. nil while it is open somewhere, because two at once would mix it up.
+    var resumeCommand: String?
     var state: State
     var since: Date
     /// jpy knows which terminal it runs in.
@@ -25,15 +31,20 @@ struct AgentRow: Identifiable, Equatable {
     init(_ run: AgentRun, at now: Date) {
         id = run.sessionID
         project = run.project
+        source = run.source
+        folder = run.folder
         let isWorking = run.isWorking(at: now)
+        resumeCommand = isWorking ? nil : run.resumeCommand
         state = isWorking ? .working : .quiet
         since = isWorking ? run.turn.start : run.lastActive
         isSinceKnown = !isWorking || run.turn.isStartKnown
     }
 
-    init(_ session: LiveSession) {
+    init(_ session: LiveSession, run: AgentRun? = nil) {
         id = session.id
         project = session.project
+        source = run?.source
+        folder = run?.folder ?? (AgentRun.quoted(session.folder) == nil ? nil : session.folder)
         isLive = true
         if let question = session.question {
             (state, since) = (question.isSeen ? .asked : .waiting, question.since)
@@ -50,9 +61,11 @@ struct AgentRow: Identifiable, Equatable {
 
     /// Every session once: waiting ones first, longest wait on top, then what works, then the latest.
     static func list(_ runs: [AgentRun], live: [LiveSession], at now: Date) -> [Self] {
+        // A copied folder has the same session twice.
+        let logs = Dictionary(runs.map { ($0.sessionID, $0) }) { $0.lastWrite < $1.lastWrite ? $1 : $0 }
         let known = Set(live.map(\.id))
-        let logged = AgentRun.ordered(runs.filter { !known.contains($0.sessionID) }, at: now).map { Self($0, at: now) }
-        let heard = live.map(Self.init).filter { $0.rank < 3 || now.timeIntervalSince($0.since) < AgentRun.recent }
+        let logged = AgentRun.ordered(logs.values.filter { !known.contains($0.sessionID) }, at: now).map { Self($0, at: now) }
+        let heard = live.map { Self($0, run: logs[$0.id]) }.filter { $0.rank < 3 || now.timeIntervalSince($0.since) < AgentRun.recent }
         let all = (heard + logged).sorted {
             if $0.rank != $1.rank { return $0.rank < $1.rank }
             if $0.since != $1.since { return $0.rank < 2 ? $0.since < $1.since : $0.since > $1.since }

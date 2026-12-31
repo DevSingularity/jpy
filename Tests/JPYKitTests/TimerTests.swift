@@ -59,8 +59,22 @@ import Testing
             let far = tape.position(from: Countdown.longest, draggedBy: -1e9)
             #expect(tape.snapped(far, keeping: Countdown.longest) == Countdown.longest)
         }
+        let stops = Set((600..<660).map { TapeScale(unit: .minute).stop(near: Double($0) / 60) })
+        #expect(stops.count == 21, "drawn every three seconds, not every second")
         #expect(TapeScale(unit: .hour).stepped(Countdown.longest, by: 1) == Countdown.longest)
         #expect(TapeScale(unit: .minute).stepped(30, by: -1) == 30)
+    }
+
+    @MainActor @Test func aSavedTimerWithAnAbsurdNumberIsLeftOut() throws {
+        for phase in [#"{"paused":{"remaining":1e300}}"#, #"{"running":{"end":1e300}}"#] {
+            let defaults = MemoryDefaults()
+            defaults.set(Data(#"{"duration":300,"phase":\#(phase)}"#.utf8), forKey: TimerModel.storageKey)
+            #expect((try? JSONDecoder().decode(Countdown.self, from: defaults.data(forKey: TimerModel.storageKey)!)) != nil, "It is a timer as jpy writes it")
+            let model = TimerModel(preferences: Preferences(defaults: nil), defaults: defaults)
+            model.start()
+            #expect(model.countdown.phase == .idle)
+            model.stop()
+        }
     }
 
     @Test func tapeLabelsRollOver() {
@@ -94,7 +108,7 @@ import Testing
             let defaults = MemoryDefaults()
             let saved = Countdown(duration: 60, phase: .running(end: Date() - endedAgo))
             defaults.set(try JSONEncoder().encode(saved), forKey: TimerModel.storageKey)
-            let model = TimerModel(preferences: Preferences(defaults: nil), defaults: defaults)
+            let model = TimerModel(preferences: quiet(), defaults: defaults)
             model.start()
             return model
         }
@@ -105,12 +119,56 @@ import Testing
         #expect(try relaunch(endedAgo: 600).compact == nil)
     }
 
+    /// Asleep or not running at the end, jpy notices it `late` seconds after.
+    @MainActor private func noticed(late: TimeInterval, restarts: Bool, _ session: FocusSession? = nil) throws -> (model: TimerModel, end: Date, rung: Int, said: [HUDEvent]) {
+        let defaults = MemoryDefaults(), time = TestClock(), end = restarts ? time.now - late : time.now + 60
+        var rung = 0, said: [HUDEvent] = []
+        let preferences = Preferences(defaults: nil)
+        preferences.values.timerOptions.startsBreaks = false
+        let model = TimerModel(preferences: preferences, defaults: defaults, clock: { time.now }, ring: { _ in rung += 1 })
+        model.warn = { said.append($0) }
+        defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: end), session: session)), forKey: TimerModel.storageKey)
+        model.start()
+        if !restarts {
+            model.macWillSleep()
+            time.now = end + late
+            model.macDidWake()
+            model.clockChanged()
+        }
+        return (model, end, rung, said)
+    }
+
+    @MainActor @Test(arguments: [true, false]) func anEndNobodyHeardIsShownWithoutSound(restarts: Bool) throws {
+        for (session, name) in [(nil, "Timer"), (.focus(minutes: 25), "Focus"), (.rest(minutes: 5), "Break")] as [(FocusSession?, String)] {
+            let (model, end, rung, said) = try noticed(late: 61, restarts: restarts, session)
+            #expect(rung == 0 && said.map(\.leading) == [name] && said.map(\.text) == ["Ended \(model.label(end))"])
+            #expect(model.missedEnd == end && !model.announcesEnd && model.compact == nil, "Said once, by the alert")
+            model.startTimer()
+            #expect(model.missedEnd == nil)
+            model.stop()
+        }
+    }
+
+    @MainActor @Test(arguments: [true, false]) func anEndWithinTheLastMinuteSoundsAsUsual(restarts: Bool) throws {
+        let (model, _, rung, said) = try noticed(late: 50, restarts: restarts)
+        #expect(rung == 1 && said.isEmpty && model.missedEnd == nil && model.compact?.text == "Done")
+        model.stop()
+    }
+
+    @MainActor @Test func anEndOnAnotherDaySaysWhichDay() throws {
+        let (model, end, _, _) = try noticed(late: 3 * 86_400, restarts: true)
+        #expect(model.label(end) == end.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+        #expect(model.label(model.now) == model.now.formatted(date: .omitted, time: .shortened))
+        model.stop()
+    }
+
     @MainActor @Test func timerFinishesOnTime() async throws {
         let preferences = Preferences(defaults: nil)
         preferences.values.timerSound = false
-        let model = TimerModel(preferences: preferences, defaults: nil)
+        let time = TestClock(), model = TimerModel(preferences: preferences, defaults: nil, clock: { time.now })
         model.setDuration(1)
         model.startTimer()
+        time.now += 1
         try await eventually("finishes") { model.compact?.text == "Done" }
         model.startTimer()
         #expect(model.countdown.isRunning && !model.announcesEnd)
@@ -134,11 +192,12 @@ import Testing
     }
 
     @MainActor @Test func endAlreadyPastFinishesOnClockChange() throws {
-        let defaults = MemoryDefaults()
-        let model = TimerModel(preferences: quiet(), defaults: defaults)
-        defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: Date() + 0.05))), forKey: TimerModel.storageKey)
+        let defaults = MemoryDefaults(), time = TestClock()
+        let model = TimerModel(preferences: quiet(), defaults: defaults, clock: { time.now })
+        defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: time.now + 60))), forKey: TimerModel.storageKey)
         model.start()
-        Thread.sleep(forTimeInterval: 0.1)
+        #expect(model.countdown.isRunning)
+        time.now += 61
         model.clockChanged()
         #expect(model.compact?.text == "Done")
         model.stop()
@@ -146,12 +205,13 @@ import Testing
     }
 
     @MainActor @Test func finishedStateClearsAfterAMinute() async throws {
-        let defaults = MemoryDefaults()
-        let ended = Date() - (TimerModel.announcement - 0.3)
+        let defaults = MemoryDefaults(), time = TestClock()
+        let ended = time.now - (TimerModel.announcement - 0.3)
         defaults.set(try JSONEncoder().encode(Countdown(duration: 60, phase: .running(end: ended))), forKey: TimerModel.storageKey)
-        let model = TimerModel(preferences: quiet(), defaults: defaults)
+        let model = TimerModel(preferences: quiet(), defaults: defaults, clock: { time.now })
         model.start()
         #expect(model.compact?.text == "Done")
+        time.now += 1
         try await eventually("clears") { model.compact == nil }
     }
 
@@ -323,6 +383,36 @@ import Testing
         later.stop()
     }
 
+    /// Seconds into a round of 25 minutes. The rest of the row is what counts in the end.
+    @MainActor @Test(arguments: [
+        (sleep: 600, wake: 720, rounds: 1, focus: 1500), (sleep: 600, wake: 721, rounds: 0, focus: 1379),
+        (sleep: 600, wake: 9000, rounds: 0, focus: 600), (sleep: 1400, wake: 30_000, rounds: 1, focus: 1500),
+    ])
+    func aRoundTheMacSleptThroughDoesNotCount(row: (sleep: Double, wake: Double, rounds: Int, focus: Int)) throws {
+        let defaults = MemoryDefaults(), time = TestClock(), start = time.now, preferences = quiet()
+        preferences.values.timerOptions.startsBreaks = false
+        func model() -> TimerModel { TimerModel(preferences: preferences, defaults: defaults, clock: { time.now }) }
+        let first = model()
+        first.start()
+        first.setFocusLength(1500)
+        first.startFocus()
+        time.now = start + row.sleep
+        first.macWillSleep()
+        first.stop()
+        // Started again, so it also has to know this from what was saved.
+        time.now = start + row.wake
+        let second = model()
+        second.start()
+        time.now = max(time.now, start + 1500)
+        second.clockChanged()
+        let days = WallDay(start, in: .current), seconds = (0...1).reduce(0) { $0 + second.focusLog.seconds(on: days.adding($1)) }
+        #expect(second.focusLog.rounds(on: start + 1500) == row.rounds && seconds == row.focus && !second.countdown.isRunning)
+        // The next one is a new round.
+        second.startFocus()
+        #expect(second.countdown.wasSleptThrough == nil)
+        second.stop()
+    }
+
     @MainActor @Test func erasedFocusIsNotWrittenAgain() async throws {
         let defaults = MemoryDefaults(), model = try focusing(for: 600, defaults)
         model.pauseTimer()
@@ -358,15 +448,18 @@ import Testing
     }
 
     /// A focus round that ends in a moment, with `rounds` already done today.
+    /// A focus round that ends once jpy runs, however long the start takes.
     @MainActor private func focusEnding(after rounds: Int, _ preferences: Preferences) throws -> TimerModel {
-        let defaults = MemoryDefaults()
+        let defaults = MemoryDefaults(), time = TestClock()
         var log = FocusLog()
-        (0..<rounds).forEach { _ in log.addRound(at: Date()) }
+        (0..<rounds).forEach { _ in log.addRound(at: time.now) }
         defaults.set(try JSONEncoder().encode(log), forKey: TimerModel.focusKey)
-        let saved = Countdown(duration: 60, phase: .running(end: Date() + 0.2), session: .focus(minutes: 25))
+        let saved = Countdown(duration: 60, phase: .running(end: time.now + 0.2), session: .focus(minutes: 25))
         defaults.set(try JSONEncoder().encode(saved), forKey: TimerModel.storageKey)
-        let model = TimerModel(preferences: preferences, defaults: defaults)
+        let model = TimerModel(preferences: preferences, defaults: defaults, clock: { time.now })
         model.start()
+        #expect(model.countdown.isRunning)
+        time.now += 1
         return model
     }
 

@@ -27,10 +27,10 @@ struct AgentRunTests {
     }
 
     /// The open tile and the closed notch read in different ways and must agree.
-    private func runs(_ fixture: AgentFixture, _ tool: AgentTool, at now: Date? = nil) async -> [AgentRun] {
+    private func runs(_ fixture: AgentFixture, _ tool: AgentSource, at now: Date? = nil) async -> [AgentRun] {
         let now = now ?? fixture.now
-        let closed = await AgentsReader(paths: fixture.paths).compactData(now: now, tools: [tool], includesLimits: false, includesRuns: true).runs
-        let open = await fixture.reader.refresh(now: now, calendar: fixture.calendar, tools: [tool])[tool]?.runs ?? []
+        let closed = await AgentsReader(paths: fixture.paths).compactData(now: now, sources: [tool], includesLimits: false, includesRuns: true).runs
+        let open = await fixture.reader.refresh(now: now, calendar: fixture.calendar, sources: [tool])[tool]?.runs ?? []
         #expect(AgentRun.ordered(closed, at: now) == AgentRun.ordered(open, at: now))
         return AgentRun.ordered(open, at: now)
     }
@@ -87,7 +87,7 @@ struct AgentRunTests {
         try fixture.write([meta("top"), codex("11:40:00", "task_started")], to: fixture.file(.codex, "a.jsonl"), modifiedBy: -600)
         try fixture.write([meta("child", parent: "top"), codex("11:41:00", "task_started")], to: fixture.file(.codex, "b.jsonl"), modifiedBy: -10)
         for tool in AgentTool.allCases {
-            let runs = await runs(fixture, tool)
+            let runs = await runs(fixture, AgentSource(tool: tool))
             #expect(runs.count == 1 && runs[0].status(at: now) == "Working 20m")
         }
     }
@@ -98,24 +98,24 @@ struct AgentRunTests {
         let filler = (0..<400).map { _ in result("11:30:00").replacingOccurrences(of: "say", with: String(repeating: "y", count: 1_000)) }
         try fixture.write([meta("long"), codex("10:00:00", "task_started")] + filler + [codex("11:59:00", "task_complete", more: #","duration_ms":7140000"#)], to: fixture.file(.codex, "a.jsonl"))
         try fixture.write([user("10:00:00", "go")] + filler + [claude("11:55:00", "tool_use")], to: fixture.file(.claude, "p/s.jsonl"))
-        let codex = try #require(await fixture.reader.compactData(now: now, tools: [.codex], includesLimits: false, includesRuns: true).runs.first)
+        let codex = try #require(await fixture.reader.compactData(now: now, sources: [.codex], includesLimits: false, includesRuns: true).runs.first)
         #expect(codex.project == "project" && codex.turn.end!.timeIntervalSince(codex.turn.start) == 7_140)
-        let claude = try #require(await fixture.reader.compactData(now: now, tools: [.claude], includesLimits: false, includesRuns: true).runs.first)
+        let claude = try #require(await fixture.reader.compactData(now: now, sources: [.claude], includesLimits: false, includesRuns: true).runs.first)
         #expect(claude.status(at: now) == "Working")
-        #expect(await fixture.reader.compactData(now: now, tools: AgentTool.allCases, includesLimits: false).runs.isEmpty)
+        #expect(await fixture.reader.compactData(now: now, sources: [.codex, .claude], includesLimits: false).runs.isEmpty)
         #expect(await fixture.reader.refresh(now: now, calendar: fixture.calendar)[.claude]?.runs.first?.status(at: now) == "Working 2h 0m")
     }
 
     @Test func oldSessionsLeaveTheList() {
-        let run = AgentRun(id: "a", tool: .claude, turn: AgentTurn(.began, at: now), lastWrite: now)
-        #expect(AgentRun.ordered([run], at: now + 3_599).count == 1 && AgentRun.ordered([run], at: now + 3_600).isEmpty)
+        let run = AgentRun(id: "a", source: .claude, turn: AgentTurn(.began, at: now), lastWrite: now)
+        #expect(AgentRun.ordered([run], at: now + 86_399).count == 1 && AgentRun.ordered([run], at: now + 86_400).isEmpty)
     }
 
     @Test func doneIsSaidOnceAndOnlyWhenItIsWorthIt() {
         func run(_ id: String, start: Double, end: Double, mark: AgentTurnMark = .answered(nil), helper: Double? = nil) -> AgentRun {
             var turn = AgentTurn(.began, at: now + start)
             turn.absorb(mark, at: now + end)
-            return AgentRun(id: id, tool: .codex, turn: turn, lastWrite: now + end, helperWrite: helper.map { now + $0 })
+            return AgentRun(id: id, source: .codex, turn: turn, lastWrite: now + end, helperWrite: helper.map { now + $0 })
         }
         var notices = AgentDoneNotices()
         #expect(notices.next([run("before", start: -300, end: -60)], now: now) == nil)
@@ -129,8 +129,8 @@ struct AgentRunTests {
     }
 
     @Test func closedNotchCountsWorkingSessions() {
-        func run(_ id: String, tool: AgentTool = .claude, quiet: Double = 0) -> AgentRun {
-            AgentRun(id: id, tool: tool, turn: AgentTurn(.began, at: now), lastWrite: now - quiet)
+        func run(_ id: String, tool: AgentSource = .claude, quiet: Double = 0) -> AgentRun {
+            AgentRun(id: id, source: tool, turn: AgentTurn(.began, at: now), lastWrite: now - quiet)
         }
         var options = AgentsOptions()
         #expect(options.compact == .limit && options.hero == .limits && !options.saysWhenDone)
@@ -162,8 +162,8 @@ struct AgentRunTests {
     @Test func namesFromLogsAreCleanedAndShort() {
         #expect(UntrustedText.name("a\u{202E}b\n\u{200B}") == #"a\u{202E}b\u{A}\u{200B}"#)
         #expect(UntrustedText.name("a-very-long-project-name", limit: 12) == "a-very…-name")
-        #expect(AgentAlert.done(.claude, project: "a-very-long-project-name").event.text == "a-very-…t-name done")
-        #expect(AgentAlert.done(.claude, project: nil).event.text == "Claude done")
+        #expect(AgentAlert.done("Claude", project: "a-very-long-project-name").event.text == "a-very-…t-name done")
+        #expect(AgentAlert.done("Claude", project: nil).event.text == "Claude done")
     }
 
     @Test @MainActor func olderSavedOptionsStillLoad() throws {

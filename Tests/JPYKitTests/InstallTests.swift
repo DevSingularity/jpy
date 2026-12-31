@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import JPYKit
 
@@ -184,6 +184,24 @@ import Testing
         #expect(!memory.isForgotten)
     }
 
+    /// macOS keeps the permission as long as this text stays the same.
+    @Test func readsWhatMacOSRemembersAboutAnApp() throws {
+        let finder = try #require(AccessMemory.requirement(of: URL(filePath: "/System/Library/CoreServices/Finder.app")))
+        #expect(finder.contains("com.apple.finder") && !finder.contains("cdhash"))
+        #expect(AccessMemory.requirement(of: URL(filePath: "/nowhere.app")) == nil)
+    }
+
+    /// Seen by the owner: the switch was on for an older jpy, and jpy only asked for it again.
+    @Test func saysWhatToDoWhenTheSwitchIsOnAndDoesNotHelp() {
+        let values = PreferenceValues()
+        #expect(!WelcomePermission.accessibility.reason(for: values).contains("again"))
+        #expect(WelcomePermission.accessibility.reason(for: values, status: .denied) == AppAccess.system.howTo)
+        #expect(WelcomePermission.calendar.reason(for: values, status: .denied) == WelcomePermission.calendar.reason(for: values))
+        for (minor, remove) in [(0, "Remove it there"), (3, "Remove it first")] {
+            #expect(AppAccess(version: .init(majorVersion: 27, minorVersion: minor, patchVersion: 0)).howTo.contains(remove))
+        }
+    }
+
     // MARK: Leaving
 
     private func eraser(_ folders: [URL], secrets: any SecretStore, log: @escaping (String) -> Void, loginFails: Bool = false) -> AppEraser {
@@ -279,5 +297,61 @@ private struct LockedSecrets: SecretStore {
         arrive?.resume()
         for _ in 0..<20 { await Task.yield() }
         #expect(answers == [false])
+    }
+
+    /// Quit, open jpy, and quit again. The first wait must not cut the second one short.
+    @Test func aWaitThatWasCalledOffEndsNoLaterOne() async throws {
+        let wait = QuitWait()
+        var answers: [String] = [], arrivals: [CheckedContinuation<Void, Never>] = []
+        func quit(_ name: String) { wait.begin { await withCheckedContinuation { arrivals.append($0) } } answer: { answers.append("\(name) \($0)") } }
+        quit("first")
+        try await eventually("the first waits") { arrivals.count == 1 }
+        wait.callOff()
+        quit("second")
+        try await eventually("the second waits") { arrivals.count == 2 }
+        arrivals[0].resume()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(answers == ["first false"])
+        arrivals[1].resume()
+        try await eventually("the second ends") { answers.count == 2 }
+        #expect(answers.last == "second true")
+    }
+
+    @Test func nothingCallsAShutdownOff() async throws {
+        let wait = QuitWait()
+        var answers: [Bool] = []
+        wait.begin(isFinal: true) { await Task.yield() } answer: { answers.append($0) }
+        #expect(!wait.callOff() && answers.isEmpty)
+        try await eventually("the answer") { !answers.isEmpty }
+        #expect(answers == [true])
+    }
+}
+
+@MainActor @Suite struct QuitReasonTests {
+    init() { TestWindows.refusesOtherProcesses }
+
+    private func quit(_ reason: OSType?) -> NSAppleEventDescriptor {
+        let event = NSAppleEventDescriptor.appleEvent(withEventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: nil,
+                                                      returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        if let reason { event.setAttribute(NSAppleEventDescriptor(enumCode: reason), forKeyword: AEKeyword(kAEQuitReason)) }
+        return event
+    }
+
+    /// macOS asks no app that has a question open, and calls the shutdown off instead.
+    @Test(arguments: [kAELogOut, kAEReallyLogOut, kAERestart, kAEShowRestartDialog, kAEShutDown, kAEShowShutdownDialog] as [OSType])
+    func anOpenQuestionHoldsUpNoShutdown(reason: OSType) {
+        let window = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        QuitReason.clearTheWay(for: quit(reason), windows: [window])
+        #expect(!window.preventsApplicationTerminationWhenModal && QuitReason.endsSession(quit(reason)))
+    }
+
+    @Test func anOrdinaryQuitWaitsForTheQuestion() {
+        let window = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        for event in [quit(nil), quit(OSType(kAEQuitAll)), nil] {
+            QuitReason.clearTheWay(for: event, windows: [window])
+            #expect(window.preventsApplicationTerminationWhenModal && !QuitReason.endsSession(event))
+        }
     }
 }

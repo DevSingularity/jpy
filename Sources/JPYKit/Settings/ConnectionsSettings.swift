@@ -19,12 +19,13 @@ struct ConnectionsSettings: View {
     }
 }
 
-private struct ConnectorRow: View {
+struct ConnectorRow: View {
     let connector: ConnectorID
     let connections: Connections
-    @State private var isEditing = false
+    @State var isEditing = false
+    @State var failure: String?
+    @State private var isAsking = false
     @State private var input = ""
-    @State private var failure: String?
     @State private var note: String?
     @Environment(\.openURL) private var openURL
 
@@ -34,7 +35,7 @@ private struct ConnectorRow: View {
                 Image(systemName: connector.symbol).frame(width: 22).foregroundStyle(.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(connector.title)
-                    Text(connector.summary).font(.callout).foregroundStyle(.secondary)
+                    Text(usesCLI ? "\(connector.summary) Uses your GitHub CLI login." : connector.summary).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 action.accessibilityHint(connector.title)
@@ -75,13 +76,36 @@ private struct ConnectorRow: View {
         case .token(let page, let hint):
             HStack {
                 SecureField("Token", text: $input, prompt: Text("Paste the token")).labelsHidden()
-                Button("Save", action: save).disabled(trimmed.isEmpty)
+                Button("Save", action: save).disabled(trimmed.isEmpty || isAsking)
             }
             HStack(spacing: 4) {
                 Text(hint).foregroundStyle(.secondary)
                 Link("Open \(connector.title)", destination: page)
             }
             .font(.callout)
+            if connector == .github, connections.offersGitHubCLI { cliLogin }
+        }
+    }
+
+    private var usesCLI: Bool { connector == .github && connections.usesGitHubCLI }
+
+    private var cliLogin: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Or use the login that GitHub CLI already has. It can also change your repositories, but jpy only reads. jpy never saves it, and asks for it again after each start.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button(isAsking ? "Asking GitHub CLI" : "Use my GitHub CLI login") { Task { await useCLI() } }.disabled(isAsking)
+        }
+        .padding(.top, 4)
+    }
+
+    private func useCLI() async {
+        (isAsking, failure) = (true, nil)
+        defer { isAsking = false }
+        do {
+            try await connections.connectGitHubCLI()
+            if isEditing { toggleEditor() }
+        } catch {
+            failure = ((error as? GitHubCLI.Failure) ?? .noAnswer).text
         }
     }
 

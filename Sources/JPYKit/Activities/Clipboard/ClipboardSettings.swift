@@ -102,7 +102,8 @@ struct ClipboardSettings: View {
                     if !model.canPaste { Button("Allow", action: model.turnOnPasting) }
                 } label: {
                     Label {
-                        Text(model.canPaste ? "Accessibility is allowed" : AccessMemory.shared.isForgotten ? AccessMemory.explanation : "Pasting needs Accessibility")
+                        Text(model.canPaste ? allowed : AccessMemory.shared.isForgotten ? AccessMemory.explanation
+                             : model.isAwaitingAccess ? AppAccess.system.howTo : "Pasting needs \(AppAccess.system.name)")
                         if !model.canPaste { Text("Until then jpy copies, and Command V pastes.") }
                     } icon: {
                         Image(systemName: model.canPaste ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -140,6 +141,15 @@ struct ClipboardSettings: View {
                 }
                 Button("Clear everything", role: .destructive) { model.clear(keepsPinned: false) }
             } message: { Text("You cannot undo this.") }
+            if model.keptPictures > 0 {
+                LabeledContent {
+                    Button("Show in Finder", action: model.showKeptPictures)
+                    Button("OK", action: model.noteKeptPictures)
+                } label: {
+                    Text(model.keptPictures == 1 ? "1 picture kept" : "\(model.keptPictures.formatted()) pictures kept")
+                    Text("The file with your history was missing. Its pictures are in a folder beside it.")
+                }
+            }
         } footer: {
             SectionNote("Pinned copies always stay and never count.")
         }
@@ -179,6 +189,11 @@ struct ClipboardSettings: View {
             guard response == .OK, let id = panel.url.flatMap({ Bundle(url: $0)?.bundleIdentifier }) else { return }
             MainActor.assumeIsolated { ignore(id) }
         }
+    }
+
+    private var allowed: String {
+        let access = AppAccess.system
+        return access.reach == .chosenApps ? "Pastes into the apps you chose in \(access.name). In others jpy copies." : "\(access.name) is allowed"
     }
 }
 

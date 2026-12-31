@@ -53,7 +53,9 @@ final class Check {
     static let monitor = NotchDisplay(id: 2, frame: CGRect(x: -18530, y: -200, width: 2560, height: 1440))
     static let far = CGPoint(x: -19000, y: 300)
 
-    let services = Services(preferences: Preferences(defaults: nil), isDemo: true)
+    let services: Services
+    /// Stands in for the Mac's clipboard where the components really work.
+    let pasteboard: NSPasteboard
     var displays = [laptop, monitor]
     var pointer = far
     var isPressed = false
@@ -61,9 +63,15 @@ final class Check {
     var failures = 0
     var pictures = 0
     let wasAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+    /// Taken for real only where nobody types.
+    let escapeKey = EscapeKey(isAllowed: nobodyTypes)
     lazy var controller = NotchController(services: services, connected: { [unowned self] in displays },
-                                          pointer: Pointer(location: { [unowned self] in pointer }, isPressed: { [unowned self] in isPressed }, hasJustDropped: { false }),
+                                          pointer: Pointer(location: { [unowned self] in pointer }, isPressed: { [unowned self] in isPressed }, hasJustDropped: { false }), escapeKey: escapeKey,
                                           openSettings: { [unowned self] in asked.append($0) })
+
+    init(isReal: Bool = false) {
+        (services, pasteboard) = isReal ? realServices() : (Services(preferences: Preferences(defaults: nil), isDemo: true), .withUniqueName())
+    }
 
     var state: NotchState { services.state }
     var isOpen: Bool { state.phase == .open }

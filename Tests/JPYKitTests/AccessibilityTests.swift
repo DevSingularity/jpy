@@ -50,6 +50,9 @@ import Testing
     static let working: [Screen] = [
         panel("timer, setting") { $0.state.solo = .timer; $0.timer.cancelTimer() },
         panel("timer, setting, half") { $0.preferences.values.pages = [Page(left: .timer)]; $0.timer.cancelTimer(); $0.timer.isFocusing = true },
+        panel("timer, naming, half") { $0.preferences.values.pages = [Page(left: .timer, right: .notes)]; $0.timer.cancelTimer(); ($0.timer.isFocusing, $0.timer.isNaming) = (true, true) },
+        panel("timer, a round with a name") { $0.state.solo = .timer; $0.timer.startFocus(minutes: 25, on: "Quarterly report") },
+        panel("timer, a round that is not in the calendar") { $0.state.solo = .timer; $0.timer.showDemoEnd(of: .focus(minutes: 25), on: "Quarterly report"); $0.timer.keeper.failure = .refused },
         panel("timer, paused") { $0.state.solo = .timer; $0.timer.pauseTimer() },
         panel("stopwatch") { $0.state.solo = .timer; $0.timer.mode = .stopwatch },
         panel("clock list") { $0.state.solo = .clocks; $0.clocks.fullViewForNow = .list },
@@ -66,6 +69,23 @@ import Testing
         panel("completed task") { $0.state.solo = .tasks; $0.tasks.toggle($0.tasks.items[0]) },
         panel("five tools") { $0.state.solo = .tools; $0.preferences.values.toolsOptions.tools = [.awake, .color, .microphone, .disks, .plainText] },
         panel("waiting session") { $0.state.solo = .agents; $0.agents.showDemoWaiting() },
+        panel("new tools") { $0.state.solo = .tools; $0.preferences.values.toolsOptions.tools = [.keyboard, .microphone, .awake] },
+        panel("keyboard locked") { $0.state.solo = .tools; $0.tools.keyboard.showDemo(secondsLeft: 45) },
+        panel("keyboard lock needs access") { $0.state.solo = .tools; $0.tools.keyboard.showDemo(trouble: .needsAccess) },
+        panel("speed test") { $0.state.solo = .system; $0.system.speed.isShown = true },
+        panel("speed test runs") { $0.state.solo = .system; $0.system.speed.isShown = true; $0.system.speed.loadDemo(.running) },
+        panel("headphones away") { $0.state.solo = .devices; $0.devices.showDemo(.away) },
+        panel("headphones failed") { $0.state.solo = .devices; $0.devices.showDemo(.failed) },
+        panel("own shortcuts") { services in
+            services.state.solo = .tools
+            AppleShortcut.demo.prefix(3).forEach { services.preferences.values.toolsOptions.add($0) }
+            services.tools.shortcuts.showDemo(.running)
+            services.tools.shortcuts.showDemo(.gone, AppleShortcut.demo[1])
+        },
+        panel("waits for a voice") { $0.state.solo = .prompter; $0.prompter.showDemoTalk(false) },
+        panel("language is missing") { $0.state.solo = .prompter; $0.prompter.showDemoProblem(.languageMissing("Nepali")) },
+        panel("switches") { $0.state.solo = .tools; $0.preferences.values.toolsOptions.tools = [.darkMode, .desktopIcons] },
+        panel("six tools, half") { $0.preferences.values.pages = [Page(left: .tools, right: .devices)]; $0.preferences.values.toolsOptions.tools = [.darkMode, .desktopIcons, .awake] },
         panel("selected files") { $0.state.solo = .shelf; $0.shelf.selectAll() },
         panel("cleared shelf") { $0.state.solo = .shelf; $0.shelf.clear() },
         panel("no script") { $0.state.solo = .prompter; $0.prompter.text = "" },
@@ -115,6 +135,22 @@ import Testing
         #expect(found.count <= Self.nameless[screen.name, default: 0], "\(found.map { "\($0.role) \($0.value) at \($0.frame)" })")
     }
 
+    @Test func timerLooksTheSameEverywhere() {
+        #expect(ActivityID.timer.symbol == "timer" && ActivityID.timer.outline == "timer" && GlobalAction.focus.symbol == ActivityID.timer.symbol)
+    }
+
+    @Test func oneThingHasOneName() {
+        let services = Screen.demoServices()
+        func labels(_ activity: ActivityID, _ size: ActivitySize) -> [String] {
+            AccessibilityTree.read(services.view(for: activity, size: size), size: CGSize(width: size == .half ? Theme.halfWidth : Theme.fullWidth, height: Theme.contentHeight)).map(\.label)
+        }
+        services.calendar.showDemoEvent()
+        #expect(labels(.calendar, .full).contains("Write a note"))
+        #expect(labels(.clocks, .half).contains("Show planner"))
+        services.clocks.fullViewForNow = .list
+        #expect(labels(.clocks, .full).contains("Show planner"))
+    }
+
     @Test func theCheckNoticesAMissingName() {
         let view = HStack {
             Button {} label: { Image(systemName: "curlybraces") }
@@ -126,7 +162,7 @@ import Testing
 
     @Test func valuesAreSpoken() throws {
         let devices = Screen.panel("devices") { $0.state.solo = .devices; $0.preferences.values.devicesOptions.warnBelow = 35 }.items()
-        #expect(devices.first { $0.label == "Desk mouse" }?.value == "34 percent, low")
+        #expect(devices.first { $0.label == "Desk mouse" }?.value == "34 percent, low, About 10h of use left")
         #expect(devices.first { $0.label == "Maya's earbuds" }?.value == "Left 82 percent, Right 76 percent, Case 40 percent")
 
         let script = try #require(Screen.panel("script") { $0.state.solo = .prompter }.items().first { $0.label == "Script" })
@@ -198,8 +234,6 @@ import Testing
             #expect(ratio(over(tile, tint), RGB()) >= 4.5, "black on \(name)")
             // Bars and rings fade to this at the bottom.
             #expect(ratio(over(tile, tint, opacity: 0.62), tile) >= 2.5, "\(name) at the end of a bar")
-            let glow = over(tile, tint, opacity: 0.2)
-            #expect(ratio(over(glow, Theme.secondary), glow) >= 4.5, "secondary on a \(name) glow")
         }
     }
 

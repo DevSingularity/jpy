@@ -9,11 +9,11 @@ The notch is hardware. jpy should look like the hardware got bigger, not like a 
 3. **Concentric corners.** Panel radius 34, margin 14, tile radius 20. Anything nested deeper keeps subtracting.
 4. **One big fact.** Each half tile has a single hero value readable in under a second. Support it with at most two quieter groups.
 5. **Closed is still useful.** The closed notch shows a number, not a logo. A second running activity becomes a detached bubble.
-6. **Quick open, calm close.** Neither overshoots, and both can be interrupted. Opening uses `Theme.open`, closing uses `Theme.close`. Content only fades. Reduce Motion replaces both with a fade.
+6. **Quick open, calm close.** Neither overshoots, and both can be interrupted. The page grows and shrinks with the shape, on the same spring, so it is never cut by it. Reduce Motion replaces both with a fade.
 
 ## Words
 
-Ten words, always used the same way, in the app and in the docs.
+Eleven words, always used the same way, in the app and in the docs.
 
 | Word | Means | Not |
 |---|---|---|
@@ -26,6 +26,7 @@ Ten words, always used the same way, in the app and in the docs.
 | **Copy** | One thing in the clipboard history | clip, entry |
 | **Focus round** | One stretch of focus with its break. A session is only something Agents shows | focus session, pomodoro |
 | **Remove** | Takes something out of a place, and the thing itself stays. **Delete** means it is gone. **Erase** is only for everything at once | clear, for one thing |
+| **Loading** | With what is loading: "Loading copies", "Loading forecast" | reading, checking, looking for |
 | **Try again** | The button after something failed. The text before it starts with "Could not" | retry, unavailable, failed to |
 
 Pomodoro, widget and the like may still be words Search understands.
@@ -49,7 +50,7 @@ A gradient here is light on a surface, never decoration.
 
 - One source, straight above. Tiles use `Theme.surface` and the half-point `Theme.rim`.
 - One hue per gradient, changing in brightness. Neighbouring hues only where the data has them, such as a temperature range or the sky. Always `.colorSpace(.perceptual)`, so the middle never goes grey.
-- Allowed on: tile surfaces, data fills (`Theme.lit`), one corner glow behind a live hero (`Tile(glow:)`), and the weather sky.
+- Allowed on: tile surfaces, data fills (`Theme.lit`), and the weather sky.
 - Not allowed on text, icons, buttons or the panel. No purple to blue, rainbow, blobs, or glow around things.
 - Text on a gradient keeps 4.5:1 at its worst point.
 
@@ -57,10 +58,28 @@ A gradient here is light on a surface, never decoration.
 
 - Every control answers within one frame: hover, press and keyboard focus all look different.
 - Things seen a hundred times a day do not animate. Search and clipboard appear at once and results never fade in.
-- Numbers roll, they do not blink. Layout never moves when a value changes width.
+- When the closed notch goes from one thing to another, the old one fades out before the new one can be read.
+- A tap in the trackpad only where a finger rests on it: opening by hover, by swipe or with a file. Never on a click, and never without something to see.
+- Numbers roll, they do not blink. One that changes by itself every few seconds, as in System, swaps instead: rolling it takes more than twice the work of everything else on the tile. Layout never moves when a value changes width.
 - Icons share one optical size and weight in a row. Baselines line up across a tile.
 - Real content first: thumbnails, app icons, colour swatches. No placeholder art.
 - Empty and failed states get the same care as full ones.
+
+## What to check
+
+Each of these can be seen in a picture from `scripts/render.sh`, or in one of `jpy --film <folder>`, which draws a movement every 40 milliseconds.
+
+- **Corners share a centre.** The radius of what lies inside is that of what is around it, minus the gap: 34 for the panel, 20 for a tile, 14 for a row that lights up 6 points from its edge (`Theme.rowRadius`), 6 for a card on the margin. A capsule is half its height.
+- **One margin.** Text, icons and cards of a tile end 14 points from its edge. A row or a button that lights up reaches past it, so its words do not. Digits are equally wide, so a hero that starts with 1 uses `opticalMargin`.
+- **One height.** The title of every tile sits at the same height (`tileHeader`). Two columns start on one line and end on one line.
+- **Nothing readable is faded.** A list that ends a tile fades in the margin under it (`FadingScroll(bleeds: true)`). A row that fits is never dimmed.
+- **Snug around the camera.** What is shown there is as wide as its words, 8 points from the edge, and stands in the same places for items and alerts. Measure text, never guess from its number of letters.
+- **Black stays black.** What comes out of the notch is solid from its first frame. Only what is on it fades.
+- **Content travels with the shape.** No frame of a movement cuts through a word.
+- **One thing at a time.** Two pages never lie on top of each other, and the panel is never empty between them. A page is there at once and comes 12 points from its own side, less than the margin, so it never touches the edge.
+- **A spring keeps its speed.** Turn round halfway, and it goes on from where it is. No overshoot.
+- **What is chosen looks chosen.** A place, such as a page, is its own colour on grey. A choice, such as a segment, is filled.
+- **It fits the longest case.** 12-hour time, German dates, Fahrenheit, 100%, a name that does not fit.
 
 ## Type
 
@@ -90,6 +109,9 @@ The same key does the same thing in every component. New ones use these before a
 | Escape | One step back: a form or a message, then the panel. |
 
 - Opened with the keyboard, the panel starts in the first tile. Opened with the pointer, it never takes the keyboard from the app in front.
+- A click takes the keyboard only for what needs keys: text, the tape, the hours in Clocks, the script. A click on a button, such as the arrows to another day, leaves the typing with the app in front.
+- Escape closes a panel that was opened on purpose, by a click, a swipe, a shortcut or the menu, also while the app in front has the keyboard. After resting the pointer on the notch, Escape still belongs to that app, until you click or swipe in the panel.
+- A swipe up closes the panel, except where a list or a script scrolls under the fingers.
 - In long text Tab types a tab, and Control Tab leaves, as everywhere in macOS.
 - A field with results under it keeps the keyboard, and the arrows choose a result.
 - Buttons take Tab when Keyboard navigation is on in System Settings, as in other Mac apps. Text, the tape, the hour slider and the script always do.
@@ -132,7 +154,7 @@ One page for all of jpy, with three finished looks to start from: Original, Mono
 - **System:** one hero reading per resource, with a plain area graph and the top three apps.
 - **Agents:** remaining limit as the hero, with daily bars.
 - **Shelf:** real thumbnails in a row, on the tile.
-- **Mirror:** the picture fills the tile.
+- **Mirror:** the whole picture, as a call shows it. Filling the tile is a choice, because on a whole page it cuts off the head.
 - **Clipboard and Search:** the panel grows to 372 points. Search field on top, list left, preview right, key hints along the bottom. Row anatomy never changes: icon, title, detail, shortcut. Before you type, Search is the launcher: a grid of every component, the last used first, and the last two other things under it.
 
 ## Mark

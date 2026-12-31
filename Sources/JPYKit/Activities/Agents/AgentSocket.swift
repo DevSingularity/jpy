@@ -158,8 +158,9 @@ final class AgentSocket: @unchecked Sendable {
 
     private static func prepare(_ file: Int32) -> Bool {
         var on: Int32 = 1
+        // Fails once the other side has left, which is fine: its message is still there to read.
+        setsockopt(file, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
         return fcntl(file, F_SETFL, O_NONBLOCK) == 0 && fcntl(file, F_SETFD, FD_CLOEXEC) == 0
-            && setsockopt(file, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0
     }
 
     private static func address(_ path: String) throws -> sockaddr_un {

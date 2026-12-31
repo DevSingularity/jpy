@@ -35,6 +35,16 @@ struct TimeAnswer {
         return calendar
     }
 
+    /// The next time a clock says so: "18:00", "6:30 pm", "6" or "midnight". Without am or pm, "6" is whichever six comes first.
+    func next(_ text: String) -> Date? {
+        let text = text.lowercased().filter { !$0.isWhitespace }, named = ["noon": 12, "midnight": 0]
+        let bare = Int(text).flatMap { text.count <= 2 && (0..<24).contains($0) ? $0 : nil }
+        guard let time = (named[text] ?? bare).map({ (hour: $0, minute: 0) }) ?? clock(text) else { return nil }
+        let isOpen = named[text] == nil && !text.hasSuffix("m") && (1...12).contains(time.hour) && (bare != nil || !ClockFormat.systemUses24Hour(locale: locale))
+        return (isOpen ? [time.hour % 12, time.hour % 12 + 12] : [time.hour])
+            .compactMap { calendar.nextDate(after: now, matching: DateComponents(hour: $0, minute: time.minute), matchingPolicy: .nextTime) }.min()
+    }
+
     // MARK: Zones
 
     private func zoneTime(_ text: String) -> QuickAnswer? {

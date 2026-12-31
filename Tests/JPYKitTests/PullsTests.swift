@@ -125,6 +125,31 @@ struct PullsTests {
         #expect(!PullScope("team/repo is:closed").isValid)
     }
 
+    /// Nothing reaches GitHub while offline, so there is nobody to spare. After a flight the list has to come back by itself.
+    @Test func offlineIsTriedAgainEveryMinute() {
+        #expect([1, 2, 7].map { PullsModel.pause(after: .offline, count: $0) } == [60, 60, 60])
+        #expect([1, 2, 7].map { PullsModel.pause(after: .unavailable, count: $0) } == [60, 120, 3840])
+    }
+
+    @Test func finishedChecksAreSaidOnce() {
+        var notices = CheckNotices()
+        #expect(notices.next([PullLists.sample(1, "", .passing), PullLists.sample(2, "", .running), PullLists.sample(3, "", .running)]) == nil && notices.isWaiting)
+        let one = notices.next([PullLists.sample(1, "", .failing), PullLists.sample(2, "", .passing), PullLists.sample(3, "", .running)])
+        #expect([one?.leading, one?.text] == ["#2", "Checks passed"])
+        #expect(notices.next([PullLists.sample(2, "", .passing), PullLists.sample(3, "", .running)]) == nil)
+        // A new push takes the checks away for a moment.
+        #expect(notices.next([PullLists.sample(3, "", .none)]) == nil && !notices.isWaiting)
+        _ = notices.next([PullLists.sample(1, "", .running), PullLists.sample(2, "", .running), PullLists.sample(3, "", .running)])
+        let several = notices.next([PullLists.sample(1, "", .passing), PullLists.sample(2, "", .failing), PullLists.sample(3, "", .failing)])
+        #expect([several?.leading, several?.text] == ["Checks", "2 failed"])
+    }
+
+    @Test func noticesNeedTheOwnPullRequestsToo() async throws {
+        let transport = PullFixture(body: Self.success)
+        let (lists, _) = try await GitHubPulls(transport: transport).fetch(token: "fixture", scope: PullScope(""), closed: .reviews, checks: true)
+        #expect(!lists.mine.isEmpty)
+    }
+
     @Test @MainActor func describesWorkingStatesAndTheSetupAction() {
         let services = Screen.demoServices()
         let size = CGSize(width: Theme.fullWidth, height: Theme.contentHeight)

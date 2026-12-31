@@ -45,7 +45,7 @@ final class ClipboardFinder {
     }
 
     /// What stands beside or over the list. All but the first belong to `subject`.
-    enum Pane: Equatable { case preview, actions, edit, name, snippet }
+    enum Pane: Equatable { case preview, actions, forms, edit, name, snippet }
 
     private static let pageSize = 150
 
@@ -53,7 +53,11 @@ final class ClipboardFinder {
     var filter = ClipboardFilter.all { didSet { if filter != oldValue { showPreview(); search(keepsSelection: false) } } }
     var results: [ClipboardItem] { found.items }
     /// Not Equatable, or every change would compare ten thousand copies.
-    private struct Found { var items: [ClipboardItem] = [] }
+    private struct Found: Sendable {
+        var items: [ClipboardItem] = []
+        /// Nothing had the words as they were typed.
+        var isClose = false
+    }
     private var found = Found()
     /// The part of the results on screen. Grows as the list is scrolled.
     private(set) var rows: [Row] = []
@@ -61,8 +65,10 @@ final class ClipboardFinder {
     private(set) var slots: [Row] = []
     private static let screenful = 7
     private(set) var index = 0
-    /// Copies to use or delete together. Empty until a second one is chosen.
+    /// Copies to use or delete together. Empty until a second one is chosen, or the first one with Command D.
     private(set) var chosenIDs: Set<String> = []
+    /// Chosen one by one. They stay chosen while the arrows move on and while something else is looked for.
+    private(set) var isMarking = false
     /// Where a range started.
     @ObservationIgnored private var anchor: String?
     private(set) var pane = Pane.preview
@@ -79,10 +85,10 @@ final class ClipboardFinder {
     /// Each kind in the order it has before a search, made once per change of the history.
     @ObservationIgnored private var ordered: [ClipboardFilter: [ClipboardItem]] = [:]
     /// A search on its way. The last answer stays until it is there.
-    @ObservationIgnored private var search: (rank: @Sendable () -> [ClipboardItem], keepsSelection: Bool, task: Task<Void, Never>)?
+    @ObservationIgnored private var search: (rank: @Sendable () -> Found, keepsSelection: Bool, task: Task<Void, Never>)?
 
     /// In the order they were copied, which is how they are pasted.
-    var chosen: [ClipboardItem] { chosenIDs.isEmpty ? [] : results.filter { chosenIDs.contains($0.id) }.sorted { $0.date < $1.date } }
+    var chosen: [ClipboardItem] { chosenIDs.isEmpty ? [] : (isMarking ? items : results).filter { chosenIDs.contains($0.id) }.sorted { $0.date < $1.date } }
 
     var isTyping: Bool { [.edit, .name, .snippet].contains(pane) }
     var selected: ClipboardItem? { results.indices.contains(index) ? results[index] : nil }
@@ -91,6 +97,7 @@ final class ClipboardFinder {
         self.items = items
         self.groups = groups
         ordered = [:]
+        if isMarking { keepChosen(among: items) }
         search(keepsSelection: true)
         if items.isEmpty { slots = [] }
     }
@@ -126,15 +133,30 @@ final class ClipboardFinder {
         return true
     }
 
-    func move(by offset: Int) { select(at: index + offset) }
+    func move(by offset: Int) { isMarking ? highlight(at: index + offset) : select(at: index + offset) }
 
-    func chooseNone() { (chosenIDs, anchor) = ([], nil) }
+    func chooseNone() { (chosenIDs, anchor, isMarking) = ([], nil, false) }
+
+    private func keepChosen(among items: [ClipboardItem]) {
+        if !chosenIDs.isEmpty { chosenIDs.formIntersection(items.map(\.id)) }
+        if chosenIDs.count < (isMarking ? 1 : 2) { chooseNone() }
+    }
+
+    /// Adds the highlighted copy or takes it out again.
+    func mark() {
+        guard let id = selected?.id else { return }
+        isMarking = true
+        if chosenIDs.remove(id) == nil { chosenIDs.insert(id) }
+        anchor = id
+        if chosenIDs.isEmpty { chooseNone() }
+    }
 
     /// Everything from where it started up to here.
     func choose(to position: Int) {
         guard let start = anchor ?? selected?.id, let first = results.firstIndex(where: { $0.id == start }) else { return }
-        select(at: position)
-        chosenIDs = first == index ? [] : Set(results[min(first, index)...max(first, index)].map(\.id))
+        let marked = isMarking ? chosenIDs : []
+        highlight(at: position)
+        chosenIDs = first == index && marked.isEmpty ? [] : marked.union(results[min(first, index)...max(first, index)].map(\.id))
         anchor = start
     }
 
@@ -153,6 +175,10 @@ final class ClipboardFinder {
 
     func select(at position: Int) {
         chooseNone()
+        highlight(at: position)
+    }
+
+    private func highlight(at position: Int) {
         guard !results.isEmpty else { return }
         index = min(max(position, 0), results.count - 1)
         if index >= limit - 1 { showMore() }
@@ -167,7 +193,7 @@ final class ClipboardFinder {
     func showMore() {
         guard limit < results.count else { return }
         limit += Self.pageSize
-        rows = Self.rows(for: Array(results.prefix(limit)), groups: groups, isSearching: !query.isEmpty, now: .now)
+        rows = Self.rows(for: Array(results.prefix(limit)), groups: groups, isSearching: !query.isEmpty, isClose: found.isClose, now: .now)
         slots = rows
     }
 
@@ -175,9 +201,13 @@ final class ClipboardFinder {
         let keepsSelection = keepsSelection && search?.keepsSelection != false
         search?.task.cancel()
         search = nil
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return show(inOrder(), isSearching: false, keepsSelection) }
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return show(Found(items: inOrder()), isSearching: false, keepsSelection) }
         let rank = { @Sendable [query, filter, items, groups] in
-            ClipboardRanking.matches(query, in: filter.kind.map { kind in items.filter { $0.kind == kind } } ?? items, groups: groups)
+            let items = filter.kind.map { kind in items.filter { $0.kind == kind } } ?? items
+            let found = ClipboardRanking.matches(query, in: items, groups: groups)
+            guard found.isEmpty else { return Found(items: found) }
+            let close = ClipboardRanking.close(to: query, in: items)
+            return Found(items: close, isClose: !close.isEmpty)
         }
         search = (rank, keepsSelection, Task { [weak self] in
             let found = await Task.detached(priority: .userInitiated, operation: rank).value
@@ -205,19 +235,18 @@ final class ClipboardFinder {
         return result
     }
 
-    private func show(_ items: [ClipboardItem], isSearching: Bool, _ keepsSelection: Bool) {
-        let previous = keepsSelection ? selected?.id : nil
-        found.items = items
-        if keepsSelection { chosenIDs.formIntersection(items.map(\.id)) } else { chooseNone() }
-        if chosenIDs.count < 2 { chooseNone() }
+    private func show(_ found: Found, isSearching: Bool, _ keepsSelection: Bool) {
+        let previous = keepsSelection ? selected?.id : nil, items = found.items
+        self.found = found
+        if !isMarking { keepsSelection ? keepChosen(among: items) : chooseNone() }
         index = previous.flatMap { id in items.firstIndex { $0.id == id } } ?? (keepsSelection ? min(index, max(items.count - 1, 0)) : 0)
         limit = max(Self.pageSize, index + Self.pageSize / 2)
-        rows = Self.rows(for: Array(items.prefix(limit)), groups: groups, isSearching: isSearching, now: .now)
+        rows = Self.rows(for: Array(items.prefix(limit)), groups: groups, isSearching: isSearching, isClose: found.isClose, now: .now)
         slots = rows + slots.prefix(Self.screenful).dropFirst(rows.count)
     }
 
-    nonisolated static func rows(for items: [ClipboardItem], groups: [ClipboardGroup] = [], isSearching: Bool, now: Date, calendar: Calendar = .current) -> [Row] {
-        var rows: [Row] = [], last: String?
+    nonisolated static func rows(for items: [ClipboardItem], groups: [ClipboardGroup] = [], isSearching: Bool, isClose: Bool = false, now: Date, calendar: Calendar = .current) -> [Row] {
+        var rows: [Row] = isClose ? [.header("Close to what you typed", id: "close")] : [], last: String?
         let days = days(before: now, calendar)
         for (index, item) in items.enumerated() {
             if !isSearching {

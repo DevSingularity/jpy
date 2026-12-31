@@ -34,7 +34,7 @@ struct ClipboardBrowser: View {
             if let item = finder.selected { AccessibilityNotification.Announcement(item.spokenLabel).post() }
         }
         .onChange(of: finder.chosenIDs.count) { _, count in
-            if count > 1 { AccessibilityNotification.Announcement("\(count) copies chosen").post() }
+            if count > 0 { AccessibilityNotification.Announcement(count == 1 ? "1 copy chosen" : "\(count) copies chosen").post() }
         }
         .onChange(of: model.message) { _, message in
             if let message { AccessibilityNotification.Announcement(message).post() }
@@ -44,7 +44,7 @@ struct ClipboardBrowser: View {
     private var top: some View {
         HStack(spacing: 10) {
             switch finder.pane {
-            case .preview, .actions: search
+            case .preview, .actions, .forms: search
             case .edit:
                 symbol("pencil")
                 Text("Edit, then \(model.verbs.use.lowercased())").font(.islandTitle)
@@ -52,13 +52,13 @@ struct ClipboardBrowser: View {
                 Text("The original stays in your history").font(.islandCaption).foregroundStyle(Theme.secondary).padding(.trailing, 8)
             case .name:
                 symbol("tag.fill")
-                ClipboardField(text: $finder.draft, prompt: "Name this copy", perform: perform)
+                nameField("Name this copy")
                 if finder.subject?.name != nil {
                     Text("Leave it empty to remove the name").font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize().padding(.trailing, 8)
                 }
             case .snippet:
                 symbol("text.quote")
-                ClipboardField(text: $finder.draft, prompt: "Name this snippet", perform: perform)
+                nameField("Name this snippet")
                 Text("Find it by this name in Search").font(.islandCaption).foregroundStyle(Theme.secondary).fixedSize().padding(.trailing, 8)
             }
         }
@@ -69,6 +69,10 @@ struct ClipboardBrowser: View {
         .overlay { RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous).strokeBorder(Theme.rim, lineWidth: 0.5) }
     }
 
+    private func nameField(_ words: String) -> some View {
+        ClipboardField(text: $finder.draft, label: words, perform: perform).prompt(words, isShown: finder.draft.isEmpty)
+    }
+
     private func symbol(_ name: String) -> some View {
         Image(systemName: name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
     }
@@ -76,7 +80,7 @@ struct ClipboardBrowser: View {
     @ViewBuilder
     private var search: some View {
         symbol("magnifyingglass")
-        ClipboardField(text: $finder.query, perform: perform)
+        ClipboardField(text: $finder.query, perform: perform).prompt("Search the clipboard", isShown: finder.query.isEmpty)
         if !finder.query.isEmpty {
             IconButton(symbol: "xmark.circle.fill", label: "Clear the search") { finder.query = "" }
         }
@@ -96,7 +100,9 @@ struct ClipboardBrowser: View {
                 Group {
                     if finder.pane == .actions, let item = finder.subject {
                         ClipboardActionList(item: item, model: model, paster: paster)
-                    } else if finder.chosen.count > 1 {
+                    } else if finder.pane == .forms {
+                        ClipboardFormList(model: model, paster: paster)
+                    } else if !finder.chosenIDs.isEmpty {
                         ClipboardChosen(items: finder.chosen, model: model)
                     } else {
                         ClipboardPreview(item: finder.subject ?? selected, model: model)

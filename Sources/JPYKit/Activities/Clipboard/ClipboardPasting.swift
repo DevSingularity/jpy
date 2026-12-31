@@ -12,6 +12,9 @@ extension ClipboardModel {
     /// What Return does. Without Accessibility it can only copy.
     var pastesDirectly: Bool { preferences.values.pastesDirectly && canPaste }
 
+    /// Among chosen apps, one set to Ask First can still refuse after the click.
+    var isSure: Bool { isDemo || AppAccess.system.reach != .chosenApps }
+
     /// Return should paste, and macOS does not let it.
     var isHeldBack: Bool { preferences.values.pastesDirectly && !canPaste }
 
@@ -71,6 +74,7 @@ extension ClipboardModel {
         let items = finder.chosen
         guard !isDemo, !isPasting, !items.isEmpty else { return }
         isPasting = true
+        let pressing = paster.pressingPaste
         Task {
             var entries: [ClipboardEntry] = []
             for item in items {
@@ -83,8 +87,40 @@ extension ClipboardModel {
             catchUp()
             finder.chooseNone()
             let objects = ClipboardWriter.objects(together: entries, pictures: imageURL)
-            if presses { return paster.pressingPaste.paste { $0.writeObjects(objects) } }
+            if presses { return _ = pressing.paste { $0.writeObjects(objects) } }
             put { $0.writeObjects(objects) }
+            onlyCopied()
+            paster.dismiss()
+        }
+    }
+
+    /// The chosen form of one copy, or of several as one text.
+    func useForm(presses: Bool, with paster: Paster) {
+        let chosen = finder.chosen, place = finder.actionIndex
+        guard let subject = finder.subject, forms.indices.contains(place) else { return }
+        guard !isDemo, !isPasting else { return }
+        let items = chosen.count > 1 ? chosen : [subject]
+        let all = chosen.count > 1 ? [] : ClipboardForm.all(for: subject).map(\.form)
+        let form = all.indices.contains(place) ? all[place] : nil, translates = chosen.count < 2 && form == nil
+        isPasting = true
+        let pressing = paster.pressingPaste
+        Task {
+            var texts: [String] = []
+            for item in items {
+                let isCut = item.isTruncated && item.kind == .text
+                texts.append(isCut ? await payload(for: item).text : ClipboardForm.source(item))
+            }
+            if translates {
+                guard let translated = await translated(texts[0], of: subject) else { return isPasting = false }
+                texts = [translated]
+            }
+            isPasting = false
+            catchUp()
+            finder.showPreview()
+            finder.chooseNone()
+            let text = if translates { texts[0] } else if let form { form.applied(to: texts[0], of: subject) ?? texts[0] } else { ClipboardJoin.allCases[place].joined(texts.filter { !$0.isEmpty }) }
+            if presses { return _ = pressing.paste { $0.setString(text, forType: .string) } }
+            put { $0.setString(text, forType: .string) }
             onlyCopied()
             paster.dismiss()
         }

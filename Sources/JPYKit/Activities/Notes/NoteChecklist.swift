@@ -12,13 +12,19 @@ enum NoteChecklist {
 
     static func items(in text: String) -> [Item] {
         let string = text as NSString
-        var items: [Item] = []
-        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byLines]) { line, range, _, _ in
-            guard let line, let match = line.prefixMatch(of: #/([ \t]*)- \[([ xX])\] /#) else { return }
-            let start = range.location + match.1.utf16.count
-            items.append(Item(mark: NSRange(location: start, length: 5),
-                              words: NSRange(location: start + 6, length: NSMaxRange(range) - start - 6),
-                              isDone: match.2 != " "))
+        var items: [Item] = [], from = 0
+        // Every key asks this about the whole note, so it jumps from mark to mark instead of reading each line.
+        while from < string.length {
+            let start = string.range(of: "- [", options: .literal, range: NSRange(location: from, length: string.length - from)).location
+            guard start != NSNotFound, start + 6 <= string.length else { break }
+            from = start + 3
+            let state = string.substring(with: NSRange(location: start + 3, length: 1))
+            guard [" ", "x", "X"].contains(state), string.substring(with: NSRange(location: start + 4, length: 2)) == "] " else { continue }
+            var line = 0, end = 0
+            string.getLineStart(&line, end: nil, contentsEnd: &end, for: NSRange(location: start, length: 0))
+            guard (line..<start).allSatisfy({ [32, 9].contains(string.character(at: $0)) }) else { continue }
+            items.append(Item(mark: NSRange(location: start, length: 5), words: NSRange(location: start + 6, length: end - start - 6), isDone: state != " "))
+            from = end
         }
         return items
     }

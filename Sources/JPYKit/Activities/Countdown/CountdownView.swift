@@ -9,7 +9,7 @@ struct CountdownView: View {
         Tile {
             if let message = model.loadError {
                 Notice(symbol: "exclamationmark.triangle.fill", title: "Could not read your dates", message: message,
-                       actionTitle: "Try again", action: model.retry, other: ("Show the file", model.showInFinder))
+                       actionTitle: "Try again", action: model.retry, other: ("Show the file", model.showInFinder), isFault: true)
             } else if model.draft != nil {
                 CountdownEditor(model: model, state: state, size: size)
             } else if model.page == .passed {
@@ -54,7 +54,7 @@ struct CountdownView: View {
                     header {
                         Text("Also counting").font(.islandBody).foregroundStyle(Theme.secondary).lineLimit(1)
                     }
-                    FadingScroll { CountdownList(model: model, items: others) }
+                    FadingScroll(bleeds: true) { CountdownList(model: model, items: others) }
                 }
             }
         }
@@ -167,8 +167,8 @@ private struct CountText: View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             if let lead = count.lead { unit(lead) }
             if let word = count.word { Text(word).font(font) }
-            ForEach(Array(count.parts.enumerated()), id: \.offset) { _, part in
-                Text(part.value).font(font).contentTransition(.numericText())
+            ForEach(Array(count.parts.enumerated()), id: \.offset) { index, part in
+                Text(part.value).font(font).opticalMargin(index == 0 && count.lead == nil ? part.value : "", size: font == .islandDisplay ? 56 : 38).contentTransition(.numericText())
                 if !part.unit.isEmpty { unit(part.unit) }
             }
         }

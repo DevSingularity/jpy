@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Clear layer over a card. SwiftUI drags cannot carry several items or limit the operation to copy.
+/// Clear layer over a card. SwiftUI drags cannot carry several items or say what may happen to them.
 struct ShelfPointer: NSViewRepresentable {
     let id: UUID
     let model: ShelfModel

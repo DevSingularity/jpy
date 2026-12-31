@@ -4,14 +4,16 @@ extension ActivityID {
     /// What Search understands about this component, ready to type.
     var typed: [String] {
         switch self {
-        case .timer: ["timer 10", "focus"]
-        case .calendar: ["join call"]
+        case .timer: ["timer 10", "focus 25 on the report"]
+        case .calendar: ["join call", "event lunch 1pm tomorrow"]
         case .prompter: ["play script"]
         case .tasks: ["task call Sam tomorrow"]
         case .notes: ["note buy milk"]
         case .clocks: ["3pm london in tokyo", "time in tokyo"]
         case .countdown: ["days until 25 december"]
-        case .tools: ["awake for 2 hours", "mute"]
+        case .system: ["speed test"]
+        case .devices: ["connect headphones"]
+        case .tools: ["awake until 6pm", "mute"]
         default: []
         }
     }
