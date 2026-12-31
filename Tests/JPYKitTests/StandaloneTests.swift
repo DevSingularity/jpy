@@ -607,6 +607,7 @@ import Testing
         #expect(go(.up, 0) == 20 && go(.up, 19) == 14 && go(.up, 8) == 1 && go(.left, 19) == 19)
         #expect(go(.down, 15, 19) == 1 && go(.up, 0, 19) == 18)
         for index in 0..<21 { for move in [QuickMove.up, .down, .left, .right] { #expect((0..<21).contains(go(move, index))) } }
+        #expect(ActivityID.allCases.count <= QuickGrid.columns * 3, "A fourth row would push the page under the search field.")
         #expect(QuickMove.up.target(from: 0, grid: 0, count: 5) == 4 && QuickMove.down.target(from: 4, grid: 0, count: 5) == 0)
     }
 }

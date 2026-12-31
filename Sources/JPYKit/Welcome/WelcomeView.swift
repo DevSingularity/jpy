@@ -74,7 +74,7 @@ struct WelcomeView: View {
         switch model.step {
         case .hello: "Welcome to jpy"
         case .choose: "What do you want it for?"
-        case .permissions: model.permissions.isEmpty ? "Nothing to allow" : "What it needs from macOS"
+        case .permissions: model.permissions.isEmpty ? model.asksLater ? "Nothing to allow yet" : "Nothing to allow" : "What it needs from macOS"
         case .open: "How to open it"
         }
     }
@@ -83,7 +83,7 @@ struct WelcomeView: View {
         switch model.step {
         case .hello: "It turns the notch into a place for the things you check all day."
         case .choose: "Pick any, or keep the pages above. What is in them is sample data."
-        case .permissions: model.permissions.isEmpty ? "What you picked works without permissions." : "All of it is optional, and you can allow it later."
+        case .permissions: model.permissions.isEmpty ? model.asksLater ? "macOS asks when you first capture something." : "What you picked works without permissions." : "All of it is optional, and you can allow it later."
         case .open: model.services.state.metrics.hasNotch ? "Try it now on the notch at the top of your screen." : "Try it now on the black island at the top of your screen."
         }
     }

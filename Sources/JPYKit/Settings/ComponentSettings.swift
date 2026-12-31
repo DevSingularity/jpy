@@ -16,7 +16,7 @@ struct ComponentSettings: View {
                     .listRowInsets(EdgeInsets())
             } footer: {
                 Picker("Preview size", selection: $size) {
-                    Text("Half").tag(ActivitySize.half)
+                    Text("Half a page").tag(ActivitySize.half)
                     Text("Whole page").tag(ActivitySize.full)
                 }
                 .pickerStyle(.segmented)

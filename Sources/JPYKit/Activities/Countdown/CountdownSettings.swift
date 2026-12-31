@@ -33,10 +33,10 @@ struct CountdownSettings: View {
                 Text("Weekdays only").tag(CountdownOptions.Style.weekdays)
             }
             Toggle(isOn: options.remindsDayBefore) {
-                Text("Say it the day before")
+                Text("Remind me the day before")
                 Text("In the notch at 9 in the morning, and again on the day itself.")
             }
-            Picker("Beside the camera", selection: options.closed) {
+            Picker("What shows while closed", selection: options.closed) {
                 Text("The next date").tag(ClosedCountdown.next)
                 ForEach(model.items) { Text($0.title).tag(ClosedCountdown.item($0.id)) }
                 Divider()

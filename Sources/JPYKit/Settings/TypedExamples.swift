@@ -28,7 +28,7 @@ struct TypedExamples: View {
     var body: some View {
         if !activity.typed.isEmpty {
             LabeledContent(shortcut.map { "Type in Search, \($0.label)" } ?? "Type in Search") {
-                Text(activity.typed.map { "“\($0)”" }.formatted(.list(type: .or))).textSelection(.enabled)
+                Text(activity.typed.map { "“\($0)”" }.spokenList(.or)).textSelection(.enabled)
             }
         }
     }

@@ -8,17 +8,17 @@ struct AgentLiveSettings: View {
     var body: some View {
         let follows = model.options.followsSessions
         Section {
-            Toggle("Follow sessions live", isOn: $model.options.followsSessions)
+            Toggle("Show which session waits for you", isOn: $model.options.followsSessions)
             if follows {
                 if let problem = model.live.problem { Caution(problem) }
-                Toggle("Show when one waits for you", isOn: $model.options.showsWaiting)
+                Toggle("Also while closed", isOn: $model.options.showsWaiting)
                 Toggle("Play a sound when one waits", isOn: $model.options.playsSound)
                     .disabled(!model.options.showsWaiting)
             }
         } header: {
             Text("Live sessions")
         } footer: {
-            SectionNote("Recent then also shows which session waits for you, and a click goes to its terminal. Your tools report this through their own hooks, over a private connection on this Mac. jpy only watches: you answer in the terminal. Needs Agents open or shown while closed.")
+            SectionNote("You see it under Recent, and a click goes to its terminal. There you answer, jpy only watches. For this, jpy adds lines to the settings of Claude Code or Codex, after you say so. What they report stays on this Mac. Needs Agents open or shown while closed.")
         }
         // Named apart from the rows of the folders above, which a form would mix up with these.
         ForEach(AgentTool.allCases.flatMap(model.options.sources(of:)), id: \.settingsID) { source in

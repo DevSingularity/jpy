@@ -86,7 +86,7 @@ private struct TasksFailedNotice: View {
     /// One full reason and the other names, so it fits a half tile.
     private func reasons(_ problems: [TasksModel.Problem]) -> String {
         let others = problems.dropFirst().map(\.id.title)
-        return (problems.prefix(1).map(\.text) + (others.isEmpty ? [] : ["\(others.formatted(.list(type: .and))) failed too."])).joined(separator: "\n")
+        return (problems.prefix(1).map(\.text) + (others.isEmpty ? [] : ["\(others.spokenList(.and)) failed too."])).joined(separator: "\n")
     }
 }
 

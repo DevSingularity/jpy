@@ -21,7 +21,7 @@ struct AgentsSettings: View {
         AgentFolders(options: $model.options, remove: model.removeAccount)
         ClaudeLimitSettings(options: model.options)
         Section {
-            Picker("Beside the camera", selection: $model.options.compact) {
+            Picker("What shows while closed", selection: $model.options.compact) {
                 ForEach(AgentsOptions.Compact.allCases, id: \.self) { mode in
                     Text(mode.title).tag(mode)
                 }
@@ -30,12 +30,12 @@ struct AgentsSettings: View {
                 LabeledContent("Now", value: [item.leading, item.text].compactMap { $0 }.joined(separator: " · "))
             }
         } footer: {
-            SectionNote("Limit left is the first 5-hour reading. Tool and limit follows the working tool. A session works while its log grows.")
+            SectionNote("Limit left is for the five hours you are in, of the first tool. Tool and limit shows the one that is working.")
         }
         Section {
             Toggle(isOn: $model.options.warnsAboutLimits) {
                 Text("Warn about limits")
-                Text("Once per window, when a limit may run out early or a week resets mostly unused. Also when a used up limit is back.")
+                Text("When one may run out early, when a week ends mostly unused, and when a used up one is back. Once each.")
             }
             Toggle(isOn: $model.options.saysWhenDone) {
                 Text("Say when a session is done")
@@ -47,7 +47,7 @@ struct AgentsSettings: View {
         AgentLiveSettings(model: model)
         MoreSettings {
             Section {
-                Picker("Lead with", selection: $model.options.hero) {
+                Picker("Show first", selection: $model.options.hero) {
                     ForEach(AgentsOptions.Hero.allCases, id: \.self) { hero in
                         Text(hero.title).tag(hero)
                     }
@@ -56,7 +56,7 @@ struct AgentsSettings: View {
                     ForEach(AgentsOptions.Chart.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .disabled(!model.options.showsProject)
-                Toggle("Show even pace mark", isOn: $model.options.showsPace)
+                Toggle("Mark an even pace", isOn: $model.options.showsPace)
                 Toggle("Show project names", isOn: $model.options.showsProject)
                 Picker("Turn limits orange at", selection: $model.options.lowLimitPercent) {
                     ForEach([0, 5, 10, 15, 20, 25, 30], id: \.self) { percent in

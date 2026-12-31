@@ -16,7 +16,7 @@ struct UpdateSettings: View {
             if let status { Text(status) }
         }
         if let release = model.available ?? (model.current == nil ? model.newest : nil) { newer(release) }
-        Toggle("Check once a week", isOn: $preferences.values.checksForUpdates)
+        Toggle("Check for updates every week", isOn: $preferences.values.checksForUpdates)
     }
 
     private var status: String? {

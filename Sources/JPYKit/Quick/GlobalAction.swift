@@ -10,7 +10,7 @@ enum GlobalAction: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .join: "Join the next call"
         case .microphone: "Mute or unmute the microphone"
-        case .script: "Play or pause the script"
+        case .script: "Play or pause the teleprompter"
         case .focus: "Start or stop a focus round"
         case .darkMode: "Switch dark mode"
         case .desktopIcons: "Hide or show desktop icons"

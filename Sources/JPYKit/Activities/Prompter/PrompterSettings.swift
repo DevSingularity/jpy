@@ -14,7 +14,7 @@ struct PrompterSettings: View {
                 Stepper("\(Int(preferences.values.prompterSpeed)) words a minute",
                         value: Binding { preferences.values.prompterSpeed } set: { model.setSpeed($0) }, in: Pace.speeds, step: Pace.step)
             }
-            Picker("Size", selection: $preferences.values.prompterOptions.textSize) {
+            Picker("Text size", selection: $preferences.values.prompterOptions.textSize) {
                 Text("Small").tag(PrompterOptions.TextSize.small)
                 Text("Medium").tag(PrompterOptions.TextSize.medium)
                 Text("Large").tag(PrompterOptions.TextSize.large)
@@ -37,7 +37,7 @@ struct PrompterSettings: View {
                 Text("Use a clicker")
                 Text("Page Down starts the script, then goes to the next part. Page Up reads the part again. Your slides do not get these keys while a script is on screen.")
             }
-            Picker("Column", selection: $preferences.values.prompterOptions.columnWidth) {
+            Picker("Column width", selection: $preferences.values.prompterOptions.columnWidth) {
                 Text("Narrow").tag(PrompterOptions.ColumnWidth.narrow)
                 Text("Medium").tag(PrompterOptions.ColumnWidth.medium)
                 Text("Wide").tag(PrompterOptions.ColumnWidth.wide)

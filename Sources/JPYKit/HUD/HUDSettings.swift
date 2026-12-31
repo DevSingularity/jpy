@@ -14,14 +14,14 @@ struct HUDSettings: View {
         Section {
             Toggle(isOn: Binding { values.showsLevelsInNotch } set: { show($0) }) {
                 Text("Show volume and brightness in the notch")
-                Text(!values.showsLevelsInNotch ? "Instead of the display of macOS. Needs \(AppAccess.system.name)."
-                     : values.replacesSystemAlerts ? "Instead of the display of macOS." : "macOS shows its own too.")
+                Text(!values.showsLevelsInNotch ? "Instead of the ones macOS shows. Needs \(AppAccess.system.name)."
+                     : values.replacesSystemAlerts ? "Instead of the ones macOS shows." : "macOS shows its own too.")
             }
             if values.replacesSystemAlerts { access }
             Group {
                 Toggle("Volume", isOn: $preferences.values.hudOptions.volume)
                 Toggle("Display brightness", isOn: $preferences.values.hudOptions.brightness)
-                Toggle("Replace system alerts", isOn: $preferences.values.replacesSystemAlerts)
+                Toggle("Hide the ones macOS shows", isOn: $preferences.values.replacesSystemAlerts)
             }
             .disabled(!values.showsLevelsInNotch)
         }

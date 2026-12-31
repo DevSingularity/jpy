@@ -37,7 +37,7 @@ struct ScriptSettings: View {
                 ForEach(intervals(with: model.minutes), id: \.self) { Text(Self.name(of: $0)).tag($0) }
             }
             Toggle("Colour by exit status", isOn: $preferences.values.scriptOptions.colorsByExitStatus)
-            Picker("Beside the camera", selection: $preferences.values.scriptOptions.closed) {
+            Picker("What shows while closed", selection: $preferences.values.scriptOptions.closed) {
                 ForEach(ScriptOptions.Closed.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Picker("When clicked", selection: $preferences.values.scriptOptions.click) {

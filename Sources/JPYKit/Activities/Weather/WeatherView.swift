@@ -42,8 +42,8 @@ struct WeatherView: View {
                         if sitsBelow { WeatherDetails(readings: readings, size: size) { model.list = .details } }
                     }
                 } else if model.refreshFailed {
-                    Notice(symbol: "cloud.slash", title: "No weather",
-                           message: "Could not load the forecast.", actionTitle: "Try again", action: model.refresh)
+                    Notice(symbol: "cloud.slash", title: "Could not load the forecast",
+                           message: "Check your internet connection.", actionTitle: "Try again", action: model.refresh)
                 } else {
                     Notice(symbol: "cloud", title: "Loading forecast")
                 }

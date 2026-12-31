@@ -65,10 +65,10 @@ struct CalendarSettings: View {
 
     private var closed: some View {
         Section("While closed") {
-            Picker("Beside the camera", selection: options.closedText) {
+            Picker("What shows while closed", selection: options.closedText) {
                 ForEach(CalendarOptions.ClosedText.allCases, id: \.self) { Text($0.name).tag($0) }
             }
-            Picker("Appears", selection: options.notice) {
+            Picker("Event appears", selection: options.notice) {
                 ForEach(CalendarOptions.notices, id: \.self) { Text($0 == 60 ? "1 hour before" : "\($0) minutes before").tag($0) }
             }
         }
@@ -107,8 +107,8 @@ struct CalendarSettings: View {
                 Text("Beside the camera, with a short note five minutes before the end.")
             }
             Toggle(isOn: options.announcesCalls) {
-                Text("Widen for calls")
-                Text("Shows the title and Join from a minute before until you join, for ten minutes at most.")
+                Text("Show Join before calls")
+                Text("With the title, from a minute before until you join, for ten minutes at most.")
             }
             Toggle(isOn: options.offersMirror) {
                 Text("Offer Mirror before calls")
@@ -134,7 +134,7 @@ struct CalendarSettings: View {
             Picker("Day strip", selection: options.strip) {
                 ForEach(CalendarOptions.Strip.allCases, id: \.self) { Text($0.name).tag($0) }
             }
-            Picker("List", selection: options.daysAhead) {
+            Picker("Show events of", selection: options.daysAhead) {
                 ForEach(CalendarOptions.reaches, id: \.self) { Text(reach($0)).tag($0) }
             }
             Toggle("All-day events", isOn: options.showsAllDay)

@@ -8,7 +8,7 @@ struct ShelfSettings: View {
 
     var body: some View {
         Section {
-            ConfirmingPicker(title: "Clear items after",
+            ConfirmingPicker(title: "Remove items after",
                              options: [(1, "1 day"), (7, "1 week"), (30, "1 month"), (0, "Never")],
                              selection: $preferences.values.shelfOptions.clearsAfterDays,
                              removals: { model.items.expired(afterDays: $0, now: .now).count }, noun: ("older item", "older items"))

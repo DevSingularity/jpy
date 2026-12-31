@@ -120,7 +120,7 @@ Toggle("Check spelling", isOn: $preferences.values.notesOptions.checksSpelling)
 - One big fact on a tile, readable in under a second.
 - Ready, loading, empty, permission needed and failed each get a proper state. Never show a made up number.
 - An option has to earn its place. Offer one only when people really differ.
-- Plain words, sentence case. The twelve words jpy always uses the same way are in [docs/DESIGN.md](docs/DESIGN.md#words). A button with only an icon needs an accessibility label.
+- Plain words, sentence case. The words jpy always uses the same way are in [docs/DESIGN.md](docs/DESIGN.md#words). A button with only an icon needs an accessibility label.
 
 ## Look at it
 

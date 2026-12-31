@@ -13,14 +13,16 @@ The notch is hardware. jpy should look like the hardware got bigger, not like a 
 
 ## Words
 
-Twelve words, always used the same way, in the app and in the docs.
+Fourteen words, always used the same way, in the app and in the docs.
 
 | Word | Means | Not |
 |---|---|---|
 | **Notch** | Where jpy lives, open or closed, also when it is drawn on a Mac without one. Only where that has to be explained, say "a small black island at the top of the screen" | island, bar |
 | **Component** | One thing you can add, such as Timer | widget, plugin, module |
 | **Page** | What you swipe between: one component, or two halves | tab, screen |
-| **While closed** | What shows beside the camera when jpy is not open | compact, collapsed |
+| **While closed** | What shows beside the camera when jpy is not open. An option for it is called "What shows while closed" | compact, collapsed, beside the camera as the name of an option |
+| **Header** | The row above the pages, with up to four components | header shortcut |
+| **Shortcut** | Keys that work in every app. Those of the Shortcuts app are **Apple Shortcuts** | hotkey |
 | **Settings** | jpy's own, always with a capital. The Mac's are **System Settings**, and a button that opens them says "Open System Settings" | preferences, privacy settings |
 | **Setup** | A saved arrangement with a name | profile, layout |
 | **Scene** | Where your open windows stand, saved with a name. You **bring it back**. A layout is one place to snap one window to | arrangement, workspace, window setup |
@@ -100,10 +102,10 @@ The same key does the same thing in every component. New ones use these before a
 
 | Key | Does |
 | --- | --- |
-| Tab, Shift Tab | Next or previous control. One column, then the next, one tile, then the next. |
+| Tab, Shift Tab | Next or previous button. One column, then the next, one tile, then the next. |
 | Up, Down | Move in a list. In the script, one line. |
 | Left, Right | Change a value: the tape, the hour, the day, the reading speed. In a grid, move sideways. |
-| Space | Press the control. Where nothing can be pressed, its one main action: play the script, mark a free hour, preview a file. |
+| Space | Press the button. Where nothing can be pressed, its one main action: play the script, mark a free hour, preview a file. |
 | Page Up, Page Down | In the script, read the part again, or start and go to the next part. A clicker sends the same keys. |
 | Return | Finish what is typed, or open what is chosen. |
 | Delete | Take out the chosen row or file, only where Undo is offered. |
