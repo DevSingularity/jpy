@@ -210,6 +210,10 @@ final class NotesModel: ActivityModel {
     }
 
     private func leave() {
+        if isListed {
+            listing?.cancel()
+            listing = nil
+        }
         keepPendingLines()
         flush()
         guard !isDemo else { return }
@@ -388,6 +392,8 @@ final class NotesModel: ActivityModel {
     }
 
     private func moveToTrash() {
+        // The last words come along, and what somebody else wrote there meanwhile stays.
+        if note.needsSaving { flush() }
         var removed = note
         if let file = removed.file, NoteFile(file.url) != nil {
             do { try trash(file.url) } catch { return saveError = error.localizedDescription }

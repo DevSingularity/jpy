@@ -109,7 +109,7 @@ Notes and checklists. The checklist button turns lines into things to tick, and 
 
 **Options:** text size, count words or characters, check spelling, the folder, the name of today's note.
 
-**Needs:** nothing. jpy sends the files nowhere, but a folder that syncs takes them along. A backup of jpy holds the notes in its own folder, not those in a folder you chose.
+**Needs:** nothing. jpy sends the files nowhere, but a folder that syncs takes them along. A folder on a slow network drive can make the panel wait, so one on this Mac is better. A backup of jpy holds the notes in its own folder, not those in a folder you chose.
 
 ## Countdowns
 

@@ -191,6 +191,19 @@ import Testing
         model.stop()
     }
 
+    @Test func aLookThatIsStillRunningEndsWhenNotesIsHidden() async throws {
+        try write("one", "A.md")
+        let model = try await opened()
+        model.look(sorts: false)
+        model.setVisible(false)
+        try write("unseen", "A.md")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.text == "one", "Nobody looks")
+        model.setVisible(true)
+        #expect(model.text == "unseen")
+        model.stop()
+    }
+
     @Test func twoSidesThatChangedAreBothKept() async throws {
         try write("start", "A.md")
         let model = try await opened()
@@ -377,6 +390,29 @@ import Testing
         model.undoClear()
         model.stop()
         #expect(read("Daily/B.md") == "two", "Back in its folder")
+    }
+
+    @Test func theTrashHasTheLastWordsToo() async throws {
+        try write("one", "A.md")
+        let model = try await opened()
+        model.text = "one and the last words"
+        model.clear()
+        #expect(try String(contentsOf: bin.appending(path: "A.md"), encoding: .utf8) == "one and the last words")
+        #expect(files == [])
+        model.undoClear()
+        #expect(model.text == "one and the last words")
+        model.stop()
+    }
+
+    @Test func deletingYourWordsLeavesThoseOfSomebodyElse() async throws {
+        try write("one", "A.md")
+        let model = try await opened()
+        model.text = "mine"
+        try write("theirs", "A.md")
+        model.clear()
+        #expect(read("A.md") == "theirs" && files == ["A.md"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: bin.path).count == 1)
+        model.stop()
     }
 
     @Test func aNoteTheTrashDoesNotTakeStays() async throws {
