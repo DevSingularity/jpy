@@ -164,7 +164,8 @@ struct MacRow: View {
                 .background { Ring(progress: mac.level, tint: Theme.green) }
             VStack(alignment: .leading, spacing: 0) {
                 Text("This Mac, \(mac.percent)%").font(.islandTitle).contentTransition(.numericText())
-                ViewThatFits(in: .horizontal) { ForEach(mac.lines, id: \.self) { Text($0).fixedSize() } }
+                // By place: without the time two of them are the same, and SwiftUI ends the app over that.
+                ViewThatFits(in: .horizontal) { ForEach(Array(mac.lines.enumerated()), id: \.offset) { Text($0.element).fixedSize() } }
                     .font(.islandCaption).foregroundStyle(Theme.secondary)
             }
             .lineLimit(1)
