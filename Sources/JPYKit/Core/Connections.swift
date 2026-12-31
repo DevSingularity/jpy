@@ -94,14 +94,19 @@ final class Connections {
     /// Goes up on every change, so models can observe it and reload.
     private(set) var revision = 0
     private(set) var connected: Set<ConnectorID>
+    /// The GitHub login is the one of its command line tool. Only this choice is saved.
+    private(set) var usesGitHubCLI: Bool
+    @ObservationIgnored private let cli: GitHubCLI?
     @ObservationIgnored private let store: any SecretStore
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var cache: [ConnectorID: String] = [:]
-    private static let key = "connected"
+    private static let key = "connected", cliKey = "usesGitHubCLI"
 
-    init(store: any SecretStore, defaults: UserDefaults?) {
+    init(store: any SecretStore, defaults: UserDefaults?, cli: GitHubCLI? = nil) {
         self.store = store
         self.defaults = defaults
+        self.cli = cli
+        usesGitHubCLI = defaults?.bool(forKey: Self.cliKey) == true
         let saved = defaults?.stringArray(forKey: Self.key) ?? []
         connected = Set(ConnectorID.allCases.filter { saved.contains($0.rawValue) })
     }
@@ -109,6 +114,7 @@ final class Connections {
     func token(for connector: ConnectorID) -> String? {
         guard connected.contains(connector) else { return nil }
         if let cached = cache[connector] { return cached }
+        if connector == .github, usesGitHubCLI { return nil }
         cache[connector] = store.secret(for: connector)
         return cache[connector]
     }
@@ -116,19 +122,49 @@ final class Connections {
     func connect(_ connector: ConnectorID, token: String) throws {
         try store.setSecret(token, for: connector)
         cache[connector] = token
+        if connector == .github { usesGitHubCLI = false }
         change { $0.insert(connector) }
     }
 
     /// Stays connected when the token could not be deleted.
     func disconnect(_ connector: ConnectorID) throws {
-        try store.setSecret(nil, for: connector)
+        if connector == .github, usesGitHubCLI { usesGitHubCLI = false } else { try store.setSecret(nil, for: connector) }
         cache[connector] = nil
         change { $0.remove(connector) }
+    }
+
+    // MARK: The login of GitHub CLI
+
+    var offersGitHubCLI: Bool { cli?.isInstalled == true }
+
+    /// Connects when the tool has a login. Throws a `GitHubCLI.Failure` otherwise.
+    func connectGitHubCLI() async throws {
+        let token = try await askGitHubCLI()
+        cache[.github] = token
+        usesGitHubCLI = true
+        change { $0.insert(.github) }
+    }
+
+    /// The token or the login, whichever is connected. A login is asked for once after a start, and again when GitHub refused it.
+    func githubToken(insteadOf refused: String? = nil) async throws -> String? {
+        if let token = token(for: .github), token != refused { return token }
+        guard usesGitHubCLI else { return nil }
+        let asked = revision, token = try await askGitHubCLI()
+        // Somebody disconnected in the meantime.
+        guard asked == revision else { throw CancellationError() }
+        cache[.github] = token
+        return token
+    }
+
+    private func askGitHubCLI() async throws -> String {
+        guard let cli else { throw GitHubCLI.Failure.notInstalled }
+        return try await cli.token()
     }
 
     private func change(_ edit: (inout Set<ConnectorID>) -> Void) {
         edit(&connected)
         revision += 1
+        defaults?.set(usesGitHubCLI, forKey: Self.cliKey)
         defaults?.set(connected.map(\.rawValue).sorted(), forKey: Self.key)
     }
 }

@@ -155,7 +155,11 @@ It asks GitHub once a minute while you look at it. While closed it asks every fi
 
 **Options:** which owners or repositories, hide drafts, hide bots (on to start with), the order, waiting reviews or your failing checks while closed, and a note when the checks on your own pull requests finish (off to start with).
 
-**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, failing checks stay out of the closed notch, and no note comes when they finish. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that. A real GitHub account has not been tried by hand yet.
+**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, failing checks stay out of the closed notch, and no note comes when they finish. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that.
+
+If you use GitHub's own command line tool, you need no token. Press **Use my GitHub CLI login** under Connections, which is there when jpy finds `gh`. This login reads checks, and like a classic token it could also change your repositories. jpy only reads. It keeps the login in memory, saves it nowhere, and asks `gh` for it again after each start and when GitHub no longer takes it. This works for github.com only, and needs version 2.103 of `gh` or newer.
+
+Neither a real GitHub account nor the real `gh` has been tried by hand yet.
 
 ## Script
 

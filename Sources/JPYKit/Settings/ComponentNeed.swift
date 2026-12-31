@@ -17,7 +17,7 @@ extension ActivityID {
         case .windows: ComponentNeed(text: "Needs \(AppAccess.system.name).", question: "macOS asks when you press Allow access.")
         case .prompter: ComponentNeed(text: "Needs the microphone only to follow your voice.", question: "macOS asks when you play it that way.")
         case .weather: ComponentNeed(text: "Needs the internet.")
-        case .pulls: ComponentNeed(text: "Needs a GitHub token.")
+        case .pulls: ComponentNeed(text: "Needs a GitHub token, or the login of GitHub CLI.")
         case .agents: ComponentNeed(text: "Needs Codex or Claude Code on this Mac.")
         case .script: ComponentNeed(text: "Needs a command of your own.")
         case .clipboard: ComponentNeed(text: "Needs \(AppAccess.system.name) only to paste for you.")

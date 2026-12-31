@@ -10,6 +10,16 @@ extension ConnectorID {
 
 enum PullFailure: Error, Equatable {
     case badToken, missingRights, offline, rateLimited(Date), unavailable
+    /// The tool whose login is used did not hand one out.
+    case cli(GitHubCLI.Failure)
+
+    /// It stays like this until somebody does something about it.
+    var needsLogin: Bool {
+        switch self {
+        case .badToken, .missingRights, .cli: true
+        case .offline, .rateLimited, .unavailable: false
+        }
+    }
 }
 
 struct GitHubPulls: Sendable {

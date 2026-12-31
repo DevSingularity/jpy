@@ -59,7 +59,7 @@ final class Services {
         agents = AgentsModel(preferences: preferences)
         self.system = system ?? SystemModel(preferences: preferences, speed: SpeedTest(defaults: isDemo ? nil : .standard))
         self.mirror = mirror ?? MirrorModel(preferences: preferences)
-        connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard)
+        connections = isDemo ? Connections(store: MemorySecretStore(), defaults: nil) : Connections(store: KeychainStore(), defaults: .standard, cli: GitHubCLI())
         tasks = TasksModel(connections: connections, preferences: preferences, folder: isDemo ? nil : NoteStore.defaultDirectory)
         pulls = PullsModel(connections: connections, preferences: preferences)
         self.clipboard = clipboard ?? ClipboardModel(preferences: preferences)

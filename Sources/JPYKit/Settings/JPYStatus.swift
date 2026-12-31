@@ -65,7 +65,7 @@ final class JPYStatus {
 
     private var refused: [ConnectorID] {
         let isInUse = services.preferences.values.inUse.contains
-        let hub = if case .failed(let failure) = services.pulls.status { [.badToken, .missingRights].contains(failure) } else { false }
+        let hub = if case .failed(let failure) = services.pulls.status { failure.needsLogin } else { false }
         return (isInUse(.tasks) ? services.tasks.problems.filter { $0.needsToken && $0.id != .reminders }.map(\.id) : []) + (isInUse(.pulls) && hub ? [.github] : [])
     }
 

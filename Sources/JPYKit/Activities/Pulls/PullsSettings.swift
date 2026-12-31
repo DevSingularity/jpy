@@ -19,7 +19,7 @@ struct PullsSettings: View {
         } header: {
             Text("Pull requests")
         } footer: {
-            SectionNote("Enter owners or owner/repository names separated by commas. Leave blank for all repositories your GitHub token can read.")
+            SectionNote("Enter owners or owner/repository names separated by commas. Leave blank for all repositories your GitHub login can read.")
         }
         Section {
             Picker("Beside the camera", selection: $preferences.values.pullsOptions.closed) {
@@ -30,7 +30,7 @@ struct PullsSettings: View {
                 Text("On your own pull requests, while the component is open or shown beside the camera.")
             }
         } footer: {
-            SectionNote("Failing checks counts only your pull requests. Both need a token that can read checks. Connect or replace your GitHub token under Connections.")
+            SectionNote("Failing checks counts only your pull requests. Both need a login that can read checks. Connect or replace it under Connections.")
         }
     }
 }

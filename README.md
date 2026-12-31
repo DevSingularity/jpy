@@ -109,7 +109,7 @@ jpy has no server, no account and no analytics. These are all the addresses it c
 | `geocoding-api.open-meteo.com` | You search for a city | The text you typed |
 | `api.todoist.com` | You connected Todoist | Your token, filters, and the tasks you add, complete or move |
 | `api.linear.app` | You connected Linear | Your token, issue queries, and the issues you add, complete or move |
-| `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token, and searches for your pull requests, with the owners and repositories you named |
+| `api.github.com` | You connected GitHub, and Pull requests is on screen or shows while closed | Your token or the login of GitHub CLI, and searches for your pull requests, with the owners and repositories you named |
 | `mensura.cdn-apple.com` | You press **Start** or **Test again** in System's speed test, or run "speed test" from Search or a shortcut | Data without a meaning, back and forth for up to a minute, by a tool that macOS brings along. It is a server of Apple, and it can send the test to another one nearby |
 | `api.github.com` | You check for updates, or turned on the weekly check | Nothing about you, only a question for the newest version of jpy |
 | `www.ecb.europa.eu` | The first time each day you ask Search for a currency, and again if that failed | Nothing about you or your question, only a request for the exchange rates of the day |
@@ -122,7 +122,7 @@ These are all the places it keeps something:
 |---|---|
 | `~/Library/Application Support/jpy` | Notes, unless you choose a folder for them, scripts, countdowns, the shelf and its own copies, clipboard history, snippets, links, drafts of both, what you pick in Search, tasks not sent yet, feedback you have not sent yet with its pictures and videos, token counts, Claude Code limits and the last exchange rates. If you go back to an older jpy, also a copy of what the newer one wrote. If you open a backup, also one of what was there before |
 | `~/Library/Preferences/dev.devsingularity.jpy.plist` | Your settings, setups and saved commands, connected accounts without their tokens, window places, picked colours, 90 days of focus time, how fast your devices use their battery, the result of your last speed test, and small things such as the last update check |
-| Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens |
+| Keychain, `dev.devsingularity.jpy` | Your Todoist, Linear and GitHub tokens. If you use the login of GitHub CLI, jpy keeps it in memory only and saves it nowhere |
 | `~/Pictures/jpy` | Zips and pictures you made with the shelf, and copied images you saved with **Save in Pictures**. jpy never deletes these |
 | Claude Code's own folder | Only if you run the command for its limits: a small script, the limits of an account you added, a copy of your old status line, and one entry in `settings.json` |
 
