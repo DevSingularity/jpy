@@ -5,7 +5,7 @@ enum ShelfMade {
     static let folder = URL.picturesDirectory.appending(path: "jpy", directoryHint: .isDirectory)
 
     static func save(_ data: Data, named base: String, type: String, in folder: URL) throws -> URL {
-        try place(named: base, type: type, in: folder) { try data.write(to: $0, options: .withoutOverwriting) }
+        try place(named: base, type: type, in: folder) { try data.writeNew(to: $0) }
     }
 
     /// Never replaces a file: the second "a.png" becomes "a 2.png". `put` must fail when the file is already there.
@@ -22,5 +22,15 @@ enum ShelfMade {
             } catch CocoaError.fileWriteFileExists { continue }
         }
         throw CocoaError(.fileWriteFileExists)
+    }
+}
+
+extension Data {
+    /// Never replaces a file. On a full disk macOS leaves the half it could write, which would look like a whole one.
+    func writeNew(to url: URL) throws {
+        do { try write(to: url, options: .withoutOverwriting) } catch {
+            if (error as? CocoaError)?.code != .fileWriteFileExists { try? FileManager.default.removeItem(at: url) }
+            throw error
+        }
     }
 }

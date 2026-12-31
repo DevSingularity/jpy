@@ -45,7 +45,9 @@ struct AgentEvent: Sendable {
         notification = fields["notification_type"] as? String
         background = (fields["background_tasks"] as? [[String: Any]] ?? []).compactMap { $0["type"] as? String }
         guard [.permission, .toolDone, .toolFailed].contains(kind), let name = fields["tool_name"] as? String else { return }
-        call = Self.call(name, input: fields["tool_input"] ?? [String: Any]())
+        // Codex says why it asks only in the question, and Claude Code adds what was chosen to the answer.
+        let input = (fields["tool_input"] as? [String: Any] ?? [:]).filter { !["description", "answers", "annotations"].contains($0.key) }
+        call = Self.call(name, input: input)
     }
 
     static func call(_ name: String, input: Any) -> String {

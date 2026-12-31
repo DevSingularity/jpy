@@ -44,6 +44,8 @@ struct AgentSessions {
     static let staleAfter: TimeInterval = 12 * 3_600
 
     private(set) var all: [AgentSessionID: LiveSession] = [:]
+    /// The hooks run side by side, so one from the last moments of a session can arrive after its end.
+    private var ended: [AgentSessionID] = []
 
     var isEmpty: Bool { all.isEmpty }
     subscript(id: AgentSessionID) -> LiveSession? { all[id] }
@@ -59,8 +61,10 @@ struct AgentSessions {
         let id = event.id
         if event.kind == .sessionEnd {
             all[id] = nil
+            ended = (ended.filter { $0 != id } + [id]).suffix(Self.limit)
             return false
         }
+        if [.sessionStart, .prompt].contains(event.kind) { ended.removeAll { $0 == id } } else if ended.contains(id) { return false }
         let isNew = all[id] == nil
         var session = all[id] ?? LiveSession(id: id, folder: event.folder, host: event.host, since: now, heard: now)
         session.heard = now

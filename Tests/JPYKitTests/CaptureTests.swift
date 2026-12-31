@@ -78,6 +78,18 @@ import Testing
         #expect(second != first && second.pathExtension == "jpg")
     }
 
+    /// Half a picture on the tile would look like one, and push a whole one out.
+    @Test func aFullDiskLeavesNoHalfPicture() throws {
+        let disk = try TinyDisk(), store = CaptureStore(folder: disk.folder.appending(path: "captures")), large = Data(count: 1_000_000)
+        try store.add(Data([1]), format: .png, at: .distantPast)
+        try disk.fill()
+        try disk.makeRoom(bytes: 200_000)
+        #expect(throws: (any Error).self) { try store.add(large, format: .png, at: .now) }
+        #expect(store.load().count == 1)
+        #expect(throws: (any Error).self) { try ShelfMade.save(large, named: "a", type: "png", in: disk.folder) }
+        #expect(!FileManager.default.fileExists(atPath: disk.folder.appending(path: "a.png").path))
+    }
+
     @Test func namesSortByTime() {
         #expect(CaptureStore.name(at: Date(timeIntervalSince1970: 1_788_279_600), timeZone: .gmt) == "Capture 2026-09-01 at 16.20.00")
     }
