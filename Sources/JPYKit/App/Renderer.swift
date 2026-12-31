@@ -660,10 +660,12 @@ enum Renderer {
             scene("progress\(side)", half: half) { $0.script.progress.loadDemo(entries) }
             for (index, name) in ["running", "bare", "failed", "done"].enumerated() { scene("progress-\(name)\(side)", half: half) { $0.script.progress.loadDemo([entries[index]]) } }
             scene("odd\(side)", half: half) { $0.script.showOddSamples() }
+            scene("menu\(side)", half: half) { $0.script.showMenuSamples() }
         }
         scene("closed-chosen", isClosed: true) { _ in }
         scene("closed-symbol", isClosed: true) { $0.preferences.values.scriptOptions.selectedID = ScriptModel.samples[1].command.id }
         scene("closed-needs-you", isClosed: true) { $0.script.showOddSamples() }
+        scene("closed-menu", isClosed: true) { $0.script.showMenuSamples() }
         for (index, name) in ["running", "bare"].enumerated() { scene("closed-\(name)", isClosed: true) { $0.script.progress.loadDemo([entries[index]]) } }
         scene("closed-failed", isClosed: true) { $0.script.progress.loadDemo([entries[2]], justOver: entries[2]) }
         scene("closed-done", isClosed: true) { $0.script.progress.loadDemo([entries[3]], justOver: entries[3]) }

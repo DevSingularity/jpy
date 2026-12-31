@@ -110,7 +110,7 @@ enum SettingsIndex {
             ("Beside the camera", "While closed, Reviews, Failing checks"),
         ]),
         (.component(.script), [
-            ("Show command", "Select, Shell, Edit, Delete, Order"), ("Add command", "Example, Disk space, Git status, Battery health, Card, Shell, zsh"),
+            ("Show command", "Select, Shell, Edit, Delete, Order"), ("Add command", "Example, Disk space, Git status, Battery health, Card, Shell, zsh, xbar, SwiftBar"),
             ("Run every", "Interval, Schedule, Refresh"), ("Colour by exit status", "Code, Success, Failure"),
             ("Beside the camera", "While closed, First line, Exit status"), ("When clicked", "Copy, Open link, Run again"),
             ("Show progress of other programs", "Build, Terminal, jpylive, Live, Folder, zsh"),

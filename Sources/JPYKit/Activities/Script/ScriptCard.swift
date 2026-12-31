@@ -7,6 +7,20 @@ struct ScriptCard: Equatable, Sendable {
         let label: String
         var value: String?
         var link: URL?
+
+        // Only from `MenuLines`.
+        /// The label before it was made shorter.
+        var full: String?
+        var symbol: String?
+        var dye: UInt32?
+        /// In steps of 4 points.
+        var indent = 0
+        var startsGroup = false
+        var refreshes = false
+        /// It asks for a command, which jpy does not run.
+        var runsCommand = false
+
+        var acts: Bool { link != nil || refreshes }
     }
 
     static let sizeLimit = 16_384
@@ -20,12 +34,15 @@ struct ScriptCard: Equatable, Sendable {
     var chart: [Double] = []
     var needsYou = false
     var link: URL?
+    /// Both only from `MenuLines`.
+    var refreshes = false
+    var dye: UInt32?
 
     var hasContent: Bool { [closed, title, value].contains { $0 != nil } || gauge != nil || !rows.isEmpty || !chart.isEmpty }
 
     /// To copy, as somebody would write it down.
     var text: String {
-        ([title, value].compactMap { $0 } + rows.map { [$0.label, $0.value, $0.link?.absoluteString].compactMap { $0 }.joined(separator: " | ") }).joined(separator: "\n")
+        ([title, value].compactMap { $0 } + rows.map { [$0.full ?? $0.label, $0.value, $0.link?.absoluteString].compactMap { $0 }.joined(separator: " | ") }).joined(separator: "\n")
     }
 }
 
@@ -40,7 +57,7 @@ extension ScriptCard {
     init?(_ object: [String: Any]) {
         guard Self.number(object["card"]) == 1 else { return nil }
         closed = Self.line(object["closed"], limit: 16)
-        symbol = Self.line(object["symbol"], limit: 60).flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil ? nil : $0 }
+        symbol = Self.symbol(object["symbol"])
         title = Self.line(object["title"], limit: 60)
         value = Self.line(object["value"], limit: 80)
         gauge = Self.share(object["gauge"])
@@ -61,6 +78,10 @@ extension ScriptCard {
         return text.flatMap { UntrustedText.line(String($0.prefix(1000)), limit: limit) }
     }
 
+    static func symbol(_ value: Any?) -> String? {
+        line(value, limit: 60).flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil ? nil : $0 }
+    }
+
     /// JSON has numbers and true, Foundation has only numbers.
     static func number(_ value: Any?) -> Double? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite else { return nil }
@@ -73,9 +94,9 @@ extension ScriptCard {
     static func share(_ value: Any?) -> Double? { number(value).flatMap { (0...1).contains($0) ? $0 : nil } }
 
     /// A name before the host makes an address look like another one.
-    private static func link(_ value: Any?) -> URL? {
+    static func link(_ value: Any?, schemes: Set<String> = ["https"]) -> URL? {
         guard let text = value as? String, text.utf8.count <= 2048, let url = URL(string: text),
-              url.scheme?.lowercased() == "https", url.host()?.isEmpty == false, url.user() == nil else { return nil }
+              let scheme = url.scheme?.lowercased(), schemes.contains(scheme), url.host()?.isEmpty == false, url.user() == nil else { return nil }
         return url
     }
 }

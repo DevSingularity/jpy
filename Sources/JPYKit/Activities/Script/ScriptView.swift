@@ -59,7 +59,7 @@ private struct CommandPane: View {
             let status = output.status.succeeded ? isRunning && columns < 3 ? "Running" : nil : isRunning ? "Running" : output.status.title
             ScriptCardView(card: output.shown, title: output.card?.title ?? command.title, tint: model.tint(for: output),
                            status: status ?? (output.card?.needsYou == true ? "Needs you" : nil), isWarning: !isRunning,
-                           isTruncated: output.truncated, columns: columns, trailing: trailing, action: action(for: output))
+                           isTruncated: output.truncated, columns: columns, trailing: trailing, action: action(for: output), runAgain: { model.runAgain(command) })
         } else if let output = model.output(of: command) {
             let succeeded = output.status.succeeded
             Notice(symbol: succeeded ? ActivityID.script.symbol : "exclamationmark.circle",
@@ -76,7 +76,7 @@ private struct CommandPane: View {
     private func action(for output: ScriptOutput) -> ScriptCardView.Action? {
         // Whoever wrote the card knows where it should lead.
         if let link = output.card?.link { return .open(link, with: openURL) }
-        let click = model.options.click
+        let click = output.card?.refreshes == true ? .runAgain : model.options.click
         switch click {
         case .copy:
             return .init(title: click.title, symbol: "doc.on.doc") {
