@@ -127,7 +127,8 @@ struct SetupFile {
         case .optional: acceptsNull = true
         case .list:
             guard let list = value as? [String], !list.isEmpty, list.count <= 64 else { return nil }
-            value = list.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            // A shortcut of somebody's own exists only on their Mac.
+            value = list.reduce(into: [String]()) { if !$0.contains($1), !$1.hasPrefix(ToolsOptions.Tool.shortcutPrefix) { $0.append($1) } }
         case .within(let range): guard let number = value as? Double, range.contains(number) else { return nil }
         case .oneOf(let choices): guard let number = value as? Int, choices.contains(number) else { return nil }
         case .text(let choices): guard let text = value as? String, choices.contains(text) else { return nil }

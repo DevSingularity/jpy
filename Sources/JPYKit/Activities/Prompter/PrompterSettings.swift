@@ -7,9 +7,8 @@ struct PrompterSettings: View {
 
     var body: some View {
         Section {
-            Picker("Scrolling", selection: Binding { preferences.values.prompterOptions.followsVoice } set: { model.setFollowsVoice($0) }) {
-                Text("Steady speed").tag(false)
-                Text("Follow my voice").tag(true)
+            Picker("Scrolling", selection: Binding { preferences.values.prompterOptions.scrolling } set: { model.setScrolling($0) }) {
+                ForEach(PrompterOptions.Scrolling.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             LabeledContent("Speed") {
                 Stepper("\(Int(preferences.values.prompterSpeed)) words a minute",
@@ -67,10 +66,12 @@ struct PrompterSettings: View {
     private var note: some View {
         if let problem = model.voiceProblem {
             SectionNote("\(problem.title). \(problem.message)")
-        } else if preferences.values.prompterOptions.followsVoice {
-            SectionNote("The microphone is on only while playing. Your voice never leaves this Mac.")
         } else {
-            SectionNote("Following your voice needs the microphone and speech recognition.")
+            switch preferences.values.prompterOptions.scrolling {
+            case .steady: SectionNote("Moving while you speak needs the microphone. Following your voice needs speech recognition too.")
+            case .speaking: SectionNote("The text moves while you talk and waits while you are silent, in any language. jpy only measures how loud it is, and the microphone is on only while playing.")
+            case .voice: SectionNote("The microphone is on only while playing. Your voice never leaves this Mac.")
+            }
         }
     }
 }

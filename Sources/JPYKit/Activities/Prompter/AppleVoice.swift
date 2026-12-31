@@ -12,13 +12,18 @@ struct AppleVoice: VoiceRecognizer {
     func prepare(for locale: Locale) async throws {
         // Before asking for anything, so nobody grants access for nothing.
         guard await Self.engine(for: locale) != nil else { throw Self.missing(locale) }
-        // macOS ends an app that asks without these texts.
-        guard Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil,
-              Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil
-        else { throw VoiceProblem.stopped }
-        guard await AVCaptureDevice.requestAccess(for: .audio) else { throw VoiceProblem.microphoneDenied }
+        guard Self.canAsk("NSSpeechRecognitionUsageDescription") else { throw VoiceProblem.stopped }
+        try await Self.askForMicrophone()
         guard await Self.speechAccess() else { throw VoiceProblem.speechDenied }
     }
+
+    static func askForMicrophone() async throws {
+        guard canAsk("NSMicrophoneUsageDescription") else { throw VoiceProblem.stopped }
+        guard await AVCaptureDevice.requestAccess(for: .audio) else { throw VoiceProblem.microphoneDenied }
+    }
+
+    /// macOS ends an app that asks without a text for it.
+    private static func canAsk(_ text: String) -> Bool { Bundle.main.object(forInfoDictionaryKey: text) != nil }
 
     func listen(in locale: Locale, hints: [String]) -> AsyncThrowingStream<VoiceEvent, Error> {
         AsyncThrowingStream { continuation in

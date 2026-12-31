@@ -66,7 +66,7 @@ These two can take the place of a few other apps.
 
 ![Search](docs/images/search.jpg)
 
-**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, currencies, times and dates, translates, pastes your snippets and opens your web links. Give any result a keyword or a shortcut with ⌘K, and add a folder of your own scripts. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "event lunch 1pm tomorrow", "join call", "good morning in german", "20 usd in eur", "port 3000". It can take over your snippets and quicklinks from Raycast. [How it compares](docs/SEARCH_COMPARED.md) also says what it does not do.
+**Search** (⌥Space) opens apps, finds files in your home folder, does sums, units, currencies, times and dates, translates, pastes your snippets and opens your web links. Give any result a keyword or a shortcut with ⌘K, and add a folder of your own scripts. It also runs your Apple Shortcuts by name. It runs commands too: "timer 10", "task call Sam tomorrow", "note buy milk", "event lunch 1pm tomorrow", "join call", "good morning in german", "20 usd in eur", "port 3000". It can take over your snippets and quicklinks from Raycast. [How it compares](docs/SEARCH_COMPARED.md) also says what it does not do.
 
 ![Clipboard history](docs/images/clipboard.jpg)
 
@@ -138,7 +138,8 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 | Calendar | Showing your events and adding the ones you type. Timer needs it only if you keep focus rounds in your calendar, and then only to add events |
 | Reminders | Showing, adding, moving and completing tasks |
 | Camera | Mirror, only while it is on |
-| Microphone, Speech Recognition | Teleprompter, only when it follows your voice, on this Mac |
+| Microphone | Teleprompter, only when it moves while you speak or follows your voice, on this Mac |
+| Speech Recognition | Teleprompter, only when it follows your voice, on this Mac |
 | Bluetooth | Connecting headphones and speakers. macOS asks when you first press **Connect** in Devices, not before |
 | Accessibility | Moving windows, pasting into the app in front, replacing the system volume and brightness display, and locking the keyboard while you clean it. macOS 27 calls it Device Control and Data Access, and macOS 27.3 System & App Protection Override |
 | Paste from Other Apps | Clipboard. Newer versions of macOS may ask at your first copy. Set jpy to **Allow** in System Settings, because a yes in the question covers one copy only |
@@ -150,7 +151,7 @@ Each one is optional and belongs to one feature. Say no and the rest still works
 - No music controls and no notifications from other apps.
 - No screen capture.
 - **Not tried with a real account yet:** Todoist, TickTick, Linear and GitHub, and the login of GitHub CLI. They are tested with made-up answers only.
-- **Not tried by hand yet:** the teleprompter following your voice, and the camera in Mirror. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
+- **Not tried by hand yet:** the teleprompter with your voice, Apple Shortcuts, and the camera in Mirror. If you try any of these, tell me what happened: in Settings, **General**, or under **Help** in the menu bar icon, jpy has a place for feedback with pictures and videos.
 
 [docs/ROADMAP.md](docs/ROADMAP.md) says what comes next and why.
 

@@ -2,7 +2,7 @@ import Foundation
 
 /// A kind of result in Search.
 enum QuickKind: String, Codable, CaseIterable, Identifiable {
-    case answers, apps, commands, agenda, notes, files, pictures, links, snippets, scripts
+    case answers, apps, commands, agenda, notes, files, pictures, links, snippets, scripts, shortcuts
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
         case .links: "Links"
         case .snippets: "Snippets"
         case .scripts: "Scripts"
+        case .shortcuts: "Apple Shortcuts"
         }
     }
 
@@ -33,6 +34,7 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
         case .links: "Web searches and addresses you saved below"
         case .snippets: "Text you saved below"
         case .scripts: "From the folders you add below"
+        case .shortcuts: "By name, from the Shortcuts app"
         }
     }
 
@@ -48,6 +50,7 @@ enum QuickKind: String, Codable, CaseIterable, Identifiable {
         case .links: "link"
         case .snippets: "text.quote"
         case .scripts: "terminal"
+        case .shortcuts: AppleShortcut.symbol
         }
     }
 }

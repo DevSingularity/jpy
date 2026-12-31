@@ -71,6 +71,7 @@ final class QuickModel {
             webSearch = nil
             matcher.shows(.answers) ? late.ask(query) : late.cancel()
             findNotes()
+            findShortcuts()
             refresh()
             findFiles()
         }
@@ -132,6 +133,10 @@ final class QuickModel {
     @ObservationIgnored var devices: QuickDevices?
     /// Looked up when somebody first types "connect", once per visit.
     @ObservationIgnored private var away: [Device]?
+    /// From the Shortcuts app. Until it is set, Search leaves them out.
+    @ObservationIgnored var shortcuts: AppleShortcuts?
+    /// Read when somebody first types, once per visit.
+    @ObservationIgnored private var hasReadShortcuts = false
     /// Notes by the words in them.
     @ObservationIgnored let notes = QuickNotes()
     /// What fits the newest copy in the history. The clipboard itself is not read for this, or macOS would ask.
@@ -272,6 +277,7 @@ final class QuickModel {
         pane = .preview
         running = nil
         away = nil
+        hasReadShortcuts = false
         query = ""
         askWaiting()
         findCopied()
@@ -386,6 +392,21 @@ final class QuickModel {
         notes.find(words) { [weak self] in self.map { $0.refresh(keepingSelection: $0.hasChosen) } }
     }
 
+    // MARK: Shortcuts
+
+    /// What is on screen keeps its place, so Return never runs one that has only just arrived.
+    private func findShortcuts() {
+        guard let shortcuts, !isDemo, !hasReadShortcuts, !key.isEmpty, !options.hidden.contains(.shortcuts) else { return }
+        hasReadShortcuts = true
+        Task {
+            let old = shortcuts.all
+            await shortcuts.load()
+            if shortcuts.all != old { refresh(keepingSelection: true) }
+        }
+    }
+
+    func isRunning(_ item: QuickItem) -> Bool { if case .shortcut(let shortcut) = item.content { shortcuts?.isRunning(shortcut) == true } else { scriptRuns[item.id] != nil } }
+
     // MARK: Files
 
     /// Waits for a pause in the typing. Files already found stay while they still match, so the list does not flicker.
@@ -474,7 +495,7 @@ final class QuickModel {
     private var key: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
     private var matcher: QuickMatcher {
-        QuickMatcher(apps: apps, snippets: snippets, links: links, scripts: scripts, files: files, agenda: agenda,
+        QuickMatcher(apps: apps, snippets: snippets, links: links, scripts: scripts, shortcuts: shortcuts?.all ?? [], files: files, agenda: agenda,
                      setups: preferences.values.setups.filter { $0.id != preferences.values.activeSetup }, late: late.found, copied: copied, running: { [self] in runningApps() }, outputs: outputs, away: { [self] in awayDevices() }, pictures: pictures, notes: notes.hits(for: query),
                      keywords: Dictionary(preferences.values.searchHandles.filter { !$0.keyword.isEmpty }.map { ($0.id, $0.keyword) }) { first, _ in first }, usage: usage, options: options, hasCommands: perform != nil,
                      acting: acting,
@@ -528,7 +549,10 @@ final class QuickModel {
     /// True for a file that Search shows in Finder, because opening it can run something.
     func onlyReveals(_ item: QuickItem) -> Bool { if case .file(let file) = item.content { effects.isRisky(file.path) } else { false } }
 
-    func primaryTitle(_ item: QuickItem, pastes: Bool) -> String { onlyReveals(item) ? "Show in Finder" : item.primaryTitle(pastes: pastes) }
+    func primaryTitle(_ item: QuickItem, pastes: Bool) -> String {
+        if case .shortcut = item.content, isRunning(item) { return "Stop" }
+        return onlyReveals(item) ? "Show in Finder" : item.primaryTitle(pastes: pastes)
+    }
     func secondaryTitle(_ item: QuickItem, pastes: Bool) -> String? { onlyReveals(item) ? nil : item.secondaryTitle(pastes: pastes) }
 
     /// What the field shows: the words to look for, or the blank being filled in.
@@ -691,6 +715,10 @@ final class QuickModel {
         case .script(let script):
             if secondary || script.mode == .silent { paster.dismiss() }
             secondary ? effects.showInFinder(script.path) : start(script, item, values)
+        case .shortcut(let shortcut):
+            guard !isRunning(item) else { return shortcuts?.stop(shortcut) ?? () }
+            paster.dismiss()
+            shortcuts?.run(shortcut)
         case .snippet(let snippet):
             let (text, stepsBack) = snippet.expanded(values, from: source)
             if secondary { copy(text, paster) } else { paster.paste(stepsBack: stepsBack) { $0.setString(text, forType: .string) } }
@@ -957,7 +985,7 @@ final class QuickModel {
             waiting = (item.title, item, nil)
             return .asks
         }
-        if scriptRuns[id] != nil {
+        if isRunning(item) {
             say("\(item.title) is still running", false)
             return .done
         }

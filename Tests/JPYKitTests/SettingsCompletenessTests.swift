@@ -64,8 +64,8 @@ import Testing
         "calendarOptions.callBrowser": "identifiers",
         "agentsOptions.showsProject": "privacy", "tasksOptions.closed": "privacy", "countdownOptions.closed": "privacy", "prompterOptions.hidesFromScreenSharing": "privacy",
         "clipboardOptions.keepsHistory": "privacy", "mirrorOptions.photos": "privacy",
-        "pastesDirectly": "needs a permission", "replacesSystemHUD": "needs a permission", "prompterOptions.followsVoice": "needs a permission", "shelfOptions.showsDownloads": "needs a permission",
-        "agentsOptions.accounts": "folders of this Mac", "shelfOptions.keepsAfterDragOut": "deletes", "scriptMinutes": "belongs to a command",
+        "pastesDirectly": "needs a permission", "replacesSystemHUD": "needs a permission", "prompterOptions.followsVoice": "needs a permission", "prompterOptions.movesWhileSpeaking": "needs a permission", "shelfOptions.showsDownloads": "needs a permission",
+        "agentsOptions.accounts": "folders of this Mac", "toolsOptions.shortcuts": "identifiers", "shelfOptions.keepsAfterDragOut": "deletes", "scriptMinutes": "belongs to a command",
         "scriptOptions.showsProgress": "makes a folder",
     ]
 
@@ -99,7 +99,7 @@ import Testing
     }
 
     /// Weather has six and a link to its data. The tools to choose from are one list, and so are your calendars.
-    @Test(arguments: [(.weather, 7), (.system, 7), (.calendar, 8), (.tools, 9)] as [(ActivityID, Int)])
+    @Test(arguments: [(.weather, 7), (.system, 7), (.calendar, 8), (.tools, 10)] as [(ActivityID, Int)])
     func aLongPageShowsWhatPeopleChangeAndSearchFindsTheRest(activity: ActivityID, inSight: Int) throws {
         let section = SettingsSection.component(activity), navigation = SettingsNavigation()
         navigation.section = section

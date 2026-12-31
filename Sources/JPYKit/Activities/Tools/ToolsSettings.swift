@@ -14,6 +14,7 @@ struct ToolsSettings: View {
         } footer: {
             SectionNote("Up to six. Half a page shows the first three.")
         }
+        ShortcutPicker(shortcuts: model.shortcuts, options: $preferences.values.toolsOptions)
         MoreSettings {
             Section("Keep awake") {
                 Picker("Usual length", selection: $preferences.values.toolsOptions.awakeSpan) {
@@ -40,22 +41,22 @@ struct ToolsSettings: View {
     }
 
     private func row(_ tool: ToolsOptions.Tool) -> some View {
-        let isShown = options.tools.contains(tool)
+        let isShown = options.tools.contains(tool), title = options.title(tool)
         return HStack {
             Toggle(isOn: Binding { isShown } set: { preferences.values.toolsOptions.set(tool, shown: $0) }) {
                 HStack(spacing: 6) {
                     Image(systemName: tool.symbol).frame(width: 20).accessibilityHidden(true)
-                    Text(tool.title)
+                    Text(title).lineLimit(1)
                 }
             }
             .toggleStyle(.checkbox)
             .disabled(options.tools == [tool] || !isShown && options.tools.count >= ToolsOptions.limit)
             Spacer()
             if isShown {
-                Button("Move \(tool.title) up", systemImage: "chevron.up") { preferences.values.toolsOptions.move(tool, by: -1) }
+                Button("Move \(title) up", systemImage: "chevron.up") { preferences.values.toolsOptions.move(tool, by: -1) }
                     .labelStyle(.iconOnly)
                     .disabled(tool == options.tools.first)
-                Button("Move \(tool.title) down", systemImage: "chevron.down") { preferences.values.toolsOptions.move(tool, by: 1) }
+                Button("Move \(title) down", systemImage: "chevron.down") { preferences.values.toolsOptions.move(tool, by: 1) }
                     .labelStyle(.iconOnly)
                     .disabled(tool == options.tools.last)
             }

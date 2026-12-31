@@ -147,11 +147,13 @@ Moved the folder of Codex or Claude Code, or more than one account? Add each fol
 
 ![Teleprompter](images/prompter.jpg)
 
-Your script right under the camera. It scrolls at a steady speed, or follows your voice. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. To record in takes, let it stop after each part: it waits at the next one, stays open and counts down again when you play. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
+Your script right under the camera. It scrolls at a steady speed, moves while you speak, or follows your voice word by word. Keep several scripts, import text, Markdown, RTF or Word, put cues in [brackets], and fit the reading to a length of time. Start a line with # to name a part, then jump to it from the menu or read it again with one press. A PowerPoint file, which Keynote can export, becomes a script with one part for each slide that has notes. Every script remembers where you stopped. To record in takes, let it stop after each part: it waits at the next one, stays open and counts down again when you play. At the end you see how long you took, and when it follows your voice, which words you left out. On macOS 26 with Apple's on-device model available, it can also help you rewrite a script.
 
-**Options:** steady speed or your voice, words a minute, a count down before it starts, pause when you point at it, stop after each part, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
+**Move while I speak** works in any language. The text moves at your words a minute while you talk and waits while you are silent. A short pause between words does not stop it, and it starts and stops softly. jpy only measures how loud the microphone is, understands no word and keeps nothing. It finds the level of the room by itself, so a fan or typing hardly ever moves the text, but somebody else talking near you does. It needs up to a second and a half to notice that you began, and about a second to notice that you stopped.
 
-**Needs:** nothing at a steady speed. Following your voice needs Microphone and Speech Recognition, and stays on this Mac. It has not been tried by hand yet. If you share or record your screen, assume the script can be seen.
+**Options:** steady speed, moving while you speak or following your voice, words a minute, a count down before it starts, pause when you point at it, stop after each part, a clicker that moves the script instead of your slides, text size, column width, line spacing, highlight a word or a line, mirrored text, and hiding from screen sharing, which macOS may ignore.
+
+**Needs:** nothing at a steady speed. Moving while you speak needs Microphone. Following your voice needs Microphone and Speech Recognition. macOS asks when you choose one of them, and what you say stays on this Mac. Neither has been tried by hand yet. If you share or record your screen, assume the script can be seen.
 
 ## Pull requests
 
@@ -338,11 +340,13 @@ A quick look at yourself before a call. The first time, press Start and macOS as
 
 Small switches: keep the Mac awake, also while an app runs or while plugged in, pick a colour from the screen, mute the microphone or choose another one, switch the sound output, eject disks, remove the formatting from copied text, switch dark mode, hide the desktop icons before you share your screen, and lock the keyboard while you wipe it. The first three are there to start with. A whole page fits six, half a page three. Search knows "dark mode" and "hide desktop" too, and both can have a shortcut. Hidden icons stay hidden when jpy quits. To get them back without jpy, turn on the items on the desktop in System Settings, **Desktop & Dock**.
 
+**Apple Shortcuts:** in Settings, Tools, **Add a shortcut** makes a button for one of yours. Run starts it in the background, and the same button stops it. A note beside the camera says when it is done, what it answered if that is one short line, or that it could not finish. The button keeps working when you rename the shortcut. If you delete it, the button says so and offers Remove. jpy hands a shortcut nothing, neither what you copied nor what you selected, and sets no time limit. One that still runs when jpy quits goes on by itself. Buttons for shortcuts stay out of shared setups.
+
 The Mac also stays awake until a time of day: choose it under the dots beside the durations, or type "awake until 6pm" in Search.
 
 **Lock the keyboard** holds back every key for 30 seconds, 1 minute or 2 minutes, also with "lock keyboard" in Search. The mouse stays free, and the notch shows the time left and **Unlock**. It always ends: by its timer, which nothing can turn off, by a click on Unlock, when the Mac locks or sleeps, and when jpy quits or crashes. While a password field has the keyboard, macOS hides its keys from jpy, so the lock does not start then.
 
-**Options:** which tools and in what order, how long to stay awake, keep the display on, stop when the battery is low, pause while the Mac is locked, and how colours are copied (HEX, RGB, HSL or SwiftUI).
+**Options:** which tools and shortcuts and in what order, how long to stay awake, keep the display on, stop when the battery is low, pause while the Mac is locked, and how colours are copied (HEX, RGB, HSL or SwiftUI).
 
 **Needs:** nothing, except that locking the keyboard needs Accessibility.
 
@@ -387,6 +391,8 @@ Press ⌥Space in any app. If another app already has it, Welcome and Settings, 
 **Typing mistakes:** when nothing matches, Search looks for what you probably meant, so "calender" finds Calendar. Words of up to four letters only allow two swapped letters. Return waits for a second press when you were too quick to see the guess, and a guess that would run a script or change something on your Mac always asks.
 
 **Scripts:** add a folder in Settings, Search, Scripts, and Search lists the scripts in it that start with the header Raycast uses. It understands the title, the three modes, emoji icons, a description, up to three arguments, a confirmation and the folder to run in. A script needs a first line such as `#!/bin/bash`, or a name that ends in .sh. It runs only when you choose it, and it can do whatever you can do on this Mac, so add only folders you trust. Other programs can see a password you give a script as an argument while it runs. Icons that are pictures are not shown, and a script that refreshes by itself runs only when you ask. While one runs you can go on: how it ended appears beside the camera with its name. Escape stops the one you are looking at, ten minutes stop any, and so does quitting jpy. To see a result all the time, use the Script component.
+
+**Apple Shortcuts:** type the name of one, and Return runs it in the background. How it went appears beside the camera. While it runs, Return on the same row stops it. It gets no input from jpy. Search asks macOS for their names when you type, once for each time you open it, and never while closed. To leave them out, turn off Apple Shortcuts under the kinds of results.
 
 Copy "Dinner with Ana Friday 7pm" or an address, open Search within five minutes, and a row offers Calendar or Maps. ⌘1 takes it. Calendar opens with the event filled in and saves nothing until you press Return. The row uses your clipboard history, so without a history there is none.
 

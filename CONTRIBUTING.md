@@ -45,6 +45,7 @@ swift run jpy --demo
 | `Appearance` | The Appearance page and its looks |
 | `Notch` | The panel itself: opening, closing, pages |
 | `Quick` | Search and shortcuts |
+| `AppleShortcuts` | Listing and running the shortcuts of the Shortcuts app |
 | `Standalone` | A component in a window of its own |
 | `HUD` | Volume, brightness and charging alerts |
 | `Settings` | The Settings window, and setups |

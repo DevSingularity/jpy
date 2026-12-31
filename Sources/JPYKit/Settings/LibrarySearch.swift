@@ -45,7 +45,7 @@ private extension ActivityID {
         case .clipboard: ["Copy and paste", "Clipboard manager", "Paste"]
         case .notes: ["Stickies", "Sticky notes", "Text", "Apple Notes", "Obsidian"]
         case .clocks: ["Time difference", "Meeting planner"]
-        case .tools: ["Amphetamine", "Eyedropper", "Dark mode", "Utilities", "Lock the keyboard", "Clean keyboard", "Microphone"]
+        case .tools: ["Amphetamine", "Eyedropper", "Dark mode", "Utilities", "Lock the keyboard", "Clean keyboard", "Microphone", "Apple Shortcuts", "Automation"]
         case .windows: ["Snap windows", "Magnet", "Rectangle", "Split screen", "Window manager"]
         case .prompter: ["Script for a video", "Cue cards"]
         case .script: ["xbar", "SwiftBar", "Bash", "zsh", "Custom widget"]

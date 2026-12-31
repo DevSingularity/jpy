@@ -21,7 +21,7 @@ jpy is a set of components you choose from, not a fixed set of tabs. A component
 | Clipboard | Recent copies, on this Mac only | |
 | Notes | Quick notes and checklists that are always there | |
 | Clocks | Other time zones, with a planner to find a time that suits both | |
-| Tools | Keep awake, dark mode, a clean desktop, pick a colour, mute or choose the microphone, switch the sound output, eject disks, lock the keyboard to clean it | |
+| Tools | Keep awake, dark mode, a clean desktop, pick a colour, mute or choose the microphone, switch the sound output, eject disks, lock the keyboard to clean it, and run your Apple Shortcuts | |
 | Teleprompter | Text right under the camera, so your eyes stay on it | |
 | Windows | Snap windows, the reason people buy window managers | |
 | Devices | Headphones, mouse and keyboard battery before they run out, and headphones back with one click | |

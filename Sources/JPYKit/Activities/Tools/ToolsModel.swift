@@ -13,6 +13,8 @@ final class ToolsModel: ActivityModel {
     let darkMode: MacSwitch
     let desktopIcons: MacSwitch
     let keyboard: KeyboardLock
+    /// Goes on when Tools is closed or taken out, because Search uses it too.
+    let shortcuts: AppleShortcuts
 
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var watch: ChoiceWatch<Choices>?
@@ -24,7 +26,7 @@ final class ToolsModel: ActivityModel {
 
     init(awake: KeepAwake? = nil, colors: ColorPicker? = nil, microphone: Microphone? = nil, output: SoundOutput? = nil, ejector: DiskEjector? = nil,
          plainText: PlainText? = nil, darkMode: any SwitchAccess = DarkAppearance(), desktopIcons: any SwitchAccess = HiddenDesktopIcons(),
-         keyboard: KeyboardLock? = nil, preferences: Preferences? = nil) {
+         keyboard: KeyboardLock? = nil, shortcuts: AppleShortcuts? = nil, preferences: Preferences? = nil) {
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.awake = awake ?? KeepAwake(defaults: .standard)
         self.colors = colors ?? ColorPicker(defaults: .standard)
@@ -35,12 +37,20 @@ final class ToolsModel: ActivityModel {
         self.darkMode = MacSwitch(darkMode)
         self.desktopIcons = MacSwitch(desktopIcons)
         self.keyboard = keyboard ?? KeyboardLock()
+        self.shortcuts = shortcuts ?? AppleShortcuts()
+        self.shortcuts.wasRead = { [weak self] in self?.renameButtons() }
     }
 
     var options: ToolsOptions { preferences.values.toolsOptions }
 
     var compact: CompactItem? {
         awake.timeLeft.map { CompactItem(activity: .tools, symbol: "cup.and.saucer.fill", tint: Theme.orange, text: $0, progress: awake.fractionLeft, spoken: awake.spokenLeft) }
+    }
+
+    /// Somebody may have given one another name in the Shortcuts app.
+    private func renameButtons() {
+        let names = Dictionary(uniqueKeysWithValues: shortcuts.all.map { ($0.id, $0) }), renamed = options.shortcuts.map { names[$0.id] ?? $0 }
+        if renamed != options.shortcuts { preferences.values.toolsOptions.shortcuts = renamed }
     }
 
     func start() {
@@ -66,7 +76,7 @@ final class ToolsModel: ActivityModel {
     func setVisible(_ visible: Bool) {
         isVisible = visible
         apply()
-        if visible { keyboard.look() } else { colors.release() }
+        if visible { keyboard.look() } else { colors.release(); shortcuts.forgetResults() }
     }
 
     private func apply() {
@@ -94,5 +104,6 @@ final class ToolsModel: ActivityModel {
         darkMode.loadDemo(isOn: true)
         desktopIcons.loadDemo(isOn: false)
         keyboard.loadDemo()
+        shortcuts.loadDemo()
     }
 }

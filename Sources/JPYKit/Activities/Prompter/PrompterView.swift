@@ -77,8 +77,10 @@ private struct VoiceNotice: View {
                 } else {
                     Button("Try again") { model.dismissVoiceProblem(); model.toggle(holding: state) }.buttonStyle(IslandButtonStyle())
                 }
-                Button("Scroll steadily") { model.scrollSteadily(holding: state) }.buttonStyle(IslandButtonStyle(kind: .filled))
+                Button(problem.instead == .steady ? "Scroll steadily" : problem.instead.title) { model.scroll(problem.instead, holding: state) }.buttonStyle(IslandButtonStyle(kind: .filled))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

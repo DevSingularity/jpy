@@ -16,6 +16,7 @@ struct QuickMatcher {
     var snippets: [Snippet]
     var links: [QuickLink]
     var scripts: [SearchScript] = []
+    var shortcuts: [AppleShortcut] = []
     /// What Spotlight has found so far.
     var files: [FileCandidate]
     var agenda = QuickAgenda()
@@ -100,6 +101,7 @@ struct QuickMatcher {
         if shows(.snippets) { items += snippets.map { QuickItem(content: .snippet($0)) } }
         if shows(.links) { items += links.map { QuickItem(content: .link($0, query: "")) } }
         if shows(.scripts) { items += scripts.map { QuickItem(content: .script($0)) } }
+        if shows(.shortcuts) { items += shortcuts.map { QuickItem(content: .shortcut($0)) } }
         return items
     }
 
@@ -190,6 +192,8 @@ struct QuickMatcher {
             return (.init(content: .link(link, query: "")), Self.best(link.name, link.keyword, search))
         }, search, limit: 4)
         case .scripts: ranked(kind, scripts.map { (.init(content: .script($0)), search.score(SearchText($0.title))) }, search, limit: 5)
+        // Below an app of the same name, because opening one does less.
+        case .shortcuts: ranked(kind, shortcuts.map { (.init(content: .shortcut($0)), search.score(SearchText($0.name)).map { $0 - 0.01 }) }, search, limit: 5)
         case .agenda: ranked(kind, agendaMatches(search), search, limit: 5)
         case .files: fileGroup(search)
         // Below an app of that name, and words in a text below nearly everything.

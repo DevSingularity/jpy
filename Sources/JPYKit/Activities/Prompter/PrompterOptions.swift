@@ -5,10 +5,28 @@ struct PrompterOptions: Codable, Equatable {
     enum LineSpacing: String, Codable, CaseIterable { case tight, normal, open }
     enum Highlight: String, Codable, CaseIterable { case word, line }
 
+    /// What moves the text.
+    enum Scrolling: CaseIterable {
+        case steady
+        /// While somebody talks, in any language.
+        case speaking
+        /// To the words that were said.
+        case voice
+
+        var title: String {
+            switch self {
+            case .steady: "Steady speed"
+            case .speaking: "Move while I speak"
+            case .voice: "Follow my voice"
+            }
+        }
+    }
+
     static let countdowns = [0, 3, 5, 10]
 
-    /// Off until someone asks for it, because it needs the microphone.
+    /// Off until someone asks for it, because they need the microphone.
     var followsVoice = false
+    var movesWhileSpeaking = false
     var textSize = TextSize.medium
     var columnWidth = ColumnWidth.medium
     var lineSpacing = LineSpacing.normal
@@ -24,4 +42,9 @@ struct PrompterOptions: Codable, Equatable {
     var usesClicker = false
     /// Used by the window. Some versions of macOS ignore it.
     var hidesFromScreenSharing = true
+
+    var scrolling: Scrolling {
+        get { followsVoice ? .voice : movesWhileSpeaking ? .speaking : .steady }
+        set { (followsVoice, movesWhileSpeaking) = (newValue == .voice, newValue == .speaking) }
+    }
 }

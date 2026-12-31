@@ -76,6 +76,7 @@ final class Services {
         updates = UpdateModel(defaults: isDemo ? nil : .standard)
         wireAgenda()
         quick.clipboard = self.clipboard
+        quick.shortcuts = self.tools.shortcuts
         self.clipboard.translator = quick.translator
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
         self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
@@ -249,6 +250,11 @@ final class Services {
         tasks.startFocus = { [weak self] in self?.focus(on: $0) }
         system.speed.ended = { [weak self] in self?.speedTestEnded($0) }
         tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
+        tools.shortcuts.say = { [hud] in
+            let event = HUDEvent($0, $1)
+            hud.show(event, for: 4)
+            AccessibilityNotification.Announcement([event.leading, event.text].compactMap { $0 }.joined(separator: ". ")).post()
+        }
         connectComponents()
         meetingAlerts.start()
         syncRunning()

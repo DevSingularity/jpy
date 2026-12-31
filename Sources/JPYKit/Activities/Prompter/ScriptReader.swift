@@ -55,7 +55,7 @@ struct ScriptReader: View {
     }
 
     private var script: some View {
-        TimelineView(.animation(minimumInterval: reduceMotion ? 0.1 : nil, paused: model.phase != .playing)) { context in
+        TimelineView(.animation(minimumInterval: reduceMotion ? 0.1 : nil, paused: !model.isMoving)) { context in
             lines(at: shown(model.position(at: model.phase == .playing ? context.date : Date())))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
