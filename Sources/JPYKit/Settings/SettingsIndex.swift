@@ -43,7 +43,7 @@ enum SettingsIndex {
         .library: ["Add component", "Remove component", "Widgets", "Gallery", "Try a component", "Find a component", "Make your own", "What it needs"],
         .pages: ["Arrange", "Order", "Header shortcuts", "While closed", "Beside the camera", "Bubble", "Halves", "Whole page"],
         .setups: ["Profiles", "Work", "Recording", "Travel", "Export", "Import", "Share", "Save arrangement", "Use by itself", "Automatic", "Schedule", "External display"],
-        .connections: ["Accounts", "Tokens", "GitHub", "Todoist", "Linear", "Reminders", "Google Calendar", "Subscribe to a calendar"],
+        .connections: ["Accounts", "Tokens", "Subscribe to a calendar"] + ConnectorID.allCases.map(\.title),
         .shortcuts: ["Hotkeys", "Keyboard", "Global keys"],
         .alerts: ["Volume", "Brightness", "Overlay"],
         .about: ["Version", "License", "Source code"],

@@ -118,14 +118,7 @@ extension ActivityID {
     }
 
     /// Services this component can use. It must still explain itself without them.
-    var connectors: [ConnectorID] {
-        switch self {
-        case .calendar: [.googleCalendar, .calendarLink]
-        case .tasks: [.reminders, .todoist, .linear]
-        case .pulls: [.github]
-        default: []
-        }
-    }
+    var connectors: [ConnectorID] { ConnectorID.allCases.filter { $0.component == self } }
 }
 
 extension ActivityID {

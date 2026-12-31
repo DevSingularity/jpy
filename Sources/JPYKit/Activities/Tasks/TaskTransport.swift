@@ -50,6 +50,20 @@ struct TaskClient: Sendable {
     let transport: any TaskTransport
 
     func send(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, method: String = "GET", type: String = "application/json", readsBadRequests: Bool = false) async throws -> Data {
+        let (data, response) = try await answer(path, query: query, body: body, method: method, type: type)
+        switch response.statusCode {
+        case 200..<300: return data
+        case 400 where readsBadRequests: return data
+        case 401: throw TaskFailure.refused
+        case 403: throw TaskFailure.forbidden
+        case 404: throw TaskFailure.notFound
+        case 429: throw TaskFailure.rateLimited(until: RetryAfter.date(response.value(forHTTPHeaderField: "Retry-After"), now: Date()))
+        default: throw TaskFailure.server(status: response.statusCode)
+        }
+    }
+
+    /// Whatever the service says, for those that explain a refusal in their own way.
+    func answer(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, method: String = "GET", type: String = "application/json") async throws -> (Data, HTTPURLResponse) {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = host
@@ -67,16 +81,7 @@ struct TaskClient: Sendable {
         if body != nil { request.setValue(type, forHTTPHeaderField: "Content-Type") }
 
         try Task.checkCancellation()
-        let (data, response) = try await transport.send(request)
-        switch response.statusCode {
-        case 200..<300: return data
-        case 400 where readsBadRequests: return data
-        case 401: throw TaskFailure.refused
-        case 403: throw TaskFailure.forbidden
-        case 404: throw TaskFailure.notFound
-        case 429: throw TaskFailure.rateLimited(until: RetryAfter.date(response.value(forHTTPHeaderField: "Retry-After"), now: Date()))
-        default: throw TaskFailure.server(status: response.statusCode)
-        }
+        return try await transport.send(request)
     }
 }
 
@@ -85,7 +90,7 @@ enum RetryAfter {
     static let longest: TimeInterval = 3600
 
     /// The header is either a number of seconds or an HTTP date.
-    static func date(_ header: String?, now: Date) -> Date {
+    static func date(_ header: String?, now: Date, longest: TimeInterval = longest) -> Date {
         let text = header?.trimmingCharacters(in: .whitespaces) ?? ""
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

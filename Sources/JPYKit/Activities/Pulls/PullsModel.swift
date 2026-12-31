@@ -102,6 +102,9 @@ final class PullsModel: ActivityModel {
         current = .demo
     }
 
+    /// For pictures.
+    func showDemo(_ failure: PullFailure) { status = .failed(failure) }
+
     private func observe(_ id: UUID) {
         withObservationTracking {
             _ = (preferences.values, preferences.isNotchSeen)
@@ -146,12 +149,36 @@ final class PullsModel: ActivityModel {
         }
         lastIdentity = next
         guard next.scope.isValid else { status = .invalidScope; return }
-        guard let token = connections.token(for: .github)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !token.isEmpty else { status = .noToken; return }
-        run(next, token: token, earliest: scopeChanged ? Date().addingTimeInterval(0.45) : .distantPast)
+        guard usesCLI || Self.trimmed(connections.token(for: .github)) != nil else { status = .noToken; return }
+        run(next, earliest: scopeChanged ? Date().addingTimeInterval(0.45) : .distantPast)
     }
 
-    private func run(_ plan: Plan, token: String, earliest: Date) {
+    private static func trimmed(_ token: String?) -> String? {
+        let token = token?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return token?.isEmpty == false ? token : nil
+    }
+
+    /// The login is the one of GitHub's command line tool.
+    var usesCLI: Bool { connections.usesGitHubCLI }
+
+    /// After a failure that stays until somebody does something about it.
+    func retry() {
+        cancel()
+        (lastAttempt, lastFullAttempt) = (nil, nil)
+        status = .loading
+        reconcile()
+    }
+
+    private func fetch(_ plan: Plan) async throws -> (PullLists, Date?) {
+        guard let token = Self.trimmed(try await connections.githubToken()) else { throw PullFailure.badToken }
+        do { return try await client.fetch(token: token, scope: plan.scope, closed: plan.closed, checks: plan.says) } catch PullFailure.badToken where usesCLI {
+            // Some logins last only hours, and the tool renews its own whenever somebody uses it.
+            guard let newer = try await connections.githubToken(insteadOf: token), newer != token else { throw PullFailure.badToken }
+            return try await client.fetch(token: newer, scope: plan.scope, closed: plan.closed, checks: plan.says)
+        }
+    }
+
+    private func run(_ plan: Plan, earliest: Date) {
         work = Task { [weak self] in
             while !Task.isCancelled, let self {
                 guard self.isCurrent(plan) else { return }
@@ -167,7 +194,7 @@ final class PullsModel: ActivityModel {
                 if plan.closed == nil { self.lastFullAttempt = self.lastAttempt }
                 if self.status == .noToken { self.status = .loading }
                 do {
-                    let (lists, reset) = try await self.client.fetch(token: token, scope: plan.scope, closed: plan.closed, checks: plan.says)
+                    let (lists, reset) = try await self.fetch(plan)
                     guard !Task.isCancelled, self.isCurrent(plan) else { return }
                     switch plan.closed {
                     case nil:
@@ -187,11 +214,11 @@ final class PullsModel: ActivityModel {
                     if plan.says { self.sayWhenDone(lists.mine) }
                 } catch {
                     guard !Task.isCancelled, self.isCurrent(plan) else { return }
-                    let failure = error as? PullFailure ?? .unavailable
+                    let failure = (error as? GitHubCLI.Failure).map(PullFailure.cli) ?? error as? PullFailure ?? .unavailable
                     self.failureCount = min(self.failureCount + 1, 7)
                     let backoff = Date().addingTimeInterval(Self.pause(after: failure, count: self.failureCount))
                     switch failure {
-                    case .badToken, .missingRights:
+                    case .badToken, .missingRights, .cli:
                         self.status = .failed(failure)
                         self.work = nil
                         return

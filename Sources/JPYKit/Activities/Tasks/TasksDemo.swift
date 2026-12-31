@@ -14,7 +14,7 @@ enum TasksDemo {
         let errands = TaskPlace(source: .reminders, key: "errands", title: "Errands")
         let inbox = TaskPlace(source: .todoist, key: "inbox", title: "Inbox", isDefault: true)
         let clients = TaskPlace(source: .todoist, key: "clients", title: "Clients")
-        let engineering = TaskPlace(source: .linear, key: "eng", title: "Engineering", assignee: "me")
+        let engineering = TaskPlace(source: .linear, key: "eng", title: "Engineering", assignee: "me", keepsTime: false)
         func ahead(_ item: TaskItem) -> TaskItem {
             var item = item
             item.isAhead = true

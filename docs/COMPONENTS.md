@@ -81,13 +81,15 @@ macOS asks when you switch it on, and only for the right to add events. jpy then
 
 ![Tasks](images/tasks.jpg)
 
-Today's tasks from Reminders, Todoist and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
+Today's tasks from Reminders, Todoist, TickTick and Linear in one list. Tick them off, or type "Call Sam tomorrow at 5pm" to add one.
 
 Point at a task and click the calendar, or right-click it, to move it to another day of the coming week. It keeps its time, and you can undo it. Click **left today** to move everything from earlier days to today, or all that is left to tomorrow, in one go. Repeating tasks keep their own dates. A right-click also offers **Focus on this**, a focus round with the name of the task. Click the calendar beside **left today** for the next seven days and tasks without a date, and again for today. A task with a note shows small lines beside its date. Point at it for the button that opens the note.
 
 **Options:** which lists to show, group by time or list, sort by due date or priority, overdue first, show what you finished today, where new tasks go and when they are due, and how many are left or what is next while closed.
 
-**Needs:** Reminders permission, or a personal token for Todoist or Linear. Tokens are kept in the Keychain. Real Todoist and Linear accounts have not been tried by hand yet.
+**Needs:** Reminders permission, or a personal token for Todoist, TickTick or Linear. Tokens are kept in the Keychain. Real Todoist and Linear accounts have not been tried by hand yet.
+
+**TickTick:** make the token on ticktick.com, under **Settings**, **Account**, **API Token**. TickTick hands out 200 tasks at a time, so with that many jpy says that there may be more. Tasks over several days show from their first day and keep their length when you move them. Nobody has tried this with a real account: it follows TickTick's own documentation, which does not say how it counts the last day of a task over several whole days. If the connection drops just while you add a task, trying again can add it twice. The Chinese service Dida365 is not included.
 
 ## Clocks
 
@@ -161,7 +163,11 @@ It asks GitHub once a minute while you look at it. While closed it asks every fi
 
 **Options:** which owners or repositories, hide drafts, hide bots (on to start with), the order, waiting reviews or your failing checks while closed, and a note when the checks on your own pull requests finish (off to start with).
 
-**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, failing checks stay out of the closed notch, and no note comes when they finish. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that. A real GitHub account has not been tried by hand yet.
+**Needs:** a personal token for GitHub, kept in the Keychain. It is sent only to GitHub, with a search for your pull requests and the owners and repositories you named. A fine-grained token needs read access to Pull requests. It covers one owner, and GitHub does not let it read checks: they show a question mark, failing checks stay out of the closed notch, and no note comes when they finish. A classic token with the `repo` scope reads checks and covers every owner, but it could also change your repositories, so choose it only if you need that.
+
+If you use GitHub's own command line tool, you need no token. Press **Use my GitHub CLI login** under Connections, which is there when jpy finds `gh`. This login reads checks, and like a classic token it could also change your repositories. jpy only reads. It keeps the login in memory, saves it nowhere, and asks `gh` for it again after each start and when GitHub no longer takes it. This works for github.com only, and needs version 2.103 of `gh` or newer.
+
+Neither a real GitHub account nor the real `gh` has been tried by hand yet.
 
 ## Script
 
