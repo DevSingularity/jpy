@@ -59,6 +59,8 @@ struct TaskItem: Identifiable, Equatable, Sendable {
     var isAhead = false
     /// False when the service cannot say where a finished task goes back to.
     var knowsStateBefore = true
+    /// From its start until it is due. A move to a whole day loses it, and Undo brings it back.
+    var length: TimeInterval = 0
 
     var id: String { "\(source.rawValue)/\(key)" }
 

@@ -59,7 +59,7 @@ struct TickTickSource: TaskSource {
         let now = try await read(Entry.self, Address(item).path)
         guard !now.isRepeating else { throw TaskFailure.repeats }
         var change = Change(at: Address(item))
-        change.set(due, calendar, before: now)
+        change.set(due, calendar, before: now, length: now.isAllDay == true ? item.length : now.length)
         try await send(change)
     }
 
@@ -144,14 +144,14 @@ private struct Change: Encodable {
     init(at address: Address) { (id, projectId) = (address.task, address.project) }
 
     /// A task over several days keeps its length.
-    mutating func set(_ due: TaskDue, _ calendar: Calendar, before: Entry? = nil) {
+    mutating func set(_ due: TaskDue, _ calendar: Calendar, before: Entry? = nil, length: TimeInterval = 0) {
         let zone = before?.zone ?? calendar.timeZone, there = Calendar.gregorian(in: zone)
         if before?.zone == nil { timeZone = zone.identifier }
         let start: Date, end: Date
         switch due {
         case .time(let time):
             end = before?.isFloating == true ? time.sameClock(in: zone, from: calendar.timeZone) : time
-            start = end.addingTimeInterval(-(before?.length ?? 0))
+            start = end.addingTimeInterval(-length)
         case .day(let day):
             let last = there.startOfDay(for: day.sameClock(in: zone, from: calendar.timeZone))
             let days = before.flatMap { task in task.start.flatMap { start in task.end.flatMap { there.dateComponents([.day], from: there.startOfDay(for: start), to: there.startOfDay(for: $0)).day } } } ?? 0
@@ -193,7 +193,7 @@ private struct Entry: Decodable {
         return TaskItem(source: .ticktick, key: "\(project)/\(id)", title: title.flatMap { UntrustedText.line($0, limit: 500) } ?? "Untitled task", due: due(calendar),
                         priority: priority, isRepeating: isRepeating,
                         links: ["ticktick://widget.view.task.in.project/\(project)/\(id)", "https://ticktick.com/webapp/#p/\(list)/tasks/\(id)"].compactMap(URL.init),
-                        place: TaskPlace.id(.ticktick, list), note: TaskItem.note(content) ?? TaskItem.note(desc))
+                        place: TaskPlace.id(.ticktick, list), note: TaskItem.note(content) ?? TaskItem.note(desc), length: isAllDay == true ? 0 : length)
     }
 
     /// A whole day, and a time that travels along, are what a clock in the zone of the task shows, wherever the person is.

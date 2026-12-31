@@ -166,6 +166,20 @@ private let projects = """
         await #expect(throws: TaskFailure.repeats) { try await moved(#""repeatFlag":"RRULE:FREQ=DAILY""#, to: .day(at(12))) }
     }
 
+    /// Moved to today after its time, a task is due at any time. Undo gives back the hour it had, not only when it ends.
+    @Test func takingAMoveBackKeepsTheLength() async throws {
+        let transport = TickTickFixture([("/task/filter", list(task("a", #""startDate":"2026-03-10T09:00:00+0000","dueDate":"2026-03-10T10:00:00+0000","timeZone":"Europe/Berlin""#))),
+                                         ("/project/p1/task/a", task("a", #""isAllDay":true,"startDate":"2026-03-10T23:00:00+0000","dueDate":"2026-03-10T23:00:00+0000","timeZone":"Europe/Berlin""#))])
+        let service = source(transport), item = try #require(try await service.today(query).items.first), due = try #require(item.due)
+        #expect(due == .time(at(10, 11)))
+        var moved = item
+        moved.due = due.moved(to: at(11), now: at(11, 12), calendar: berlin)
+        #expect(moved.due == .day(at(11)))
+        try await service.move(moved, to: due, calendar: berlin)
+        let body = transport.asked.last?.body
+        #expect(body?["startDate"] as? String == "2026-03-10T09:00:00+0000" && body?["dueDate"] as? String == "2026-03-10T10:00:00+0000")
+    }
+
     @Test func addsWithADayATimeOrNothing() async throws {
         let transport = TickTickFixture(), service = source(transport), inbox = TaskPlace(source: .ticktick, key: "inbox", title: "Inbox")
         try await service.add(TaskDraft(title: "Day", due: .day(at(12))), to: inbox, calendar: berlin)
