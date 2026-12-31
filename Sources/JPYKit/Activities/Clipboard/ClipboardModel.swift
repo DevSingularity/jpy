@@ -55,6 +55,13 @@ final class ClipboardModel: ActivityModel {
     /// What the list of other ways shows for the copy it is about.
     var translation: (id: ClipboardItem.ID, outcome: Translator.Outcome)?
     var table: (id: ClipboardItem.ID, answer: TableReader.Answer)?
+    /// Apple's model, from macOS 26. Replaceable in tests.
+    @ObservationIgnored var writer = CopyWriter.system
+    /// nil until the history was opened once.
+    var writerState: CopyWriter.State?
+    var reworded: (id: ClipboardItem.ID, texts: [Rewording: CopyWriter.Outcome])?
+    /// Goes up when Return asks for another try.
+    var rewriteAttempts = 0
     @ObservationIgnored var tableReading: (id: ClipboardItem.ID, task: Task<TableReader.Answer, Never>)?
     /// Replaceable in tests.
     @ObservationIgnored var readTable: (URL) async -> TableReader.Answer = { await TableReader.read($0, helper: ClipboardImageReader.helper) }
@@ -203,6 +210,7 @@ final class ClipboardModel: ActivityModel {
         store = nil
         status = .ready
         saveSnippet = { _, _ in true }
+        (writer, writerState) = writer == nil ? (nil, nil) : (.demo, .ready)
         let demo = ClipboardDemo.content(now: .now)
         pictures.samples = demo.pictures
         items = demo.items
@@ -404,6 +412,7 @@ final class ClipboardModel: ActivityModel {
         message = nil
         prune()
         refreshAccess()
+        Task { await refreshWriter() }
         // A second one must not throw away what is being typed in the first.
         if openBrowsers == 1 || !finder.isTyping { finder.reset() }
     }
@@ -415,7 +424,7 @@ final class ClipboardModel: ActivityModel {
         deleted = []
         message = nil
         translation = nil
-        (table, tableReading) = (nil, nil)
+        (table, tableReading, reworded) = (nil, nil, nil)
         finder.reset()
     }
 

@@ -2,11 +2,12 @@ import Foundation
 
 /// A form that takes a moment, so it is only made once somebody stays on its row.
 enum ClipboardLaterForm: Equatable {
-    case table, translated
+    case table, reworded(Rewording), translated
 
     var title: String {
         switch self {
         case .table: "Table"
+        case .reworded(let rewording): rewording.title
         case .translated: "Translated"
         }
     }
@@ -17,7 +18,7 @@ extension ClipboardModel {
 
     /// They follow the ones that are there at once.
     func laterForms(of item: ClipboardItem) -> [ClipboardLaterForm] {
-        (mayHoldTable(item) ? [.table] : []) + (translates(item) ? [.translated] : [])
+        (mayHoldTable(item) ? [.table] : []) + (rewrites(item) ? Rewording.allCases.map(ClipboardLaterForm.reworded) : []) + (translates(item) ? [.translated] : [])
     }
 
     /// The one whose row is chosen.
@@ -30,6 +31,7 @@ extension ClipboardModel {
     func text(of form: ClipboardLaterForm, for item: ClipboardItem) -> String {
         switch form {
         case .table: tableMessage(for: item)
+        case .reworded(let rewording): rewrite(of: item, as: rewording)?.message ?? "Rewriting"
         case .translated: translation.flatMap { $0.id == item.id ? $0.outcome.message : nil } ?? "Translating"
         }
     }

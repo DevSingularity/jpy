@@ -433,6 +433,20 @@ enum Renderer {
                     }
                 }
             }
+            for (name, outcome) in [("done", CopyWriter.Outcome?.some(.done(ClipboardDemo.shorter))), ("writing", nil), ("language", .language), ("unavailable", .unavailable)] {
+                island("clipboard-rewritten-\(name)-\(look.rawValue)", height: 440) { services in
+                    services.preferences.values.appearanceOptions = look.options
+                    (services.state.phase, services.state.tall) = (.open, .clipboard)
+                    let clipboard = services.clipboard, paster = Paster(preferences: services.preferences) {}
+                    Task {
+                        clipboard.finder.filter = .text
+                        clipboard.perform(.move(1), with: paster)
+                        clipboard.perform(.forms, with: paster)
+                        clipboard.finder.actionIndex = clipboard.forms.firstIndex { $0.title == Rewording.shorter.title } ?? 0
+                        if let outcome, let item = clipboard.finder.subject { clipboard.reworded = (item.id, [.shorter: outcome]) }
+                    }
+                }
+            }
             island("clipboard-translated-\(look.rawValue)", height: 440) { services in
                 services.preferences.values.appearanceOptions = look.options
                 (services.state.phase, services.state.tall) = (.open, .clipboard)
@@ -551,6 +565,13 @@ enum Renderer {
         clipboard.clipboard.keptPictures = 12
         write(Form { ClipboardSettings(model: clipboard.clipboard, preferences: clipboard.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
               size: CGSize(width: 540, height: 1100), to: folder.appending(path: "settings-clipboard-whole.png"))
+        for (name, state) in [("off", CopyWriter.State.off), ("preparing", .preparing), ("impossible", .impossible)] {
+            let services = demoServices()
+            services.clipboard.writer?.state = { state }
+            services.clipboard.writerState = state
+            write(Form { ClipboardSettings(model: services.clipboard, preferences: services.preferences) }.formStyle(.grouped).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),
+                  size: CGSize(width: 540, height: 340), to: folder.appending(path: "settings-clipboard-model-\(name).png"))
+        }
         let drafts = QuickModel(preferences: search.preferences, folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
         drafts.snippetDrafts?.keep(Snippet(name: "Email sign-off", text: "Best wishes, Sam"), isNew: true)
         write(SnippetEditor(model: drafts, snippet: Snippet(), isNew: true).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark),

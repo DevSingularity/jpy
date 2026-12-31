@@ -14,9 +14,14 @@ struct ClipboardHints: View {
                 hint("esc", "Back", .escape)
                 Spacer(minLength: 0)
             case .forms:
-                hint("↩", model.verbs.use, .use)
-                if let other = model.verbs.other { hint("⌘↩", other, .useOther) }
-                hint("esc", "Back", .escape)
+                switch model.rewriteStep {
+                case .paste:
+                    hint("↩", model.verbs.use, .use)
+                    if let other = model.verbs.other { hint("⌘↩", other, .useOther) }
+                case .tryAgain: hint("↩", "Try again", .use)
+                case .nothing: EmptyView()
+                }
+                hint("esc", model.isRewriting ? "Stop" : "Back", .escape)
                 Spacer(minLength: 0)
             case .edit:
                 hint("⌘↩", model.verbs.use, .use)

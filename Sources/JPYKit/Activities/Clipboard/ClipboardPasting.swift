@@ -102,6 +102,11 @@ extension ClipboardModel {
         let items = chosen.count > 1 ? chosen : [subject]
         let all = chosen.count > 1 ? [] : ClipboardForm.all(for: subject).map(\.form)
         let form = all.indices.contains(place) ? all[place] : nil, later = shownLater
+        var reworded: String?
+        if case .reworded(let rewording) = later {
+            reworded = rewritten(rewording, of: subject)
+            guard reworded != nil else { return }
+        }
         isPasting = true
         let pressing = paster.pressingPaste
         Task {
@@ -118,13 +123,13 @@ extension ClipboardModel {
             case .translated:
                 guard let translated = await translated(texts[0], of: subject) else { return isPasting = false }
                 texts = [translated]
-            case nil: break
+            case .reworded, nil: break
             }
             isPasting = false
             catchUp()
             finder.showPreview()
             finder.chooseNone()
-            let text = if later != nil { texts[0] } else if let form { form.applied(to: texts[0], of: subject) ?? texts[0] } else { ClipboardJoin.allCases[place].joined(texts.filter { !$0.isEmpty }) }
+            let text = if let reworded { reworded } else if later != nil { texts[0] } else if let form { form.applied(to: texts[0], of: subject) ?? texts[0] } else { ClipboardJoin.allCases[place].joined(texts.filter { !$0.isEmpty }) }
             let write = { (pasteboard: NSPasteboard) in
                 if let table { table.write(to: pasteboard) } else { pasteboard.setString(text, forType: .string) }
             }

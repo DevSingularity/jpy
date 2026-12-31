@@ -8,6 +8,7 @@ struct ClipboardFormList: View {
     private struct Shown: Equatable {
         let id: ClipboardItem.ID?
         let place: Int
+        let attempt: Int
     }
 
     var body: some View {
@@ -27,8 +28,9 @@ struct ClipboardFormList: View {
                         }
                         .padding(6)
                     }
-                    .onChange(of: place, initial: true) { _, place in
-                        proxy.scrollTo(place)
+                    .onChange(of: place, initial: true) { old, place in
+                        // Going down, the row after it comes into view as well, so the chosen one is never in the fade.
+                        proxy.scrollTo(place < old ? place : min(place + 1, forms.count - 1))
                         // The keyboard stays in the search field, so VoiceOver would not hear the list move.
                         if forms.indices.contains(place) { AccessibilityNotification.Announcement(forms[place].title).post() }
                     }
@@ -40,18 +42,23 @@ struct ClipboardFormList: View {
                         if let table = model.shownTable {
                             PictureTableView(table: table)
                         } else {
-                            Text(forms[place].text.prefix(2000)).font(.islandBody).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .topLeading)
+                            Text(forms[place].text.prefix(CopyWriter.longest * 2)).font(.islandBody).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .topLeading)
                         }
                     }
                 }
                 .frame(height: 120)
             }
         }
+        .onChange(of: model.isRewriting) { _, isRewriting in
+            // It takes a few seconds, and nothing else says that it is there.
+            if !isRewriting, forms.indices.contains(place), case .reworded = model.shownLater { AccessibilityNotification.Announcement(forms[place].text).post() }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Other ways to paste")
         .translates()
-        .task(id: Shown(id: model.finder.subject?.id, place: place)) {
+        .task(id: Shown(id: model.finder.subject?.id, place: place, attempt: model.rewriteAttempts)) {
             await model.readTableShown()
+            await model.rewriteShown()
             await model.translateShown()
         }
     }

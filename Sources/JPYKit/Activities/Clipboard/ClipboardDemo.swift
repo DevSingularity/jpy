@@ -49,6 +49,8 @@ enum ClipboardDemo {
         ], ["chart": chartPicture])
     }
 
+    static let shorter = "Thanks, the second version reads much better. Before we print, please update the address on the back and use the darker blue on the cover. Can you send the final file by Thursday?"
+
     static let pictureOfATable: ClipboardEntry = {
         var item = ClipboardItem(id: "table", kind: .image, text: "", found: "Company\n2024\n2025\nAcme\n7\n9", source: ClipboardSource(bundleID: "com.apple.Safari", name: "Safari"), date: .now)
         (item.width, item.height, item.bytes, item.code) = (1200, 640, 182_000, "")

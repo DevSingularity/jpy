@@ -55,6 +55,11 @@ enum SettingsIndex {
         return [("Translate into", "Language, Translation, Translator"), ("Languages on this Mac", "Download, Translation, Offline")]
     }
 
+    /// Not there before macOS 26.
+    private static var rewriting: [(String, String)] {
+        CopyWriter.system == nil ? [] : [("Rewrite copies", "Apple Intelligence, Spelling, Grammar, Shorten, Tone, Friendlier, Formal")]
+    }
+
     private static let options: [(SettingsSection, [(String, String)])] = [
         (.general, [
             ("Open at login", "Start, Launch, Startup"), ("Open on hover", "Pointer, Mouse"), ("Hover delay", "Speed, Wait"),
@@ -145,7 +150,7 @@ enum SettingsIndex {
         ]),
         (.component(.shelf), [("Clear items after", "Delete, Days"), ("Keep items after dragging them out", ""), ("Always copy", "Move, Drag out, Option"), ("Show downloads", "Progress, Browser, Safari, Chrome, Firefox"), ("Open while dragging", "Drop, Shake"), ("AirDrop", "Drop action"), ("Copy path", "Drop action"), ("Zip", "Drop action, Compress")]),
         (.component(.mirror), [("Camera", "Webcam"), ("Shape", "Circle, Whole picture, Crop"), ("Flip the picture", "Mirrored"), ("Zoom", ""), ("Light around the picture", "Ring light"), ("Put photos", "Shelf, Clipboard")]),
-        (.component(.clipboard), [
+        (.component(.clipboard), rewriting + [
             ("Keep a history", "Turn off, Privacy"), ("Play a sound when something is copied", ""), ("On the tile", "Pinned"), ("Rows", "Compact"), ("Add group", "Pinned groups"), ("Return", "Paste into the app in front, Copy, Accessibility, \(AppAccess.system.name)"), ("Move used copies to the top", "Order, Sort"),
             ("Paste without formatting", "Plain text, Formatting"), ("Keep copies for", "Days, Delete"), ("Keep at most", "Limit"), ("Clear history…", "Delete, Erase"), ("Add app", "Ignored apps, Passwords"),
         ]),

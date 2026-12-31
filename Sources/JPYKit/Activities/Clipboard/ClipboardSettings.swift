@@ -30,6 +30,7 @@ struct ClipboardSettings: View {
             }
         }
         pasting
+        if model.writer != nil { rewriting }
         keeping
         Section {
             ForEach(preferences.values.clipboardIgnoredApps, id: \.self) { bundleID in
@@ -113,6 +114,32 @@ struct ClipboardSettings: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.accessChanged() }
+    }
+
+    /// Apple Intelligence has its switch on the page of Siri.
+    private static let intelligence = URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")!
+
+    private var rewriting: some View {
+        Section {
+            LabeledContent {
+                if model.writerState == .off { Link("Open System Settings", destination: Self.intelligence) }
+            } label: {
+                Text("Rewrite copies")
+                Text(rewritingState)
+            }
+        }
+        .task { await model.refreshWriter() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await model.refreshWriter() } }
+    }
+
+    private var rewritingState: String {
+        switch model.writerState {
+        case .ready: "Command J on a copy can fix its spelling, shorten it or change its tone. Apple's model does it on this Mac."
+        case .off: "Turn on Apple Intelligence to fix the spelling of a copy, shorten it or change its tone with Command J."
+        case .preparing: "Apple's model is not ready yet. macOS is still loading it."
+        case .impossible: "This Mac cannot use Apple's model."
+        case nil: "Loading"
+        }
     }
 
     private var limit: Int { preferences.values.clipboardOptions.limit }
