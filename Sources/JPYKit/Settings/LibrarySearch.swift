@@ -36,7 +36,7 @@ private extension ActivityID {
         case .calendar: ["Up next", "Zoom", "Google Meet", "Teams", "Outlook", "Week"]
         case .weather: ["Umbrella", "Sunrise"]
         case .timer: ["Countdown timer", "Egg timer"]
-        case .shelf: ["Drag and drop", "AirDrop", "Dropover"]
+        case .shelf: ["Drag and drop", "AirDrop", "Dropover", "Compress a video"]
         case .agents: ["Anthropic", "OpenAI", "ChatGPT", "AI"]
         case .system: ["Activity Monitor", "iStat", "Processor", "Disk space", "Speed test", "Internet speed"]
         case .mirror: ["Photo Booth", "Selfie"]

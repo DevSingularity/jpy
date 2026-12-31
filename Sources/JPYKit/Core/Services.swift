@@ -81,6 +81,7 @@ final class Services {
         self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
         guard !isDemo else { return }
         timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd, timer.isWriting] } onChange: { [weak self] _ in self?.timerChanged() }
+        self.shelf.smaller.onRest = { [weak self] in self?.leave(.shelf) }
     }
 
     func model(for activity: ActivityID) -> any ActivityModel {
@@ -211,6 +212,7 @@ final class Services {
         case .timer: timer.countdown.isRunning || timer.announcesEnd || timer.isWriting
         case .tools: tools.awake.session != nil || tools.keyboard.isLocked
         case .system: system.speed.isRunning
+        case .shelf: shelf.smaller.isWorking || shelf.smaller.justDone != nil
         default: false
         }
     }

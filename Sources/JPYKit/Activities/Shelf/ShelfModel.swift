@@ -32,6 +32,7 @@ final class ShelfModel: ActivityModel {
 
     let preferences: Preferences
     let downloads: Downloads
+    let smaller: ShelfSmallerQueue
     private(set) var items: [ShelfItem] = []
     private(set) var missing: Set<UUID> = []
     private(set) var selection: Set<UUID> = []
@@ -43,6 +44,8 @@ final class ShelfModel: ActivityModel {
     /// Files on their way: promised by another app, or being zipped.
     private(set) var arriving = 0
     private(set) var notice: Notice?
+    /// What became of the files made smaller. It comes long after the click, so it waits until the shelf was open and closes again.
+    private(set) var outcome: ShelfSmallerQueue.Outcome?
     /// Where a drag is over the tile. nil without one.
     private(set) var dropZone: ShelfDropZone?
     /// The file Quick Look is showing.
@@ -74,8 +77,9 @@ final class ShelfModel: ActivityModel {
     /// The half and full views overlap for a moment when one replaces the other.
     @ObservationIgnored private var visibleViews = 0
 
-    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, made: URL = ShelfMade.folder, downloads: Downloads? = nil) {
+    init(store: ShelfStore? = .standard, preferences: Preferences? = nil, inbox: NotificationCenter = .default, made: URL = ShelfMade.folder, downloads: Downloads? = nil, smaller: ShelfSmallerQueue? = nil) {
         madeFolder = made
+        self.smaller = smaller ?? ShelfSmallerQueue(made: made)
         self.downloads = downloads ?? Downloads()
         self.preferences = preferences ?? Preferences(defaults: nil)
         self.store = store
@@ -93,9 +97,12 @@ final class ShelfModel: ActivityModel {
             self?.syncDownloads()
         }
         self.downloads.onArrival = { [weak self] in self?.addDownload($0) }
+        self.smaller.onMade = { [weak self] in self?.add(files: [$0]) }
+        self.smaller.onEnd = { [weak self] in self?.outcome = $0 }
     }
 
-    var compact: CompactItem? { downloads.compact }
+    /// What the person asked for and waits for comes before a download, which has its ring again right after.
+    var compact: CompactItem? { smaller.compact ?? downloads.compact }
     var options: ShelfOptions { preferences.values.shelfOptions }
 
     // MARK: Lifecycle
@@ -113,6 +120,7 @@ final class ShelfModel: ActivityModel {
         setVisible(false)
         isStarted = false
         departures.stop()
+        smaller.stop()
         syncDragWatcher()
         syncDownloads()
     }
@@ -147,6 +155,7 @@ final class ShelfModel: ActivityModel {
             lookup?.cancel()
             selection = []
             removals = []
+            outcome = nil
             dropZone = nil
             if saveFailed { save() }
             sweep()
@@ -482,6 +491,17 @@ final class ShelfModel: ActivityModel {
             }
         }
     }
+
+    func makeSmaller(_ files: [URL], for purpose: ShelfSmaller.Purpose) {
+        guard !isDemo else { return }
+        loadIfNeeded()
+        outcome = nil
+        smaller.add(files, for: purpose)
+    }
+
+    func dismissOutcome() { outcome = nil }
+
+    func loadDemo(_ outcome: ShelfSmallerQueue.Outcome) { self.outcome = outcome }
 
     private func make(_ make: @escaping @Sendable (URL) -> ([URL], Notice)) {
         guard !isDemo else { return }

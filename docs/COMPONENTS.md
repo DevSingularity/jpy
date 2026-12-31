@@ -262,9 +262,25 @@ Far from the notch? Shake the file while you drag it and the shelf opens beside 
 
 Drag the title to take everything along at once, or only what you selected. Paste puts what you copied on the shelf, also a screenshot taken to the clipboard. Right-click a picture and choose New picture for a JPEG, a PNG or a smaller one. Zips, new pictures and pasted ones are saved in a folder named jpy in Pictures, and stay there until you delete them. A document with several pages gives one picture for each page, and animations are left alone. Undo goes back one removal at a time until the shelf closes.
 
+**Make smaller:** right-click a video, a PDF or a sound. The original is only read. The new file is a card of its own, saved in the same folder in Pictures with "small" after its name, and the size before and after stands beside it until you close the shelf.
+
+| | For a message | To keep |
+|---|---|---|
+| Video | 720p, about 15 MB a minute, plays everywhere | 1080p, about 38 MB a minute, HEVC |
+| Sound | One channel, half a megabyte a minute, fine for a voice | Two channels, 1 MB a minute |
+| PDF | Pictures at 144 pixels per inch, sharp on a screen | Pictures keep every pixel. Only a PDF whose pictures were never compressed gets smaller |
+
+If it would save less than a tenth, jpy says so and keeps nothing. Several files go one after another, and the cross on a card stops that one. Where a video was filmed is left out.
+
+A PDF keeps its text, links and pages. macOS can turn letters into others that only look the same, most often in Chinese, Japanese, Hindi and Thai, so jpy compares every page and leaves such a PDF as it is. The same goes for one that is signed, has files attached or hides a layer. Page labels such as "iv" are lost.
+
+While it works, the closed notch shows a ring with the percentage, then a tick with the new size. For a PDF it says "Working", because macOS does not tell how far it is. If something downloads at the same time, this comes first, because you just asked for it, and the ring of the download is back right after. The open shelf shows both.
+
+A second jpy does the work with a low priority, so a damaged file cannot stop the notch, and it is ended after ten minutes without any progress. In Low Power Mode it does not wait: macOS slows the Mac down, and jpy leaves the fast cores alone. If you quit, that file is given up and nothing half done stays. It goes on when you close the shelf.
+
 **Options:** clear after a day, a week, a month or never, keep things after you drag them out, always copy, show downloads, open while you drag a file (never, when shaken or always), and extra places to drop on: AirDrop, Copy path and Zip.
 
-**Needs:** nothing. For downloads, access to the Downloads folder. macOS asks once you turn them on. The progress has been tried with a small program that publishes it like a browser, not yet by hand with each browser.
+**Needs:** nothing. For downloads, access to the Downloads folder. macOS asks once you turn them on. The progress has been tried with a small program that publishes it like a browser, not yet by hand with each browser. Making files smaller has been tested with made up files, not yet through sleep.
 
 ## Clipboard
 

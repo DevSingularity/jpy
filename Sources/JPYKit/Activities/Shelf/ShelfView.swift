@@ -11,7 +11,7 @@ struct ShelfView: View {
         Tile(padding: 0) {
             if isDropping {
                 ShelfDropView(actions: model.options.dropActions, zone: model.dropZone)
-            } else if model.items.isEmpty, model.downloads.coming.isEmpty {
+            } else if model.items.isEmpty, model.downloads.coming.isEmpty, !model.smaller.isWorking, model.outcome == nil {
                 if model.arriving > 0 {
                     Notice(symbol: "tray.and.arrow.down.fill", title: "Adding to the shelf")
                 } else if let undoable = model.undoable { cleared(undoable.count) } else if model.downloads.isRefused { refused } else {
@@ -29,6 +29,8 @@ struct ShelfView: View {
         .animation(Theme.content, value: isDropping)
         .animation(Theme.content, value: model.items)
         .animation(Theme.content, value: model.downloads.coming.map(\.id))
+        .animation(Theme.content, value: model.smaller.jobs.map(\.id))
+        .animation(Theme.content, value: model.outcome)
         .onAppear { model.actions.state = state }
         .quickLookPreview($model.preview, in: model.usable.compactMap { $0.file?.url })
         .onChange(of: model.preview) { _, url in
@@ -123,7 +125,9 @@ struct ShelfView: View {
         ScrollViewReader { proxy in FadingScroll {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: ShelfGrid.smallest), spacing: ShelfGrid.gap)], spacing: ShelfGrid.gap) {
                 if model.downloads.isRefused { DownloadsOffCard() }
-                ForEach(model.downloads.coming) { download in DownloadCard(download: download) { model.downloads.cancel(download.id) } }
+                if let outcome = model.outcome { ComingCard(outcome) { model.dismissOutcome() } }
+                ForEach(model.smaller.jobs) { job in ComingCard(job) { model.smaller.cancel(job.id) } }
+                ForEach(model.downloads.coming) { download in ComingCard(download) { model.downloads.cancel(download.id) } }
                 ForEach(model.items) { ShelfCard(item: $0, model: model) }
             }
             .padding(.horizontal, Theme.margin)
