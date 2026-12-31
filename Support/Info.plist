@@ -23,6 +23,7 @@
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSCalendarsFullAccessUsageDescription</key><string>jpy shows your events in the notch and adds the ones you type.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>jpy adds your finished focus rounds to your calendar.</string>
 	<key>NSRemindersFullAccessUsageDescription</key><string>jpy shows your reminders and ticks them off.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key><string>jpy connects your headphones and speakers when you press Connect.</string>
 	<key>NSDownloadsFolderUsageDescription</key><string>jpy shows downloads while they run, and the finished files ready to drag out.</string>

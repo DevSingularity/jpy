@@ -54,7 +54,7 @@ final class Services {
         self.isDemo = isDemo
         self.calendar = calendar ?? CalendarModel(preferences: preferences)
         weather = WeatherModel(preferences: preferences)
-        self.timer = timer ?? TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard)
+        self.timer = timer ?? TimerModel(preferences: preferences, defaults: isDemo ? nil : .standard, calendar: isDemo ? SampleRoundCalendar() : EventReader())
         self.shelf = shelf ?? ShelfModel(preferences: preferences)
         agents = AgentsModel(preferences: preferences)
         self.system = system ?? SystemModel(preferences: preferences, speed: SpeedTest(defaults: isDemo ? nil : .standard))
@@ -80,7 +80,7 @@ final class Services {
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
         self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
         guard !isDemo else { return }
-        timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd] } onChange: { [weak self] _ in self?.timerChanged() }
+        timerWatch = ChoiceWatch { [timer = self.timer] in [timer.countdown.isRunning, timer.announcesEnd, timer.isWriting] } onChange: { [weak self] _ in self?.timerChanged() }
         self.shelf.smaller.onRest = { [weak self] in self?.leave(.shelf) }
     }
 
@@ -209,7 +209,7 @@ final class Services {
     /// A timer still has to ring and the Mac has to stay awake after the window they were started in is closed.
     private func hasUnfinishedWork(_ activity: ActivityID) -> Bool {
         switch activity {
-        case .timer: timer.countdown.isRunning || timer.announcesEnd
+        case .timer: timer.countdown.isRunning || timer.announcesEnd || timer.isWriting
         case .tools: tools.awake.session != nil || tools.keyboard.isLocked
         case .system: system.speed.isRunning
         case .shelf: shelf.smaller.isWorking || shelf.smaller.justDone != nil
@@ -246,6 +246,7 @@ final class Services {
         calendar.warn = { [weak self, hud] in if self?.holdsAlerts == false { hud.show($0, for: 6) } }
         countdown.warn = { [alerts] in alerts.say($0, for: 6) }
         timer.warn = { [alerts] in alerts.say($0, for: 6) }
+        tasks.startFocus = { [weak self] in self?.focus(on: $0) }
         system.speed.ended = { [weak self] in self?.speedTestEnded($0) }
         tools.keyboard.ended = { [weak self] in self?.keyboardUnlocked() }
         connectComponents()
@@ -287,7 +288,7 @@ final class Services {
         visiting.subtract(wanted)
         // Taken out of the notch while still on screen, it runs until it leaves. Another setup must not silence a timer or let the Mac sleep.
         for activity in running.subtracting(wanted) {
-            let isBusy = activity == .timer && timer.countdown.isRunning || activity == .tools && tools.awake.session != nil
+            let isBusy = activity == .timer && (timer.countdown.isRunning || timer.isWriting) || activity == .tools && tools.awake.session != nil
             if isShown(activity) || isBusy { visiting.insert(activity) } else { model(for: activity).stop() }
         }
         running = wanted
