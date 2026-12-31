@@ -48,6 +48,11 @@ struct EventPane: View {
                             .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
                             .help(isSkipped ? "Says again when it starts" : "Stays quiet when it starts")
                     }
+                    if model.canCountDown(to: event) {
+                        Button { model.startCountdown(to: event) } label: { line("flag.checkered", "Count down to this").frame(minHeight: 24) }
+                            .buttonStyle(ChipStyle(fill: .clear, hover: Theme.raised, radius: 6))
+                            .help("Adds its date to Countdowns")
+                    }
                     ForEach(Array(EventGuest.lines(others).enumerated()), id: \.offset) { index, guests in
                         line(index == 0 ? "person.2" : nil, guests)
                     }

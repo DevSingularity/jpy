@@ -74,6 +74,7 @@ struct EventList: View {
             Button(model.isSkipped(event) ? "Announce again" : "Do not announce") { model.skip(event, !model.isSkipped(event)) }
         }
         Button("Write a note") { model.startNote(for: event) }
+        if model.canCountDown(to: event) { Button("Count down to this") { model.startCountdown(to: event) } }
         Button("Open in Calendar") { CalendarLinks.open(event) }
     }
 

@@ -91,6 +91,7 @@ import Testing
         panel("selected files") { $0.state.solo = .shelf; $0.shelf.selectAll() },
         panel("cleared shelf") { $0.state.solo = .shelf; $0.shelf.clear() },
         panel("no script") { $0.state.solo = .prompter; $0.prompter.text = "" },
+        panel("date from an event") { $0.state.solo = .countdown; $0.countdown.add(CountdownWish(title: "Dinner", day: $0.countdown.today.adding(9))) },
         panel("removed date") { $0.state.solo = .countdown; $0.countdown.delete($0.countdown.items[0].id) },
         Screen(name: "mirror controls", size: CGSize(width: Theme.fullWidth, height: Theme.contentHeight)) {
             AnyView(MirrorControls(model: MirrorModel(), size: .full))

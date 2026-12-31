@@ -36,6 +36,18 @@ import Testing
         expectFit(services, .timer)
     }
 
+    @Test(arguments: AppearanceOptions.Letters.allCases) func aCountdownFromAnEventFits(letters: AppearanceOptions.Letters) {
+        let services = Screen.demoServices()
+        services.preferences.values.appearanceOptions.letters = letters
+        services.countdown.add(CountdownWish(title: String(repeating: "Betriebsversammlung ", count: 6), day: services.countdown.today.adding(400), isRepeating: true))
+        #expect(services.countdown.answer != nil)
+        services.preferences.values.pages = [Page(left: .countdown)]
+        expectFit(services, .countdown)
+        // Without a place of its own it has the whole panel.
+        services.preferences.values.pages = [Page(left: .notes)]
+        expectFit(services, .countdown, in: [.full])
+    }
+
     @Test func severalAccountsWithLongNamesFit() {
         let services = Screen.demoServices()
         services.agents.showDemoAccounts(["Private account", "Work in Hamburg", "Volunteering"])
@@ -43,8 +55,9 @@ import Testing
         expectFit(services, .agents)
     }
 
-    private func expectFit(_ services: Services, _ activity: ActivityID) {
-        for (size, width) in [(ActivitySize.half, Theme.halfWidth), (.full, Theme.fullWidth)] {
+    private func expectFit(_ services: Services, _ activity: ActivityID, in sizes: [ActivitySize] = [.half, .full]) {
+        for size in sizes {
+            let width = size == .half ? Theme.halfWidth : Theme.fullWidth
             // The script lays its lines out for the tile once it is on screen.
             services.prompter.breakLines(isFull: size == .full)
             let view = services.view(for: activity, size: size), tile = CGSize(width: width, height: Theme.contentHeight)

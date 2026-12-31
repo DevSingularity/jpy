@@ -81,6 +81,7 @@ final class Services {
         self.clipboard.translator = quick.translator
         quick.holdOpen = { [state] in state.holds += $0 ? 1 : -1 }
         self.calendar.writeNote = { [weak self] in self?.writeNote($0, known: $1) }
+        self.calendar.countDown = { [weak self] in self?.countDown(to: $0) }
         guard !isDemo else { return }
         timerEndWatch = ChoiceWatch { [timer = self.timer] in timer.ended } onChange: { [weak self] in if $0 != nil { self?.timerEnded() } }
         timerWatch = ChoiceWatch { [timer = self.timer] in [timer.isRunning, timer.announcesEnd, timer.isWriting] } onChange: { [weak self] _ in self?.leave(.timer) }
@@ -186,6 +187,13 @@ final class Services {
 
     func writeNote(_ heading: String, known: [String]) {
         showNotes { $0.open(heading: heading, known: known) }
+    }
+
+    /// Countdowns says what came of it.
+    func countDown(to wish: CountdownWish) {
+        visit(.countdown)
+        countdown.add(wish)
+        bring(.countdown)
     }
 
     /// Brings Notes on screen, ready to type in the note that `choose` opens.

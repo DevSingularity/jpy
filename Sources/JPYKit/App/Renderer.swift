@@ -96,6 +96,7 @@ enum Renderer {
             }
             calendar("month") { $0.toggleMonth() }
             calendar("event") { $0.showDemoEvent() }
+            calendar("event-later") { $0.move(by: 2); $0.open($0.agenda()?.first?.events.first) }
         }
         for isHalf in [true, false] {
             func weather(_ name: String, _ show: (Services) -> Void) {
@@ -177,6 +178,12 @@ enum Renderer {
             }
             for (name, state) in [("away", DevicesModel.DemoState.away), ("connecting", .connecting), ("failed", .failed)] { desk("devices-\(name)", .devices) { $0.devices.showDemo(state) } }
             desk("devices-now", .devices) { _ in }
+            for (name, title, repeats, isUsed) in [("new", "Dinner with Sofia", false, true), ("long", "Betriebsversammlung der Abteilungsleitungen im großen Saal", true, false), ("known", "Lisbon", false, true)] {
+                desk("countdown-event-\(name)", .countdown) {
+                    if isUsed { $0.preferences.values.pages.append(Page(left: .countdown)) } else if !isHalf { $0.preferences.values.pages = [Page(left: .timer)] }
+                    $0.countdown.add(CountdownWish(title: title, day: $0.countdown.today.adding(12), isRepeating: repeats))
+                }
+            }
             for (name, state) in [("rows", DevicesModel.DemoState.connecting), ("failed", .failed)] {
                 desk("devices-long-\(name)", .devices) {
                     let names = ["Kopfhörer von Annegret Schwarzenberger", "Schreibtischmaus im Arbeitszimmer", "Bildschirmtastatur für unterwegs", "Küchenlautsprecher mit Unterhaltungselektronik"]
