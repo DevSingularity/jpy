@@ -13,6 +13,7 @@ struct TimerSettings: View {
             minutes("Focus", $preferences.values.focusMinutes)
             minutes("Break", $preferences.values.breakMinutes)
         }
+        RoundCalendarSettings(keeper: model.keeper, options: $preferences.values.timerOptions)
         Section {
             Picker("Sound", selection: sound) {
                 Text("None").tag(String?.none)

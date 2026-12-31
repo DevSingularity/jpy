@@ -19,6 +19,7 @@ struct TaskRow: View {
     @FocusState private var isOnNote: Bool
 
     private var canMove: Bool { !isDone && model.canMove(item) }
+    private var canFocus: Bool { !isDone && model.canFocus }
     private var isExpanded: Bool { model.expanded == item.id && item.note != nil }
     /// Half a page keeps the width for the title until somebody is on the row.
     private var showsNoteButton: Bool { item.note != nil && (isWide || isHovering || isExpanded || isOnNote || focus.wrappedValue?.id == item.id) }
@@ -38,7 +39,10 @@ struct TaskRow: View {
         }
         .background(isHovering || isExpanded ? Theme.raised : .clear, in: .rect(cornerRadius: 8, style: .continuous))
         .onHover { isHovering = $0 }
-        .contextMenu { if canMove { Section("Move to") { days } } }
+        .contextMenu {
+            if canFocus { Button("Focus on this") { model.focus(on: item) } }
+            if canMove { Section("Move to") { days } }
+        }
     }
 
     private var row: some View {
@@ -59,6 +63,7 @@ struct TaskRow: View {
             .accessibilityHint("Opens in \(item.source.title)")
             .accessibilityActions {
                 if item.note != nil, !isWide { Button(noteLabel) { model.toggleNote(of: item) } }
+                if canFocus { Button("Focus on this") { model.focus(on: item) } }
                 if canMove { ForEach(model.days(for: item), id: \.date) { day in Button("Move to \(day.name)") { model.move(item, to: day.date) } } }
             }
             if showsNoteButton { noteButton }

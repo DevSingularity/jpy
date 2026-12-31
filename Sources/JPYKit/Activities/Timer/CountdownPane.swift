@@ -31,16 +31,54 @@ struct CountdownPane: View {
         switch countdown.phase {
         case .idle: if model.isFocusing { FocusHero(model: model) } else { DurationHero(model: model) }
         case .running, .paused:
-            Text(TimerFormat.clock(secondsLeft))
-                .font(.islandHero)
-                .opticalMargin(TimerFormat.clock(secondsLeft))
-                .foregroundStyle(countdown.isRunning ? Theme.primary : Theme.secondary)
-                .contentTransition(.numericText(countsDown: true))
-                // Only for what somebody changes. Rolled every second, the digits take more power than the rest of jpy together.
-                .animation(reduceMotion ? nil : Theme.content, value: countdown.phase)
-                .accessibilityLabel("Time left")
-                .accessibilityValue(TimerFormat.spoken(secondsLeft))
-        case .finished: Text(finishedTitle).font(.islandHero).minimumScaleFactor(0.8).lineLimit(1)
+            HStack(spacing: 12) {
+                clock.fixedSize()
+                if let words = countdown.name ?? model.keeper.failure?.line { beside(words) }
+            }
+        case .finished: finished
+        }
+    }
+
+    private var clock: some View {
+        Text(TimerFormat.clock(secondsLeft))
+            .font(.islandHero)
+            .opticalMargin(TimerFormat.clock(secondsLeft))
+            .foregroundStyle(countdown.isRunning ? Theme.primary : Theme.secondary)
+            .contentTransition(.numericText(countsDown: true))
+            // Only for what somebody changes. Rolled every second, the digits take more power than the rest of jpy together.
+            .animation(reduceMotion ? nil : Theme.content, value: countdown.phase)
+            .accessibilityLabel("Time left")
+            .accessibilityValue(TimerFormat.spoken(secondsLeft))
+    }
+
+    /// Hours on half a page leave no room for a name.
+    private func beside(_ words: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(words).font(.islandTitle).foregroundStyle(Theme.secondary).lineLimit(2).help(model.keeper.failure?.reason ?? words)
+                .frame(minWidth: 72, idealWidth: 72, maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .padding(.trailing, 8)
+    }
+
+    /// One big word, or a smaller one above the name and what the calendar said.
+    @ViewBuilder
+    private var finished: some View {
+        let name = model.endedName ?? (countdown.session?.isFocus == false ? RoundName.clean(model.name).map { "Next: \($0)" } : nil), failure = model.keeper.failure
+        if name == nil, failure == nil {
+            Text(finishedTitle).font(.islandHero).minimumScaleFactor(0.8).lineLimit(1)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(finishedTitle).font(.islandValue)
+                HStack(spacing: 8) {
+                    if let name { Text(name).help(name) }
+                    if let failure { Text(failure.line).fixedSize().help(failure.reason) }
+                }
+                .font(.islandBody).foregroundStyle(Theme.secondary)
+            }
+            .lineLimit(1)
+            .padding(.trailing, 8)
+            .accessibilityElement(children: .combine)
         }
     }
 

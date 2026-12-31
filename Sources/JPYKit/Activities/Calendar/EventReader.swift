@@ -28,7 +28,7 @@ actor EventReader: EventReading {
     }
 
     /// A store made before access was given can stay empty until jpy starts again, so it starts over.
-    private var current: EKEventStore {
+    var current: EKEventStore {
         if accessChanged() { store.reset() }
         return store
     }
