@@ -27,7 +27,7 @@ extension Services {
                 notice("Focus stopped", action)
             } else {
                 timer.startFocus()
-                notice("Focus, \(timer.focusMinutes) min", action)
+                notice("Focus, \(timer.focusMinutes) min", action, name: timer.countdown.name)
             }
         case .darkMode: say(tools.darkMode.toggle(), .darkMode, action)
         case .today: showNotes { $0.openToday() }
@@ -54,11 +54,17 @@ extension Services {
         notice(isOn == nil ? "\(labels.title) not available" : "\(labels.title) \(labels.state(isOn).lowercased())", action)
     }
 
-    func announceTimerEnd() { notice(timer.countdown.session?.isFocus == true ? "Focus over" : "Time is up", .focus, symbol: "bell.fill") }
+    func announceTimerEnd() { notice(timer.countdown.session?.isFocus == true ? "Focus over" : "Time is up", .focus, symbol: "bell.fill", name: timer.endedName) }
 
-    private func notice(_ text: String, _ action: GlobalAction, symbol: String? = nil, tint: Color? = nil) {
-        hud.show(HUDEvent(kind: .limit, symbol: symbol ?? action.symbol, tint: tint ?? action.activity.tint, level: nil, text: text), for: 2)
-        AccessibilityNotification.Announcement(text).post()
+    /// A round on a task, without leaving the list.
+    func focus(on name: String) {
+        visit(.timer)
+        timer.startFocus(minutes: nil, on: name)
+    }
+
+    private func notice(_ text: String, _ action: GlobalAction, symbol: String? = nil, tint: Color? = nil, name: String? = nil) {
+        hud.show(HUDEvent(kind: .limit, symbol: symbol ?? action.symbol, tint: tint ?? action.activity.tint, level: nil, text: text, leading: name.map { NextEvent.short($0) }), for: 2)
+        AccessibilityNotification.Announcement([name, text].compactMap { $0 }.joined(separator: ", ")).post()
     }
 
     func wireAgenda() {
